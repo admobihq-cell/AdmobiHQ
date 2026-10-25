@@ -6,3 +6,8 @@
 
 # API auth: token verification for all three Clerk instances.
 /apps/api/lib/**/*auth* @admobihq-cell
+/apps/api/middleware.ts @admobihq-cell
+/apps/api/lib/**/*clerk* @admobihq-cell
+
+# Android release signing config.
+/apps/*/android/app/build.gradle @admobihq-cell
