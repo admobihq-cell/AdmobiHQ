@@ -163,6 +163,8 @@ Every third-party service actually wired into the code — confirmed by reading 
 
 `apps/api/app/v1/customer/media/*` calls it too. Campaign creatives are org-owned `MediaAsset` rows stored under `media/{orgId}/…`; files uploaded before the Media Library keep their `campaign-creatives/{campaignId}/…` ids.
 
+Creatives don't pass through the API: Vercel refuses a function request body over 4.5 MB, and creatives go up to 50 MB. The customer web and mobile apps get a signed ticket from `POST /v1/customer/media/uploads` (`signPrivateUpload`), upload straight to Cloudinary, then register the `uploadId` with `POST /v1/customer/media` or `POST /v1/customer/campaigns/[id]/creatives`. Registration reads the stored file back through the Admin API (`getPrivateAssetDetails`, one rate-limited call per upload) and deletes it if it breaks the rules. A ticket that is never registered leaves an orphan in Cloudinary, which is harmless: nothing can fetch it without a signed URL minted from our database.
+
 *Announcement images shipped on Vercel Blob as [ANNOUNCEMENT-IMAGES-PLAN.md](../web/ANNOUNCEMENT-IMAGES-PLAN.md) proposed. Cloudinary was added for private documents and later extended to campaign creatives and incident photos.*
 
 ### Clerk — three independent instances

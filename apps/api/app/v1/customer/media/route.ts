@@ -1,17 +1,28 @@
 import type { Prisma } from "@prisma/client"
 import { NextResponse } from "next/server"
 
-import { paginatedResponse, paginationSchema } from "@workspace/ops-contracts"
+import {
+  mediaAssetRegisterSchema,
+  paginatedResponse,
+  paginationSchema,
+} from "@workspace/ops-contracts"
 
 import { auditFromCustomerUser } from "@/lib/audit"
-import { jsonError, parseId, requireCustomerPermissionAccess } from "@/lib/api-utils"
+import {
+  jsonError,
+  parseId,
+  parseJsonBody,
+  requireCustomerPermissionAccess,
+} from "@/lib/api-utils"
 import { resolveCustomerIdentities } from "@/lib/advertiser/advertiser-org"
 import {
   MEDIA_ASSET_INCLUDE,
+  claimDirectUpload,
   getOwnedMediaFolder,
   mediaAssetCreateData,
   storeCreativeFile,
   toMediaAssetDto,
+  type StoredCreativeFile,
 } from "@/lib/campaigns/media-asset-store"
 import { prisma } from "@/lib/prisma"
 
@@ -87,42 +98,64 @@ export async function GET(req: Request) {
   return NextResponse.json(paginatedResponse(items, total, page, pageSize))
 }
 
-/** Uploads straight into the library. There is no campaign here, so there is
- * no panel to judge the file against — a 4:3 image is as "ready" as a 3:1 one.
- * Fit is checked when the file is attached to a campaign. */
+type Actor = { userId: string; orgId: number }
+
+/** Adds a file to the library. There is no campaign here, so there is no
+ * panel to judge the file against — a 4:3 image is as "ready" as a 3:1 one.
+ * Fit is checked when the file is attached to a campaign.
+ *  - JSON `{ uploadId, resourceType, filename, folderId }`: registers a file
+ *    the client uploaded with a ticket from POST /v1/customer/media/uploads
+ *  - multipart `file`: the file itself, for app builds that predate tickets.
+ *    Vercel refuses anything over 4.5MB before this route runs. */
 export async function POST(req: Request) {
   const auth = await requireCustomerPermissionAccess("media:write")
   if (auth.error) return auth.error
 
+  const isJson = req.headers.get("content-type")?.includes("application/json") ?? false
+  return isJson ? registerDirectUpload(req, auth.access) : uploadFile(req, auth.access)
+}
+
+/** Checked before anything is stored, so a bad folder never leaves a file behind. */
+async function folderMissing(orgId: number, folderId: number | null) {
+  return folderId != null && !(await getOwnedMediaFolder(orgId, folderId))
+}
+
+async function registerDirectUpload(req: Request, actor: Actor) {
+  const parsed = await parseJsonBody(req, mediaAssetRegisterSchema)
+  if ("error" in parsed) return parsed.error
+  const { folderId = null, ...upload } = parsed.data
+  if (await folderMissing(actor.orgId, folderId)) return jsonError("That folder doesn't exist", 404)
+
+  const result = await claimDirectUpload(actor.orgId, upload)
+  if (result.error) return result.error
+  return saveToLibrary(actor, { filename: upload.filename, stored: result.stored, folderId })
+}
+
+async function uploadFile(req: Request, actor: Actor) {
   const form = await req.formData().catch(() => null)
   const file = form?.get("file")
   if (!(file instanceof File)) return jsonError("Missing file", 400)
 
-  // Checked before storing, so a bad folder never leaves a file behind.
   const rawFolderId = form?.get("folderId")
-  let folderId: number | null = null
-  if (typeof rawFolderId === "string") {
-    folderId = parseId(rawFolderId)
-    if (!folderId || !(await getOwnedMediaFolder(auth.access.orgId, folderId))) {
-      return jsonError("That folder doesn't exist", 404)
-    }
-  }
+  const folderId = typeof rawFolderId === "string" ? parseId(rawFolderId) : null
+  if (typeof rawFolderId === "string" && !folderId) return jsonError("That folder doesn't exist", 404)
+  if (await folderMissing(actor.orgId, folderId)) return jsonError("That folder doesn't exist", 404)
 
-  const result = await storeCreativeFile(auth.access.orgId, file)
+  const result = await storeCreativeFile(actor.orgId, file)
   if (result.error) return result.error
+  return saveToLibrary(actor, { filename: file.name, stored: result.stored, folderId })
+}
 
+async function saveToLibrary(
+  actor: Actor,
+  input: { filename: string | undefined; stored: StoredCreativeFile; folderId: number | null },
+) {
   const created = await prisma.mediaAsset.create({
-    data: mediaAssetCreateData({
-      orgId: auth.access.orgId,
-      userId: auth.access.userId,
-      file,
-      stored: result.stored,
-      folderId,
-    }),
+    data: mediaAssetCreateData({ orgId: actor.orgId, userId: actor.userId, ...input }),
     include: MEDIA_ASSET_INCLUDE,
   })
 
-  await auditFromCustomerUser(auth.access.userId, {
+  await auditFromCustomerUser(actor.userId, {
     action: "create",
     entity_type: "media_asset",
     entity_id: created.id,

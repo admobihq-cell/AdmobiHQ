@@ -250,6 +250,7 @@ function PanelSection({
         uri: asset.uri,
         name: fileNameFor(asset),
         mimeType: mimeTypeFor(asset),
+        sizeBytes: asset.fileSize ?? undefined,
       }
       const saved = await upload.mutateAsync(file).catch(() => null)
       // A warning means the file saved but may look soft on the panel — say

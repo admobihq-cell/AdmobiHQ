@@ -1,0 +1,28 @@
+meta {
+  name: Register direct upload
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{API_URL}}/v1/customer/media
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{customer_jwt}}
+}
+
+body:json {
+  {
+    "uploadId": "00000000-0000-4000-8000-000000000000",
+    "resourceType": "image",
+    "filename": "hero.png",
+    "folderId": null
+  }
+}
+
+docs {
+  Saves a file uploaded with a ticket from "Get a direct upload ticket". Size, type, dimensions and duration come from Cloudinary, not this body. `400` if the upload never arrived or breaks the rules (the stored file is deleted), `409` if it's already saved.
+}

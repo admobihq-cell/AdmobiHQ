@@ -44,7 +44,7 @@ const RANGE_TABS = new Set(["overview", "transactions"])
 
 const kes = (n: number) => `KES ${n.toLocaleString("en-KE", { maximumFractionDigits: 2 })}`
 
-export const TOP_UP_MIN_KES = 100
+export const TOP_UP_MIN_KES = 3
 export const TOP_UP_MAX_KES = 1_000_000
 const PRESETS = [5_000, 10_000, 25_000, 50_000]
 

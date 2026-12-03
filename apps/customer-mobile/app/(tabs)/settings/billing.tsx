@@ -49,7 +49,7 @@ type Transaction = {
 
 const TOPUP_PRESETS = [5000, 10000, 20000, 50000]
 
-const TOP_UP_MIN = 100
+const TOP_UP_MIN = 3
 const TOP_UP_MAX = 1_000_000
 const RECENT_COUNT = 5
 
@@ -439,7 +439,7 @@ export default function BillingSettingsScreen() {
               style={styles.input}
               value={topUpAmount}
               onChangeText={setTopUpAmount}
-              placeholder="Amount (KES 100 – 1,000,000)"
+              placeholder="Amount (KES 3 – 1,000,000)"
               placeholderTextColor={colors.mutedForeground}
               keyboardType="number-pad"
             />

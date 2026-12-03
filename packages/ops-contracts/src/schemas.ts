@@ -279,6 +279,33 @@ export const campaignCreativeAttachSchema = z.object({
   slot: campaignCreativeSlotSchema.default("all"),
 })
 
+/** Asks for a signed upload. Files go straight from the client to storage,
+ * because Vercel refuses a function request body over 4.5MB. The type and
+ * size are checked here so a bad file is refused before it's sent; the stored
+ * file is checked again when it's registered. Size is optional because a
+ * phone's picker doesn't always know it. */
+export const mediaUploadTicketRequestSchema = z.object({
+  contentType: z.string().min(1),
+  sizeBytes: z.number().int().nonnegative().optional(),
+})
+
+/** A file the client has finished uploading with a ticket. */
+export const directUploadSchema = z.object({
+  uploadId: z.string().uuid(),
+  resourceType: z.enum(["image", "video"]),
+  filename: z.string().max(255).optional(),
+})
+
+/** Registers a direct upload in the Media Library. */
+export const mediaAssetRegisterSchema = directUploadSchema.extend({
+  folderId: z.number().int().positive().nullable().optional(),
+})
+
+/** Registers a direct upload and attaches it to a campaign. */
+export const campaignCreativeUploadSchema = directUploadSchema.extend({
+  slot: campaignCreativeSlotSchema.default("all"),
+})
+
 export const MEDIA_ASSET_NAME_MAX = 120
 
 /** Rename a file, move it (`folderId` null takes it out of any folder), or both. */

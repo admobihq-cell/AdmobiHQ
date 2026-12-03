@@ -154,7 +154,7 @@ describe.skipIf(!databaseUrl)("checkout, top-up and status routes", { timeout: 3
   })
 
   it("top-up validates the amount and needs billing:write", async () => {
-    expect((await postTopUp({ amountKes: 99 })).status).toBe(400)
+    expect((await postTopUp({ amountKes: 2 })).status).toBe(400)
     expect((await postTopUp({ amountKes: 1_000_001 })).status).toBe(400)
     expect((await postTopUp({ amountKes: 150.5 })).status).toBe(400)
     const ok = await postTopUp({ amountKes: 5000 })

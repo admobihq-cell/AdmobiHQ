@@ -266,3 +266,14 @@ This supersedes the "Not built" line in the addendum above and §8's folder
 exclusion: the product name is now **Media Manager**, and folders and stars
 are built. Folders are org-shared and one level deep; a file sits in at most
 one, and deleting a folder keeps its files. Stars are per person.
+
+## Addendum — 2026-12-03 (direct uploads)
+
+The multipart uploads in §5 broke in production for any file over 4.5 MB:
+Vercel refuses a larger function request body with a `413` that has no CORS
+headers, so the browser reported a CORS error and only the small files in a
+batch arrived. The apps now get a signed ticket from
+`POST /v1/customer/media/uploads`, send the file straight to Cloudinary, and
+register it with JSON on `POST /v1/customer/media` or the campaign creatives
+route. The API reads the stored file back from Cloudinary before saving it.
+The multipart bodies still work, for older app builds.

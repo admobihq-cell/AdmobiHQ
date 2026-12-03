@@ -217,6 +217,7 @@ const NOTES: Record<string, string> = {
   "/v1/customer/reports/campaigns/[id]": "Full report for one campaign",
   "/v1/customer/reports/campaigns/[id]/pdf": "Campaign report PDF",
   "/v1/customer/media": "List Media Manager files and upload one",
+  "/v1/customer/media/uploads": "Sign a direct upload of a new file to storage",
   "/v1/customer/media/[id]": "Rename, move or delete a Media Manager file",
   "/v1/customer/media/[id]/file": "Stream a Media Manager file",
   "/v1/customer/media/[id]/star": "Star or unstar a Media Manager file",

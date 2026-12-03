@@ -577,3 +577,7 @@ export async function reconcileProcessingTransfers(olderThanHours = 24): Promise
 3. Confirm Manual Payouts and OTP-off on live.
 4. Make one live KES 10 payment and refund it. Make one live KES 10 transfer to an ops phone.
 5. Watch the first nightly cron run in Vercel logs.
+
+## Addendum (2026-12-03)
+
+The top-up minimum dropped from KES 100 to KES 3, Paystack's KES transaction minimum, in the API (`POST /v1/customer/payments/top-up`), customer web and customer mobile.
