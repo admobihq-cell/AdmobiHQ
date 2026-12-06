@@ -58,8 +58,10 @@ const BATCH_SIZE = 100 // Resend's batch endpoint limit
  */
 export async function sendEmailBatch(
   messages: { to: string; subject: string; html: string }[],
-  options: { replyTo?: string } = {},
+  options: { replyTo?: string; pauseMs?: number } = {},
 ): Promise<{ sent: number; failed: number }> {
+  const pauseMs = options.pauseMs ?? 600
+  const sleep = (ms: number) => (ms > 0 ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve())
   let sent = 0
   let failed = 0
   for (let i = 0; i < messages.length; i += BATCH_SIZE) {
@@ -82,14 +84,22 @@ export async function sendEmailBatch(
       continue
     }
     try {
-      const res = await fetch("https://api.resend.com/emails/batch", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${process.env.resend_api_key}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
-      })
+      const post = () =>
+        fetch("https://api.resend.com/emails/batch", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${process.env.resend_api_key}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(payload),
+        })
+      let res = await post()
+      if (res.status === 429) {
+        // Resend rate limit: honour retry-after once (capped), then give up on this chunk.
+        const wait = Math.min(Number(res.headers?.get("retry-after")) || 1, 10) * 1000
+        await sleep(pauseMs === 0 ? 0 : wait)
+        res = await post()
+      }
       if (!res.ok) throw new Error(`Resend batch error: ${await res.text()}`)
       sent += payload.length
       failed += chunk.length - payload.length
@@ -97,6 +107,7 @@ export async function sendEmailBatch(
       console.error("[Email] Batch send failed:", error)
       failed += chunk.length
     }
+    if (i + BATCH_SIZE < messages.length) await sleep(pauseMs)
   }
   return { sent, failed }
 }

@@ -43,7 +43,7 @@ describe("sending", () => {
 
   it("sends 250 messages as three batch calls with reply-to", async () => {
     fetchMock.mockResolvedValue({ ok: true, text: async () => "" })
-    const result = await sendEmailBatch(messages(250), { replyTo: "support@admobihq.com" })
+    const result = await sendEmailBatch(messages(250), { replyTo: "support@admobihq.com", pauseMs: 0 })
 
     expect(result).toEqual({ sent: 250, failed: 0 })
     expect(fetchMock).toHaveBeenCalledTimes(3)
@@ -60,13 +60,27 @@ describe("sending", () => {
       .mockResolvedValueOnce({ ok: true, text: async () => "" })
       .mockResolvedValueOnce({ ok: false, text: async () => "boom" })
       .mockResolvedValueOnce({ ok: true, text: async () => "" })
-    const result = await sendEmailBatch(messages(250))
+    const result = await sendEmailBatch(messages(250), { pauseMs: 0 })
     expect(result).toEqual({ sent: 150, failed: 100 })
   })
 
   it("counts a thrown request as failed", async () => {
     fetchMock.mockRejectedValue(new Error("network"))
-    expect(await sendEmailBatch(messages(3))).toEqual({ sent: 0, failed: 3 })
+    expect(await sendEmailBatch(messages(3), { pauseMs: 0 })).toEqual({ sent: 0, failed: 3 })
+  })
+
+  it("retries a rate-limited chunk once and then counts it as sent", async () => {
+    fetchMock
+      .mockResolvedValueOnce({ ok: false, status: 429, headers: { get: () => "0" }, text: async () => "slow down" })
+      .mockResolvedValueOnce({ ok: true, status: 200, headers: { get: () => null }, text: async () => "" })
+    expect(await sendEmailBatch(messages(5), { pauseMs: 0 })).toEqual({ sent: 5, failed: 0 })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it("gives up after one retry when Resend keeps rate limiting", async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 429, headers: { get: () => "0" }, text: async () => "slow down" })
+    expect(await sendEmailBatch(messages(5), { pauseMs: 0 })).toEqual({ sent: 0, failed: 5 })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
   it("passes replyTo through sendEmail as reply_to", async () => {
