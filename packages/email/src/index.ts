@@ -1,2 +1,7 @@
 export { emailColors, emailFonts, emailStyles, emailType } from "./theme"
 export type { StatusTone } from "./theme"
+export { CTAButton } from "./blocks/CTAButton"
+export { EmailLayout } from "./blocks/EmailLayout"
+export { Footer } from "./blocks/Footer"
+export { Hero } from "./blocks/Hero"
+export { StatusPill } from "./blocks/StatusPill"

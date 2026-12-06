@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "packages/email/src/blocks/core.test.tsx"
+        ],
+        "createdAt": "2026-12-06T13:40:16.574Z",
+        "reason": "false positive: line 81 is a regex string matching <img alt=...> inside a test assertion, not an image element (agent judgment, not user-confirmed)"
+      }
+    ]
+  }
+}
