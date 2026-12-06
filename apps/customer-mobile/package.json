@@ -29,13 +29,13 @@
     "update:production": "npx eas-cli update --channel production --environment production --non-interactive --auto && node ../../scripts/notify-app-update.mjs"
   },
   "dependencies": {
-    "@clerk/clerk-expo": "^2.19.42",
+    "@clerk/clerk-expo": "^2.20.0",
     "@maplibre/maplibre-react-native": "^10.4.2",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@sentry/react-native": "~7.2.0",
-    "@tanstack/query-sync-storage-persister": "^5.102.3",
-    "@tanstack/react-query": "^5.101.4",
-    "@tanstack/react-query-persist-client": "^5.102.3",
+    "@tanstack/query-sync-storage-persister": "^5.108.4",
+    "@tanstack/react-query": "^5.108.4",
+    "@tanstack/react-query-persist-client": "^5.108.4",
     "@workspace/geo": "*",
     "@workspace/ops-contracts": "*",
     "expo": "~54.0.36",
