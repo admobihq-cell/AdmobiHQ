@@ -1,16 +1,19 @@
 import { Prisma } from "@prisma/client"
 import { NextResponse } from "next/server"
+import type { z } from "zod"
 
 import {
   campaignCreativeAttachSchema,
   campaignCreativeSlotSchema,
+  campaignCreativeUploadSchema,
   checkCreativeForFormat,
   specsForFormat,
   type CampaignFormat,
+  type CreativeSlot,
 } from "@workspace/ops-contracts"
 
 import { auditFromCustomerUser } from "@/lib/audit"
-import { jsonError, parseId, parseJsonBody, requireCustomerPermissionAccess } from "@/lib/api-utils"
+import { jsonError, parseId, requireCustomerPermissionAccess } from "@/lib/api-utils"
 import {
   MAX_CREATIVES_PER_CAMPAIGN,
   destroyCampaignCreative,
@@ -22,9 +25,11 @@ import {
   type CampaignWithCreatives,
 } from "@/lib/campaigns/campaign-store"
 import {
+  claimDirectUpload,
   getOwnedMediaAsset,
   mediaAssetCreateData,
   storeCreativeFile,
+  type StoredCreativeFile,
 } from "@/lib/campaigns/media-asset-store"
 import { prisma } from "@/lib/prisma"
 
@@ -54,11 +59,14 @@ function formatMismatch(format: CampaignFormat, message: string | undefined) {
 }
 
 /**
- * Two ways to add creative to a campaign, one endpoint:
- *  - multipart `file`: upload a new file (it also lands in the Media Library)
+ * Three ways to add creative to a campaign, one endpoint:
  *  - JSON `{ mediaAssetId }`: attach a file already in the library
- * Either way the file is checked against this campaign's panel before it is
- * attached.
+ *  - JSON `{ uploadId, resourceType, filename }`: a new file the client
+ *    uploaded with a ticket from POST /v1/customer/media/uploads
+ *  - multipart `file`: the file itself, for app builds that predate tickets.
+ *    Vercel refuses anything over 4.5MB before this route runs.
+ * A new file also lands in the Media Library. Every file is checked against
+ * this campaign's panel before it is attached.
  */
 export async function POST(req: Request, { params }: Params) {
   const auth = await requireCustomerPermissionAccess("creatives:write")
@@ -77,14 +85,22 @@ export async function POST(req: Request, { params }: Params) {
   }
 
   const isJson = req.headers.get("content-type")?.includes("application/json") ?? false
-  return isJson
-    ? attachFromLibrary(req, campaign, auth.access)
-    : uploadInline(req, campaign, auth.access)
+  if (!isJson) return uploadInline(req, campaign, auth.access)
+
+  const body: unknown = await req.json().catch(() => undefined)
+  if (body === undefined) return jsonError("Invalid JSON", 400)
+  return typeof body === "object" && body !== null && "uploadId" in body
+    ? attachDirectUpload(body, campaign, auth.access)
+    : attachFromLibrary(body, campaign, auth.access)
 }
 
-async function attachFromLibrary(req: Request, campaign: CampaignWithCreatives, actor: Actor) {
-  const parsed = await parseJsonBody(req, campaignCreativeAttachSchema)
-  if ("error" in parsed) return parsed.error
+function validationError(error: z.ZodError) {
+  return jsonError("Validation failed", 400, error.flatten())
+}
+
+async function attachFromLibrary(body: unknown, campaign: CampaignWithCreatives, actor: Actor) {
+  const parsed = campaignCreativeAttachSchema.safeParse(body)
+  if (!parsed.success) return validationError(parsed.error)
 
   const asset = await getOwnedMediaAsset(actor.orgId, parsed.data.mediaAssetId)
   if (!asset) return jsonError("That file isn't in your Media Manager", 404)
@@ -131,8 +147,29 @@ async function uploadInline(req: Request, campaign: CampaignWithCreatives, actor
 
   const result = await storeCreativeFile(actor.orgId, file)
   if (result.error) return result.error
-  const { stored } = result
+  return attachNewFile(campaign, actor, {
+    stored: result.stored,
+    filename: file.name,
+    slot: slotParsed.data,
+  })
+}
 
+async function attachDirectUpload(body: unknown, campaign: CampaignWithCreatives, actor: Actor) {
+  const parsed = campaignCreativeUploadSchema.safeParse(body)
+  if (!parsed.success) return validationError(parsed.error)
+  const { slot, ...upload } = parsed.data
+
+  const result = await claimDirectUpload(actor.orgId, upload)
+  if (result.error) return result.error
+  return attachNewFile(campaign, actor, { stored: result.stored, filename: upload.filename, slot })
+}
+
+async function attachNewFile(
+  campaign: CampaignWithCreatives,
+  actor: Actor,
+  input: { stored: StoredCreativeFile; filename: string | undefined; slot: CreativeSlot },
+) {
+  const { stored, filename, slot } = input
   const format = campaign.format as CampaignFormat
   const check = checkAgainstFormat(format, stored.uploaded.width, stored.uploaded.height)
   if (!check.ok) {
@@ -145,11 +182,11 @@ async function uploadInline(req: Request, campaign: CampaignWithCreatives, actor
   const created = await prisma.campaignCreative.create({
     data: {
       campaign: { connect: { id: campaign.id } },
-      slot: slotParsed.data,
+      slot,
       // Every upload lands in the org's Media Library, so it can be reused on
       // another campaign without uploading it again.
       media_asset: {
-        create: mediaAssetCreateData({ orgId: actor.orgId, userId: actor.userId, file, stored }),
+        create: mediaAssetCreateData({ orgId: actor.orgId, userId: actor.userId, filename, stored }),
       },
     },
     include: { media_asset: true },

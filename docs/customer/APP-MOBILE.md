@@ -90,8 +90,10 @@ same query the Wallet screen uses; without `billing:read` it shows a dash. Its
 "N campaigns live" line is counted off the campaign feed.
 
 **Wallet** (`/settings/billing`) is API-backed: available balance, committed
-("held for campaigns"), spend by campaign over 30 days and the latest ledger
-rows (90 days). **Top up** (`billing:write`) opens Paystack hosted checkout in
+("held for campaigns"), a **Where your money is** list (the same all-time
+breakdown as web billing: paid in, refunded to you, spent, adjustments, balance,
+held, available), spend by campaign over 30 days and the latest ledger rows
+(90 days). **Top up** (`billing:write`) opens Paystack hosted checkout in
 the in-app browser (`expo-web-browser`); when the browser closes the app polls
 `GET /v1/customer/payments/:reference` every 3 s for up to 2 minutes. The old
 on-device balance and auto-reload are gone (saved cards are out of scope).
@@ -99,7 +101,15 @@ Refund requests are made from Finance & Billing on the web.
 
 **Pay at submission.** If submitting a campaign returns `402` with `dueKes`, the
 wizard asks to "Pay KES {due} and submit", opens checkout the same way, and on
-success the server has already funded and submitted the campaign.
+success the server has already funded and submitted the campaign. When the
+balance is below zero, `dueKes` includes what the account owes and the confirm
+says so (from `owedKes` on the same 402).
+
+**Delete and withdraw.** The campaign screen offers **Delete draft** on drafts
+(`campaigns:write`) and **Withdraw** on a campaign that hasn't run yet
+(`campaigns:submit`; rule `canWithdrawCampaign` in `@workspace/ops-contracts`,
+same as web and the API), each behind a confirm. Withdrawing returns the
+unspent budget to the available balance. Details in [APP.md](APP.md).
 
 ---
 
@@ -110,6 +120,8 @@ API-backed against `/v1/customer/campaigns` (same contracts as customer-web):
 - **List / detail / calendar** — real data; status badges include derived flight phase (`scheduled` / `live` / `completed`).
 - **Create / edit** — full-screen four-step wizard at `/campaigns/new` (resume with `id` param). Creative picker uses `expo-image-picker` for images **and** video; formats are PNG/JPG/GIF/MP4 only (from `CREATIVE_SPECS` in `@workspace/ops-contracts`). No toast library — inline banners (`ApiErrorBanner` pattern).
 - **Review banner** — shows ops `review_reason` verbatim when status is `changes_requested` or `rejected`.
+- **Multi-select brief** — Markets and Objectives are toggle chips (several can be on), stored as `", "`-joined lists with the first as primary; same contract as web, see `docs/customer/APP.md`.
+- **Wizard header + creative sections** — the step header (a labelled bar per step and "Step N of 4 · name") is rendered *above* the `ScrollView`, so it stays pinned while a long step scrolls. The creative step mirrors web: one section per panel (taxi top 3:1, bike box 1:1) with its own add button, checked against that panel's spec (`checkCreativeDimensions`), grouped by `creativesForPanel`; unfitting files get a "Doesn't fit this campaign" section. *Skip to review* is allowed without art; *Submit for review* is disabled until `missingPanels` is empty. Thumbnails use `resizeMode="contain"` so a 3:1 banner isn't cropped.
 - **Budget estimator** — the wizard's budget step prices the flight with
   `calculateCampaignEstimate()` from `@workspace/ops-contracts`, the same rate
   card the website and customer-web use. The layout is native (no component

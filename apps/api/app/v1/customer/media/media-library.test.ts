@@ -11,6 +11,8 @@ const databaseUrl = testDatabaseUrl()
 const USER = `media-adv-${Date.now()}`
 let actingOrgId = 0
 let actingUserId = USER
+let actingIsOwner = true
+let actingPermissions = new Set<string>()
 
 vi.mock("@/lib/api-utils", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api-utils")>("@/lib/api-utils")
@@ -18,6 +20,14 @@ vi.mock("@/lib/api-utils", async () => {
     ...actual,
     requireCustomerPermissionAccess: vi.fn(async () => ({
       access: { userId: actingUserId, orgId: actingOrgId, isOwner: true, permissions: new Set() },
+    })),
+    requireCustomerAccess: vi.fn(async () => ({
+      access: {
+        userId: actingUserId,
+        orgId: actingOrgId,
+        isOwner: actingIsOwner,
+        permissions: actingPermissions,
+      },
     })),
     requireOpsPermissionAccess: vi.fn(async () => ({
       access: { userId: "ops_1", email: "ops@admobihq.com" },
@@ -44,7 +54,15 @@ vi.mock("@/lib/customer/customer-clerk", () => ({
 let nextDims: { width: number | null; height: number | null } = { width: 960, height: 320 }
 let uploadFails = false
 const destroyPrivateAsset = vi.fn()
+// What Cloudinary holds after a direct upload, keyed by public_id.
+type StoredDetails = import("@/lib/storage/private-media").StoredAssetDetails
+const directlyStored = new Map<string, StoredDetails>()
 vi.mock("@/lib/storage/private-media", () => ({
+  signPrivateUpload: (publicId: string, resourceType: string, formats: readonly string[]) => ({
+    uploadUrl: `https://upload.test/${resourceType}/upload`,
+    fields: { public_id: publicId, allowed_formats: formats.join(","), signature: "sig" },
+  }),
+  getPrivateAssetDetails: async (publicId: string) => directlyStored.get(publicId) ?? null,
   uploadPrivateAsset: async (file: File, publicId: string) => {
     if (uploadFails) throw new Error("cloudinary down")
     return {
@@ -148,6 +166,33 @@ async function listIds(query: string): Promise<number[]> {
   return (await listItems(query)).map((item) => item.id)
 }
 
+async function requestTicket(body: unknown) {
+  const { POST } = await import("./uploads/route")
+  return POST(json(body))
+}
+
+/** Gets a ticket and plays the client's part: the file "lands" in Cloudinary
+ * as `stored` describes. Returns the registration body. */
+async function directUpload(stored: Partial<StoredDetails> = {}, contentType = "image/png") {
+  const res = await requestTicket({ contentType, sizeBytes: 1000 })
+  expect(res.status).toBe(201)
+  const ticket = await res.json()
+  directlyStored.set(ticket.fields.public_id, {
+    format: "png",
+    sizeBytes: 1000,
+    width: nextDims.width,
+    height: nextDims.height,
+    durationSeconds: null,
+    ...stored,
+  })
+  return { uploadId: ticket.uploadId as string, resourceType: ticket.resourceType, filename: "direct.png" }
+}
+
+async function registerInLibrary(body: unknown) {
+  const { POST } = await import("./route")
+  return POST(json(body))
+}
+
 async function attach(campaignId: number, mediaAssetId: number) {
   const { POST } = await import("../campaigns/[id]/creatives/route")
   return POST(json({ mediaAssetId }), idParams(campaignId))
@@ -164,6 +209,8 @@ describe.skipIf(!databaseUrl)("media library", () => {
   beforeEach(() => {
     actingOrgId = orgId
     actingUserId = USER
+    actingIsOwner = true
+    actingPermissions = new Set()
     nextDims = { width: 960, height: 320 }
     uploadFails = false
     destroyPrivateAsset.mockClear()
@@ -254,15 +301,14 @@ describe.skipIf(!databaseUrl)("media library", () => {
       expect(body.cloudinary_public_id).toBeUndefined()
     }, 30_000)
 
-    it("refuses a format the panel can't play, an empty file, and a non-form body", async () => {
+    it("refuses a format the panel can't play, an empty file, and a body that is neither", async () => {
       const webp = new File([new Uint8Array(16)], "x.webp", { type: "image/webp" })
       expect((await uploadToLibrary(webp)).status).toBe(400)
       expect((await uploadToLibrary(png("empty.png", 0))).status).toBe(400)
 
-      const { POST } = await import("./route")
-      const res = await POST(json({ file: "nope" }))
+      const res = await registerInLibrary({ file: "nope" })
       expect(res.status).toBe(400)
-      expect((await res.json()).error).toBe("Missing file")
+      expect((await res.json()).error).toBe("Validation failed")
     }, 30_000)
 
     it("answers 502 and stores nothing when the upload itself fails", async () => {
@@ -679,6 +725,93 @@ describe.skipIf(!databaseUrl)("media library", () => {
       actingOrgId = solo.id
       await uploadToLibrary(png("only-thing-here.png"))
       expect(await isUntouchedSoloOrg(solo.id, true)).toBe(false)
+    }, 30_000)
+  })
+
+  describe("direct uploads", () => {
+    it("signs a ticket into this org's folder, limited to the panel's formats", async () => {
+      const res = await requestTicket({ contentType: "video/mp4", sizeBytes: 30 * 1024 * 1024 })
+      expect(res.status).toBe(201)
+      const ticket = await res.json()
+      expect(ticket.resourceType).toBe("video")
+      expect(ticket.uploadUrl).toBe("https://upload.test/video/upload")
+      expect(ticket.fields.public_id).toBe(`media/${orgId}/${ticket.uploadId}`)
+      expect(ticket.fields.allowed_formats).toBe("mp4")
+    })
+
+    it("refuses a ticket for a format the panel can't play, an empty file, or an oversized one", async () => {
+      expect((await requestTicket({ contentType: "image/webp", sizeBytes: 10 })).status).toBe(400)
+      expect((await requestTicket({ contentType: "image/png", sizeBytes: 0 })).status).toBe(400)
+      const big = await requestTicket({ contentType: "image/png", sizeBytes: 51 * 1024 * 1024 })
+      expect(big.status).toBe(400)
+      expect((await big.json()).error).toBe("Creative must be under 50MB")
+      // A phone's picker doesn't always know the size; the stored size is checked later.
+      expect((await requestTicket({ contentType: "image/png" })).status).toBe(201)
+    })
+
+    it("needs media:write or creatives:write for a ticket", async () => {
+      actingIsOwner = false
+      expect((await requestTicket({ contentType: "image/png" })).status).toBe(403)
+      actingPermissions = new Set(["creatives:write"])
+      expect((await requestTicket({ contentType: "image/png" })).status).toBe(201)
+    })
+
+    it("saves what storage reports, not what the client claims, and only once", async () => {
+      const upload = await directUpload({ format: "jpg", sizeBytes: 12_000_000 })
+      const res = await registerInLibrary({ ...upload, filename: "big-hero.jpg" })
+      expect(res.status).toBe(201)
+      const body = await res.json()
+      expect(body).toMatchObject({
+        name: "big-hero.jpg",
+        content_type: "image/jpeg",
+        size_bytes: 12_000_000,
+        width: 960,
+        height: 320,
+      })
+
+      expect((await registerInLibrary(upload)).status).toBe(409)
+    }, 30_000)
+
+    it("deletes a stored file that breaks the rules, and keeps nothing", async () => {
+      const before = await prisma.mediaAsset.count({ where: { org_id: orgId } })
+
+      const webp = await directUpload({ format: "webp" })
+      expect((await registerInLibrary(webp)).status).toBe(400)
+      const huge = await directUpload({ sizeBytes: 60 * 1024 * 1024 })
+      expect((await registerInLibrary(huge)).status).toBe(400)
+
+      expect(destroyPrivateAsset).toHaveBeenCalledTimes(2)
+      expect(await prisma.mediaAsset.count({ where: { org_id: orgId } })).toBe(before)
+    }, 30_000)
+
+    it("can't claim an upload that never arrived, or another org's", async () => {
+      const ticket = await (await requestTicket({ contentType: "image/png" })).json()
+      expect(
+        (await registerInLibrary({ uploadId: ticket.uploadId, resourceType: "image" })).status,
+      ).toBe(400)
+
+      const theirs = await directUpload()
+      actingOrgId = otherOrgId
+      expect((await registerInLibrary(theirs)).status).toBe(400)
+    }, 30_000)
+
+    it("attaches a direct upload to a campaign, and rolls back a wrong-shaped one", async () => {
+      const campaign = await createCampaign()
+      const { POST } = await import("../campaigns/[id]/creatives/route")
+
+      const res = await POST(json(await directUpload()), idParams(campaign.id))
+      expect(res.status).toBe(201)
+      const creative = await res.json()
+      expect(creative.name).toBe("direct.png")
+      const asset = await prisma.mediaAsset.findUnique({ where: { id: creative.media_asset_id } })
+      expect(asset?.org_id).toBe(orgId)
+
+      const before = await prisma.mediaAsset.count({ where: { org_id: orgId } })
+      nextDims = { width: 400, height: 300 }
+      const wrong = await POST(json(await directUpload()), idParams(campaign.id))
+      expect(wrong.status).toBe(400)
+      expect(destroyPrivateAsset).toHaveBeenCalledTimes(1)
+      expect(await prisma.mediaAsset.count({ where: { org_id: orgId } })).toBe(before)
     }, 30_000)
   })
 })

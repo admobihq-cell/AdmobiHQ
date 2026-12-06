@@ -35,6 +35,7 @@ import {
   VEHICLE_TYPES,
   VEHICLES_ACTIVE,
   WAITLIST_PERSONA,
+  splitCampaignList,
 } from "./enums"
 import { SPEND_CATEGORIES, WALLET_TRANSACTION_KINDS } from "./analytics"
 import { CREATIVE_SLOTS } from "./creative-specs"
@@ -190,7 +191,21 @@ const dayIsoSchema = z
 
 const campaignFieldsSchema = z.object({
   name: z.string().trim().min(1).max(120),
-  objective: z.enum(CAMPAIGN_OBJECTIVES).optional(),
+  // One or more objectives, ", "-joined (see splitCampaignList). Every entry
+  // must be a known objective so the spend report can't grow junk buckets.
+  objective: z
+    .string()
+    .trim()
+    .max(120)
+    .refine(
+      (value) =>
+        splitCampaignList(value).length > 0 &&
+        splitCampaignList(value).every((item) =>
+          (CAMPAIGN_OBJECTIVES as readonly string[]).includes(item),
+        ),
+      "Pick from the listed objectives",
+    )
+    .optional(),
   market: z.string().trim().min(1).max(120).optional(),
   corridors: z.string().trim().max(2000).optional(),
   format: z.enum(CAMPAIGN_FORMATS).optional(),
@@ -261,6 +276,33 @@ export const campaignCreativeSlotSchema = z.enum(CREATIVE_SLOTS)
 /** Attaches a file already in the Media Library to a campaign. */
 export const campaignCreativeAttachSchema = z.object({
   mediaAssetId: z.number().int().positive(),
+  slot: campaignCreativeSlotSchema.default("all"),
+})
+
+/** Asks for a signed upload. Files go straight from the client to storage,
+ * because Vercel refuses a function request body over 4.5MB. The type and
+ * size are checked here so a bad file is refused before it's sent; the stored
+ * file is checked again when it's registered. Size is optional because a
+ * phone's picker doesn't always know it. */
+export const mediaUploadTicketRequestSchema = z.object({
+  contentType: z.string().min(1),
+  sizeBytes: z.number().int().nonnegative().optional(),
+})
+
+/** A file the client has finished uploading with a ticket. */
+export const directUploadSchema = z.object({
+  uploadId: z.string().uuid(),
+  resourceType: z.enum(["image", "video"]),
+  filename: z.string().max(255).optional(),
+})
+
+/** Registers a direct upload in the Media Library. */
+export const mediaAssetRegisterSchema = directUploadSchema.extend({
+  folderId: z.number().int().positive().nullable().optional(),
+})
+
+/** Registers a direct upload and attaches it to a campaign. */
+export const campaignCreativeUploadSchema = directUploadSchema.extend({
   slot: campaignCreativeSlotSchema.default("all"),
 })
 

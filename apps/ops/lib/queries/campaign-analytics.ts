@@ -4,8 +4,9 @@ import type { DateRangeKey } from "@workspace/ops-contracts"
 import { queryDelivery, queryInventory, queryPipeline } from "@workspace/ops-queries"
 
 import { getPgPool } from "@/lib/pg"
+import { OPS_LIVE_TAG } from "@/lib/queries/live-tag"
 
-const CACHE = { revalidate: 300 }
+const CACHE = { revalidate: 300, tags: [OPS_LIVE_TAG] }
 const variant = (includeMoney: boolean) => (includeMoney ? "money" : "no-money")
 
 export const getPipeline = (range: DateRangeKey, includeMoney: boolean) =>

@@ -46,7 +46,9 @@ export type FinanceOverviewDto = {
   hasLedgerRows: boolean
   moneyInOut: { period: string; inKes: number; outKes: number }[]
   revenueByCategory: NamedValue[]
-  revenueByMarket: NamedValue[]
+  revenueByMarket: NamedValue[]
+  /** Revenue and top-ups per day (per month past 120 days) across the window, gaps filled with 0. */
+  trend: { granularity: "day" | "month"; points: { day: string; revenue: number; moneyIn: number }[] }
 }
 
 export type LedgerRowDto = {

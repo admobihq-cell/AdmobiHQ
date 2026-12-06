@@ -192,6 +192,15 @@ export type MediaAssetDto = {
   campaigns: { id: number; name: string }[]
 }
 
+/** A signed upload: POST `fields` plus the file (as `file`, last) to
+ * `uploadUrl`, then register `uploadId` with the API. */
+export type MediaUploadTicketDto = {
+  uploadId: string
+  resourceType: "image" | "video"
+  uploadUrl: string
+  fields: Record<string, string>
+}
+
 /** A folder in an org's Media Manager, with what's in it. */
 export type MediaFolderDto = {
   id: number

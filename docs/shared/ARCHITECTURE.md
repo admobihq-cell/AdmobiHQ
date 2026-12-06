@@ -148,6 +148,8 @@ Clients use [`@workspace/ops-api-client`](../../packages/ops-api-client/src/inde
 
 Email (Resend) runs in the API app after public form POSTs. Full reference: [API.md](../api/API.md).
 
+**Live updates.** The API publishes small "this changed" events (topic and ids only) to Upstash Redis pub/sub, and the advertiser and ops web apps hold an SSE stream (`/v1/customer/live`, `/v1/ops/live`) that triggers a refetch plus a toast. It is deliberately not polling: Neon (free plan) bills compute wake time, and polling more often than every 5 minutes, or holding a LISTEN connection, would keep it awake whenever a tab is open. See [API.md](../api/API.md#live-updates-sse).
+
 ### 4.4 Components
 
 [`apps/web/components/`](../../apps/web/components) contains the app-specific UI. The two important subdirectories:
@@ -274,7 +276,7 @@ Every form follows the same pattern:
 
 Forms live in the page files themselves: [`drivers/page.tsx`](../../apps/web/app/(marketing)/drivers/page.tsx), [`partner-fleet/page.tsx`](../../apps/web/app/(marketing)/partner-fleet/page.tsx), [`start-campaign/page.tsx`](../../apps/web/app/(marketing)/start-campaign/page.tsx), [`media-kit/page.tsx`](../../apps/web/app/(marketing)/media-kit/page.tsx), plus the waitlist form inline in [`get-started-section.tsx`](../../apps/web/components/landing/get-started-section.tsx).
 
-The `zod` version is pinned to `3.25.76` via a workspace-root [package.json](../../package.json) `overrides` block, so every transitive dependency uses the same Zod.
+Zod 4 is set in a workspace-root [package.json](../../package.json) `overrides` block and declared as a root dev dependency, so the workspaces share one Zod. npm keeps nested copies for `shadcn` (Zod 3) and `@vercel/cli-config`, both CLI tooling.
 
 ## 8. Build, dev, lint, typecheck
 

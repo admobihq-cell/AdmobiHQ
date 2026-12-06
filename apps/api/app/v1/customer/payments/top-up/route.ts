@@ -5,7 +5,7 @@ import { jsonError, parseJsonBody, requireCustomerPermissionAccess } from "@/lib
 import { checkoutErrorResponse } from "@/lib/payments/checkout-errors"
 import { payerEmail, startCheckout } from "@/lib/payments/start-checkout"
 
-const topUpSchema = z.object({ amountKes: z.number().int().min(100).max(1_000_000) })
+const topUpSchema = z.object({ amountKes: z.number().int().min(3).max(1_000_000) })
 
 /** Standalone balance top-up through Paystack (spec §5.2). */
 export async function POST(req: Request) {

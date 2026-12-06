@@ -83,7 +83,7 @@ Collections (`apps/web/collections/`, Postgres schema `cms`): **BlogPosts**, **H
 
 **39 pages.** Sign-in/sign-up (Clerk), then a dashboard shell: Home, Overview (stats, action queue, quick links), four more **Dashboards** (Campaigns, Advertisers, Fleet, Support & safety), Map (simulated demo fleet with H3 markets — see [OPS-ADMIN.md](../ops/OPS-ADMIN.md#network-map-demo-fleet)), Leads, Fleet, Drivers, Waitlist, Media Kit, Driver Applications (+ detail/review), **Campaigns** (+ detail/review), **Advertiser orgs** (+ detail), **SOS** (+ incident), Announcements, Support (+ thread detail), Finances (five tabs, with manual ledger entry), Activity (audit feed), Content (links to Payload admin), Team, Team Roles, Users (+ Customers, Admins), Settings (+ Flags, **Integrations** ledger, Tour).
 
-**Notifications** is a permission-filtered "attention queue" that aggregates open review work (submitted driver applications, live support cases) and new public-form submissions client-side from existing ops-API endpoints, with a per-browser "triaged" flag. The header bell shares it, and it is not linked in the sidebar.
+**Notifications** is a permission-filtered "attention queue" that aggregates open review work (submitted driver applications, live support cases) and new public-form submissions client-side from existing ops-API endpoints, with a per-browser "triaged" flag. The header bell shares it, and it is not linked in the sidebar. The bell's dropdown (`NotificationPeek` in `@workspace/ui`, shared with customer-web and driver-web) shows a card per item with All / Unread / Urgent tabs; items can carry an `icon` and up to two inline `actions`, which ops uses for its next steps (SOS: Respond and Call driver; driver application: Review application; support: Open case; campaign lead: View leads and Email; fleet partner: View partners).
 
 Status: all real. Finances reads the wallet ledger, payouts and the integrations list; Refund, New payout run / Disburse, the live Paystack balance and a needs-attention list are real. The dashboards read the same tables the advertiser app does; with no data they show honest empty states, and the dev database is filled with clearly marked demo rows by `npm run seed:demo -w api` (never prod). List pages export selected rows as CSV, XLSX, or PDF.
 
@@ -162,6 +162,8 @@ Every third-party service actually wired into the code — confirmed by reading 
 `apps/api/lib/storage/private-media.ts` wraps the `cloudinary` v2 SDK for **authenticated** (private) assets — images and video. Three thin wrappers sit on it: `lib/driver/driver-document-storage.ts` (image-only), `lib/campaigns/campaign-creative-storage.ts` (PNG/JPG/GIF/MP4), and `lib/safety/incident-photo-storage.ts`. Bytes reach clients only through authenticated `/file` proxy routes. Callers: `apps/api/app/v1/driver/documents/*`, `driver-applications/*`, `customer/campaigns/*/creatives/*`, `campaigns/*/creatives/*/file`, `driver/sos/[id]/photos`, `safety-incidents/*/photos/*/file`.
 
 `apps/api/app/v1/customer/media/*` calls it too. Campaign creatives are org-owned `MediaAsset` rows stored under `media/{orgId}/…`; files uploaded before the Media Library keep their `campaign-creatives/{campaignId}/…` ids.
+
+Creatives don't pass through the API: Vercel refuses a function request body over 4.5 MB, and creatives go up to 50 MB. The customer web and mobile apps get a signed ticket from `POST /v1/customer/media/uploads` (`signPrivateUpload`), upload straight to Cloudinary, then register the `uploadId` with `POST /v1/customer/media` or `POST /v1/customer/campaigns/[id]/creatives`. Registration reads the stored file back through the Admin API (`getPrivateAssetDetails`, one rate-limited call per upload) and deletes it if it breaks the rules. A ticket that is never registered leaves an orphan in Cloudinary, which is harmless: nothing can fetch it without a signed URL minted from our database.
 
 *Announcement images shipped on Vercel Blob as [ANNOUNCEMENT-IMAGES-PLAN.md](../web/ANNOUNCEMENT-IMAGES-PLAN.md) proposed. Cloudinary was added for private documents and later extended to campaign creatives and incident photos.*
 
@@ -277,7 +279,7 @@ Anonymous, email-based access without requiring sign-in. A random 24-byte token 
 
 ### Stack versions confirmed
 
-TanStack Query v5, react-hook-form v7 + `@hookform/resolvers` (Zod bridge), Zod `3.25.76` (pinned via root `package.json` overrides), Prisma Client 7 (`@prisma/adapter-pg` driver-adapter mode — no bundled query-engine binary), Next.js 16.
+TanStack Query v5, react-hook-form v7 + `@hookform/resolvers` (Zod bridge), Zod 4 (set via root `package.json` overrides), Prisma Client 7 (`@prisma/adapter-pg` driver-adapter mode — no bundled query-engine binary), Next.js 16.
 
 ---
 

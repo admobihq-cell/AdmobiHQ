@@ -56,6 +56,14 @@ function uploadBuffer(buffer: Buffer, options: UploadApiOptions): Promise<Upload
   })
 }
 
+// Accounts on Cloudinary's newer "Dynamic Folder Mode" only nest an asset
+// under the Media Library folder tree if asset_folder is set explicitly —
+// slashes in public_id alone (the legacy "Fixed Folder Mode" behavior) are
+// NOT enough and everything lands in the account's default folder instead.
+function assetFolderFor(publicId: string): string {
+  return publicId.split("/").slice(0, -1).join("/")
+}
+
 export async function uploadPrivateAsset(
   file: File,
   publicId: string,
@@ -64,15 +72,9 @@ export async function uploadPrivateAsset(
   const arrayBuffer = await file.arrayBuffer()
   const buffer = Buffer.from(arrayBuffer)
 
-  // Accounts on Cloudinary's newer "Dynamic Folder Mode" only nest an asset
-  // under the Media Library folder tree if asset_folder is set explicitly —
-  // slashes in public_id alone (the legacy "Fixed Folder Mode" behavior) are
-  // NOT enough and everything lands in the account's default folder instead.
-  const assetFolder = publicId.split("/").slice(0, -1).join("/")
-
   const result = await uploadBuffer(buffer, {
     public_id: publicId,
-    asset_folder: assetFolder,
+    asset_folder: assetFolderFor(publicId),
     type: "authenticated",
     resource_type: resourceType,
     overwrite: true,
@@ -85,6 +87,79 @@ export async function uploadPrivateAsset(
     // Read eagerly off the upload response: these are exactly the spec fields
     // the supplier screen APIs ask for, and recovering them later would mean
     // re-downloading every asset.
+    width: typeof result.width === "number" ? result.width : null,
+    height: typeof result.height === "number" ? result.height : null,
+    durationSeconds: typeof result.duration === "number" ? result.duration : null,
+  }
+}
+
+export type SignedUpload = { uploadUrl: string; fields: Record<string, string> }
+
+/**
+ * Lets a client upload straight to Cloudinary. A Vercel function refuses a
+ * request body over 4.5MB, so a creative can't pass through the API.
+ *
+ * Every field is covered by the signature, so the client can't pick another
+ * public_id, deliver it as public, or slip in another format. overwrite=false
+ * means replaying the fields can't swap a file after it has been checked.
+ * Cloudinary honours a signature for an hour.
+ */
+export function signPrivateUpload(
+  publicId: string,
+  resourceType: PrivateResourceType,
+  allowedFormats: readonly string[],
+): SignedUpload {
+  const { cloud_name, api_key, api_secret } = cloudinary.config()
+  if (!cloud_name || !api_key || !api_secret) throw new Error("Cloudinary is not configured")
+
+  const params = {
+    public_id: publicId,
+    asset_folder: assetFolderFor(publicId),
+    type: "authenticated",
+    allowed_formats: allowedFormats.join(","),
+    overwrite: "false",
+    timestamp: String(Math.round(Date.now() / 1000)),
+  }
+  return {
+    uploadUrl: `https://api.cloudinary.com/v1_1/${cloud_name}/${resourceType}/upload`,
+    fields: { ...params, api_key, signature: cloudinary.utils.api_sign_request(params, api_secret) },
+  }
+}
+
+export type StoredAssetDetails = {
+  /** Cloudinary's detected format, e.g. "png", "jpg", "mp4". */
+  format: string
+  sizeBytes: number
+  width: number | null
+  height: number | null
+  durationSeconds: number | null
+}
+
+/** What Cloudinary actually stored, or null when there is nothing at that id.
+ * The only trustworthy source for a file the client uploaded itself. Admin
+ * API calls are rate-limited per account, so this is one call per upload. */
+export async function getPrivateAssetDetails(
+  publicId: string,
+  resourceType: PrivateResourceType,
+): Promise<StoredAssetDetails | null> {
+  let result
+  try {
+    result = await cloudinary.api.resource(publicId, {
+      type: "authenticated",
+      resource_type: resourceType,
+      // Without it a video comes back with no duration.
+      media_metadata: true,
+    })
+  } catch (error) {
+    const httpCode =
+      (error as { http_code?: number })?.http_code ??
+      (error as { error?: { http_code?: number } })?.error?.http_code
+    if (httpCode === 404) return null
+    throw error
+  }
+  return {
+    format: String(result.format ?? ""),
+    sizeBytes: Number(result.bytes),
     width: typeof result.width === "number" ? result.width : null,
     height: typeof result.height === "number" ? result.height : null,
     durationSeconds: typeof result.duration === "number" ? result.duration : null,

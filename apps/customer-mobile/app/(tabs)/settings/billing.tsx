@@ -49,7 +49,7 @@ type Transaction = {
 
 const TOPUP_PRESETS = [5000, 10000, 20000, 50000]
 
-const TOP_UP_MIN = 100
+const TOP_UP_MIN = 3
 const TOP_UP_MAX = 1_000_000
 const RECENT_COUNT = 5
 
@@ -439,7 +439,7 @@ export default function BillingSettingsScreen() {
               style={styles.input}
               value={topUpAmount}
               onChangeText={setTopUpAmount}
-              placeholder="Amount (KES 100 – 1,000,000)"
+              placeholder="Amount (KES 3 – 1,000,000)"
               placeholderTextColor={colors.mutedForeground}
               keyboardType="number-pad"
             />
@@ -467,6 +467,37 @@ export default function BillingSettingsScreen() {
               Your funds are short — top up to keep your campaigns running without
               interruption.
             </Text>
+          </View>
+        ) : null}
+
+        {canRead && summary?.hasLedgerRows ? (
+          // Every shilling since the account opened, adding up to Available, so a surprising
+          // balance (a negative one, say) explains itself. Same rows as the web billing page.
+          <View style={{ gap: spacing.sm }}>
+            <Text style={styles.sectionLabel}>Where your money is</Text>
+            <View style={styles.group}>
+              {[
+                { label: "Paid in", value: summary.lifetime.paidInKes },
+                ...(summary.lifetime.refundedKes
+                  ? [{ label: "Refunded to you", value: -summary.lifetime.refundedKes }]
+                  : []),
+                { label: "Spent on campaigns", value: -summary.lifetime.spentKes },
+                ...(summary.lifetime.adjustmentsKes
+                  ? [{ label: "Adjustments", value: summary.lifetime.adjustmentsKes }]
+                  : []),
+                { label: "Balance", value: summary.balanceKes },
+                { label: "Held for campaigns", value: -summary.committedKes },
+                { label: "Available", value: summary.availableKes ?? summary.balanceKes },
+              ].map((row, index, rows) => (
+                <View key={row.label}>
+                  <View style={styles.row}>
+                    <Text style={styles.campaignName}>{row.label}</Text>
+                    <Text style={styles.campaignSpend}>{formatCurrency(row.value)}</Text>
+                  </View>
+                  {index < rows.length - 1 ? <View style={styles.divider} /> : null}
+                </View>
+              ))}
+            </View>
           </View>
         ) : null}
 

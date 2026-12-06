@@ -14,10 +14,11 @@ import {
 } from "@workspace/ops-queries"
 
 import { getPgPool } from "@/lib/pg"
+import { OPS_LIVE_TAG } from "@/lib/queries/live-tag"
 
 /** Ops finance, cached per tab for five minutes. The SQL lives in `@workspace/ops-queries`. */
 export const FINANCE_CACHE_TAG = "ops-finance"
-const CACHE = { revalidate: 300, tags: [FINANCE_CACHE_TAG] }
+const CACHE = { revalidate: 300, tags: [FINANCE_CACHE_TAG, OPS_LIVE_TAG] }
 
 export const getFinanceOverview = (range: DateRangeKey) =>
   unstable_cache(() => queryFinanceOverview(getPgPool(), range), ["ops-finance-overview", range], CACHE)()

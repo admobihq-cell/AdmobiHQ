@@ -19,5 +19,5 @@ body:multipart-form {
 }
 
 docs {
-  PNG/JPG/GIF/MP4, 50 MB max. Optional `folderId`.
+  PNG/JPG/GIF/MP4. Optional `folderId`. Vercel refuses a body over 4.5 MB, so the apps use "Get a direct upload ticket" then "Register direct upload"; this multipart form is kept for older app builds.
 }

@@ -1,6 +1,6 @@
 import type { MediaAssetDto, MediaFolderDto } from "@workspace/ops-contracts"
 
-import { authedFetch, jsonInit, type GetToken } from "@/lib/campaigns-client"
+import { authedFetch, jsonInit, uploadToStorage, type GetToken } from "@/lib/campaigns-client"
 
 /** Root query key for everything the Media Manager lists. Campaign mutations
  * invalidate it too, because attaching or removing a creative changes a
@@ -50,12 +50,8 @@ export async function uploadMedia(
   file: File,
   folderId: number | null,
 ): Promise<MediaAssetDto> {
-  const form = new FormData()
-  form.append("file", file)
-  if (folderId != null) form.append("folderId", String(folderId))
-  // Content-Type is deliberately unset: the browser must add the multipart
-  // boundary, and setting it by hand produces a body the server can't parse.
-  const res = await authedFetch(getToken, "/v1/customer/media", { method: "POST", body: form })
+  const upload = await uploadToStorage(getToken, file)
+  const res = await authedFetch(getToken, "/v1/customer/media", jsonInit("POST", { ...upload, folderId }))
   return res.json()
 }
 

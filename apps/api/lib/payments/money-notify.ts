@@ -14,9 +14,11 @@ import { renderTemplate } from "@/lib/email/render-template"
 import { sendAdminEmail, sendEmail } from "@/lib/email/send-email"
 import { MoneyUpdate } from "@/lib/email/templates/MoneyUpdate"
 import { PaymentReceipt, formatKes } from "@/lib/email/templates/PaymentReceipt"
+import { publishDriverNotice } from "@/lib/driver/publish-driver-notice"
 import { prisma } from "@/lib/prisma"
 import { notifyOpsStaffAlert } from "@/lib/push/ops-alerts"
 import { notifyUserPush } from "@/lib/push/user-push"
+import { liveChannel, publishLive } from "@/lib/realtime"
 
 type CampaignRef = { id: number; name: string }
 
@@ -77,6 +79,7 @@ async function inboxOnly(
   await prisma.customerNotification.createMany({
     data: unique.map((clerk_user_id) => ({ clerk_user_id, org_id: orgId, ...input })),
   })
+  await publishLive(unique.map(liveChannel.user), { topic: "notification", type: input.type })
 }
 
 // ---------------------------------------------------------------- advertiser
@@ -121,7 +124,40 @@ export function notifyPaymentReceived(p: {
       email: true,
     })
   })
-  return Promise.all([payer, ops]).then(() => undefined)
+  // Open Billing screens (advertiser) and the ops ledger refresh, whether or not a row was written.
+  const live = publishLive([liveChannel.org(p.orgId), liveChannel.ops], { topic: "payment" })
+  return Promise.all([payer, ops, live]).then(() => undefined)
+}
+
+/**
+ * A quote or invoice ops sent, or a payment ops recorded against one. Billing readers get an inbox
+ * row (which also publishes to their live stream) and the org's open Billing screens refresh.
+ */
+export function notifyBillingDocument(
+  doc: { id: number; orgId: number | null; kind: string; number: string },
+  event: "sent" | "payment"
+): Promise<void> {
+  return safely("notifyBillingDocument", async () => {
+    if (doc.orgId == null) return
+    const noun = doc.kind === "quote" ? "quote" : "invoice"
+    await noticeBillingReaders(
+      doc.orgId,
+      event === "sent"
+        ? {
+            type: "billing_document_sent",
+            title: `New ${noun} ${doc.number}`,
+            body: `Admobi sent you ${noun} ${doc.number}. Open Billing to view or download it.`,
+            href: "/billing?tab=invoices",
+          }
+        : {
+            type: "billing_document_payment",
+            title: `Payment recorded on ${doc.number}`,
+            body: `We've recorded a payment against ${noun} ${doc.number}.`,
+            href: "/billing?tab=invoices",
+          }
+    )
+    await publishLive([liveChannel.org(doc.orgId)], { topic: "billing-document", id: doc.id })
+  })
 }
 
 /** A3: paid, but the balance no longer covers the budget. */
@@ -129,12 +165,16 @@ export function notifyPaymentNotApplied(p: {
   orgId: number
   amountKes: number
   campaign: CampaignRef
+  /** Still needed to fund the campaign; null when the campaign is no longer editable. */
+  shortKes?: number | null
 }): Promise<void> {
   return safely("notifyPaymentNotApplied", () =>
     noticeBillingReaders(p.orgId, {
       type: "payment_not_applied",
       title: "Payment received, campaign not submitted",
-      body: `${kes(p.amountKes)} is in your balance. Submit ${p.campaign.name} again to use it.`,
+      body: p.shortKes
+        ? `${kes(p.amountKes)} is in your balance, but ${p.campaign.name} still needs ${kes(p.shortKes)} to be funded. Pay the rest to send it for review.`
+        : `${kes(p.amountKes)} is in your balance. Submit ${p.campaign.name} again to use it.`,
       href: `/campaigns/${p.campaign.id}`,
     }),
   )
@@ -280,6 +320,7 @@ export function alertOpsFinance(p: { title: string; body: string; email?: boolea
 
 async function noticeDriver(clerkUserId: string, type: string, title: string, body: string) {
   await prisma.driverNotification.create({ data: { clerk_user_id: clerkUserId, type, title, body } })
+  await publishDriverNotice(clerkUserId, type)
   await notifyUserPush("driver", clerkUserId, { title, body, href: DRIVER_EARNINGS_HREF })
 }
 

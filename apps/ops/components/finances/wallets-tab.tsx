@@ -27,7 +27,7 @@ const COLUMNS: LedgerColumn<WalletRowDto>[] = [
     align: "right",
     render: (w) => <span className={w.availableKes < 0 ? "font-medium text-destructive" : undefined}>{formatKes(w.availableKes)}</span>,
   },
-  { key: "runway", header: "Runway", align: "right", render: (w) => (w.runwayDays === null ? "—" : `${w.runwayDays} days`) },
+  { key: "runway", header: "Runway", align: "right", render: (w) => (w.runwayDays === null ? "—" : `${w.runwayDays} day${w.runwayDays === 1 ? "" : "s"}`) },
   { key: "last", header: "Last top-up", render: (w) => w.lastTopUpOn ?? "None" },
   { key: "status", header: "Status", render: (w) => <StatusPill tone={WALLET_STATUS_VIEW[w.status].tone}>{WALLET_STATUS_VIEW[w.status].label}</StatusPill> },
 ]
@@ -59,7 +59,6 @@ export function WalletsTab({ wallets }: { wallets: WalletRowDto[] }) {
       columns={COLUMNS}
       rows={rows}
       rowKey={(w) => String(w.orgId)}
-      footer={{ viewing: `Viewing ${rows.length} out of ${wallets.length}`, page: 1, pageCount: 1, onPageChange: () => {} }}
       empty={wallets.length === 0 ? "Wallets appear here once an advertiser has ledger activity." : "Nothing matches this filter."}
     />
   )
