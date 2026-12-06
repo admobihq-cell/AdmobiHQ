@@ -5,7 +5,11 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { Eye, Loader2, Plus, Radio, RotateCcw, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
-import { describeAnnouncementTargets, type AnnouncementDto } from "@workspace/ops-contracts"
+import {
+  describeAnnouncementTargets,
+  type AnnouncementDto,
+  type OutreachIntent,
+} from "@workspace/ops-contracts"
 import { formatApiError } from "@workspace/ops-api-client"
 
 import {
@@ -20,6 +24,7 @@ import {
 } from "@workspace/ui/components/alert-dialog"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
+import { DashboardTabs } from "@workspace/ui/components/dashboard/dashboard-tabs"
 import {
   Tooltip,
   TooltipContent,
@@ -42,10 +47,13 @@ import { formatDateTime } from "@/lib/format"
 import { useOpsClient } from "@/lib/ops-client"
 
 import { AnnouncementDetailDialog } from "./announcement-detail-dialog"
+import { AnnouncementTemplatesPanel, useAnnouncementTemplates } from "./announcement-templates-panel"
 import {
   AnnouncementFormDialog,
   type AnnouncementFormValues,
+  type OrgFormValues,
 } from "./announcement-form-dialog"
+import { describeAudience, describeChannels } from "./outreach-fields"
 
 type Paginated<T> = {
   items: T[]
@@ -69,24 +77,35 @@ type PendingBroadcast = {
 
 type AnnouncementsViewProps = {
   initialData: Paginated<AnnouncementDto>
+  /** From the Advertisers dashboard's Message buttons: open the composer on these organizations. */
+  initialOrgIds?: number[]
+  initialIntent?: OutreachIntent | null
 }
+
+const VIEWS = [
+  { value: "sent", label: "Sent" },
+  { value: "templates", label: "Templates" },
+]
 
 const exportColumns: ExportColumn<AnnouncementDto>[] = [
   { key: "sent", header: "Sent", value: (r) => formatDateTime(r.created_at) },
   { key: "title", header: "Title", value: (r) => r.title },
   { key: "category", header: "Category", value: (r) => r.category },
-  { key: "audience", header: "Audience", value: (r) => describeAnnouncementTargets(r.target_apps) },
+  { key: "audience", header: "Audience", value: (r) => describeAudience(r) },
   { key: "delivered", header: "Delivered", value: (r) => `${r.delivered_count}/${r.target_count}` },
   { key: "status", header: "Status", value: (r) => (r.deleted_at ? "deleted" : r.status) },
   { key: "sentBy", header: "Sent by", value: (r) => r.sent_by_email },
 ]
 
-export function AnnouncementsView({ initialData }: AnnouncementsViewProps) {
+export function AnnouncementsView({ initialData, initialOrgIds = [], initialIntent = null }: AnnouncementsViewProps) {
   const client = useOpsClient()
   const queryClient = useQueryClient()
   const [page, setPage] = useState(initialData.page)
   const [pageSize, setPageSize] = useState(initialData.pageSize)
-  const [formOpen, setFormOpen] = useState(false)
+  const [view, setView] = useState("sent")
+  const [formOpen, setFormOpen] = useState(initialOrgIds.length > 0)
+  const [pendingOrgs, setPendingOrgs] = useState<OrgFormValues | null>(null)
+  const templates = useAnnouncementTemplates()
   const [pending, setPending] = useState<PendingBroadcast | null>(null)
   const [pendingDelete, setPendingDelete] = useState<AnnouncementDto | null>(null)
   const [viewing, setViewing] = useState<AnnouncementDto | null>(null)
@@ -185,6 +204,32 @@ export function AnnouncementsView({ initialData }: AnnouncementsViewProps) {
     sendMutation.mutate(pending)
   }
 
+  const sendOrgsMutation = useMutation({
+    mutationFn: (values: OrgFormValues) =>
+      client.notifications.broadcastOrgs({
+        org_ids: values.orgIds,
+        member_scope: values.scope,
+        channels: values.channels,
+        category: values.category as "announcement" | "campaign" | "billing" | "promo" | "system",
+        title: values.title,
+        body: values.body,
+        template_id: values.templateId,
+        ...(values.channels.includes("email")
+          ? { email_subject: values.emailSubject, email_body: values.emailBody }
+          : {}),
+      }),
+    onSuccess: (_result, values) => {
+      toast.success(
+        `Sent to ${values.people} ${values.people === 1 ? "person" : "people"} in ${values.organizations} ${values.organizations === 1 ? "organization" : "organizations"}`,
+      )
+      setPendingOrgs(null)
+      setFormOpen(false)
+      setPage(1)
+      void queryClient.invalidateQueries({ queryKey: ["ops-announcements"] })
+    },
+    onError: (e) => toast.error(formatApiError(e)),
+  })
+
   // The confirm stacks over the composer, so Cancel returns to the draft;
   // a successful send closes both.
   const queueNewAnnouncement = (values: AnnouncementFormValues) => {
@@ -242,7 +287,7 @@ export function AnnouncementsView({ initialData }: AnnouncementsViewProps) {
       header: "Target",
       meta: { headerClassName: "w-[13%]", cellClassName: "max-w-0 truncate" },
       cell: ({ row }) => {
-        const targets = describeAnnouncementTargets(row.original.target_apps)
+        const targets = describeAudience(row.original)
         return <span title={targets}>{targets}</span>
       },
     },
@@ -314,20 +359,22 @@ export function AnnouncementsView({ initialData }: AnnouncementsViewProps) {
               </TooltipTrigger>
               <TooltipContent>View</TooltipContent>
             </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Resend announcement"
-                  disabled={saving}
-                  onClick={() => queueResend(announcement)}
-                >
-                  <RotateCcw />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Resend</TooltipContent>
-            </Tooltip>
+            {announcement.audience === "orgs" ? null : (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Resend announcement"
+                    disabled={saving}
+                    onClick={() => queueResend(announcement)}
+                  >
+                    <RotateCcw />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Resend</TooltipContent>
+              </Tooltip>
+            )}
             {announcement.deleted_at ? null : (
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -355,7 +402,7 @@ export function AnnouncementsView({ initialData }: AnnouncementsViewProps) {
     <div className="flex flex-1 flex-col gap-6">
       <PageHero
         title="Announcements"
-        description="Broadcast a message to the customer and/or driver app."
+        description="Broadcast to the customer and driver apps, or message chosen advertiser organizations."
         actions={
           <Button size="sm" onClick={() => setFormOpen(true)}>
             <Plus data-icon="inline-start" />
@@ -364,6 +411,12 @@ export function AnnouncementsView({ initialData }: AnnouncementsViewProps) {
         }
       />
 
+      <DashboardTabs tabs={VIEWS} value={view} onChange={setView} />
+
+      {view === "templates" ? (
+        <AnnouncementTemplatesPanel />
+      ) : (
+      <>
       <TableToolbar
         search={{
           value: search,
@@ -413,15 +466,24 @@ export function AnnouncementsView({ initialData }: AnnouncementsViewProps) {
           setPage(1)
         }}
       />
+      </>
+      )}
 
       <AnnouncementFormDialog
         open={formOpen}
         onOpenChange={(open) => {
           setFormOpen(open)
-          if (!open) setPending(null)
+          if (!open) {
+            setPending(null)
+            setPendingOrgs(null)
+          }
         }}
-        saving={saving}
+        saving={saving || sendOrgsMutation.isPending}
         onSubmit={queueNewAnnouncement}
+        onSubmitOrgs={setPendingOrgs}
+        templates={templates.data ?? []}
+        initialOrgIds={initialOrgIds}
+        initialIntent={initialIntent}
       />
 
       <AnnouncementDetailDialog
@@ -476,6 +538,43 @@ export function AnnouncementsView({ initialData }: AnnouncementsViewProps) {
               ) : (
                 "Send"
               )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={pendingOrgs !== null} onOpenChange={(open) => !open && setPendingOrgs(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <Radio className="size-4" />
+              {pendingOrgs
+                ? `Send to ${pendingOrgs.people} ${pendingOrgs.people === 1 ? "person" : "people"} in ${pendingOrgs.organizations} ${pendingOrgs.organizations === 1 ? "organization" : "organizations"}?`
+                : "Send message?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingOrgs ? (
+                <>
+                  &ldquo;{pendingOrgs.title}&rdquo; goes to{" "}
+                  {pendingOrgs.scope === "owners_admins" ? "the owners and admins" : "every member"} of{" "}
+                  {pendingOrgs.orgNames.length <= 3
+                    ? pendingOrgs.orgNames.join(", ")
+                    : `${pendingOrgs.orgNames.slice(0, 3).join(", ")} and ${pendingOrgs.orgNames.length - 3} more`}{" "}
+                  by {describeChannels(pendingOrgs.channels).toLowerCase()}. This can&apos;t be undone.
+                </>
+              ) : null}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={sendOrgsMutation.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault()
+                if (pendingOrgs) sendOrgsMutation.mutate(pendingOrgs)
+              }}
+              disabled={sendOrgsMutation.isPending}
+            >
+              {sendOrgsMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : "Send"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
