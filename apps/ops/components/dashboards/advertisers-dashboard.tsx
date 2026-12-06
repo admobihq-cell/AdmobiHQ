@@ -1,8 +1,20 @@
 "use client"
 
+import { useState } from "react"
 import Link from "next/link"
-import { formatCompact, formatKes, type AdvertiserDashboardDto, type AtRiskRow } from "@workspace/ops-contracts"
+import { Mail } from "lucide-react"
+import {
+  formatCompact,
+  formatKes,
+  intentForBlockers,
+  MAX_OUTREACH_ORGS,
+  outreachHref,
+  type AdvertiserDashboardDto,
+  type AtRiskRow,
+} from "@workspace/ops-contracts"
 
+import { Button } from "@workspace/ui/components/button"
+import { Checkbox } from "@workspace/ui/components/checkbox"
 import { ChartCard } from "@workspace/ui/components/charts/chart-card"
 import { RankBars } from "@workspace/ui/components/charts/rank-bars"
 import { ShareBar } from "@workspace/ui/components/charts/share-bar"
@@ -20,7 +32,26 @@ const BLOCKER: Record<AtRiskRow["blocker"], string> = {
   spend_down: "Spend down",
 }
 
-export function AdvertisersDashboard({ data }: { data: AdvertiserDashboardDto }) {
+export function AdvertisersDashboard({
+  data,
+  canMessage = false,
+}: {
+  data: AdvertiserDashboardDto
+  /** The viewer holds the announcements permission, so they can message accounts from here. */
+  canMessage?: boolean
+}) {
+  // Reset by the page's Suspense key whenever the range changes, so no stale ids linger.
+  const [selected, setSelected] = useState<Set<number>>(new Set())
+  const toggle = (orgId: number, on: boolean) =>
+    setSelected((current) => {
+      const next = new Set(current)
+      if (on) next.add(orgId)
+      else next.delete(orgId)
+      return next
+    })
+  const allSelected = data.atRisk.length > 0 && selected.size === data.atRisk.length
+  const picked = data.atRisk.filter((r) => selected.has(r.orgId)).slice(0, MAX_OUTREACH_ORGS)
+
   const money = data.kpis.liveSpenders !== undefined
   const { kpis, counts } = data
 
@@ -38,6 +69,28 @@ export function AdvertisersDashboard({ data }: { data: AdvertiserDashboardDto })
   ]
 
   const columns: LedgerColumn<AtRiskRow>[] = [
+    ...(canMessage
+      ? [
+          {
+            key: "select",
+            header: (
+              <Checkbox
+                aria-label="Select all accounts at risk"
+                checked={allSelected ? true : selected.size > 0 ? "indeterminate" : false}
+                onCheckedChange={(on) => setSelected(on === true ? new Set(data.atRisk.map((r) => r.orgId)) : new Set())}
+              />
+            ),
+            className: "w-10",
+            render: (r: AtRiskRow) => (
+              <Checkbox
+                aria-label={`Select ${r.name}`}
+                checked={selected.has(r.orgId)}
+                onCheckedChange={(on) => toggle(r.orgId, on === true)}
+              />
+            ),
+          },
+        ]
+      : []),
     {
       key: "org",
       header: "Account",
@@ -80,7 +133,40 @@ export function AdvertisersDashboard({ data }: { data: AdvertiserDashboardDto })
         ]
       : []),
     { key: "next", header: "Next action", className: "min-w-40 whitespace-normal", render: (r) => r.nextAction ?? "None" },
+    ...(canMessage
+      ? [
+          {
+            key: "message",
+            header: <span className="sr-only">Message</span>,
+            align: "right" as const,
+            render: (r: AtRiskRow) => (
+              <Button asChild variant="outline" size="xs">
+                <Link
+                  href={outreachHref([r.orgId], intentForBlockers([r.blocker]))}
+                  aria-label={`Message ${r.name}`}
+                >
+                  <Mail data-icon="inline-start" />
+                  Message
+                </Link>
+              </Button>
+            ),
+          },
+        ]
+      : []),
   ]
+
+  const toolbar = canMessage ? (
+    picked.length > 0 ? (
+      <Button asChild size="sm">
+        <Link href={outreachHref(picked.map((r) => r.orgId), intentForBlockers(picked.map((r) => r.blocker)))}>
+          <Mail data-icon="inline-start" />
+          Message {picked.length} {picked.length === 1 ? "account" : "accounts"}
+        </Link>
+      </Button>
+    ) : (
+      <span className="text-xs text-muted-foreground">Tick accounts to message them together</span>
+    )
+  ) : undefined
 
   return (
     <div className="grid gap-4">
@@ -130,6 +216,7 @@ export function AdvertisersDashboard({ data }: { data: AdvertiserDashboardDto })
           { label: "Rejected repeatedly", value: counts.rejectedRepeatedly, note: "Sent back more than once" },
           ...(money ? [{ label: "Spend down", value: counts.spendDown ?? 0, note: "Down over 50% on the period before" }] : []),
         ]}
+        toolbar={toolbar}
         columns={columns}
         rows={data.atRisk}
         rowKey={(r) => String(r.orgId)}
