@@ -1,7 +1,14 @@
 import * as React from "react"
-import { Button, Hr, Section, Text } from "react-email"
+import { Section, Text } from "react-email"
 
-import { EmailLayout, emailStyles } from "@/lib/email/templates/shared/EmailLayout"
+import {
+  Callout,
+  CTAButton,
+  EmailLayout,
+  emailStyles,
+  Hero,
+  type StatusTone,
+} from "@workspace/email"
 
 export type DriverApplicationDecisionKind =
   | "approved"
@@ -16,25 +23,38 @@ interface DriverApplicationDecisionProps {
 
 const COPY: Record<
   DriverApplicationDecisionKind,
-  { preview: string; heading: string; body: string; reasonLabel: string }
+  {
+    preview: string
+    heading: string
+    body: string
+    reasonLabel: string
+    status: { tone: StatusTone; label: string }
+    calloutTone: "note" | "warning"
+  }
 > = {
   approved: {
     preview: "Your Admobi driver application was approved",
     heading: "You're verified",
     body: "Good news — your driver application has been approved. You now have full access to routes, deliveries, and payouts in the app.",
     reasonLabel: "Notes",
+    status: { tone: "success", label: "Approved" },
+    calloutTone: "note",
   },
   rejected: {
     preview: "Your Admobi driver application needs attention",
     heading: "Your application was not approved",
     body: "We've reviewed your application and can't approve it as submitted. See the reason below.",
     reasonLabel: "Why it was rejected",
+    status: { tone: "danger", label: "Not approved" },
+    calloutTone: "warning",
   },
   changes_requested: {
     preview: "Your Admobi driver application needs a few changes",
     heading: "A few changes are needed",
     body: "We've reviewed your application and need a few changes before we can approve it. See what to update below.",
     reasonLabel: "What needs to change",
+    status: { tone: "warning", label: "Changes needed" },
+    calloutTone: "warning",
   },
 }
 
@@ -47,28 +67,24 @@ export const DriverApplicationDecision = ({
 
   return (
     <EmailLayout preview={copy.preview}>
-      <Text style={emailStyles.heading}>{copy.heading}</Text>
+      <Hero headline={copy.heading} status={copy.status} />
 
-      <Text style={emailStyles.paragraph}>Hi {name},</Text>
+      <Section style={emailStyles.body}>
+        <Text style={emailStyles.paragraph}>Hi {name},</Text>
+        <Text style={emailStyles.paragraph}>{copy.body}</Text>
 
-      <Text style={emailStyles.paragraph}>{copy.body}</Text>
-
-      {reason ? (
-        <>
-          <Text style={emailStyles.label}>{copy.reasonLabel}</Text>
-          <Text style={emailStyles.value}>{reason}</Text>
-        </>
-      ) : null}
-
-      <Section style={emailStyles.buttonWrap}>
-        <Button style={emailStyles.button} href="https://driver.admobihq.com/settings/account">
-          {decision === "approved" ? "Open the app" : "Update your application"}
-        </Button>
+        {reason ? (
+          <Callout tone={copy.calloutTone} title={copy.reasonLabel}>
+            {reason}
+          </Callout>
+        ) : null}
       </Section>
 
-      <Hr style={emailStyles.divider} />
-
-      <Text style={emailStyles.meta}>© {new Date().getFullYear()} Admobi</Text>
+      <Section style={emailStyles.cta}>
+        <CTAButton href="https://driver.admobihq.com/settings/account">
+          {decision === "approved" ? "Open the app" : "Update your application"}
+        </CTAButton>
+      </Section>
     </EmailLayout>
   )
 }

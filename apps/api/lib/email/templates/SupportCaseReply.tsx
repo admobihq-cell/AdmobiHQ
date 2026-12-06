@@ -1,7 +1,7 @@
 import * as React from "react"
-import { Hr, Text } from "react-email"
+import { Section, Text } from "react-email"
 
-import { EmailLayout, emailStyles } from "@/lib/email/templates/shared/EmailLayout"
+import { Callout, DetailsCard, EmailLayout, emailStyles, Hero } from "@workspace/email"
 
 interface SupportCaseReplyProps {
   name: string
@@ -12,24 +12,26 @@ interface SupportCaseReplyProps {
 
 export const SupportCaseReply = ({ name, caseId, subject, reply }: SupportCaseReplyProps) => (
   <EmailLayout preview={`New reply on case #${caseId}`}>
-    <Text style={emailStyles.heading}>Admobi replied to your case</Text>
+    <Hero headline="Admobi replied to your case" status={{ tone: "info", label: "New reply" }} />
 
-    <Text style={emailStyles.paragraph}>Hi {name},</Text>
+    <Section style={emailStyles.body}>
+      <Text style={emailStyles.paragraph}>Hi {name},</Text>
 
-    <Text style={emailStyles.label}>Case</Text>
-    <Text style={emailStyles.value}>#{caseId} — {subject}</Text>
+      <DetailsCard
+        rows={[
+          { label: "Case", value: `#${caseId}` },
+          { label: "Subject", value: subject },
+        ]}
+      />
 
-    <Hr style={emailStyles.divider} />
+      <Callout tone="note" title="Our reply">
+        <span style={{ whiteSpace: "pre-line" }}>{reply}</span>
+      </Callout>
 
-    <Text style={emailStyles.paragraph}>{reply}</Text>
-
-    <Hr style={emailStyles.divider} />
-
-    <Text style={emailStyles.paragraph}>
-      View the full conversation or reply from the Admobi app under Settings →
-      Help &amp; contact.
-    </Text>
-
-    <Text style={emailStyles.meta}>© {new Date().getFullYear()} Admobi</Text>
+      <Text style={emailStyles.paragraph}>
+        View the full conversation or reply from the Admobi app under Settings →
+        Help &amp; contact.
+      </Text>
+    </Section>
   </EmailLayout>
 )

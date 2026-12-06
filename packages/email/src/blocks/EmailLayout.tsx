@@ -1,26 +1,20 @@
 import * as React from "react"
-import {
-  Body,
-  Container,
-  Head,
-  Html,
-  Img,
-  Link,
-  Preview,
-  Section,
-  Text,
-} from "react-email"
+import { Body, Container, Head, Html, Img, Link, Preview, Section, Text } from "react-email"
 
-import { emailStyles } from "@/lib/email/templates/shared/email-theme"
+import { emailStyles } from "../theme"
+import { Footer } from "./Footer"
 
 type EmailLayoutProps = {
   preview: string
   children: React.ReactNode
+  reason?: string
 }
 
-export function EmailLayout({ preview, children }: EmailLayoutProps) {
+/** Outer shell: cream canvas, logo, one card, footer. The container is fluid
+ * on phones and capped at 560px on laptops. */
+export function EmailLayout({ preview, children, reason }: EmailLayoutProps) {
   return (
-    <Html>
+    <Html lang="en">
       <Head />
       <Preview>{preview}</Preview>
       <Body style={emailStyles.main}>
@@ -42,7 +36,7 @@ export function EmailLayout({ preview, children }: EmailLayoutProps) {
                         src="https://admobihq.com/brand/logo-mark.png"
                         width={40}
                         height={22}
-                        alt=""
+                        alt="Admobi"
                         style={{ display: "block" }}
                       />
                     </td>
@@ -57,36 +51,9 @@ export function EmailLayout({ preview, children }: EmailLayoutProps) {
 
           <Section style={emailStyles.content}>{children}</Section>
 
-          <Section style={emailStyles.footer}>
-            <Text style={emailStyles.footerText}>
-              Admobi · LED taxi-top advertising in Kenya
-            </Text>
-            <Text style={emailStyles.footerText}>
-              <Link href="https://admobihq.com" style={emailStyles.link}>
-                admobihq.com
-              </Link>
-            </Text>
-          </Section>
+          <Footer reason={reason} />
         </Container>
       </Body>
     </Html>
   )
 }
-
-type EmailListProps = {
-  items: string[]
-}
-
-export function EmailList({ items }: EmailListProps) {
-  return (
-    <Section style={emailStyles.list}>
-      {items.map((item, index) => (
-        <Text key={`${index}-${item}`} style={emailStyles.listItem}>
-          {index + 1}. {item}
-        </Text>
-      ))}
-    </Section>
-  )
-}
-
-export { emailStyles }

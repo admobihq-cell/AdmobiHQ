@@ -1,7 +1,7 @@
 import * as React from "react"
-import { Button, Hr, Section, Text } from "react-email"
+import { Section, Text } from "react-email"
 
-import { EmailLayout, emailStyles } from "@/lib/email/templates/shared/EmailLayout"
+import { CTAButton, EmailLayout, emailStyles, Hero } from "@workspace/email"
 
 interface AdvertiserOrgInviteProps {
   orgName: string
@@ -20,26 +20,22 @@ export const AdvertiserOrgInvite = ({
   acceptUrl,
 }: AdvertiserOrgInviteProps) => (
   <EmailLayout preview={`You've been invited to ${orgName} on Admobi`}>
-    <Text style={emailStyles.heading}>You&apos;re invited</Text>
+    <Hero headline="You're invited" status={{ tone: "info", label: "Invitation" }} />
 
-    <Text style={emailStyles.paragraph}>
-      {inviterName} invited you to join <strong>{orgName || "their organization"}</strong> on
-      Admobi — so you can work on campaigns together.
-    </Text>
+    <Section style={emailStyles.body}>
+      <Text style={emailStyles.paragraph}>
+        {inviterName} invited you to join <strong>{orgName || "their organization"}</strong> on
+        Admobi — so you can work on campaigns together.
+      </Text>
 
-    <Section style={emailStyles.buttonWrap}>
-      <Button style={emailStyles.button} href={acceptUrl}>
-        Accept invitation
-      </Button>
+      <Text style={emailStyles.paragraph}>
+        If you weren&apos;t expecting this, you can ignore the email — nothing happens until you
+        accept.
+      </Text>
     </Section>
 
-    <Hr style={emailStyles.divider} />
-
-    <Text style={emailStyles.paragraph}>
-      If you weren&apos;t expecting this, you can ignore the email — nothing happens until you
-      accept.
-    </Text>
-
-    <Text style={emailStyles.meta}>© {new Date().getFullYear()} Admobi</Text>
+    <Section style={emailStyles.cta}>
+      <CTAButton href={acceptUrl}>Accept invitation</CTAButton>
+    </Section>
   </EmailLayout>
 )

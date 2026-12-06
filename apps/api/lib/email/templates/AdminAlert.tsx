@@ -1,7 +1,7 @@
 import * as React from "react"
-import { Button, Hr, Link, Section, Text } from "react-email"
+import { Link, Section, Text } from "react-email"
 
-import { EmailLayout, emailStyles } from "@/lib/email/templates/shared/EmailLayout"
+import { CTAButton, DetailsCard, EmailLayout, emailStyles } from "@workspace/email"
 
 interface AdminAlertProps {
   type:
@@ -77,66 +77,43 @@ export const AdminAlert = ({
     timeStyle: "short",
   })
 
-  return (
-    <EmailLayout preview={`New ${typeLabels[type].toLowerCase()} on Admobi`}>
-      <Text style={emailStyles.heading}>New {typeLabels[type]}</Text>
-
-      <Text style={emailStyles.paragraph}>{typeIntros[type]}</Text>
-
-      <Text style={emailStyles.label}>Name</Text>
-      <Text style={emailStyles.value}>{submitterName}</Text>
-
-      <Text style={emailStyles.label}>Email</Text>
-      <Text style={emailStyles.value}>
+  const rows = [
+    { label: "Name", value: submitterName },
+    {
+      label: "Email",
+      value: (
         <Link href={`mailto:${submitterEmail}`} style={emailStyles.link}>
           {submitterEmail}
         </Link>
-      </Text>
+      ),
+    },
+    ...(submitterPhone ? [{ label: "Phone", value: submitterPhone }] : []),
+    ...(submitterCompany ? [{ label: "Company", value: submitterCompany }] : []),
+    ...(submitterCity ? [{ label: "City", value: submitterCity }] : []),
+    ...(additionalInfo ? [{ label: "Notes", value: additionalInfo }] : []),
+    { label: "Submitted", value: `${submittedAt} EAT` },
+  ]
 
-      {submitterPhone ? (
-        <>
-          <Text style={emailStyles.label}>Phone</Text>
-          <Text style={emailStyles.value}>{submitterPhone}</Text>
-        </>
-      ) : null}
+  return (
+    <EmailLayout preview={`New ${typeLabels[type].toLowerCase()} on Admobi`}>
+      <Section style={emailStyles.body}>
+        <Text style={emailStyles.heading}>New {typeLabels[type]}</Text>
+        <Text style={emailStyles.paragraph}>{typeIntros[type]}</Text>
 
-      {submitterCompany ? (
-        <>
-          <Text style={emailStyles.label}>Company</Text>
-          <Text style={emailStyles.value}>{submitterCompany}</Text>
-        </>
-      ) : null}
+        <DetailsCard rows={rows} />
 
-      {submitterCity ? (
-        <>
-          <Text style={emailStyles.label}>City</Text>
-          <Text style={emailStyles.value}>{submitterCity}</Text>
-        </>
-      ) : null}
-
-      {additionalInfo ? (
-        <>
-          <Text style={emailStyles.label}>Notes</Text>
-          <Text style={emailStyles.value}>{additionalInfo}</Text>
-        </>
-      ) : null}
+        <Text style={emailStyles.meta}>
+          Internal alert from admobihq.com forms. No reply required.
+        </Text>
+      </Section>
 
       {reviewHref ? (
-        <Section style={emailStyles.buttonWrap}>
-          <Button style={emailStyles.button} href={reviewHref}>
-            Review in ops
-          </Button>
+        <Section style={{ ...emailStyles.cta, paddingTop: "16px" }}>
+          <CTAButton href={reviewHref}>Review in ops</CTAButton>
         </Section>
-      ) : null}
-
-      <Hr style={emailStyles.divider} />
-
-      <Text style={emailStyles.label}>Submitted</Text>
-      <Text style={emailStyles.value}>{submittedAt} EAT</Text>
-
-      <Text style={emailStyles.meta}>
-        Internal alert from admobihq.com forms. No reply required.
-      </Text>
+      ) : (
+        <Section style={{ height: "16px" }} />
+      )}
     </EmailLayout>
   )
 }

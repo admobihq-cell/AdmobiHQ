@@ -1,7 +1,14 @@
 import * as React from "react"
-import { Button, Hr, Link, Section, Text } from "react-email"
+import { Link, Section, Text } from "react-email"
 
-import { EmailLayout, EmailList, emailStyles } from "@/lib/email/templates/shared/EmailLayout"
+import {
+  BulletList,
+  Callout,
+  CTAButton,
+  EmailLayout,
+  emailStyles,
+  Hero,
+} from "@workspace/email"
 
 interface FleetPartnerConfirmationProps {
   name: string
@@ -13,42 +20,39 @@ export const FleetPartnerConfirmation = ({
   company,
 }: FleetPartnerConfirmationProps) => (
   <EmailLayout preview="Your fleet partnership application is with Admobi">
-    <Text style={emailStyles.heading}>Partnership application received</Text>
+    <Hero headline="Partnership application received" status={{ tone: "info", label: "Received" }} />
 
-    <Text style={emailStyles.paragraph}>Hi {name},</Text>
+    <Section style={emailStyles.body}>
+      <Text style={emailStyles.paragraph}>Hi {name},</Text>
 
-    <Text style={emailStyles.paragraph}>
-      We have your application for <strong>{company}</strong>. Our partnerships
-      team will review it and reach out in 3 to 7 working days to schedule a
-      call.
-    </Text>
+      <Text style={emailStyles.paragraph}>
+        We have your application for <strong>{company}</strong>. Our partnerships
+        team will review it and reach out in 3 to 7 working days to schedule a
+        call.
+      </Text>
 
-    <Text style={emailStyles.label}>On the call we will cover</Text>
-    <EmailList
-      items={[
-        "Revenue share and reporting structure",
-        "Hardware installation and fleet integration",
-        "Onboarding timeline for your operating cities",
-        "Training and ongoing partner support",
-      ]}
-    />
+      <Callout tone="note" title="On the call we will cover">
+        <BulletList
+          items={[
+            "Revenue share and reporting structure",
+            "Hardware installation and fleet integration",
+            "Onboarding timeline for your operating cities",
+            "Training and ongoing partner support",
+          ]}
+        />
+      </Callout>
 
-    <Section style={emailStyles.buttonWrap}>
-      <Button style={emailStyles.button} href="https://admobihq.com/partner-fleet">
-        Fleet partnership overview
-      </Button>
+      <Text style={emailStyles.paragraph}>
+        Questions before we call? Email{" "}
+        <Link href="mailto:admobihq@gmail.com" style={emailStyles.link}>
+          admobihq@gmail.com
+        </Link>
+        .
+      </Text>
     </Section>
 
-    <Hr style={emailStyles.divider} />
-
-    <Text style={emailStyles.paragraph}>
-      Questions before we call? Email{" "}
-      <Link href="mailto:admobihq@gmail.com" style={emailStyles.link}>
-        admobihq@gmail.com
-      </Link>
-      .
-    </Text>
-
-    <Text style={emailStyles.meta}>© {new Date().getFullYear()} Admobi</Text>
+    <Section style={emailStyles.cta}>
+      <CTAButton href="https://admobihq.com/partner-fleet">Fleet partnership overview</CTAButton>
+    </Section>
   </EmailLayout>
 )

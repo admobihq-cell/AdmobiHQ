@@ -1,7 +1,14 @@
 import * as React from "react"
-import { Button, Hr, Link, Section, Text } from "react-email"
+import { Link, Section, Text } from "react-email"
 
-import { EmailLayout, emailStyles } from "@/lib/email/templates/shared/EmailLayout"
+import {
+  Callout,
+  CTAButton,
+  DetailsCard,
+  EmailLayout,
+  emailStyles,
+  Hero,
+} from "@workspace/email"
 
 /**
  * The admin alert for a driver SOS. Kept separate from AdminAlert rather than
@@ -46,70 +53,65 @@ export const SafetyIncidentAlert = ({
     timeStyle: "short",
   })
 
+  const rows = [
+    { label: "Driver", value: driverName },
+    ...(driverPhone
+      ? [
+          {
+            label: "Phone",
+            value: (
+              <Link href={`tel:${driverPhone}`} style={emailStyles.link}>
+                {driverPhone}
+              </Link>
+            ),
+          },
+        ]
+      : []),
+    { label: "Severity", value: titleCase(severity) },
+    ...(description ? [{ label: "What they said", value: description }] : []),
+    {
+      label: "Location",
+      value: mapsUrl ? (
+        <Link href={mapsUrl} style={emailStyles.link}>
+          Open in Google Maps
+        </Link>
+      ) : (
+        "Unavailable — the device had no fix when the report was filed."
+      ),
+    },
+    { label: "Reported", value: `${reportedAt} EAT` },
+  ]
+
   return (
     <EmailLayout preview={`SOS #${incidentId} — ${titleCase(type)} reported by ${driverName}`}>
-      <Text style={{ ...emailStyles.heading, color: "#dc2626" }}>
-        SOS — {titleCase(type)}
-      </Text>
+      <Hero
+        headline={`SOS — ${titleCase(type)}`}
+        tone="ink"
+        status={{ tone: "danger", label: "Needs a response" }}
+      />
 
-      <Text style={emailStyles.paragraph}>
-        A driver has reported a safety incident from the Admobi driver app.
-        Acknowledge it in ops so they know someone has seen it, then call them.
-      </Text>
+      <Section style={emailStyles.body}>
+        <Text style={emailStyles.paragraph}>
+          A driver has reported a safety incident from the Admobi driver app.
+          Acknowledge it in ops so they know someone has seen it, then call them.
+        </Text>
 
-      <Text style={emailStyles.label}>Driver</Text>
-      <Text style={emailStyles.value}>{driverName}</Text>
+        <DetailsCard rows={rows} />
 
-      {driverPhone ? (
-        <>
-          <Text style={emailStyles.label}>Phone</Text>
-          <Text style={emailStyles.value}>
-            <Link href={`tel:${driverPhone}`} style={emailStyles.link}>
-              {driverPhone}
-            </Link>
-          </Text>
-        </>
-      ) : null}
-
-      <Text style={emailStyles.label}>Severity</Text>
-      <Text style={emailStyles.value}>{titleCase(severity)}</Text>
-
-      {description ? (
-        <>
-          <Text style={emailStyles.label}>What they said</Text>
-          <Text style={emailStyles.value}>{description}</Text>
-        </>
-      ) : null}
-
-      <Text style={emailStyles.label}>Location</Text>
-      <Text style={emailStyles.value}>
-        {mapsUrl ? (
-          <Link href={mapsUrl} style={emailStyles.link}>
-            Open in Google Maps
-          </Link>
-        ) : (
-          "Unavailable — the device had no fix when the report was filed."
-        )}
-      </Text>
+        <Callout tone="warning">
+          Internal alert from the Admobi driver app. Admobi is not an emergency
+          service — if the driver needs police, ambulance, or fire, they should
+          call 999.
+        </Callout>
+      </Section>
 
       {opsUrl ? (
-        <Section style={emailStyles.buttonWrap}>
-          <Button style={{ ...emailStyles.button, backgroundColor: "#dc2626" }} href={opsUrl}>
-            Respond in ops
-          </Button>
+        <Section style={emailStyles.cta}>
+          <CTAButton href={opsUrl}>Respond in ops</CTAButton>
         </Section>
-      ) : null}
-
-      <Hr style={emailStyles.divider} />
-
-      <Text style={emailStyles.label}>Reported</Text>
-      <Text style={emailStyles.value}>{reportedAt} EAT</Text>
-
-      <Text style={emailStyles.meta}>
-        Internal alert from the Admobi driver app. Admobi is not an emergency
-        service — if the driver needs police, ambulance, or fire, they should
-        call 999.
-      </Text>
+      ) : (
+        <Section style={{ height: "16px" }} />
+      )}
     </EmailLayout>
   )
 }
