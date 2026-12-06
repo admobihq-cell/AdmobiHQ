@@ -44,7 +44,12 @@ export function leadStatusVariant(
       return "attention"
     case "contacted":
     case "qualified":
+    case "proposal_sent":
+    case "negotiating":
       return "progress"
+    case "won":
+      return "success"
+    case "lost":
     case "closed":
       return "muted"
     default:
@@ -58,10 +63,16 @@ export function fleetStatusVariant(
   switch (status) {
     case "pending":
       return "attention"
+    case "contacted":
+    case "in_discussion":
     case "verified":
       return "progress"
     case "active":
       return "success"
+    case "declined":
+    case "rejected":
+    case "inactive":
+      return "muted"
     default:
       return "muted"
   }

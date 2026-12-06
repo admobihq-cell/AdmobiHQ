@@ -376,6 +376,13 @@ export type AnnouncementDto = {
   created_at: string
   deleted_at: string | null
   deleted_by_email: string | null
+  /** Outreach to organizations; absent on rows from before it existed. */
+  audience?: string
+  org_ids?: number[]
+  member_scope?: string | null
+  channels?: string[]
+  email_sent_count?: number
+  email_failed_count?: number
 }
 
 export type AuditEventDto = {
