@@ -3,6 +3,7 @@ import type {
   CampaignCreateInput,
   CampaignDto,
   CampaignUpdateInput,
+  MediaUploadTicketDto,
 } from "@workspace/ops-contracts"
 
 import { apiPublicUrl } from "@/lib/site-urls"
@@ -32,9 +33,12 @@ export async function authedFetch(getToken: GetToken, path: string, init?: Reque
     const error = new Error(body?.error ?? `Request failed (${res.status})`) as Error & {
       issues?: unknown
       status?: number
+      body?: unknown
     }
     error.issues = body?.issues
     error.status = res.status
+    // Whole body too: a 402/409 from submit or checkout carries `dueKes` at the top level.
+    error.body = body
     throw error
   }
   return res
@@ -83,11 +87,31 @@ export async function deleteCampaign(getToken: GetToken, id: number): Promise<vo
   await authedFetch(getToken, `/v1/customer/campaigns/${id}`, { method: "DELETE" })
 }
 
+/** Pull a campaign before it runs; its unspent budget goes back to the balance. */
+export async function withdrawCampaign(getToken: GetToken, id: number): Promise<CampaignDto> {
+  const res = await authedFetch(getToken, `/v1/customer/campaigns/${id}/withdraw`, { method: "POST" })
+  return res.json()
+}
+
 export async function submitCampaign(getToken: GetToken, id: number): Promise<CampaignDto> {
   const res = await authedFetch(getToken, `/v1/customer/campaigns/${id}/submit`, {
     method: "POST",
   })
   return res.json()
+}
+
+export type CheckoutStart = { authorizationUrl: string; reference: string; amountKes: number }
+
+/** Opens a Paystack checkout for what the balance doesn't cover. */
+export async function checkoutCampaign(getToken: GetToken, id: number): Promise<CheckoutStart> {
+  const res = await authedFetch(getToken, `/v1/customer/campaigns/${id}/checkout`, { method: "POST" })
+  return res.json()
+}
+
+/** `dueKes` from a 402 (submit) or 409 (checkout) response, if the error carries one. */
+export function dueKesOf(error: unknown): number | null {
+  const due = (error as { body?: { dueKes?: unknown } } | null)?.body?.dueKes
+  return typeof due === "number" ? due : null
 }
 
 /** Attaches a file already in the Media Library. Same response as an upload,
@@ -106,21 +130,55 @@ export async function attachMediaAsset(
   return res.json()
 }
 
+export type DirectUpload = {
+  uploadId: string
+  resourceType: MediaUploadTicketDto["resourceType"]
+  filename: string
+}
+
+/**
+ * Sends a file straight to storage with a ticket signed by the API. Vercel
+ * refuses a function request body over 4.5MB, and the browser reports that
+ * refusal as a CORS error. Register the result with the API afterwards; the
+ * API checks the stored file, not anything sent from here.
+ */
+export async function uploadToStorage(getToken: GetToken, file: File): Promise<DirectUpload> {
+  const res = await authedFetch(
+    getToken,
+    "/v1/customer/media/uploads",
+    jsonInit("POST", { contentType: file.type, sizeBytes: file.size }),
+  )
+  const ticket = (await res.json()) as MediaUploadTicketDto
+
+  const form = new FormData()
+  for (const [key, value] of Object.entries(ticket.fields)) form.append(key, value)
+  // Content-Type is deliberately unset: the browser must add the multipart
+  // boundary, and setting it by hand produces a body the server can't parse.
+  form.append("file", file)
+  const stored = await fetch(ticket.uploadUrl, { method: "POST", body: form }).catch(() => null)
+  if (!stored?.ok) {
+    const body = (await stored?.json().catch(() => null)) as { error?: { message?: string } } | null
+    throw new Error(
+      body?.error?.message
+        ? `Upload failed: ${body.error.message}`
+        : "Upload failed — check your connection and try again",
+    )
+  }
+  return { uploadId: ticket.uploadId, resourceType: ticket.resourceType, filename: file.name }
+}
+
 export async function uploadCreative(
   getToken: GetToken,
   campaignId: number,
   file: File,
   slot = "all",
 ): Promise<UploadedCreative> {
-  const form = new FormData()
-  form.append("file", file)
-  form.append("slot", slot)
-  // Content-Type is deliberately unset: the browser must add the multipart
-  // boundary, and setting it by hand produces a body the server can't parse.
-  const res = await authedFetch(getToken, `/v1/customer/campaigns/${campaignId}/creatives`, {
-    method: "POST",
-    body: form,
-  })
+  const upload = await uploadToStorage(getToken, file)
+  const res = await authedFetch(
+    getToken,
+    `/v1/customer/campaigns/${campaignId}/creatives`,
+    jsonInit("POST", { ...upload, slot }),
+  )
   return res.json()
 }
 

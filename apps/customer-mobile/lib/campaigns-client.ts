@@ -5,6 +5,7 @@ import type {
   CampaignCreativeDto,
   CampaignDto,
   CampaignUpdateInput,
+  MediaUploadTicketDto,
 } from "@workspace/ops-contracts"
 
 import { EXPO_PUBLIC_API_URL } from "@/lib/env"
@@ -24,9 +25,11 @@ export type PickedCreative = {
   uri: string
   name: string
   mimeType: string
+  /** The picker doesn't always know it; the API checks the stored size anyway. */
+  sizeBytes?: number
 }
 
-export type CampaignApiError = Error & { issues?: unknown; status?: number }
+export type CampaignApiError = Error & { issues?: unknown; status?: number; body?: unknown }
 
 /**
  * Deliberately not built on lib/api-client.ts: that module throws
@@ -39,7 +42,7 @@ export type CampaignApiError = Error & { issues?: unknown; status?: number }
  * file's budget is right for a small JSON poll and fatal for a 50MB creative
  * over Kenyan mobile data. Uploads finish or the user cancels.
  */
-async function authedFetch(getToken: GetToken, path: string, init?: RequestInit) {
+export async function authedFetch(getToken: GetToken, path: string, init?: RequestInit) {
   const token = await getToken()
   const headers = new Headers(init?.headers)
   if (token) headers.set("Authorization", `Bearer ${token}`)
@@ -54,12 +57,14 @@ async function authedFetch(getToken: GetToken, path: string, init?: RequestInit)
     ) as CampaignApiError
     error.issues = body?.issues
     error.status = res.status
+    // A 402 from submit carries `dueKes` at the top level.
+    error.body = body
     throw error
   }
   return res
 }
 
-function jsonInit(method: string, body: unknown): RequestInit {
+export function jsonInit(method: string, body: unknown): RequestInit {
   return {
     method,
     headers: { "Content-Type": "application/json" },
@@ -98,6 +103,11 @@ export async function deleteCampaign(getToken: GetToken, id: number): Promise<vo
   await authedFetch(getToken, `/v1/customer/campaigns/${id}`, { method: "DELETE" })
 }
 
+/** Pull a campaign before it runs; its unspent budget goes back to the balance. */
+export async function withdrawCampaign(getToken: GetToken, id: number): Promise<CampaignDto> {
+  return (await authedFetch(getToken, `/v1/customer/campaigns/${id}/withdraw`, { method: "POST" })).json()
+}
+
 export async function submitCampaign(getToken: GetToken, id: number): Promise<CampaignDto> {
   const res = await authedFetch(getToken, `/v1/customer/campaigns/${id}/submit`, {
     method: "POST",
@@ -106,11 +116,13 @@ export async function submitCampaign(getToken: GetToken, id: number): Promise<Ca
 }
 
 /**
- * React Native's FormData takes `{ uri, name, type }` in place of a File —
- * the native layer streams the file off disk from the uri, so a 50MB video
- * never has to sit in JS memory. Content-Type is left unset on purpose: the
- * runtime adds the multipart boundary, and setting it by hand produces a body
- * the server can't parse.
+ * The file goes straight to storage with a ticket signed by the API, then is
+ * registered with the campaign: Vercel refuses a function request body over
+ * 4.5MB. React Native's FormData takes `{ uri, name, type }` in place of a
+ * File — the native layer streams the file off disk from the uri, so a 50MB
+ * video never has to sit in JS memory. Content-Type is left unset on purpose:
+ * the runtime adds the multipart boundary, and setting it by hand produces a
+ * body the server can't parse.
  */
 export async function uploadCreative(
   getToken: GetToken,
@@ -118,18 +130,40 @@ export async function uploadCreative(
   file: PickedCreative,
   slot = "all",
 ): Promise<UploadedCreative> {
+  const ticketRes = await authedFetch(
+    getToken,
+    "/v1/customer/media/uploads",
+    jsonInit("POST", { contentType: file.mimeType, sizeBytes: file.sizeBytes }),
+  )
+  const ticket = (await ticketRes.json()) as MediaUploadTicketDto
+
   const form = new FormData()
+  for (const [key, value] of Object.entries(ticket.fields)) form.append(key, value)
   form.append("file", {
     uri: file.uri,
     name: file.name,
     type: file.mimeType,
   } as unknown as Blob)
-  form.append("slot", slot)
+  const stored = await fetch(ticket.uploadUrl, { method: "POST", body: form }).catch(() => null)
+  if (!stored?.ok) {
+    const body = (await stored?.json().catch(() => null)) as { error?: { message?: string } } | null
+    throw new Error(
+      body?.error?.message
+        ? `Upload failed: ${body.error.message}`
+        : "Upload failed — check your connection and try again",
+    )
+  }
 
-  const res = await authedFetch(getToken, `/v1/customer/campaigns/${campaignId}/creatives`, {
-    method: "POST",
-    body: form,
-  })
+  const res = await authedFetch(
+    getToken,
+    `/v1/customer/campaigns/${campaignId}/creatives`,
+    jsonInit("POST", {
+      uploadId: ticket.uploadId,
+      resourceType: ticket.resourceType,
+      filename: file.name,
+      slot,
+    }),
+  )
   return res.json()
 }
 

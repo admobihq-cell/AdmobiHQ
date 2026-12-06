@@ -35,7 +35,9 @@ import {
   VEHICLE_TYPES,
   VEHICLES_ACTIVE,
   WAITLIST_PERSONA,
+  splitCampaignList,
 } from "./enums"
+import { SPEND_CATEGORIES, WALLET_TRANSACTION_KINDS } from "./analytics"
 import { CREATIVE_SLOTS } from "./creative-specs"
 
 export const leadCreateSchema = z.object({
@@ -169,6 +171,8 @@ export const driverProfileUpdateSchema = z.object({
   payout_mpesa_msisdn: z.string().trim().min(1).optional(),
   payout_bank_name: z.string().trim().min(1).optional(),
   payout_bank_account: z.string().trim().min(1).optional(),
+  /** Paystack bank code, picked from GET /v1/driver/payout-banks with the bank name. */
+  payout_bank_code: z.string().trim().min(1).max(20).optional(),
 })
 
 export const driverDocumentTypeSchema = z.enum(DRIVER_DOCUMENT_TYPES)
@@ -187,7 +191,21 @@ const dayIsoSchema = z
 
 const campaignFieldsSchema = z.object({
   name: z.string().trim().min(1).max(120),
-  objective: z.enum(CAMPAIGN_OBJECTIVES).optional(),
+  // One or more objectives, ", "-joined (see splitCampaignList). Every entry
+  // must be a known objective so the spend report can't grow junk buckets.
+  objective: z
+    .string()
+    .trim()
+    .max(120)
+    .refine(
+      (value) =>
+        splitCampaignList(value).length > 0 &&
+        splitCampaignList(value).every((item) =>
+          (CAMPAIGN_OBJECTIVES as readonly string[]).includes(item),
+        ),
+      "Pick from the listed objectives",
+    )
+    .optional(),
   market: z.string().trim().min(1).max(120).optional(),
   corridors: z.string().trim().max(2000).optional(),
   format: z.enum(CAMPAIGN_FORMATS).optional(),
@@ -232,11 +250,59 @@ export const campaignReviewSchema = z.object({
   reason: z.string().trim().min(1).max(2000).optional(),
 })
 
+/** Bulk approve/reject from a review queue (campaigns, driver applications).
+ * Capped at 100 ids — the largest page size — since every row sends an email.
+ * Only approve/reject: request-changes and walk-backs stay one at a time. */
+export const bulkReviewSchema = z
+  .object({
+    ids: z.array(z.number().int().positive()).min(1).max(100),
+    decision: z.enum(["approved", "rejected"]),
+    reason: z.string().trim().min(1).max(2000).optional(),
+  })
+  .refine((b) => b.decision === "approved" || !!b.reason, {
+    message: "A reason is required to reject",
+    path: ["reason"],
+  })
+
+export type BulkReviewInput = z.infer<typeof bulkReviewSchema>
+
+export type BulkReviewResult = {
+  updated: number[]
+  skipped: { id: number; error: string }[]
+}
+
 export const campaignCreativeSlotSchema = z.enum(CREATIVE_SLOTS)
 
 /** Attaches a file already in the Media Library to a campaign. */
 export const campaignCreativeAttachSchema = z.object({
   mediaAssetId: z.number().int().positive(),
+  slot: campaignCreativeSlotSchema.default("all"),
+})
+
+/** Asks for a signed upload. Files go straight from the client to storage,
+ * because Vercel refuses a function request body over 4.5MB. The type and
+ * size are checked here so a bad file is refused before it's sent; the stored
+ * file is checked again when it's registered. Size is optional because a
+ * phone's picker doesn't always know it. */
+export const mediaUploadTicketRequestSchema = z.object({
+  contentType: z.string().min(1),
+  sizeBytes: z.number().int().nonnegative().optional(),
+})
+
+/** A file the client has finished uploading with a ticket. */
+export const directUploadSchema = z.object({
+  uploadId: z.string().uuid(),
+  resourceType: z.enum(["image", "video"]),
+  filename: z.string().max(255).optional(),
+})
+
+/** Registers a direct upload in the Media Library. */
+export const mediaAssetRegisterSchema = directUploadSchema.extend({
+  folderId: z.number().int().positive().nullable().optional(),
+})
+
+/** Registers a direct upload and attaches it to a campaign. */
+export const campaignCreativeUploadSchema = directUploadSchema.extend({
   slot: campaignCreativeSlotSchema.default("all"),
 })
 
@@ -306,7 +372,9 @@ export const broadcastCreateSchema = z.object({
 })
 
 export const documentExportRequestSchema = z.object({
-  entity: z.enum(OPS_PERMISSIONS),
+  // "admin" covers the admin-only list pages (users, team, roles,
+  // integrations) that have no section permission of their own.
+  entity: z.enum([...OPS_PERMISSIONS, "admin"]),
   title: z.string().min(1).max(200),
   headers: z.array(z.string()).min(1).max(20),
   // Matches the current-page/selected-rows scope CSV export already
@@ -394,3 +462,33 @@ export type SafetyIncidentDriverUpdateInput = z.infer<typeof safetyIncidentDrive
 export type SafetyIncidentOpsUpdateInput = z.infer<typeof safetyIncidentOpsUpdateSchema>
 export type SafetyIncidentLocationInput = z.infer<typeof safetyIncidentLocationSchema>
 export type SafetyIncidentMessageCreateInput = z.infer<typeof safetyIncidentMessageCreateSchema>
+
+/**
+ * Ops records a ledger row by hand (Finance > Record transaction). For a top-up, spend or
+ * refund the amount is a positive magnitude and the server applies the sign; an adjustment
+ * is entered signed. Spend and refund rows say which category they belong to.
+ */
+export const recordTransactionSchema = z
+  .object({
+    orgId: z.number().int().positive(),
+    kind: z.enum(WALLET_TRANSACTION_KINDS),
+    amountKes: z
+      .number()
+      .finite()
+      .refine((v) => v !== 0, "The amount can't be zero")
+      .refine((v) => Math.abs(v) <= 100_000_000, "That amount is too large"),
+    campaignId: z.number().int().positive().optional(),
+    spendCategory: z.enum(SPEND_CATEGORIES).optional(),
+    reference: z.string().trim().min(1).max(100).optional(),
+    reason: z.string().trim().min(3, "Say why in a few words").max(500),
+  })
+  .superRefine((v, ctx) => {
+    if (v.kind !== "adjustment" && v.amountKes < 0) {
+      ctx.addIssue({ code: "custom", path: ["amountKes"], message: "Enter a positive amount; the type sets the sign" })
+    }
+    if ((v.kind === "spend" || v.kind === "refund") && !v.spendCategory) {
+      ctx.addIssue({ code: "custom", path: ["spendCategory"], message: "Choose a category for spend and refunds" })
+    }
+  })
+
+export type RecordTransactionInput = z.infer<typeof recordTransactionSchema>

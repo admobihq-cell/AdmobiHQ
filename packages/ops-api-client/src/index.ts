@@ -1,5 +1,14 @@
 import {
   buildListQueryParams,
+  type BillingDocumentDto,
+  type BillingDocumentInput,
+  type BillingDocumentKind,
+  type BillingDocumentListItemDto,
+  type BillingDocumentOptionsDto,
+  type BillingDocumentStatus,
+  type BillingSendOutcome,
+  type BillingStatusAction,
+  type RecordBillingPaymentInput,
   type AnnouncementDto,
   type ApiErrorResponse,
   type AuditEventDto,
@@ -8,7 +17,10 @@ import {
   type BulkResponse,
   type CampaignDto,
   type CampaignListItemDto,
+  type BulkReviewInput,
+  type BulkReviewResult,
   type CampaignReviewInput,
+  type RecordTransactionInput,
   type DateRangeKey,
   type DocumentExportRequest,
   type DriverApplicationListItemDto,
@@ -66,9 +78,29 @@ import {
   type WaitlistCreateInput,
   type WaitlistEntryDto,
   type WaitlistUpdateInput,
+  type PaystackPageDto,
+  type PaystackResource,
+  type PaystackRowDto,
+  type PaystackSummaryDto,
+  SearchResponseDto,
 } from "@workspace/ops-contracts"
 
 import { getApiBaseUrl, publicApiUrl } from "./base-url"
+
+export type PaystackListParams = {
+  page?: number
+  perPage?: number
+  from?: string
+  to?: string
+  status?: string
+  reference?: string
+  email?: string
+}
+
+const paystackQuery = (q: Record<string, string | number | undefined>) =>
+  new URLSearchParams(
+    Object.entries(q).flatMap(([k, v]) => (v === undefined || v === "" ? [] : [[k, String(v)]])),
+  ).toString()
 import { OpsApiError } from "./errors"
 import { formatApiError, formatApiErrorResponse } from "./format-error"
 import { publicApiFetch, type PublicApiResult } from "./public-fetch"
@@ -160,6 +192,7 @@ export type OpsClient = {
       page?: number
       pageSize?: number
       sortDir?: "asc" | "desc"
+      search?: string
     }) => Promise<PaginatedResponse<AnnouncementDto>>
     delete: (id: number) => Promise<SuccessResponse>
     /**
@@ -227,6 +260,7 @@ export type OpsClient = {
     ) => Promise<PaginatedResponse<DriverApplicationListItemDto>>
     get: (id: number) => Promise<DriverProfileDto>
     review: (id: number, body: DriverProfileReviewInput) => Promise<DriverProfileDto>
+    bulkReview: (body: BulkReviewInput) => Promise<BulkReviewResult>
     /** No JSON endpoint for this — the file route streams raw bytes, so the
      * caller fetches it directly (with the same bearer token) rather than
      * going through request<T>()'s JSON parsing. */
@@ -238,11 +272,38 @@ export type OpsClient = {
     ) => Promise<PaginatedResponse<CampaignListItemDto>>
     get: (id: number) => Promise<CampaignDto>
     review: (id: number, body: CampaignReviewInput) => Promise<CampaignDto>
+    bulkReview: (body: BulkReviewInput) => Promise<BulkReviewResult>
     /** No JSON endpoint — the file route streams raw bytes, so the caller
      * fetches it directly (with the same bearer token) rather than going
      * through request<T>()'s JSON parsing. Same shape as
      * driverApplications.documentFileUrl above. */
     creativeFileUrl: (campaignId: number, creativeId: number) => string
+  }
+  /** Command palette record search; groups the caller lacks permission for are left out. */
+  search: {
+    query: (q: string, signal?: AbortSignal) => Promise<SearchResponseDto>
+  }
+  /** Hand-written quotes and invoices (outside the Paystack wallet). All need `finances`. */
+  billingDocuments: {
+    list: (params?: {
+      kind?: BillingDocumentKind
+      status?: BillingDocumentStatus
+      orgId?: number
+    }) => Promise<{ items: BillingDocumentListItemDto[] }>
+    options: () => Promise<BillingDocumentOptionsDto>
+    get: (id: number) => Promise<BillingDocumentDto>
+    create: (body: BillingDocumentInput) => Promise<BillingDocumentDto>
+    /** Drafts only; a sent document answers 409. */
+    update: (id: number, body: BillingDocumentInput) => Promise<BillingDocumentDto>
+    /** Sending also emails the PDF to the customer; `emailedTo` / `emailError` say how that went. */
+    changeStatus: (id: number, action: BillingStatusAction) => Promise<BillingDocumentDto & BillingSendOutcome>
+    /** Quote → new draft invoice. */
+    convert: (id: number) => Promise<BillingDocumentDto>
+    /** Append-only; never touches the wallet. */
+    recordPayment: (id: number, body: RecordBillingPaymentInput) => Promise<BillingDocumentDto>
+    /** Unsaved editor state → PDF. Pass `id` for a saved document so its real number and pill show. */
+    preview: (body: { id?: number; document: BillingDocumentInput }, signal?: AbortSignal) => Promise<Blob>
+    pdf: (id: number) => Promise<Blob>
   }
   advertiserOrgs: {
     list: (
@@ -250,7 +311,51 @@ export type OpsClient = {
     ) => Promise<PaginatedResponse<OpsAdvertiserOrgListItemDto>>
     get: (id: number) => Promise<OpsAdvertiserOrgDetailDto>
   }
+  finance: {
+    /** Appends a wallet ledger row. Needs the `finances` permission; the ledger has no edit or delete. */
+    recordTransaction: (body: RecordTransactionInput) => Promise<{ id: number; amountKes: number }>
+    /** Refunds unused credit to the org's original Paystack payments. Needs `finances`. */
+    refund: (body: { orgId: number; amountKes: number; reason: string }) => Promise<{ refundIds: number[] }>
+    /** Live Paystack KES balance. Needs `finances`. */
+    paystackBalance: () => Promise<{ balanceKes: number }>
+    /** Live Paystack data for the Paystack tab. Needs `finances`. */
+    paystack: {
+      summary: (range?: { from?: string; to?: string }) => Promise<PaystackSummaryDto>
+      list: <R extends PaystackResource>(resource: R, query: PaystackListParams) => Promise<PaystackPageDto<PaystackRowDto[R]>>
+      /** Re-check one payment (`settlePayment`), or import Paystack refunds. */
+      sync: (body: { reference: string } | { refunds: true }) => Promise<{ result?: string; imported?: number }>
+      /** Paystack-hosted CSV of KES transactions. */
+      exportCsv: (body: { from?: string; to?: string; status?: string }) => Promise<{ url: string }>
+    }
+  }
+  payouts: {
+    /** A month's payout run: eligible drivers and any saved payout. Needs `finances`. */
+    getRun: (month: string) => Promise<PayoutRunDto>
+    /** Save typed amounts as pending payouts. Needs `finances`. */
+    saveRun: (body: { periodMonth: string; items: { driverProfileId: number; amountKes: number }[] }) => Promise<{
+      saved: number
+      skipped: { driverProfileId: number; reason: string }[]
+    }>
+    /** Send payouts through Paystack Transfers. Needs `payouts`. */
+    disburse: (payoutIds: number[]) => Promise<PayoutDisburseResult>
+    /** Resend a failed payout with the same reference. Needs `payouts`. */
+    retry: (id: number) => Promise<PayoutDisburseResult>
+  }
 }
+
+export type PayoutRunDto = {
+  month: string
+  drivers: {
+    driverProfileId: number
+    name: string
+    method: "mpesa" | "bank"
+    destinationMasked: string | null
+    bankName: string | null
+    payout: { id: number; amountKes: number; status: string; failureReason: string | null; estimatedFeeKes: number } | null
+  }[]
+}
+
+export type PayoutDisburseResult = { queued: number; skipped: { id: number; reason: string }[] }
 
 function normalizeBaseUrl(baseUrl: string): string {
   return baseUrl.replace(/\/$/, "")
@@ -333,6 +438,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
   async function requestBlob(
     path: string,
     init: RequestInit = {},
+    timeoutMs: number = requestTimeoutMs,
   ): Promise<Blob> {
     const token = await options.getToken()
     const headers = new Headers(init.headers)
@@ -343,8 +449,15 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
       headers.set("Authorization", `Bearer ${token}`)
     }
 
+    // Same caller-signal linking as request(): a superseded preview cancels its render.
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), requestTimeoutMs)
+    const callerSignal = init.signal
+    const onCallerAbort = () => controller.abort()
+    if (callerSignal) {
+      if (callerSignal.aborted) controller.abort()
+      else callerSignal.addEventListener("abort", onCallerAbort)
+    }
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
     let res: Response
     try {
       res = await fetchImpl(`${baseUrl}${path}`, {
@@ -362,6 +475,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
       throw err
     } finally {
       clearTimeout(timer)
+      callerSignal?.removeEventListener("abort", onCallerAbort)
     }
 
     if (!res.ok) {
@@ -463,6 +577,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
           page: params?.page,
           pageSize: params?.pageSize,
           sortDir: params?.sortDir,
+          search: params?.search,
         })
         const qs = query.toString()
         return request<PaginatedResponse<AnnouncementDto>>(
@@ -623,6 +738,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
         const query = buildListQueryParams({
           page: params.page,
           pageSize: params.pageSize,
+          search: params.search,
           status: "status" in params ? params.status : undefined,
         })
         const qs = query.toString()
@@ -634,6 +750,11 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
       review: (id, body) =>
         request<DriverProfileDto>(`${apiPrefix}/driver-applications/${id}/review`, {
           method: "PATCH",
+          body: JSON.stringify(body),
+        }),
+      bulkReview: (body) =>
+        request<BulkReviewResult>(`${apiPrefix}/driver-applications/bulk-review`, {
+          method: "POST",
           body: JSON.stringify(body),
         }),
       documentFileUrl: (applicationId, documentId) =>
@@ -658,8 +779,61 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
           method: "PATCH",
           body: JSON.stringify(body),
         }),
+      bulkReview: (body) =>
+        request<BulkReviewResult>(`${apiPrefix}/campaigns/bulk-review`, {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
       creativeFileUrl: (campaignId, creativeId) =>
         `${baseUrl}${apiPrefix}/campaigns/${campaignId}/creatives/${creativeId}/file`,
+    },
+    search: {
+      query: (q, signal) =>
+        request<SearchResponseDto>(`${apiPrefix}/ops/search?q=${encodeURIComponent(q)}`, { signal }),
+    },
+    billingDocuments: {
+      list: (params = {}) => {
+        const query = new URLSearchParams()
+        if (params.kind) query.set("kind", params.kind)
+        if (params.status) query.set("status", params.status)
+        if (params.orgId) query.set("orgId", String(params.orgId))
+        const qs = query.toString()
+        return request<{ items: BillingDocumentListItemDto[] }>(
+          `${apiPrefix}/ops/billing-documents${qs ? `?${qs}` : ""}`,
+        )
+      },
+      options: () => request<BillingDocumentOptionsDto>(`${apiPrefix}/ops/billing-documents/options`),
+      get: (id) => request<BillingDocumentDto>(`${apiPrefix}/ops/billing-documents/${id}`),
+      create: (body) =>
+        request<BillingDocumentDto>(`${apiPrefix}/ops/billing-documents`, {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      update: (id, body) =>
+        request<BillingDocumentDto>(`${apiPrefix}/ops/billing-documents/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
+      changeStatus: (id, action) =>
+        request<BillingDocumentDto & BillingSendOutcome>(`${apiPrefix}/ops/billing-documents/${id}/status`, {
+          method: "POST",
+          body: JSON.stringify({ action }),
+        }),
+      convert: (id) =>
+        request<BillingDocumentDto>(`${apiPrefix}/ops/billing-documents/${id}/convert`, { method: "POST" }),
+      recordPayment: (id, body) =>
+        request<BillingDocumentDto>(`${apiPrefix}/ops/billing-documents/${id}/payments`, {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      // A PDF render takes longer than a JSON call.
+      preview: (body, signal) =>
+        requestBlob(
+          `${apiPrefix}/ops/billing-documents/preview`,
+          { method: "POST", body: JSON.stringify(body), signal },
+          30_000,
+        ),
+      pdf: (id) => requestBlob(`${apiPrefix}/ops/billing-documents/${id}/pdf`, {}, 30_000),
     },
     advertiserOrgs: {
       list: (params = {}) => {
@@ -674,6 +848,37 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
         )
       },
       get: (id) => request<OpsAdvertiserOrgDetailDto>(`${apiPrefix}/advertiser-orgs/${id}`),
+    },
+    finance: {
+      recordTransaction: (body) =>
+        request<{ id: number; amountKes: number }>(`${apiPrefix}/ops/finance/transactions`, {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      refund: (body) =>
+        request<{ refundIds: number[] }>(`${apiPrefix}/ops/payments/refunds`, {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      paystackBalance: () => request<{ balanceKes: number }>(`${apiPrefix}/ops/payments/balance`),
+      paystack: {
+        summary: (range = {}) => request<PaystackSummaryDto>(`${apiPrefix}/ops/paystack/summary?${paystackQuery(range)}`),
+        list: (resource, query) => request(`${apiPrefix}/ops/paystack/${resource}?${paystackQuery(query)}`),
+        sync: (body) => request(`${apiPrefix}/ops/paystack/sync`, { method: "POST", body: JSON.stringify(body) }),
+        exportCsv: (body) =>
+          request<{ url: string }>(`${apiPrefix}/ops/paystack/export`, { method: "POST", body: JSON.stringify(body) }),
+      },
+    },
+    payouts: {
+      getRun: (month) => request<PayoutRunDto>(`${apiPrefix}/ops/payouts?month=${encodeURIComponent(month)}`),
+      saveRun: (body) =>
+        request(`${apiPrefix}/ops/payouts`, { method: "POST", body: JSON.stringify(body) }),
+      disburse: (payoutIds) =>
+        request<PayoutDisburseResult>(`${apiPrefix}/ops/payouts/disburse`, {
+          method: "POST",
+          body: JSON.stringify({ payoutIds }),
+        }),
+      retry: (id) => request<PayoutDisburseResult>(`${apiPrefix}/ops/payouts/${id}/retry`, { method: "POST" }),
     },
   }
 }

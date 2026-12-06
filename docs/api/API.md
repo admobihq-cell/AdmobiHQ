@@ -36,18 +36,19 @@ The page at `/` (`apps/api/app/page.tsx`) lists every route, grouped by who may 
 | `POST /v1/public/push-tokens`, `/v1/public/driver-push-tokens` | None | Expo push-token registration |
 | `POST /v1/public/support`, `/v1/public/support/[id]/messages` | Identity token (see below) | Customer/driver support cases |
 | `/v1/leads`, `/v1/fleet`, `/v1/drivers`, `/v1/waitlist`, `/v1/media-kit` | Ops Clerk JWT | Ops admin CRUD (+ `[id]`, `bulk`) |
-| `/v1/driver-applications` | Ops Clerk JWT | Onboarding review (documents via driver instance) |
+| `/v1/driver-applications` (+ `bulk-review`) | Ops Clerk JWT | Onboarding review (documents via driver instance). List takes `status` and `search` (name, phone, city). `POST …/bulk-review` works like the campaigns one: `{ ids (1–100), decision: "approved" \| "rejected", reason? }`, only `submitted` rows change, returns `{ updated, skipped }` |
 | `GET /v1/stats`, `GET /v1/audit`, `GET /v1/me` | Ops Clerk JWT | Dashboard stats, activity trail, current user |
 | `GET/PATCH /v1/flags` | Ops Clerk JWT | Platform flags (write); public read is `/v1/public/config` |
 | `/v1/users` | Ops Clerk JWT, **admin role** | Platform user search (ops Users page) |
 | `/v1/team`, `/v1/roles` | Ops Clerk JWT (admin) | Staff invites + custom RBAC |
 | `GET/POST/PATCH /v1/support` | Ops Clerk JWT | Ops support console |
+| `GET /v1/notifications` | Ops Clerk JWT + `announcements` | Sent-broadcast history for the ops Announcements page (deleted rows included). Takes `page`, `pageSize`, `sortDir`, and `search` (title or body, case-insensitive) |
 | `POST /v1/notifications/broadcast` | Ops Clerk JWT **or** `CRON_SECRET` | Push announcement (optional `image_url`); personalizes `{{first_name}}` and `{{org_name}}` per recipient |
 | `POST /v1/notifications/broadcast-image` | Ops Clerk JWT | Upload announcement image (Vercel Blob) |
 | `/v1/customer/announcements`, `/v1/customer/mobile-announcements` | Customer Clerk JWT | Advertiser announcement inboxes (+ `/read`) |
 | `/v1/customer/notifications`, `/v1/customer/notifications/read`, `/v1/customer/notifications/[id]` | Customer Clerk JWT | Campaign lifecycle inbox (merged client-side with announcements) |
 | `/v1/customer/campaigns` (+ `[id]`, `submit`, `creatives`, creative `file`) | Customer Clerk JWT | Advertiser campaign CRUD, submit-for-review, creative upload/proxy |
-| `/v1/customer/media` (+ `[id]`, `[id]/file`, `[id]/star`, `folders`, `folders/[id]`) | Customer Clerk JWT + `media:read` / `media:write` | Org Media Manager — list, upload, rename, move, delete, star, folders, file proxy |
+| `/v1/customer/media` (+ `uploads`, `[id]`, `[id]/file`, `[id]/star`, `folders`, `folders/[id]`) | Customer Clerk JWT + `media:read` / `media:write` | Org Media Manager — list, upload, rename, move, delete, star, folders, file proxy |
 | `/v1/customer/org` (+ `members`, `roles`, `invitations`, `activity`, …) | Customer Clerk JWT | Advertiser org, team, roles, invites, activity |
 | `/v1/campaigns` (+ `[id]`, `review`, creative `file`) | Ops Clerk JWT + `campaigns` permission | Ops campaign list, detail, review decisions, creative proxy |
 | `/v1/advertiser-orgs` (+ `[id]`) | Ops Clerk JWT + `campaigns` permission | Ops advertiser org directory + detail (members, campaigns, activity) |
@@ -55,6 +56,8 @@ The page at `/` (`apps/api/app/page.tsx`) lists every route, grouped by who may 
 | `/v1/driver/sos` (+ `[id]`, `messages`, `photos`, `location`) | Driver Clerk JWT | Driver SOS: file, track, reply, add photos, re-ping location |
 | `/v1/safety-incidents` (+ `[id]`, `messages`, photo `file`) | Ops Clerk JWT + `safety` permission | Ops SOS queue, review decisions, photo proxy |
 | `GET/POST /v1/push-receipts/check` | Ops JWT **or** `CRON_SECRET` | Expo receipt reconciliation |
+| `GET/POST /v1/cron/finance-daily` | Ops JWT **or** `CRON_SECRET` | Nightly at 00:30 Nairobi (`30 21 * * *` UTC): verify payments still `initiated` after 1 h, write straight-line `screen_time` spend (`spend-c<id>-<day>`, idempotent), send "finished under budget" notices, verify transfers `processing` after 24 h, sync the last 30 days of Paystack refunds (same import as the webhook, so a missed webhook or a refund made in the Paystack dashboard still lands), then email ops a digest if anything needs attention |
+| `POST /v1/payments/paystack/webhook` | `x-paystack-signature` (HMAC-SHA512 of the raw body, `PAYSTACK_SECRET_KEY`) | `charge.success` → `settlePayment` (payer receipt, plus an ops push and admin email "Payment received: KES … from {org}"); `refund.*` → re-reads that payment's refunds from Paystack (`GET /refund?transaction=<id>`; the webhook payload has no refund id or merchant note, only `transaction_reference`) and applies them: a known refund is matched by Paystack id or by the `adm-refund-<id>` in its merchant note and gets its status (a failure writes a reversing adjustment); an unknown one was made in the Paystack dashboard and is imported as a `Refund` plus a `cash_refund` debit, both referenced `ps-refund-<paystack id>`, so the advertiser can't spend credit that went back to them (a dashboard refund that already failed is skipped); `transfer.*` → payout status. Bad signature `401`; handler error `500` so Paystack retries. Every handler re-reads our rows and re-verifies; nothing in the payload is trusted beyond the reference |
 
 ### Driver SOS (safety incidents)
 
@@ -81,16 +84,41 @@ Photo bytes are private Cloudinary assets (`type: "authenticated"`) served only 
 
 Advertisers own campaigns under `/v1/customer/campaigns/*`. Ops reviews under `/v1/campaigns/*` (requires the grantable `campaigns` permission). Creative bytes are private Cloudinary assets (`type: "authenticated"`) streamed only through the authenticated `…/file` proxy routes — never point an `<img>`/`<video>` at Cloudinary directly.
 
+**`market` and `objective` can hold several values.** A campaign may run in more than one market and serve more than one purpose, stored in the same two text columns as `", "`-joined lists (`"CBD, Karen"`, `"awareness, promo"`) — the first entry is the primary one. No migration, so every reader of those columns keeps working. `objective` is validated entry by entry against `CAMPAIGN_OBJECTIVES`; `market` is free text up to 120 chars. Encode/decode only through `joinCampaignList` / `splitCampaignList` in `@workspace/ops-contracts`. Consequences: a per-market SQL filter (`market = 'CBD'`) won't match a multi-market campaign (the search box's `contains` does); the budget estimator prices several markets at the **highest** zone tier (`zoneForMarket`); and `GET /v1/customer/reports/spend` counts a campaign's spend once, under its **primary** objective. If per-market querying is ever needed, move to `text[]` columns — those two helpers are the only code that knows the encoding.
+
 | Method | Path | Auth | Notes |
 |--------|------|------|-------|
 | `GET` / `POST` | `/v1/customer/campaigns` | Customer | List own campaigns / create draft |
 | `GET` / `PATCH` / `DELETE` | `/v1/customer/campaigns/[id]` | Customer | Detail / edit while editable / delete draft |
-| `POST` | `/v1/customer/campaigns/[id]/submit` | Customer | Submit for review (fires email + inbox + push + ops alert) |
-| `POST` | `/v1/customer/campaigns/[id]/creatives` | Customer | Add creative. **Multipart** `file` uploads a new one (**PNG/JPG/GIF/MP4 only**, ≤50 MB) and also files it in the Media Library; **JSON** `{ mediaAssetId, slot? }` attaches a file already in the library. Either way the file must fit the campaign's panel — `400` with `issues.specs` otherwise; `409` if that file is already attached |
+| `POST` | `/v1/customer/campaigns/[id]/submit` | Customer | Submit for review (fires email + inbox + push + ops alert). An unfunded campaign is funded from the available balance in the same transaction; if the balance is short it answers `402 { error: "Payment required", dueKes }` and the client calls `checkout`. A funded campaign (resubmit after changes) skips the balance check |
+| `POST` | `/v1/customer/campaigns/[id]/checkout` | Customer (`campaigns:submit`) | Opens a Paystack hosted checkout for `max(0, budget − available)` (min KES 3) and returns `{ authorizationUrl, reference, amountKes }`. `404` other org; `409` not editable or already funded; `400` incomplete (`missingFields`, `missingCreatives`); `409 { dueKes: 0 }` when the balance covers it (call `submit`). An `initiated` payment for the same org, campaign and amount under 30 min old is reused. On a verified payment the server credits the balance, funds and submits the campaign |
+| `POST` | `/v1/customer/payments/top-up` | Customer (`billing:write`) | Body `{ amountKes }`, an integer 3–1,000,000 (3 is Paystack's KES minimum). Same response as `checkout`, with no campaign |
+| `GET` | `/v1/customer/payments/[reference]` | Customer (`billing:read` or `campaigns:submit`) | `{ status, amountKes, campaignId, invoiceId, reference, channel, paidAt, invoiceNumber }` (the last four feed the printed receipt; `channel`, `paidAt` and `invoiceNumber` are `null` until settled); `status` is `pending` while `initiated`, else `success`, `failed`, `abandoned` or `amount_mismatch`. After 20 s pending it verifies with Paystack itself. Another org's reference is `404` |
+| `POST` | `/v1/customer/payments/refund-request` | Customer (`billing:write`) | Body `{ amountKes, note? }`, at most the available balance. Opens a `billing` support case "Refund request: KES …" and alerts ops; no money moves until ops refunds |
+| `POST` | `/v1/ops/payments/refunds` | Ops (`finances`) | Body `{ orgId, amountKes, reason }`. Refunds unused credit to the org's newest successful Paystack payments first, never past any one payment's unrefunded amount. Writes a `Refund` row and a `cash_refund` ledger row per payment **before** calling Paystack, under the org lock. `409` when the amount exceeds available or the payments. Paystack `refund.failed` (or a definite 4xx at creation) writes a reversing `adjustment` (`adm-refund-<id>-reversal`); a network error marks the row `needs_attention` |
+| `GET` | `/v1/ops/payments/balance` | Ops (`finances`) | `{ balanceKes }`, the live Paystack KES balance. `502` if Paystack is unreachable |
+| `GET` `POST` | `/v1/ops/billing-documents` | Ops (`finances`) | List hand-written quotes and invoices (`?kind=&status=&orgId=`), or create a draft. The number (`QT/YYYY/NNNN`, `INV/YYYY/NNNN`) is assigned on create from a per-year counter and never changes. Totals are recomputed server-side. A campaign from another org is `400` |
+| `GET` | `/v1/ops/billing-documents/options` | Ops (`finances`) | Orgs (billing email, KRA PIN, campaigns) and Admobi's default note, payment instructions and terms for the editor |
+| `GET` `PATCH` | `/v1/ops/billing-documents/[id]` | Ops (`finances`) | One document with payments. `PATCH` edits a draft; anything sent is `409` |
+| `POST` | `/v1/ops/billing-documents/[id]/status` | Ops (`finances`) | `{ action: send \| accept \| decline \| void }`. Send (draft only) freezes the customer details from the org, shows it to the advertiser, and emails the PDF to the customer address; the response adds `emailedTo` or `emailError` (a mail failure never undoes the send). Accept/decline are for sent quotes. Void works from any status except void (a saved draft can be retired). Invalid transitions are `409` |
+| `POST` | `/v1/ops/billing-documents/[id]/convert` | Ops (`finances`) | Sent or accepted quote → new draft invoice (own `INV/` number, due in 14 days). Once per quote, then `409` |
+| `POST` | `/v1/ops/billing-documents/[id]/payments` | Ops (`finances`) | `{ amountKes, method, reference, paidOn, note }`. Append-only; the row is locked for the check so two payments can't both overpay. Quotes, drafts, void invoices and overpayment are `409`. Never writes the wallet ledger |
+| `POST` | `/v1/ops/billing-documents/preview` | Ops (`finances`) | `{ id?, document }` → inline PDF of unsaved editor state; writes nothing. With the `id` of a draft, its saved number shows; a sent or void document always renders its saved copy and the body is ignored |
+| `GET` | `/v1/ops/billing-documents/[id]/pdf` | Ops (`finances`) | PDF download in any status |
+| `GET` | `/v1/ops/paystack/[resource]` | Ops (`finances`) | Live Paystack data for the Finances → Paystack tab, never cached. `summary` → `{ balanceKes, waitingToSettleKes, volumeKes, transactionCount }` (waiting-to-settle is Paystack's all-time `pending_transfers`; volume and count follow `from`/`to`). `transactions`, `settlements`, `transfers`, `refunds`, `disputes` → `{ rows, page, pageCount, total }` using Paystack's own paging (`page`, `perPage` ≤ 100, `from`, `to`, `status`). Transactions also take an exact `reference` (via verify) or a payer `email` (via the Paystack customer); there is no free-text search. Rows are short DTOs (`@workspace/ops-contracts`): card authorization codes, signatures, IPs and customer records never leave the api. Each transaction carries `match`: `credited`, `not_credited` (Paystack took it, our `Payment` isn't `success`) or `not_ours`; refunds carry `recorded`; transfers carry our `payoutId`. Unknown resource `404`; Paystack unreachable `502` |
+| `POST` | `/v1/ops/paystack/sync` | Ops (`finances`) | `{ reference: "adm-pay-…" }` runs `settlePayment` (verifies with Paystack, credits once, `unknown_reference` for a payment we don't have; never creates one) → `{ result }`. `{ refunds: true }` runs the nightly refund import for the last 30 days → `{ imported }`. Audited when it changes something |
+| `POST` | `/v1/ops/paystack/export` | Ops (`finances`) | Optional `{ from, to, status }`. Returns `{ url }`, Paystack's hosted CSV of KES transactions |
+| `GET` | `/v1/ops/payouts?month=YYYY-MM` | Ops (`finances`) | Approved drivers with payout details (method, masked destination) and the month's saved payout per driver, with an estimated transfer fee |
+| `POST` | `/v1/ops/payouts` | Ops (`finances`) | Body `{ periodMonth, items: [{ driverProfileId, amountKes }] }`. Saves `pending` payouts; a row already sent is skipped |
+| `POST` | `/v1/ops/payouts/disburse` | Ops (`payouts`) | Body `{ payoutIds }`. Checks the Paystack balance covers amounts plus estimated fees (else `402 { error, balanceKes, requiredKes }`), creates missing transfer recipients, moves rows to `processing`, then sends `POST /transfer/bulk` in chunks of ≤100, ≥5 s apart, reference `adm-payout-<id>-<yyyymm>` |
+| `POST` | `/v1/ops/payouts/[id]/retry` | Ops (`payouts`) | Resends a `failed` payout with the same reference |
+| `POST` | `/v1/payments/paystack/transfer-approval` | Paystack | Answers `200` only for a `processing` payout with that reference and exact amount, else `400` and an emailed ops alert. Accepts a single transfer object or an array (bulk batch); an array is approved only if every item matches. Indexed lookups, no Paystack call |
+| `GET` | `/v1/driver/payout-banks` | Driver | Kenyan banks from Paystack `{ name, code }`, cached 24 h, for the payout-details picker |
+| `POST` | `/v1/customer/campaigns/[id]/creatives` | Customer | Add creative. **JSON** `{ uploadId, resourceType, filename?, slot? }` adds a new file uploaded with a ticket from `POST /v1/customer/media/uploads` (checked the same way as a library registration; a file that doesn't fit the panel is deleted from storage) and also files it in the Media Library; **JSON** `{ mediaAssetId, slot? }` attaches a file already in the library; **multipart** `file` (**PNG/JPG/GIF/MP4 only**, ≤4.5 MB in practice because of Vercel's body limit) is kept for older app builds. Either way the file must fit the campaign's panel — `400` with `issues.specs` otherwise; `409` if that file is already attached |
 | `DELETE` | `/v1/customer/campaigns/[id]/creatives/[creativeId]` | Customer | Detach the creative while editable. The file stays in the Media Library |
 | `GET` | `/v1/customer/campaigns/[id]/creatives/[creativeId]/file` | Customer | Stream creative bytes (owner only) |
 | `GET` | `/v1/customer/campaigns/statement` | Customer | Budget statement PDF — every own campaign, its budget, an active subtotal and an all-campaigns total |
-| `GET` | `/v1/customer/campaigns/[id]/proof-of-play` | Customer | Proof-of-play PDF — day-by-day delivery schedule; `409` unless the campaign is `approved` **and** dated |
+| `GET` | `/v1/customer/campaigns/[id]/proof-of-play` | Customer | Proof-of-play PDF — day-by-day delivery schedule; `409` unless the campaign is `approved` **and** dated. When the campaign has delivery stats it adds a Plays column and plays by market (logged, modelled or calibrated rows) and an Est. impressions column (modelled or calibrated rows only, as a likely figure with a low to high range). With no stats the output is the schedule only, and the footnote says no play volume is claimed |
 
 Both PDFs render through Takumi (`lib/pdf/render-pdf.tsx`) into the shared
 `CampaignStatementPdf` template, and return `application/pdf` with a
@@ -99,6 +127,58 @@ takes its rows in the request body, these query the caller's own campaigns
 server-side — an advertiser must not be able to put arbitrary rows on Admobi
 letterhead. Row building lives in `lib/campaigns/campaign-statement.ts`.
 
+`POST /v1/ops/documents/export` (ops) renders the list-page **Export as PDF**
+from `{ entity, title, headers, rows }` (max 20 headers, 500 rows). It
+authorises on `entity`, which is the page's ops permission (e.g. `drivers`,
+`campaigns`), or `"admin"` for the admin-only pages (Users, Admins, Team,
+Roles, Integrations), which requires an ops admin.
+
+### Finance (advertiser)
+
+Read-only money views for the caller's org, behind `billing:read`. They read the wallet ledger (`wallet_transactions`, append-only; the balance is derived, never stored) and `invoices`. Every query filters on the caller's org. A ledger row that points at another org's campaign still counts for this org, but the campaign name is never returned. Days are Africa/Nairobi calendar days.
+
+Range parameters, shared with the report routes: `range` (`7d` | `30d` | `90d` | `all`, default `30d`) or `from` + `to` (`YYYY-MM-DD`, at most 366 days). A bad range answers `400`. Deltas compare with the same-length period before; `all` has no comparison, so its delta is `null`.
+
+| Method | Path | Notes |
+|--------|------|-------|
+| `GET` | `/v1/customer/finance/summary` | Balance (all-time), committed, available, spend and top-ups with deltas, spend by category and campaign, daily `spendTrend` ("all" starts at the first spend), money in/out by month, funding status, upcoming charges |
+| `GET` | `/v1/customer/finance/transactions` | Ledger, 25 per page. Filters `kind`, `q`, range; `sort` = `date_desc` (default), `date_asc`, `amount_desc`, `amount_asc`; `page`. `format=csv` returns every filtered row, not one page |
+| `GET` | `/v1/customer/finance/invoices` | Invoices, newest first |
+| `GET` | `/v1/customer/finance/invoices/[id]/pdf` | One invoice as a PDF; another org's id is `404` |
+| `GET` | `/v1/customer/finance/documents` | Quotes and invoices ops has sent to the org (never drafts), with `paymentState` (`unpaid`, `part_paid`, `paid`, `overdue`; null for quotes) and `balanceKes` |
+| `GET` | `/v1/customer/finance/documents/[id]/pdf` | One of those as a PDF. Another org's document, a draft, or one with no org is `404` |
+| `GET` | `/v1/customer/finance/statements` | One row per month with ledger rows, oldest first. Each closing equals the next opening; the last closing equals the balance |
+| `GET` | `/v1/customer/finance/statements/[month]/pdf` | One month (`YYYY-MM`) as a PDF; a month with no rows is `404` |
+
+Funding is `untracked` until the org's first ledger row, so an org with real budgets and no wallet history never sees a "short of funds" alert. `committed` is the unspent part of each campaign that holds funds (`holdsFunds` in `lib/payments/funding.ts`: `funded_at` set, status `submitted`, `approved` or `changes_requested`, and the flight's last Nairobi day not yet past), floored at 0 per campaign. Unfunded campaigns commit nothing. Both PDFs go through the shared `CampaignStatementPdf` template and carry a "not a tax invoice" footnote; text is passed through `lib/pdf/latin1.ts` because the PDF font covers Latin-1 only.
+
+### Reports (advertiser)
+
+Delivery reports for the caller's org, behind `reports:read`. They read the delivery aggregates in `campaign_daily_stats` (one row per campaign, day, market, daypart and format), `campaign_creative_daily_stats` and `campaign_reach_stats`. Range parameters are the same as Finance.
+
+| Method | Path | Notes |
+|--------|------|-------|
+| `GET` | `/v1/customer/reports/overview` | Impressions (with range and trend), plays, delivery rate, pacing, what's working, campaign health ledger |
+| `GET` | `/v1/customer/reports/delivery` | Scheduled / delivered / missed / over-delivered, vehicle hours, distance, active vehicles, creative rotation, daily log. `export=csv` downloads the daily log |
+| `GET` | `/v1/customer/reports/audience` | Market × daypart and weekday × daypart heatmaps, market ranking with change, daypart share, reach and frequency for one campaign |
+| `GET` | `/v1/customer/reports/spend` | Needs `billing:read` as well, otherwise `403`. Spend, cost per 1,000, budget used and unspent, spend by campaign / objective / format, budget burn against flight elapsed |
+| `GET` | `/v1/customer/reports/campaigns` | One row per campaign with health. `export=csv` downloads the table |
+| `GET` | `/v1/customer/reports/campaigns/[id]` | The full report for one campaign; another org's id is `404` |
+| `GET` | `/v1/customer/reports/campaigns/[id]/pdf` | The same report as a PDF. Money lines are left out without `billing:read` |
+
+Filters: `campaign` (an id), `market`, `format` (`taxi_top` / `delivery_bike`), `daypart`. An unknown value is `400`; another org's campaign is `404`. CSV uses `export=csv` rather than `format=csv`, because `format` is a filter here.
+
+How the numbers are built:
+
+- **Measurement level** is the lowest `source` among the rows in view (`schedule` < `logged` < `modelled` < `calibrated`; shown as booked / logged / modelled / calibrated). With no rows it is `booked`. Read it as the honest ceiling on every figure on the page.
+- **Impressions** are `low / likely / high`. A row with no estimate is `null`, and a total of rows that are all `null` is `null`, never 0.
+- **Reach** is campaign-to-date and not additive. It is the latest row up to the end of the range, and only returned when one campaign is selected (otherwise `null`). Frequency is impressions ÷ reach for that campaign.
+- **Delivery rate** is (delivered − over-delivered) ÷ scheduled, so extra plays can't hide missed ones.
+- **Active vehicles** takes the busiest daypart per campaign per day, then sums across campaigns. It can overcount a vehicle that runs two campaigns, until telemetry gives vehicle-level data.
+- **Spend and cost per 1,000** come from the wallet ledger, never the stats tables. Cost per 1,000 leaves `tax` rows out. With a `market`, `daypart` or `format` filter they are `null`, because spend is held per campaign and can't be split that finely.
+- **Money gating:** without `billing:read`, every money field is `null` (budgets, spend, cost per 1,000, unspent budget), including inside campaign rows and CSV.
+- The `all` range starts at the first day with data. Creative rotation ignores market / daypart / format filters, since creative rows don't carry them.
+
 ### Media Manager (advertiser)
 
 The Media Library's product name. Files are owned by the advertiser org, not by a campaign: one file can be attached to many campaigns. Every route checks the file's org and answers `404` (never `403`) for another org's file. Bytes are private Cloudinary assets streamed only through the `…/file` proxy.
@@ -106,13 +186,56 @@ The Media Library's product name. Files are owned by the advertiser org, not by 
 | Method | Path | Auth | Notes |
 |--------|------|------|-------|
 | `GET` | `/v1/customer/media` | Customer `media:read` | Paginated (`page`, `pageSize` default 24). `search` matches the name; `type=image\|video`; `usage=used\|unused`; `sort=name\|size` (default newest first); `folder=<id>`; `starred=true` (the caller's own stars). Each item lists the `campaigns` using it, `created_by_name`, `folder_id` and `starred` |
-| `POST` | `/v1/customer/media` | Customer `media:write` | Multipart `file` — PNG/JPG/GIF/MP4, ≤50 MB, optional `folderId` (`404` before anything is stored if it isn't this org's). No panel-shape check here; fit is judged when the file is attached. `502` if storage fails |
+| `POST` | `/v1/customer/media/uploads` | Customer `media:write` or `creatives:write` | Signs a direct upload to Cloudinary — `{ contentType, sizeBytes? }`, `400` for anything but PNG/JPG/GIF/MP4, an empty file or one over 50 MB. Returns `201 { uploadId, resourceType, uploadUrl, fields }`: the client POSTs `fields` plus `file` straight to `uploadUrl`, then registers `uploadId` below. Files never pass through the API because Vercel refuses a function request body over **4.5 MB** with a `413` that carries no CORS headers, which the browser shows as a CORS error. The signature fixes the public id (`media/{orgId}/{uploadId}`), the `authenticated` type and the formats, and forbids overwriting; it lasts an hour. Nothing is saved until registration |
+| `POST` | `/v1/customer/media` | Customer `media:write` | **JSON** `{ uploadId, resourceType, filename?, folderId? }` registers a direct upload. The size, type, dimensions and duration saved are what Cloudinary reports, not what the client sent; a stored file that breaks the rules is deleted (`400`), an upload that never arrived or belongs to another org is `400`, and registering the same one twice is `409`. **Multipart** `file` (≤4.5 MB in practice) still works for older app builds. Either way: optional `folderId` (`404` before anything is saved if it isn't this org's), no panel-shape check (fit is judged when the file is attached), `502` if storage fails |
 | `PATCH` | `/v1/customer/media/[id]` | Customer `media:write` | Rename and/or move — `{ name?, folderId? }`. `name` is 1–120 characters; `folderId: null` takes the file out of its folder |
 | `DELETE` | `/v1/customer/media/[id]` | Customer `media:write` | `409` naming the campaigns (`issues.campaigns`) while any campaign uses the file |
 | `GET` | `/v1/customer/media/[id]/file` | Customer `media:read` | Stream the file's bytes |
 | `PUT` / `DELETE` | `/v1/customer/media/[id]/star` | Customer `media:read` | Star or unstar for the caller only. Repeating either is harmless |
 | `GET` / `POST` | `/v1/customer/media/folders` | Customer `media:read` / `media:write` | List folders with `file_count`, `size_bytes`, `updated_at` / create one — `{ name }`, 1–60 characters, `409` if taken |
 | `PATCH` / `DELETE` | `/v1/customer/media/folders/[id]` | Customer `media:write` | Rename (`409` if taken) / delete. Deleting keeps the files, out of any folder |
+
+### Live updates (SSE)
+
+`GET /v1/customer/live`, `GET /v1/driver/live` and `GET /v1/ops/live` hold a Server-Sent Events stream (`text/event-stream`). The client reads it with `fetch` plus a bearer token (EventSource can't send headers), via `useLiveEvents` in `@workspace/ui/lib/live-events`.
+
+- **Channels** (Upstash Redis pub/sub, `lib/realtime.ts`): advertisers subscribe to `user:<clerkUserId>` and `org:<orgId>`; drivers to `user:<clerkUserId>`; ops subscribe to `ops`.
+- **Event shape** (`LiveEvent` in `@workspace/ops-contracts`): `{ topic, id?, type?, actor? }`. Topic and ids only: never names, amounts or text. Clients re-fetch through the normal permission-checked endpoints.
+- **Publishers** (`publishLive`, fire-and-forget, never throws):
+  - Every customer notification insert (the three helpers in `lib/advertiser/advertiser-notify.ts` and `lib/payments/money-notify.ts`) publishes `notification` to each recipient's user channel.
+  - `notifyPaymentReceived` publishes `payment` to the org and to ops.
+  - Sending a billing document, or recording a payment on one, writes a `billing_document_sent` / `billing_document_payment` inbox row for billing readers and publishes `billing-document` to the org.
+  - Campaign submit publishes `review-queue`; public support create publishes `support`; driver SOS publishes `sos` (before the emails); driver profile submit publishes `application`. All of these go to `ops`.
+  - A campaign review decision (single or bulk) publishes `campaign` to ops, so other ops screens follow it. No toast.
+  - An advertiser withdrawal publishes `campaign` with `type: "withdrawn"` to ops (toasts). Edits publish nothing: a campaign under review is frozen, and resubmitting publishes `review-queue`.
+  - A driver application review publishes `application` with `type: "reviewed"` to ops (no toast).
+  - Every driver notification write (application submit and review, SOS acknowledged or resolved, payouts) publishes `notification` to the driver (`publishDriverNotice`).
+  - Public forms (campaign lead, fleet partner, driver signup, waitlist, media kit) publish `submission` to ops, with `type` naming the form.
+- **Stream lifecycle:** `: connected` first, `: ping` every 25 s, closed by the server at 280 s (`maxDuration = 300`). The client policy is `nextLiveStep` in `@workspace/ops-contracts`:
+  - After the planned close, it reconnects at once with a fresh token and **no refetch**.
+  - After an early end or an error, it backs off (1, 2, 5, 10, then 30 s) and refetches on the next good connect.
+  - It stops on 204 or 403, or after three 401s.
+- **Auth without Postgres on reconnect:**
+  - Ops: `getOpsLiveAccess` checks Clerk identity, email and ops-org role only, with no permission rows.
+  - Advertisers: the token is verified every time, and the org id is cached in Upstash (`live:org:<userId>`, 15 min) after the first full access check. A removed member can keep an ids-only stream for up to 15 minutes; every data read still goes through the permission-checked endpoints.
+- **Bursts:** at most 3 toasts per 10 s; the rest fold into one "N more updates" toast. Every event carries a publisher `nonce`, so only one open tab plays the sound.
+- **Ops server cache:** ops dashboards and sidebar counts are cached for five minutes. On an event, `OpsLiveUpdates` first expires the `ops-live` tag (a server action) and then re-renders. A new cached ops query that an event can change needs that tag.
+- Without `UPSTASH_REDIS_REST_URL` / `_TOKEN` both routes return **204** and the client stays idle.
+- **No Postgres on this path:** a held DB connection or a short poll would keep the Neon compute awake.
+
+### Command palette search
+
+`GET /v1/ops/search?q=`, `GET /v1/customer/search?q=`, `GET /v1/driver/search?q=` each return `SearchResponseDto` (`@workspace/ops-contracts`):
+
+```ts
+{ query: string; groups: { key: string; label: string; hits: { id; title; subtitle?; href; badge? }[] }[] }
+```
+
+- One parser (`parseSearchQuery`) reads ids (`#42`), billing document numbers (canonicalised to `INV/2026/0001`), payout references (`adm-payout-…`) and single-token references, so all three endpoints read a query the same way.
+- Groups are gated: ops by the section permission of each list screen (admins see all); customer by org permission and always pinned to the caller's org; driver by the caller's Clerk user id. Hidden groups are left out, not returned empty, and never 403.
+- At most 5 hits per group, exact-id hits first, query capped at 100 characters. A query shorter than 2 characters that isn't an id returns `groups: []`.
+- `contains` input is escaped (`escapeLike`): Prisma passes `%` and `_` straight into `ILIKE`.
+- Rate-limited at 60 requests a minute per user (`search` bucket; fails open without Upstash).
 
 ### Download filenames
 
@@ -146,7 +269,8 @@ says so in its footnote. Every string written into a PDF stays inside Latin-1
 codepoint rather than substituting one.
 | `GET` | `/v1/campaigns` | Ops `campaigns` | Paginated review queue |
 | `GET` | `/v1/campaigns/[id]` | Ops `campaigns` | Detail + creatives |
-| `PATCH` | `/v1/campaigns/[id]/review` | Ops `campaigns` | `approve` / `request_changes` / `reject` / `unapprove` — reason required except approve; reason is **advertiser-visible** |
+| `PATCH` | `/v1/campaigns/[id]/review` | Ops `campaigns` | `{ decision: "approved" | "rejected" | "changes_requested", reason? }`. Reason required except approved; reason is **advertiser-visible** |
+| `POST` | `/v1/campaigns/bulk-review` | Ops `campaigns` | `{ ids (1–100), decision: "approved" \| "rejected", reason? }` — reason required to reject, one reason for every row. Each id runs the same review as the single route (audit, inbox, email, credit release). Only `submitted` campaigns change; the rest are skipped, never walked back. Returns `{ updated: number[], skipped: { id, error }[] }` |
 | `GET` | `/v1/campaigns/[id]/creatives/[creativeId]/file` | Ops `campaigns` | Stream creative for review |
 | `GET` | `/v1/advertiser-orgs` | Ops `campaigns` | Paginated org directory (search by name) |
 | `GET` | `/v1/advertiser-orgs/[id]` | Ops `campaigns` | Members, pending invites, campaigns, projected activity |
@@ -190,6 +314,7 @@ Some routes accept `Authorization: Bearer $CRON_SECRET` as an alternative to a l
 | Route | Caller |
 |-------|--------|
 | `GET/POST /v1/push-receipts/check` | Vercel Cron (nightly, `apps/api/vercel.json`) |
+| `GET/POST /v1/cron/finance-daily` | Vercel Cron (nightly, `apps/api/vercel.json`) |
 | `POST /v1/notifications/broadcast` | `scripts/notify-app-update.mjs`, run after `eas update` publishes (see [MOBILE-BUILDS.md](../shared/MOBILE-BUILDS.md#ota-auto-notify)) |
 
 Comparison is constant-time (`timingSafeEqual` in `lib/api-utils.ts`) — do not swap back to `===` on a new route using this pattern. System-triggered broadcasts are attributed to `release-bot@admobihq.com` in the audit log (`actor_type: "system"`), distinguishing them from staff-sent announcements.
@@ -243,6 +368,9 @@ That token proves only that its holder was the **first** to open a case under th
 | `SENDER_EMAIL`, `ADMIN_EMAIL` | For emails | Form confirmation + alerts |
 | `REDIS_URL` | Optional | Bull **email queue** (not rate limiting) |
 | `CRON_SECRET` | For scheduled/system callers | See [Service-to-service auth](#service-to-service-auth) |
+| `PAYSTACK_SECRET_KEY` | For payments | Paystack secret key (`sk_test_…` in dev/preview, `sk_live_…` in prod). Signs webhooks and authorises every Paystack call; never sent to a client. Anything not starting `sk_test_`/`sk_live_` (e.g. the `REPLACE_ME` placeholder in Infisical) counts as unset: payments answer 503 and webhooks 401 |
+| `PAYSTACK_PUBLIC_KEY` | Not used yet | Kept for a future in-app Paystack SDK |
+| `PAYSTACK_CALLBACK_URL` | For payments | Customer-web return page, e.g. `https://app.admobihq.com/billing/payment-return` |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | For rate limiting | Sliding-window limiter on `/v1/public/*` — see [Rate limiting](#rate-limiting) |
 | `CLOUDINARY_URL` | For private media | Driver documents **and** campaign creatives (`apps/api/lib/storage/private-media.ts`) |
 

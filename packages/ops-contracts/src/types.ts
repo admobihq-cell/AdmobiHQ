@@ -108,6 +108,8 @@ export type DriverProfileDto = {
   payout_method: string | null
   payout_mpesa_msisdn: string | null
   payout_bank_name: string | null
+  /** Paystack bank code; set by the bank picker alongside the name. */
+  payout_bank_code: string | null
   payout_bank_account: string | null
   status: string
   submitted_at: string | null
@@ -190,6 +192,15 @@ export type MediaAssetDto = {
   campaigns: { id: number; name: string }[]
 }
 
+/** A signed upload: POST `fields` plus the file (as `file`, last) to
+ * `uploadUrl`, then register `uploadId` with the API. */
+export type MediaUploadTicketDto = {
+  uploadId: string
+  resourceType: "image" | "video"
+  uploadUrl: string
+  fields: Record<string, string>
+}
+
 /** A folder in an org's Media Manager, with what's in it. */
 export type MediaFolderDto = {
   id: number
@@ -225,6 +236,8 @@ export type CampaignDto = {
   flight_phase: CampaignFlightPhase
   submitted_at: string | null
   reviewed_at: string | null
+  /** Set when the budget was paid for and held. The budget is locked while set. */
+  funded_at: string | null
   /** Advertiser-visible review note, shown verbatim. */
   review_reason: string | null
   contact_name: string | null
@@ -482,4 +495,26 @@ export type SafetyListQueryParams = Partial<PaginationParams> & {
   status?: string
   type?: string
   severity?: string
+}
+
+/** GET /v1/driver/payouts — the signed-in driver's own payouts, newest first. */
+export type DriverPayoutDto = {
+  id: number
+  /** `YYYY-MM`: the month the payout covers. */
+  periodMonth: string
+  amountKes: number
+  /** pending | processing | settled | failed | reversed */
+  status: string
+  paidAt: string | null
+}
+
+export type DriverPayoutsDto = {
+  items: DriverPayoutDto[]
+  summary: {
+    lastPayout: { amountKes: number; paidAt: string } | null
+    /** Settled this Nairobi calendar year. */
+    paidThisYearKes: number
+    /** Saved or being sent, not yet settled. */
+    pendingKes: number
+  }
 }

@@ -81,11 +81,11 @@ Collections (`apps/web/collections/`, Postgres schema `cms`): **BlogPosts**, **H
 
 ### 1.3 `apps/ops` — internal operations console
 
-**35 pages.** Sign-in/sign-up (Clerk), then a dashboard shell: Home, Overview (stats + quick links), Map (simulated demo fleet with H3 markets — see [OPS-ADMIN.md](../ops/OPS-ADMIN.md#network-map-demo-fleet)), Leads, Fleet, Drivers, Waitlist, Media Kit, Driver Applications (+ detail/review), **Campaigns** (+ detail/review), **Advertiser orgs** (+ detail), **SOS** (+ incident), Announcements, Support (+ thread detail), Finances, Activity (audit feed), Content (links to Payload admin), Team, Team Roles, Users (+ Customers, Admins), Settings (+ Flags, **Integrations** ledger, Tour).
+**39 pages.** Sign-in/sign-up (Clerk), then a dashboard shell: Home, Overview (stats, action queue, quick links), four more **Dashboards** (Campaigns, Advertisers, Fleet, Support & safety), Map (simulated demo fleet with H3 markets — see [OPS-ADMIN.md](../ops/OPS-ADMIN.md#network-map-demo-fleet)), Leads, Fleet, Drivers, Waitlist, Media Kit, Driver Applications (+ detail/review), **Campaigns** (+ detail/review), **Advertiser orgs** (+ detail), **SOS** (+ incident), Announcements, Support (+ thread detail), Finances (five tabs, with manual ledger entry), Activity (audit feed), Content (links to Payload admin), Team, Team Roles, Users (+ Customers, Admins), Settings (+ Flags, **Integrations** ledger, Tour).
 
-**Notifications** is a permission-filtered "attention queue" that aggregates open review work (submitted driver applications, live support cases) and new public-form submissions client-side from existing ops-API endpoints, with a per-browser "triaged" flag. The header bell shares it, and it is not linked in the sidebar.
+**Notifications** is a permission-filtered "attention queue" that aggregates open review work (submitted driver applications, live support cases) and new public-form submissions client-side from existing ops-API endpoints, with a per-browser "triaged" flag. The header bell shares it, and it is not linked in the sidebar. The bell's dropdown (`NotificationPeek` in `@workspace/ui`, shared with customer-web and driver-web) shows a card per item with All / Unread / Urgent tabs; items can carry an `icon` and up to two inline `actions`, which ops uses for its next steps (SOS: Respond and Call driver; driver application: Review application; support: Open case; campaign lead: View leads and Email; fleet partner: View partners).
 
-Status: 34 real, 1 **sample data** (Finances — payout/transfer actions open "coming soon" dialogs). List pages export selected rows as CSV, XLSX, or PDF.
+Status: all real. Finances reads the wallet ledger, payouts and the integrations list; Refund, New payout run / Disburse, the live Paystack balance and a needs-attention list are real. The dashboards read the same tables the advertiser app does; with no data they show honest empty states, and the dev database is filled with clearly marked demo rows by `npm run seed:demo -w api` (never prod). List pages export selected rows as CSV, XLSX, or PDF.
 
 Per the team's own docs, this app is **UI-only by design** for business CRUD; every entity action calls `apps/api`. The exceptions are server-rendered stats (read-only Prisma) and the admin-only integrations ledger (Prisma server actions).
 
@@ -104,10 +104,10 @@ Per the team's own docs, this app is **UI-only by design** for business CRUD; ev
 | `/settings/support`, `/settings/support/new`, `/settings/support/[id]` | **Real** — support case list + new + thread |
 | `/auth/login`, `/auth/login/advertiser`, `/auth/signup`, `/auth/signup/advertiser`, `/auth/sso-callback/advertiser` | Clerk auth flow (own instance), company name captured at sign-up |
 | `/deliveries`, `/deliveries/[id]` | **Feature-flag gated** — redirects to `/` unless the `deliveries` platform flag is on; booking and messaging are "coming soon" |
-| `/settings/billing` | **Sample data** — wallet UI renders fixtures; no payment provider yet (Pesapal planned) |
-| `/reports` | **Placeholder** — generic `ComingSoon` |
+| `/billing` (sidebar **Finance & Billing**; `/settings/billing` redirects here) | **Real** — overview, transactions, invoices and monthly statements from `/v1/customer/finance/*`, gated on `billing:read`. Top up and pay-at-submission go through Paystack (M-Pesa or card); Request refund opens a billing support case; `/billing/payment-return` confirms the payment |
+| `/reports`, `/reports/campaigns/[id]` | **Real** — overview, delivery, audience, spend and campaigns tabs, plus a per-campaign report with PDFs, from `/v1/customer/reports/*`, gated on `reports:read`. Impressions are estimates and say so; delivery numbers are empty until measurement ships |
 
-Totals: 23 real, 2 flag-gated, 2 sample data or placeholder. `/notifications` is reachable but deliberately not a sidebar link; `/calendar` is in the sidebar. Org permission handling in the UI is described in [APP.md](../customer/APP.md).
+Totals: 26 real, 2 flag-gated. The overview (`/`) is rebuilt on the dashboard kit with spend, delivery and a needs-attention list, each block gated on `billing:read` or `reports:read`. `/notifications` is reachable but deliberately not a sidebar link; `/calendar` is in the sidebar. Org permission handling in the UI is described in [APP.md](../customer/APP.md).
 
 ### 1.5 `apps/driver-web` — driver web console
 
@@ -120,9 +120,10 @@ Totals: 23 real, 2 flag-gated, 2 sample data or placeholder. `/notifications` is
 | `/settings`, `/settings/profile`, `/settings/account`, `/settings/preferences`, `/settings/tour` | **Real** — profile setup and document upload live here |
 | `/settings/support`, `/settings/support/[id]` | **Real** |
 | `/auth/login`, `/auth/signup`, `/auth/sso-callback` | Clerk auth flow (own instance) |
-| `/` (dashboard), `/earnings`, `/routes` | **Sample data** — fixture earnings and route history (needs telemetry) |
+| `/` (dashboard), `/earnings` | **Real** payouts from `GET /v1/driver/payouts` (payout hero with Saved → Sending → Paid route, paid this year, on its way, monthly history). Dashboard updates are real notifications; no illustrative tiles remain |
+| `/routes` | **Sample data** — fixture route history (needs telemetry) |
 | `/deliveries` | **Feature-flag gated** — sample jobs, "Accept" disabled |
-| `/payouts` | **Placeholder** — `ComingSoon`, "ops settles earnings manually" |
+| `/payouts` | Redirects to `/earnings` (real payouts) |
 
 Totals: 13 real, 1 flag-gated, 4 sample data or placeholder.
 
@@ -130,9 +131,9 @@ Totals: 13 real, 1 flag-gated, 4 sample data or placeholder.
 
 **`apps/ops-mobile`** — 48 screens. Full CRUD (list/detail/new/edit) for Leads, Fleet, Drivers, Waitlist, Media Kit on the shared `EntityList`/`EntityDetail`/`EntityFormRoute` pattern; Support; Team + Roles (+ new/detail); Driver Applications review; Announcements compose (image upload via `expo-image-picker`); **Campaigns** review; **Advertiser orgs** (+ detail); **SOS** (+ incident); Activity, Content, Map, Dashboard, Profile, Notifications; onboarding replay; a non-staff stub that catches customer accounts. Finances is **sample data**. See [MOBILE-OPS.md](../ops/MOBILE-OPS.md).
 
-**`apps/customer-mobile`** — 20 screens. Home (live data), Map, Campaigns (list/calendar toggle with pull-to-refresh, detail, full-screen wizard + creative upload), merged Notifications inbox with push deep links, Settings hub (account, team, roles, activity, notifications, support list/new/detail, web-app handoff), invitation acceptance, Clerk auth. Billing is **sample data**. See [APP-MOBILE.md](../customer/APP-MOBILE.md).
+**`apps/customer-mobile`** — 20 screens. Home (live data), Map, Campaigns (list/calendar toggle with pull-to-refresh, detail, full-screen wizard + creative upload), merged Notifications inbox with push deep links, Settings hub (account, team, roles, activity, notifications, support list/new/detail, web-app handoff), invitation acceptance, Clerk auth. Wallet is **real** (balance, transactions, Paystack top-up, pay at submission). See [APP-MOBILE.md](../customer/APP-MOBILE.md).
 
-**`apps/driver-mobile`** — 18 screens. A 4-step Profile Setup wizard (profile + ID upload → tax/payout details + document upload → review/submit), Settings, Support (list/new/detail), Notifications inbox, **SOS** (report + incident, with 120s foreground location re-ping via `expo-location`), Clerk auth. Home, Earnings, Routes are **sample data**; Deliveries is **flag-gated** sample jobs; **Payouts** is a placeholder. See [DRIVER-APP.md](../driver/DRIVER-APP.md).
+**`apps/driver-mobile`** — 18 screens. A 4-step Profile Setup wizard (profile + ID upload → tax/payout details + document upload → review/submit), Settings, Support (list/new/detail), Notifications inbox, **SOS** (report + incident, with 120s foreground location re-ping via `expo-location`), Clerk auth. Home and Earnings show **real payouts**; Routes are **sample data**; Deliveries is **flag-gated** sample jobs; **Payouts** redirects to Earnings. See [DRIVER-APP.md](../driver/DRIVER-APP.md).
 
 ### Surface totals
 
@@ -161,6 +162,8 @@ Every third-party service actually wired into the code — confirmed by reading 
 `apps/api/lib/storage/private-media.ts` wraps the `cloudinary` v2 SDK for **authenticated** (private) assets — images and video. Three thin wrappers sit on it: `lib/driver/driver-document-storage.ts` (image-only), `lib/campaigns/campaign-creative-storage.ts` (PNG/JPG/GIF/MP4), and `lib/safety/incident-photo-storage.ts`. Bytes reach clients only through authenticated `/file` proxy routes. Callers: `apps/api/app/v1/driver/documents/*`, `driver-applications/*`, `customer/campaigns/*/creatives/*`, `campaigns/*/creatives/*/file`, `driver/sos/[id]/photos`, `safety-incidents/*/photos/*/file`.
 
 `apps/api/app/v1/customer/media/*` calls it too. Campaign creatives are org-owned `MediaAsset` rows stored under `media/{orgId}/…`; files uploaded before the Media Library keep their `campaign-creatives/{campaignId}/…` ids.
+
+Creatives don't pass through the API: Vercel refuses a function request body over 4.5 MB, and creatives go up to 50 MB. The customer web and mobile apps get a signed ticket from `POST /v1/customer/media/uploads` (`signPrivateUpload`), upload straight to Cloudinary, then register the `uploadId` with `POST /v1/customer/media` or `POST /v1/customer/campaigns/[id]/creatives`. Registration reads the stored file back through the Admin API (`getPrivateAssetDetails`, one rate-limited call per upload) and deletes it if it breaks the rules. A ticket that is never registered leaves an orphan in Cloudinary, which is harmless: nothing can fetch it without a signed URL minted from our database.
 
 *Announcement images shipped on Vercel Blob as [ANNOUNCEMENT-IMAGES-PLAN.md](../web/ANNOUNCEMENT-IMAGES-PLAN.md) proposed. Cloudinary was added for private documents and later extended to campaign creatives and incident photos.*
 
@@ -244,7 +247,7 @@ Data model:
 
 Send paths:
 
-- Broadcasts support merge tags (`lib/push/announcement-template.ts`).
+- Broadcasts support merge tags (`renderAnnouncementTemplate` in `packages/ops-contracts/src/announcement-template.ts`, shared by the API and the ops composer preview).
 - `notifyUserPush` (`lib/push/user-push.ts`) sends targeted single-user push, used for campaign decisions and submit confirmations.
 - `notifyOpsStaffAlert` fans alerts out to ops staff. SOS uses a MAX-importance Android channel.
 
@@ -254,9 +257,9 @@ A daily cron (`apps/api/vercel.json`, `0 3 * * *`) hits `/v1/push-receipts/check
 
 Shared via `packages/sentry-config` (`@sentry/nextjs` for web, api, ops, customer-web, driver-web; `@sentry/react-native` for all three Expo apps — the current native SDK, not the deprecated `sentry-expo`). Authorization failures log `[authz] 403 forbidden` from the guard wrappers.
 
-### Pesapal — chosen, not integrated
+### Paystack — integrated
 
-Pesapal API 3.0 is the planned collections provider: M-Pesa, Airtel Money, and cards through one hosted checkout with IPN confirmation. See [ROADMAP.md](./ROADMAP.md). Billing-detail fields already exist on `AdvertiserOrg` for it to consume, but **no Pesapal API calls exist in the code yet**.
+Paystack handles collections (hosted checkout, M-Pesa and cards), refunds to the original method and driver payouts (Transfers), all on one balance. One money-in function, `settlePayment` in `apps/api/lib/payments/settle-payment.ts`, is called by the signed webhook, the return-page poll and the nightly cron. See [API.md](../api/API.md) and [the design](../superpowers/specs/2026-11-07-paystack-payments-design.md).
 
 ### n8n — self-hosted automation (parked)
 
@@ -320,7 +323,6 @@ TanStack Query v5, react-hook-form v7 + `@hookform/resolvers` (Zod bridge), Zod 
 - **Telemetry is the deliberate missing layer.** The following are all designed around a vehicle-telemetry pipeline that doesn't exist yet:
   - proof-of-play (schedule-only by design);
   - driver earnings, routes, and payouts (sample data);
-  - campaign Reports (placeholder);
   - the ops map (simulated).
 - **Location is minimized on purpose.** SOS location is foreground-only, latest position only, and cut off server-side. This avoids the background-location store-review burden and Neon compute cost.
 - **Rate limiting fails open.** Missing Upstash credentials silently disable throttling rather than erroring. That is correct for local dev, and a real production risk if forgotten during a Vercel env migration. It is configured in production today.
@@ -364,7 +366,7 @@ A third-party agency quoted a phased build of a comparable taxi-top/OOH advertis
 | Basic client login | ✅✅ Far exceeded — 3 independent Clerk instances plus multi-user advertiser organizations |
 | About page, portfolio/gallery | ❌ **Missing** — no `/about` or gallery/portfolio route in `apps/web/app/` |
 | Google Maps office location | ❌ **Missing** — MapLibre coverage/market maps exist, but no "here's our office" pin |
-| M-Pesa payment integration | ❌ **Missing** — Pesapal chosen and billing fields modeled on `AdvertiserOrg`, but no payment API call anywhere. "M-Pesa" otherwise appears only as a driver payout-method label and in sample wallet fixtures |
+| M-Pesa payment integration | ✅ **Built** — Paystack hosted checkout (M-Pesa STK or card) at submission and for top-ups; refunds and driver payouts through Paystack |
 
 ### Phase 2 — Online Booking System (quoted KES 150,000–300,000)
 
@@ -383,7 +385,7 @@ A third-party agency quoted a phased build of a comparable taxi-top/OOH advertis
 |---|---|
 | Client notifications | ✅✅ Far exceeded — Expo push, per-user and per-surface inboxes, templated broadcasts with images, receipt reconciliation cron |
 | Route history | ⚠️ Partial — driver route-history map screens exist on web and mobile but render fixtures (earlier editions said "Built") |
-| Analytics dashboard | ⚠️ Partial — ops stats/overview with charts and a live advertiser overview; customer Reports page is still a placeholder |
+| Analytics dashboard | ⚠️ Partial — ops stats/overview with charts and a live advertiser overview; customer Reports is built, but its delivery numbers stay empty until measurement ships |
 | Live campaign map | ⚠️ Partial — interactive coverage and H3 market maps; the ops fleet view is simulated |
 | GPS tracking (live) | ⚠️ Partial — live driver location during open SOS incidents only; no fleet-wide vehicle tracking |
 | Proof of campaign delivery | ⚠️ Partial — proof-of-play PDF of the booked schedule; no measured plays or photo verification |
@@ -402,7 +404,7 @@ It is not the same tier of product, and the [reconstructive-cost valuation](./AU
 
 Three gaps remain, ranked:
 
-1. **No payment collection.** Booking now works end to end and stops exactly at payment, so Pesapal is the shortest path to revenue.
+1. ~~**No payment collection.**~~ Built on Paystack (Nov 2026): booking now runs through payment.
 2. **No vehicle telemetry.** SOS proves the location plumbing works, but there is no fleet tracking and no measured plays. Proof-of-play, driver earnings, routes, and payouts all wait on this.
 3. **A few Phase-1 marketing-site basics are missing outright:** the About page, a gallery/portfolio, and an office-location map. These are the cheapest items on either list to close.
 
