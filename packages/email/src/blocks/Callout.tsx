@@ -34,7 +34,7 @@ export function Callout({ tone, title, children }: CalloutProps) {
               padding: "12px 14px",
             }}
           >
-            {title ? <strong>{title} </strong> : null}
+            {title ? <div style={{ fontWeight: 600, marginBottom: "4px" }}>{title}</div> : null}
             {children}
           </td>
         </tr>

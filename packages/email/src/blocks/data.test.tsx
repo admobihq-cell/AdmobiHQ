@@ -75,6 +75,15 @@ describe("Callout", () => {
     expect(without).not.toContain("Heads up")
   })
 
+  it("puts the title on its own line, apart from the body", async () => {
+    const html = await renderBlock(
+      <Callout tone="note" title="Notes from the team">
+        Creative looks great.
+      </Callout>,
+    )
+    expect(html).toMatch(/<div[^>]*>Notes from the team<\/div>/)
+  })
+
   it("uses a full border and never a thick single-side stripe", async () => {
     const html = await renderBlock(<Callout tone="warning">x</Callout>)
     expect(html).not.toMatch(/border-(left|right):\s*[2-9]px/)
