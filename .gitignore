@@ -77,3 +77,7 @@ bruno/.env
 
 # Vendored maplibre-gl worker (scripts/copy-maplibre-worker.mjs)
 apps/*/public/maplibre/
+
+# superpowers brainstorming mockups
+.superpowers/
+.email-previews/
