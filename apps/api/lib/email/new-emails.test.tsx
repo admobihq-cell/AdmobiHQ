@@ -16,12 +16,14 @@ describe("new lifecycle emails", () => {
     expect(html).toContain("Welcome to Admobi")
     expect(html).toContain("Amina")
     expect(html).toContain("/campaigns/new")
+    expect(html).toContain("https://admobihq.com/email/hero-welcome.jpg")
   })
 
   it("DriverWelcome greets by name and points at the driver app", async () => {
     const html = await render(<DriverWelcome name="Joseph" />)
     expect(html).toContain("Joseph")
     expect(html).toContain("https://driver.admobihq.com")
+    expect(html).toContain("https://admobihq.com/email/hero-welcome.jpg")
   })
 
   it("CampaignLive shows taxis and days and links to the campaign", async () => {
@@ -32,6 +34,7 @@ describe("new lifecycle emails", () => {
     expect(html).toContain("Festive Push")
     expect(html).toContain(">12<")
     expect(html).toContain("/campaigns/42")
+    expect(html).toContain("https://admobihq.com/email/hero-live.jpg")
   })
 
   it("CampaignWrapUp lists the results and offers to run it again", async () => {

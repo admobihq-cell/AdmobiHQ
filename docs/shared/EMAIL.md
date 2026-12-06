@@ -44,7 +44,11 @@ Body content goes in `<Section style={emailStyles.body}>` and the button in `<Se
 
 ## Images
 
-Hero images are 1120×560 JPEG under 200 KB, served from `apps/web/public/email/` at `EMAIL_IMAGE_BASE` (`https://admobihq.com/email`). Needed: `hero-welcome.jpg` and `hero-live.jpg`. Until they exist the photo emails render the plain `Hero`. After adding them, pass `src={`${EMAIL_IMAGE_BASE}/hero-welcome.jpg`}` to `PhotoHero` in `AdvertiserWelcome`, `DriverWelcome` and `CampaignLive`.
+Hero images are 1120×560 JPEG under 200 KB, served from `apps/web/public/email/` at `EMAIL_IMAGE_BASE` (`https://admobihq.com/email`). `PhotoHero` takes the full URL as `src` and falls back to the plain `Hero` without it.
+
+Current files: `hero-welcome.jpg` (used by `AdvertiserWelcome` and `DriverWelcome`) and `hero-live.jpg` (used by `CampaignLive`). Both are the same crop of a Nairobi skyline at dusk from Pexels (photo 29069329, free licence, no attribution required), cropped to 2:1. Replace either file in place to change the picture, and keep the size and format.
+
+The images are only reachable once `apps/web` is deployed with these files, so deploy web before sending any photo email, or the hero shows as a broken image.
 
 ## Unwired emails
 

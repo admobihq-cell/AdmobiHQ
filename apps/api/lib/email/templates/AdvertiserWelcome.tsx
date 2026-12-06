@@ -1,7 +1,14 @@
 import * as React from "react"
 import { Section, Text } from "react-email"
 
-import { CTAButton, EmailLayout, emailStyles, PhotoHero, Timeline } from "@workspace/email"
+import {
+  CTAButton,
+  EMAIL_IMAGE_BASE,
+  EmailLayout,
+  emailStyles,
+  PhotoHero,
+  Timeline,
+} from "@workspace/email"
 
 import { newCampaignUrl } from "@/lib/email/templates/CampaignSubmitted"
 
@@ -9,11 +16,13 @@ interface AdvertiserWelcomeProps {
   name: string
 }
 
-/** Photo is omitted until hero-welcome.jpg exists at EMAIL_IMAGE_BASE; PhotoHero
- * falls back to the plain Hero without a src. */
 export const AdvertiserWelcome = ({ name }: AdvertiserWelcomeProps) => (
   <EmailLayout preview="Welcome to Admobi — here's how to launch your first campaign">
-    <PhotoHero alt="A taxi carrying an Admobi roof screen" headline="Welcome to Admobi" />
+    <PhotoHero
+      src={`${EMAIL_IMAGE_BASE}/hero-welcome.jpg`}
+      alt="Nairobi skyline at dusk"
+      headline="Welcome to Admobi"
+    />
 
     <Section style={emailStyles.body}>
       <Text style={emailStyles.paragraph}>Hi {name},</Text>

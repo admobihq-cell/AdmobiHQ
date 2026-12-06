@@ -1,7 +1,14 @@
 import * as React from "react"
 import { Section, Text } from "react-email"
 
-import { CTAButton, EmailLayout, emailStyles, PhotoHero, Timeline } from "@workspace/email"
+import {
+  CTAButton,
+  EMAIL_IMAGE_BASE,
+  EmailLayout,
+  emailStyles,
+  PhotoHero,
+  Timeline,
+} from "@workspace/email"
 
 interface DriverWelcomeProps {
   name: string
@@ -9,7 +16,11 @@ interface DriverWelcomeProps {
 
 export const DriverWelcome = ({ name }: DriverWelcomeProps) => (
   <EmailLayout preview="Welcome to Admobi — finish your profile to start earning">
-    <PhotoHero alt="A driver with an Admobi roof screen on their taxi" headline="Welcome to Admobi" />
+    <PhotoHero
+      src={`${EMAIL_IMAGE_BASE}/hero-welcome.jpg`}
+      alt="Nairobi skyline at dusk"
+      headline="Welcome to Admobi"
+    />
 
     <Section style={emailStyles.body}>
       <Text style={emailStyles.paragraph}>Hi {name},</Text>

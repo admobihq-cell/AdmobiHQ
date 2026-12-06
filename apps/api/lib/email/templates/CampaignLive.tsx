@@ -1,7 +1,14 @@
 import * as React from "react"
 import { Section, Text } from "react-email"
 
-import { CTAButton, DetailsCard, EmailLayout, emailStyles, PhotoHero } from "@workspace/email"
+import {
+  CTAButton,
+  DetailsCard,
+  EMAIL_IMAGE_BASE,
+  EmailLayout,
+  emailStyles,
+  PhotoHero,
+} from "@workspace/email"
 
 import { campaignUrl } from "@/lib/email/templates/CampaignSubmitted"
 
@@ -15,7 +22,11 @@ interface CampaignLiveProps {
 
 export const CampaignLive = ({ name, campaignName, campaignId, taxis, days }: CampaignLiveProps) => (
   <EmailLayout preview={`${campaignName} is live on Admobi`}>
-    <PhotoHero alt="Your creative on a taxi roof screen" headline="Your campaign is live" />
+    <PhotoHero
+      src={`${EMAIL_IMAGE_BASE}/hero-live.jpg`}
+      alt="Nairobi skyline at dusk"
+      headline="Your campaign is live"
+    />
 
     <Section style={emailStyles.body}>
       <Text style={emailStyles.paragraph}>Hi {name},</Text>
