@@ -1,5 +1,13 @@
 import type { ReactElement } from "react"
 
+import { AdvertiserReengagement } from "@/lib/email/templates/AdvertiserReengagement"
+import { AdvertiserWelcome } from "@/lib/email/templates/AdvertiserWelcome"
+import { CampaignFeedback } from "@/lib/email/templates/CampaignFeedback"
+import { CampaignLive } from "@/lib/email/templates/CampaignLive"
+import { CampaignWrapUp } from "@/lib/email/templates/CampaignWrapUp"
+import { DriverPayout } from "@/lib/email/templates/DriverPayout"
+import { DriverWelcome } from "@/lib/email/templates/DriverWelcome"
+import { FlightEndingSoon } from "@/lib/email/templates/FlightEndingSoon"
 import { AdminAlert } from "@/lib/email/templates/AdminAlert"
 import { AdvertiserOrgInvite } from "@/lib/email/templates/AdvertiserOrgInvite"
 import { BillingDocumentSent } from "@/lib/email/templates/BillingDocumentSent"
@@ -87,3 +95,14 @@ add("SafetyIncidentAlert", SafetyIncidentAlert, { incidentId: 7, driverName: "Jo
 add("SafetyIncidentAlert.no-fix", SafetyIncidentAlert, { incidentId: 8, driverName: "Joseph Mwangi", type: "other", severity: "low" })
 add("AdvertiserOrgInvite", AdvertiserOrgInvite, { orgName: "Sunrise Foods", inviterName: "Amina Otieno", acceptUrl: "https://app.admobihq.com/invitations/abc123" }, { keep: ["acceptUrl"] })
 add("OutreachMessage", OutreachMessage, { orgName: "Sunrise Foods", body: "Hi Ann,\n\nWe noticed you haven't launched a campaign yet and wanted to help.\n\nThe Admobi team" }, { worst: { body: `${UNBROKEN}\n\n${LONG}` } })
+
+// New lifecycle emails
+add("AdvertiserWelcome", AdvertiserWelcome, { name: "Amina" }, { worst: { name: UNBROKEN } })
+add("DriverWelcome", DriverWelcome, { name: "Joseph" }, { worst: { name: UNBROKEN } })
+add("CampaignLive", CampaignLive, { name: "Amina", campaignName: "Safaricom Festive Push", campaignId: 42, taxis: 12, days: 14 }, { worst: { campaignName: UNBROKEN, taxis: 1200, days: 365 } })
+add("CampaignWrapUp", CampaignWrapUp, { name: "Amina", campaignName: "Safaricom Festive Push", campaignId: 42, stats: { impressions: "184,200", days: 14, taxis: 12, topArea: "Westlands" } }, { worst: { campaignName: UNBROKEN, stats: { impressions: "1,184,200,000", days: 365, taxis: 1200, topArea: UNBROKEN } } })
+add("DriverPayout", DriverPayout, { name: "Joseph", amount: "KES 4,200", period: "1–7 Dec", reference: "PAY-77" }, { worst: { amount: "KES 12,345,678.90", reference: UNBROKEN } })
+add("FlightEndingSoon", FlightEndingSoon, { name: "Amina", campaignName: "Safaricom Festive Push", campaignId: 42, endsOn: "21 Dec 2026" }, { worst: { campaignName: UNBROKEN } })
+add("CampaignFeedback", CampaignFeedback, { name: "Amina", campaignName: "Safaricom Festive Push", feedbackUrl: "https://admobihq.com/feedback/abc" }, { keep: ["feedbackUrl"], worst: { campaignName: UNBROKEN } })
+add("AdvertiserReengagement", AdvertiserReengagement, { name: "Amina", lastCampaignName: "Safaricom Festive Push" }, { worst: { lastCampaignName: UNBROKEN } })
+add("AdvertiserReengagement.first-time", AdvertiserReengagement, { name: "Amina" }, { worst: { name: UNBROKEN } })

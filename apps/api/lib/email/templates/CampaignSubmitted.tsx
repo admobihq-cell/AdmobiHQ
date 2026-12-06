@@ -18,6 +18,12 @@ export function campaignUrl(campaignId: number): string {
   return `${base.replace(/\/$/, "")}/campaigns/${campaignId}`
 }
 
+/** Advertiser app URL for starting a new campaign ("Run it again"). */
+export function newCampaignUrl(): string {
+  const base = process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://app.admobihq.com"
+  return `${base.replace(/\/$/, "")}/campaigns/new`
+}
+
 export const CampaignSubmitted = ({ name, campaignName }: CampaignSubmittedProps) => (
   <EmailLayout preview="Your Admobi campaign is under review">
     <Hero headline="We got your campaign" status={{ tone: "info", label: "Under review" }} />
