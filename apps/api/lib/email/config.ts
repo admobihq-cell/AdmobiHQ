@@ -19,6 +19,13 @@ function parseEmailList(raw: string): string[] {
     .filter(Boolean)
 }
 
+const DEFAULT_SUPPORT_EMAIL = "support@admobihq.com"
+
+/** Where replies to outreach emails land. */
+export function getSupportEmail(): string {
+  return process.env.SUPPORT_EMAIL?.trim() || DEFAULT_SUPPORT_EMAIL
+}
+
 /** Admin inboxes for lead/driver submission alerts. */
 export function getAdminEmails(): string[] {
   const configured = process.env.ADMIN_EMAIL?.trim()
