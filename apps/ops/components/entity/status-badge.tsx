@@ -19,7 +19,6 @@ const statusStyles: Record<string, string> = {
   won: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
   lost: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200",
   declined: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200",
-  rejected: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200",
   inactive: "bg-muted text-muted-foreground",
   draft: "bg-muted text-muted-foreground",
   submitted: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200",
