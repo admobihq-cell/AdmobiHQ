@@ -77,6 +77,9 @@ export const emailStyles = {
   body: {
     padding: "24px 24px 8px",
   },
+  cta: {
+    padding: "0 24px 24px",
+  },
   heading: {
     color: emailColors.ink,
     fontFamily: emailFonts.serif,

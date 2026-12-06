@@ -1,5 +1,6 @@
 export { emailColors, emailFonts, emailStyles, emailType } from "./theme"
 export type { StatusTone } from "./theme"
+export { BulletList } from "./blocks/BulletList"
 export { Callout } from "./blocks/Callout"
 export { CTAButton } from "./blocks/CTAButton"
 export { DetailsCard } from "./blocks/DetailsCard"

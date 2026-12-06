@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { renderBlock } from "../test-utils"
+import { BulletList } from "./BulletList"
 import { Callout } from "./Callout"
 import { DetailsCard } from "./DetailsCard"
 import { PhotoHero } from "./PhotoHero"
@@ -41,6 +42,33 @@ describe("DetailsCard", () => {
     )
     expect(html).not.toMatch(/<td[^>]+width="\d+"/)
     expect(html).not.toMatch(/width:\d+px/)
+  })
+})
+
+describe("DetailsCard values", () => {
+  it("accepts a link as a value, not only text", async () => {
+    const html = await renderBlock(
+      <DetailsCard rows={[{ label: "Email", value: <a href="mailto:amina@example.com">amina@example.com</a> }]} />,
+    )
+    expect(html).toContain('href="mailto:amina@example.com"')
+  })
+})
+
+describe("BulletList", () => {
+  it("renders each item as a list entry", async () => {
+    const html = await renderBlock(<BulletList items={["Corridor coverage", "Creative formats"]} />)
+    expect(html).toMatch(/<li[^>]*>Corridor coverage<\/li>/)
+    expect(html).toMatch(/<li[^>]*>Creative formats<\/li>/)
+  })
+
+  it("renders nothing for an empty list", async () => {
+    const html = await renderBlock(<BulletList items={[]} />)
+    expect(html).not.toContain("<ul")
+  })
+
+  it("wraps a very long item", async () => {
+    const html = await renderBlock(<BulletList items={["x".repeat(120)]} />)
+    expect(html).toMatch(/overflow-wrap:anywhere/)
   })
 })
 

@@ -1,7 +1,7 @@
 import * as React from "react"
-import { Button, Hr, Section, Text } from "react-email"
+import { Section, Text } from "react-email"
 
-import { EmailLayout, emailStyles } from "@/lib/email/templates/shared/EmailLayout"
+import { CTAButton, DetailsCard, EmailLayout, emailStyles, Hero } from "@workspace/email"
 
 interface CampaignSubmittedProps {
   name: string
@@ -20,29 +20,29 @@ export function campaignUrl(campaignId: number): string {
 
 export const CampaignSubmitted = ({ name, campaignName }: CampaignSubmittedProps) => (
   <EmailLayout preview="Your Admobi campaign is under review">
-    <Text style={emailStyles.heading}>We got your campaign</Text>
+    <Hero headline="We got your campaign" status={{ tone: "info", label: "Under review" }} />
 
-    <Text style={emailStyles.paragraph}>Hi {name},</Text>
+    <Section style={emailStyles.body}>
+      <Text style={emailStyles.paragraph}>Hi {name},</Text>
 
-    <Text style={emailStyles.paragraph}>
-      Thanks for submitting <strong>{campaignName}</strong>. Our team is
-      reviewing your brief, flight window, and creative now — this usually takes
-      a day or two. We&apos;ll email you as soon as there&apos;s an update.
-    </Text>
+      <Text style={emailStyles.paragraph}>
+        Thanks for submitting your campaign. Our team is reviewing your brief,
+        flight window, and creative now — this usually takes a day or two.
+        We&apos;ll email you as soon as there&apos;s an update.
+      </Text>
 
-    <Section style={emailStyles.buttonWrap}>
-      <Button style={emailStyles.button} href={process.env.NEXT_PUBLIC_APP_URL ?? "https://app.admobihq.com"}>
-        View campaign status
-      </Button>
+      <DetailsCard rows={[{ label: "Campaign", value: campaignName }]} />
+
+      <Text style={emailStyles.paragraph}>
+        No action is needed from you right now — we&apos;ll reach out if anything
+        needs changing before your flight goes live.
+      </Text>
     </Section>
 
-    <Hr style={emailStyles.divider} />
-
-    <Text style={emailStyles.paragraph}>
-      No action is needed from you right now — we&apos;ll reach out if anything
-      needs changing before your flight goes live.
-    </Text>
-
-    <Text style={emailStyles.meta}>© {new Date().getFullYear()} Admobi</Text>
+    <Section style={emailStyles.cta}>
+      <CTAButton href={process.env.NEXT_PUBLIC_APP_URL ?? "https://app.admobihq.com"}>
+        View campaign status
+      </CTAButton>
+    </Section>
   </EmailLayout>
 )

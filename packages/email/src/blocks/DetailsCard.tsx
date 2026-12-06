@@ -3,7 +3,8 @@ import * as React from "react"
 import { emailColors, emailFonts, emailType } from "../theme"
 
 type DetailsCardProps = {
-  rows: { label: string; value: string }[]
+  /** `value` may be a link (email, phone, map) as well as text. */
+  rows: { label: string; value: React.ReactNode }[]
 }
 
 const cell = {

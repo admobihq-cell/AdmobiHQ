@@ -1,7 +1,14 @@
 import * as React from "react"
-import { Button, Hr, Link, Section, Text } from "react-email"
+import { Section, Text } from "react-email"
 
-import { EmailLayout, EmailList, emailStyles } from "@/lib/email/templates/shared/EmailLayout"
+import {
+  BulletList,
+  Callout,
+  CTAButton,
+  EmailLayout,
+  emailStyles,
+  Hero,
+} from "@workspace/email"
 
 interface CampaignConfirmationProps {
   name: string
@@ -10,39 +17,36 @@ interface CampaignConfirmationProps {
 
 export const CampaignConfirmation = ({ name, company }: CampaignConfirmationProps) => (
   <EmailLayout preview="Your campaign brief is with the Admobi team">
-    <Text style={emailStyles.heading}>Campaign brief received</Text>
+    <Hero headline="Campaign brief received" status={{ tone: "info", label: "Received" }} />
 
-    <Text style={emailStyles.paragraph}>Hi {name},</Text>
+    <Section style={emailStyles.body}>
+      <Text style={emailStyles.paragraph}>Hi {name},</Text>
 
-    <Text style={emailStyles.paragraph}>
-      We have your brief for <strong>{company}</strong>. A member of the Admobi
-      team will reach out in 3 to 7 working days with availability, pricing, and
-      a proposed flight plan.
-    </Text>
+      <Text style={emailStyles.paragraph}>
+        We have your brief for <strong>{company}</strong>. A member of the Admobi
+        team will reach out in 3 to 7 working days with availability, pricing, and
+        a proposed flight plan.
+      </Text>
 
-    <Text style={emailStyles.label}>What we will cover</Text>
-    <EmailList
-      items={[
-        "Corridor and city coverage for your dates",
-        "Creative format options and lead times",
-        "Budget-aligned pricing with delivery reporting",
-        "Terms suited to short tests or longer flights",
-      ]}
-    />
+      <Callout tone="note" title="What we will cover">
+        <BulletList
+          items={[
+            "Corridor and city coverage for your dates",
+            "Creative format options and lead times",
+            "Budget-aligned pricing with delivery reporting",
+            "Terms suited to short tests or longer flights",
+          ]}
+        />
+      </Callout>
 
-    <Section style={emailStyles.buttonWrap}>
-      <Button style={emailStyles.button} href="https://admobihq.com/start-campaign">
-        Review campaign options
-      </Button>
+      <Text style={emailStyles.paragraph}>
+        If anything in your brief has changed, reply to this email and we will
+        update the file before we call.
+      </Text>
     </Section>
 
-    <Hr style={emailStyles.divider} />
-
-    <Text style={emailStyles.paragraph}>
-      If anything in your brief has changed, reply to this email and we will
-      update the file before we call.
-    </Text>
-
-    <Text style={emailStyles.meta}>© {new Date().getFullYear()} Admobi</Text>
+    <Section style={emailStyles.cta}>
+      <CTAButton href="https://admobihq.com/start-campaign">Review campaign options</CTAButton>
+    </Section>
   </EmailLayout>
 )
