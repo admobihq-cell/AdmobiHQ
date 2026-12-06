@@ -25,6 +25,7 @@
     "@upstash/redis": "^1.41.1",
     "@vercel/blob": "^2.9.0",
     "@vercel/functions": "^3.12.1",
+    "@workspace/email": "*",
     "@workspace/ops-contracts": "*",
     "@workspace/sentry-config": "^0.0.0",
     "antd": "^6.7.2",
