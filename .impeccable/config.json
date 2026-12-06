@@ -11,6 +11,15 @@
         ],
         "createdAt": "2026-12-06T13:40:16.574Z",
         "reason": "false positive: line 81 is a regex string matching <img alt=...> inside a test assertion, not an image element (agent judgment, not user-confirmed)"
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "packages/email/src/blocks/data.test.tsx"
+        ],
+        "createdAt": "2026-12-06T13:42:04.547Z",
+        "reason": "false positive: line 110 deliberately renders PhotoHero without src to test the no-image fallback, and asserts on the string '<img' (agent judgment, not user-confirmed)"
       }
     ]
   }
