@@ -13,7 +13,13 @@ import {
   type ApiErrorResponse,
   type AuditEventDto,
   type AuditListQueryParams,
+  type AnnouncementTemplateCreateInput,
+  type AnnouncementTemplateDto,
+  type AnnouncementTemplateUpdateInput,
   type BroadcastCreateInput,
+  type OrgBroadcastCreateInput,
+  type OrgBroadcastPreview,
+  type OrgBroadcastPreviewInput,
   type BulkResponse,
   type CampaignDto,
   type CampaignListItemDto,
@@ -204,6 +210,19 @@ export type OpsClient = {
     uploadImage: (
       file: Blob | { uri: string; name: string; type: string },
     ) => Promise<{ url: string }>
+    /** Message chosen advertiser organizations by in-app notice, push and email. */
+    broadcastOrgs: (body: OrgBroadcastCreateInput) => Promise<AnnouncementDto>
+    /** Who a send would reach. Sends nothing. */
+    previewOrgBroadcast: (body: OrgBroadcastPreviewInput) => Promise<OrgBroadcastPreview>
+    /** Organizations for the picker: by name search, or by id to name a pre-filled selection. */
+    searchOrgs: (params: { q?: string; ids?: number[] }) => Promise<{ items: { id: number; name: string }[] }>
+  }
+  announcementTemplates: {
+    list: (params?: { includeArchived?: boolean }) => Promise<{ items: AnnouncementTemplateDto[] }>
+    create: (body: AnnouncementTemplateCreateInput) => Promise<AnnouncementTemplateDto>
+    update: (id: number, body: AnnouncementTemplateUpdateInput) => Promise<AnnouncementTemplateDto>
+    /** Archives; the template stays listed with `includeArchived`. */
+    archive: (id: number) => Promise<SuccessResponse>
   }
   audit: {
     list: (params?: AuditListQueryParams) => Promise<PaginatedResponse<AuditEventDto>>
@@ -597,6 +616,43 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
           body: form,
         })
       },
+      broadcastOrgs: (body) =>
+        request<AnnouncementDto>(`${apiPrefix}/notifications/broadcast-orgs`, {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      previewOrgBroadcast: (body) =>
+        request<OrgBroadcastPreview>(`${apiPrefix}/notifications/broadcast-orgs/preview`, {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      searchOrgs: ({ q, ids }) => {
+        const query = new URLSearchParams()
+        if (q) query.set("q", q)
+        if (ids?.length) query.set("ids", ids.join(","))
+        const qs = query.toString()
+        return request<{ items: { id: number; name: string }[] }>(
+          `${apiPrefix}/notifications/broadcast-orgs/orgs${qs ? `?${qs}` : ""}`,
+        )
+      },
+    },
+    announcementTemplates: {
+      list: (params) =>
+        request<{ items: AnnouncementTemplateDto[] }>(
+          `${apiPrefix}/ops/announcement-templates${params?.includeArchived ? "?includeArchived=1" : ""}`,
+        ),
+      create: (body) =>
+        request<AnnouncementTemplateDto>(`${apiPrefix}/ops/announcement-templates`, {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      update: (id, body) =>
+        request<AnnouncementTemplateDto>(`${apiPrefix}/ops/announcement-templates/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
+      archive: (id) =>
+        request<SuccessResponse>(`${apiPrefix}/ops/announcement-templates/${id}`, { method: "DELETE" }),
     },
     audit: {
       list: (params = {}) => {
