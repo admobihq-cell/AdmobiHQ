@@ -2,7 +2,7 @@ import Link from "next/link"
 import { formatKes } from "@workspace/ops-contracts"
 
 import { DashboardCard } from "@workspace/ui/components/dashboard/dashboard-card"
-import type { AttentionItemDto } from "@/lib/queries/finance"
+import type { AttentionItemDto } from "@workspace/ops-contracts"
 
 /** Money that needs a human: its own tab, so the overview layout never shifts around it. */
 export function AttentionTab({ attention }: { attention: AttentionItemDto[] }) {

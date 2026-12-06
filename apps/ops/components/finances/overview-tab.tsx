@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { ArrowDownCircle, ArrowDownToLine, Landmark, PiggyBank, Truck, Wrench } from "lucide-react"
-import { financeFlow, formatCompact, formatKes } from "@workspace/ops-contracts"
+import { NO_LEDGER, financeFlow, formatCompact, formatKes, monthLabel } from "@workspace/ops-contracts"
 
 import { Card, CardContent } from "@workspace/ui/components/card"
 import { ChartCard } from "@workspace/ui/components/charts/chart-card"
@@ -20,13 +20,9 @@ import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 import { usePaystackBalance } from "@/components/finances/paystack-balance-tile"
 import { RefundDialog } from "@/components/finances/refund-dialog"
-import type { FinanceOverviewDto, RecordOptionsDto } from "@/lib/queries/finance"
+import type { FinanceOverviewDto, RecordOptionsDto } from "@workspace/ops-contracts"
 
-export const NO_LEDGER = "Transactions appear here once an advertiser's wallet has activity."
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-/** "2026-11" → "Nov 26". */
-export const monthLabel = (m: string) => `${MONTHS[Number(m.slice(5)) - 1] ?? m} ${m.slice(2, 4)}`
+export { NO_LEDGER, monthLabel }
 
 export function OverviewTab({ data, orgs }: { data: FinanceOverviewDto; orgs: RecordOptionsDto["orgs"] }) {
   const flow = data.moneyInOut.map((r) => ({ period: monthLabel(r.period), in: r.inKes, out: r.outKes }))
