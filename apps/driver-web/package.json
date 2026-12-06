@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@clerk/nextjs": "^7.10.13",
-    "@sentry/nextjs": "^10.78.0",
+    "@sentry/nextjs": "^11.23.0",
     "@tanstack/react-query": "^5.108.4",
     "@vercel/analytics": "^2.0.1",
     "@workspace/geo": "*",

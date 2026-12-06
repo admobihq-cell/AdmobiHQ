@@ -77,7 +77,7 @@
     "@payloadcms/ui": "3.94.2",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
-    "@sentry/nextjs": "^10.78.0",
+    "@sentry/nextjs": "^11.23.0",
     "@vercel/analytics": "^2.0.1",
     "@vercel/functions": "^3.12.1",
     "@workspace/ops-api-client": "*",
