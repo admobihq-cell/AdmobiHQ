@@ -26,7 +26,7 @@ model Lead {
   industry            String?
   creative_status     String? // "ready", "needs_design", "not_sure"
   target_audience     String?
-  status              String?   @default("new") // new, contacted, qualified, closed
+  status              String?   @default("new") // new, contacted, qualified, proposal_sent, negotiating, won, lost, closed
   created_at          DateTime  @default(now())
   updated_at          DateTime  @updatedAt
   deleted_at          DateTime?
@@ -54,7 +54,7 @@ model FleetPartner {
   operating_cities     String[]  @default([]) // "Nairobi", "Mombasa", "Kisumu"
   ev_status            String? // "none", "some", "mostly", "all"
   notes                String?
-  status               String?   @default("pending") // "pending", "verified", "active"
+  status               String?   @default("pending") // see FLEET_STATUSES / DRIVER_STATUSES in ops-contracts
   created_at           DateTime  @default(now())
   updated_at           DateTime  @updatedAt
   deleted_at           DateTime?
@@ -84,7 +84,7 @@ model Driver {
   hours_per_day      String? // "under_4", "4_8", "8_12", "over_12"
   platforms          String[]  @default([]) // "uber", "bolt", "little", "faras", "independent"
   applicant_message  String?
-  status             String?   @default("pending") // "pending", "verified", "active"
+  status             String?   @default("pending") // see FLEET_STATUSES / DRIVER_STATUSES in ops-contracts
   notes              String?
   created_at         DateTime  @default(now())
   updated_at         DateTime  @updatedAt
@@ -192,12 +192,54 @@ model AnnouncementBroadcast {
   deleted_at       DateTime?
   deleted_by_email String?
 
+  /// "apps" = a whole-app broadcast (target_apps); "orgs" = outreach to chosen
+  /// advertiser organizations (org_ids). Org sends store target_apps = [] and
+  /// are excluded from the public feed.
+  audience         String    @default("apps")
+  org_ids          Int[]     @default([])
+  /// owners_admins | everyone — only for audience "orgs".
+  member_scope     String?
+  /// in_app | push | email — only for audience "orgs".
+  channels         String[]  @default([])
+  template_id      Int?
+  template         AnnouncementTemplate? @relation(fields: [template_id], references: [id], onDelete: SetNull)
+  email_subject    String?
+  email_body       String?
+  email_sent_count   Int     @default(0)
+  email_failed_count Int     @default(0)
+
   tickets    PushTicket[]
   deliveries AnnouncementDelivery[]
 
   @@index([created_at])
   @@index([deleted_at])
+  @@index([audience])
   @@map("announcement_broadcasts")
+}
+
+/// A reusable outreach message. Edited in ops; placeholders are
+/// {{first_name}} and {{org_name}}. Archived, never hard-deleted, so history
+/// can still name the template a send started from.
+model AnnouncementTemplate {
+  id               Int       @id @default(autoincrement())
+  key              String    @unique
+  name             String
+  /// dormant | short_of_funds | rejected_repeatedly | spend_down | general
+  intent           String
+  title            String
+  body             String
+  email_subject    String
+  email_body       String
+  default_channels String[]  @default([])
+  archived_at      DateTime?
+  created_by_email String
+  updated_by_email String
+  created_at       DateTime  @default(now())
+  updated_at       DateTime  @updatedAt
+
+  broadcasts AnnouncementBroadcast[]
+
+  @@map("announcement_templates")
 }
 
 /// One row per (broadcast, recipient) — written at send time for every

@@ -4,7 +4,6 @@ import { RotateCcw, Trash2 } from "lucide-react"
 
 import {
   ANNOUNCEMENT_FORM_FIELDS,
-  describeAnnouncementTargets,
   type AnnouncementDto,
 } from "@workspace/ops-contracts"
 
@@ -23,6 +22,7 @@ import { SHEET_BODY, SHEET_FOOTER, SHEET_HEADER } from "@/components/entity/enti
 import { formatDateTime } from "@/lib/format"
 
 import { AnnouncementPreview, hasTemplateTokens } from "./announcement-preview"
+import { describeAudience, describeChannels } from "./outreach-fields"
 
 const CATEGORY_LABELS = Object.fromEntries(
   (ANNOUNCEMENT_FORM_FIELDS.find((field) => field.name === "category")?.options ?? []).map(
@@ -146,7 +146,7 @@ export function AnnouncementDetailDialog({
                   title={a.title}
                   body={a.body}
                   imageUrl={a.image_url}
-                  targetApps={a.target_apps}
+                  targetApps={a.audience === "orgs" ? ["customer-mobile"] : a.target_apps}
                   timestamp={formatDateTime(a.created_at)}
                 />
                 {hasTemplateTokens(a.title, a.body) ? (
@@ -173,7 +173,18 @@ export function AnnouncementDetailDialog({
                     )}
                   </Row>
                   <Row label="Type">{CATEGORY_LABELS[a.category] ?? a.category}</Row>
-                  <Row label="Sent to">{describeAnnouncementTargets(a.target_apps)}</Row>
+                  <Row label="Sent to">{describeAudience(a)}</Row>
+                  {a.audience === "orgs" ? (
+                    <>
+                      <Row label="Channels">{describeChannels(a.channels ?? [])}</Row>
+                      {a.channels?.includes("email") ? (
+                        <Row label="Emails">
+                          {a.email_sent_count ?? 0} sent
+                          {(a.email_failed_count ?? 0) > 0 ? `, ${a.email_failed_count} failed` : ""}
+                        </Row>
+                      ) : null}
+                    </>
+                  ) : null}
                   <Row label="Image">{a.image_url ? "Attached" : "None"}</Row>
                 </dl>
               </div>
@@ -197,10 +208,12 @@ export function AnnouncementDetailDialog({
               <Button type="button" variant="outline" onClick={onClose}>
                 Close
               </Button>
-              <Button type="button" disabled={saving} onClick={() => onResend(a)}>
-                <RotateCcw data-icon="inline-start" />
-                Resend
-              </Button>
+              {a.audience === "orgs" ? null : (
+                <Button type="button" disabled={saving} onClick={() => onResend(a)}>
+                  <RotateCcw data-icon="inline-start" />
+                  Resend
+                </Button>
+              )}
             </SheetFooter>
           </>
         ) : null}

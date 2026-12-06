@@ -11,9 +11,9 @@ import { getAdvertisers } from "@/lib/queries/advertiser-analytics"
 
 export const metadata = { title: "Advertisers dashboard" }
 
-async function Content({ range, includeMoney }: { range: DateRangeKey; includeMoney: boolean }) {
+async function Content({ range, includeMoney, canMessage }: { range: DateRangeKey; includeMoney: boolean; canMessage: boolean }) {
   try {
-    return <AdvertisersDashboard data={await getAdvertisers(range, includeMoney)} />
+    return <AdvertisersDashboard data={await getAdvertisers(range, includeMoney)} canMessage={canMessage} />
   } catch (error: unknown) {
     return <ApiErrorBanner message={error instanceof Error ? error.message : "Could not load the advertisers dashboard."} />
   }
@@ -30,7 +30,7 @@ export default async function AdvertisersDashboardPage({ searchParams }: { searc
     <div className="flex flex-1 flex-col gap-6">
       <DashboardHeader page="advertisers" actions={<DashboardNav range={range} />} />
       <Suspense key={range} fallback={<AdvertisersSkeleton money={includeMoney} />}>
-        <Content range={range} includeMoney={includeMoney} />
+        <Content range={range} includeMoney={includeMoney} canMessage={has("announcements")} />
       </Suspense>
     </div>
   )

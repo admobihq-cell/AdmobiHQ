@@ -304,23 +304,25 @@ export default function AnnouncementsScreen() {
                     variant={item.deleted_at ? "attention" : "muted"}
                   />
                   <Text style={styles.itemMeta} numberOfLines={1}>
-                    {`${item.category ?? "announcement"} · ${describeAnnouncementTargets(item.target_apps)} · ${item.delivered_count}/${item.target_count} delivered · ${formatRelativeTime(item.created_at)}`}
+                    {`${item.category ?? "announcement"} · ${item.audience === "orgs" ? "Organizations" : describeAnnouncementTargets(item.target_apps)} · ${item.delivered_count}/${item.target_count} delivered · ${formatRelativeTime(item.created_at)}`}
                   </Text>
                 </View>
               </Pressable>
               <View style={styles.rowActions}>
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.iconButton,
-                    pressed && { opacity: 0.7 },
-                  ]}
-                  onPress={() => setResendTarget(item)}
-                  disabled={resending}
-                  accessibilityLabel={`Resend ${item.title}`}
-                  hitSlop={8}
-                >
-                  <RefreshCcw color={colors.primary} size={16} />
-                </Pressable>
+                {item.audience === "orgs" ? null : (
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.iconButton,
+                      pressed && { opacity: 0.7 },
+                    ]}
+                    onPress={() => setResendTarget(item)}
+                    disabled={resending}
+                    accessibilityLabel={`Resend ${item.title}`}
+                    hitSlop={8}
+                  >
+                    <RefreshCcw color={colors.primary} size={16} />
+                  </Pressable>
+                )}
                 {item.deleted_at ? null : (
                   <Pressable
                     style={({ pressed }) => [

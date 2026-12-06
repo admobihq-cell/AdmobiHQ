@@ -45,6 +45,11 @@ The page at `/` (`apps/api/app/page.tsx`) lists every route, grouped by who may 
 | `GET /v1/notifications` | Ops Clerk JWT + `announcements` | Sent-broadcast history for the ops Announcements page (deleted rows included). Takes `page`, `pageSize`, `sortDir`, and `search` (title or body, case-insensitive) |
 | `POST /v1/notifications/broadcast` | Ops Clerk JWT **or** `CRON_SECRET` | Push announcement (optional `image_url`); personalizes `{{first_name}}` and `{{org_name}}` per recipient |
 | `POST /v1/notifications/broadcast-image` | Ops Clerk JWT | Upload announcement image (Vercel Blob) |
+| `POST /v1/notifications/broadcast-orgs` | Ops Clerk JWT (`announcements`) | Message chosen advertiser organizations by `in_app`, `push` and `email`; `member_scope` is `owners_admins` or `everyone`; up to 500 orgs; stored with `audience = "orgs"` so it never reaches the public feed |
+| `POST /v1/notifications/broadcast-orgs/preview` | Ops Clerk JWT (`announcements`) | `{ people, organizations }` an org message would reach; sends nothing |
+| `GET /v1/notifications/broadcast-orgs/orgs` | Ops Clerk JWT (`announcements`) | Organizations for the picker: `?q=` name search or `?ids=1,2` |
+| `GET/POST /v1/ops/announcement-templates` | Ops Clerk JWT (`announcements`) | List (`?includeArchived=1`) or create reusable outreach templates |
+| `PATCH/DELETE /v1/ops/announcement-templates/[id]` | Ops Clerk JWT (`announcements`) | Edit, or archive (DELETE never removes the row) |
 | `/v1/customer/announcements`, `/v1/customer/mobile-announcements` | Customer Clerk JWT | Advertiser announcement inboxes (+ `/read`) |
 | `/v1/customer/notifications`, `/v1/customer/notifications/read`, `/v1/customer/notifications/[id]` | Customer Clerk JWT | Campaign lifecycle inbox (merged client-side with announcements) |
 | `/v1/customer/campaigns` (+ `[id]`, `submit`, `creatives`, creative `file`) | Customer Clerk JWT | Advertiser campaign CRUD, submit-for-review, creative upload/proxy |
