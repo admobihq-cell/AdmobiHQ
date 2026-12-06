@@ -27,7 +27,7 @@ export async function GET(req: Request) {
 
   try {
     const items = await prisma.announcementBroadcast.findMany({
-      where: { deleted_at: null, target_apps: { has: app } },
+      where: { deleted_at: null, audience: "apps", target_apps: { has: app } },
       orderBy: { created_at: "desc" },
       take: MAX_ITEMS,
       select: {

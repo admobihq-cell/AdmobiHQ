@@ -60,10 +60,17 @@ const emailSubject = z.string().trim().min(1).max(150).superRefine(noUnknownPlac
 const emailBody = z.string().trim().min(1).max(5000).superRefine(noUnknownPlaceholders("The email body"))
 const channels = z.array(z.enum(OUTREACH_CHANNELS)).min(1, "Pick at least one channel.")
 
+const orgIds = z.array(z.number().int().positive()).min(1, "Pick at least one organization.").max(MAX_OUTREACH_ORGS)
+const memberScope = z.enum(OUTREACH_MEMBER_SCOPES)
+
+/** What the composer asks for before sending: who would this reach? Sends nothing. */
+export const orgBroadcastPreviewSchema = z.object({ org_ids: orgIds, member_scope: memberScope })
+export type OrgBroadcastPreviewInput = z.infer<typeof orgBroadcastPreviewSchema>
+
 export const orgBroadcastCreateSchema = z
   .object({
-    org_ids: z.array(z.number().int().positive()).min(1, "Pick at least one organization.").max(MAX_OUTREACH_ORGS),
-    member_scope: z.enum(OUTREACH_MEMBER_SCOPES),
+    org_ids: orgIds,
+    member_scope: memberScope,
     channels,
     title,
     body,
