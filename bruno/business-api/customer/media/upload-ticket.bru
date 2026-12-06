@@ -1,0 +1,26 @@
+meta {
+  name: Get a direct upload ticket
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{API_URL}}/v1/customer/media/uploads
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{customer_jwt}}
+}
+
+body:json {
+  {
+    "contentType": "image/png",
+    "sizeBytes": 1024
+  }
+}
+
+docs {
+  Needs `media:write` or `creatives:write`. PNG/JPG/GIF/MP4, 50 MB max. POST every entry in `fields` plus `file` to `uploadUrl` (Cloudinary), then register `uploadId` with "Register direct upload" or a campaign's creatives route. The signature lasts an hour.
+}

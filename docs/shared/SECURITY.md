@@ -55,7 +55,7 @@ Guards: `requireOpsAccess()` (any staff), `requireOpsPermissionAccess(p)`, `requ
 
 ### Advertisers — Postgres-backed organizations
 
-- Every advertiser belongs to exactly one `AdvertiserOrg`. Owners (`is_owner`) bypass permission checks; everyone else gets their `AdvertiserRole.permissions` from a closed set (`campaigns:read|write|submit`, `creatives:write`, `reports:read`, `billing:read|write`, `team:manage`, `org:manage`, `activity:read`, `support:read_all`).
+- Every advertiser belongs to exactly one `AdvertiserOrg`. Owners (`is_owner`) bypass permission checks; everyone else gets their `AdvertiserRole.permissions` from a closed set (`campaigns:read|write|submit`, `creatives:write`, `media:read|write`, `reports:read`, `billing:read|write`, `team:manage`, `org:manage`, `activity:read`, `support:read_all`).
 - **Owner-only:** ownership transfer, organization deletion, editing/deleting roles, and changing anyone's `isOwner`.
 - **No self-service escalation.** A non-owner cannot change their own role, and can only assign or invite into a role whose permissions are a subset of their own (`canGrantRole()` in [lib/advertiser/advertiser-org.ts](../../apps/api/lib/advertiser/advertiser-org.ts)). The sanctioned path to more access is an admin request, which the requester can never approve themselves.
 - **Consent before destructive moves.** Accepting an invitation that would replace an existing workspace requires an explicit `{ leaveSoleOrg: true }`; nothing is inferred from a link visit.
@@ -193,7 +193,7 @@ Controls that are planned or configured outside the codebase. Track progress her
 - **`authorizedParties`** on Clerk token verification once every client origin (including native apps) is enumerated.
 - **Script `Content-Security-Policy`** (report-only first) — Clerk, Google Analytics, Sentry and MapLibre need allowlisting.
 - **n8n** on its own database before it is ever redeployed (the compose file already pins the image and binds to loopback behind Caddy).
-- **Payments (Pesapal)**: when built, verify every IPN server-side with `GetTransactionStatus`, make handling idempotent on `OrderTrackingId`, and compute amounts server-side only.
+- **Payments (Paystack)**: webhooks are verified with HMAC-SHA512 of the raw body (`x-paystack-signature`, constant-time compare); every handler re-verifies the transaction with Paystack and checks currency and exact amount against our own `Payment` row; one function (`settlePayment`) credits money, locked per row and idempotent per reference; amounts, orgs and campaigns always come from our rows. The transfer-approval URL answers yes only to a queued payout with the exact amount (for a bulk batch, only if every transfer in it qualifies), so a leaked secret key can't send money elsewhere. Disburse uses `/transfer/bulk`, which Paystack refuses while the dashboard's transfer OTP ("Confirm transfers before sending") is on, so approval must be by URL, not OTP. Disburse needs the separate `payouts` ops permission. `raw_event` stores the verified transaction without card or customer details.
 - **Data protection**: retention and deletion policy for driver identity documents under Kenya's Data Protection Act 2019.
 
 ## 15. Reporting a vulnerability

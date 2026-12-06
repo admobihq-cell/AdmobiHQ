@@ -89,10 +89,10 @@ App Router. Marketing pages live in a route group that **is** the marketing shel
   - `/drivers` — driver onboarding form
   - `/media-kit` — media kit request form
   - `/partner-fleet` — fleet partner inquiry form
-  - `/products-solutions` — static product showcase
+  - `/products-solutions` — static product showcase. The hero is scroll-morphed in pure CSS (`.hero-morph` in `packages/ui/src/styles/globals.css`): it pins under the sticky header, then over `--hero-travel` (50dvh) of scroll clips to an inset rounded card with the footer's inset and radius while its photo settles from a 1.1 zoom. `--hero-top` must match the header height (4rem, 5rem from `xl`). Browsers without `animation-timeline: scroll()` and reduced-motion users get a plain full-bleed hero (no spacer, no pinning). Taxi-top and bike-box demos are in `products-solutions/screens.tsx`; they rotate the ops map's made-up ads (`DEMO_ADS` in `@workspace/ops-contracts`) with their videos, laid out like the ops `AdScreen`. The six videos the loop uses are copied into `apps/web/public/demo-fleet/ads/` (about 9 MB); add the file there too if you add an ad to the loop. Videos mount only once the screens come near view, and don't autoplay under reduced motion. A creative-services section (`#creative`) offers to design ads for advertisers without a designer (fee depends on the visuals and the brief, quoted first); its button links to `/start-campaign?creative=needs_design`, and the form preselects any valid `creative` value (`CREATIVE_STATUS`) on load. The taxi-top block (styled after somo.world's product pages) shows `public/products/taxi-top-unit.png`, one keyed frame of `public/videos/car-hero-screen-greenscreen.mp4` (strict key above the wheels so the tinted glass stays solid), with the live LED panel laid over its roof screen at `ROOF_SCREEN` in `screens.tsx`; re-measure that box if the PNG is regenerated. Under it, `TargetingScreens` (after fireflyon.com's trigger trio) shows three small taxi-top units, by place, by time of day and by date, each playing a demo ad whose copy fits that targeting. Only targeting Admobi sells goes there: there are no weather- or live-data-triggered creatives. The homepage's `ServicesSection` (`components/landing/services-section.tsx`, right after the hero) is a row of four cards that deep-link into this page (`#taxi-top`, `#delivery-bike`, `#creative`, `#targeting`). From `lg` the hovered or focused card grows (`flex-grow` 1 to 1.9) and reveals its one-line description; the taxi card reuses `PanelFace`/`AdCreative` from `screens.tsx` on the keyed car. Keep those ids stable.
   - `/product-demo` — in-browser product demo
-  - `/start-campaign` — campaign brief form
-  - `/pricing` — pricing + campaign cost simulator
+  - `/start-campaign` — campaign brief form. Like the partner-fleet and driver forms, its dropdowns use `FormSelect` (`components/forms/form-select.tsx`, the `@workspace/ui` `Select` wired to react-hook-form), not a native `<select>`, whose OS-drawn option list was unreadable in dark mode
+  - `/pricing` — pricing + campaign cost simulators (taxi-top and bike). **Get this confirmed** (`components/pricing/confirm-estimate.tsx`) links to `/start-campaign` with the estimate in the query string (`lib/estimate-handoff.ts`): the form preselects the format, maps days to a duration and the total to a budget band, and puts a one-line breakdown in the brief, so the lead reaching ops carries the quote. A secondary link sends the same breakdown to the Admobi WhatsApp number
   - `/blog`, `/blog/[slug]` — blog (Payload CMS, ISR)
   - `/help`, `/help/[slug]`, `/help/contact` — help center (Payload CMS, ISR)
   - `/privacy`, `/terms` — legal
@@ -146,6 +146,8 @@ Clients use [`@workspace/ops-api-client`](../../packages/ops-api-client/src/inde
 
 Email (Resend) runs in the API app after public form POSTs. Full reference: [API.md](../api/API.md).
 
+**Live updates.** The API publishes small "this changed" events (topic and ids only) to Upstash Redis pub/sub, and the advertiser and ops web apps hold an SSE stream (`/v1/customer/live`, `/v1/ops/live`) that triggers a refetch plus a toast. It is deliberately not polling: Neon (free plan) bills compute wake time, and polling more often than every 5 minutes, or holding a LISTEN connection, would keep it awake whenever a tab is open. See [API.md](../api/API.md#live-updates-sse).
+
 ### 4.4 Components
 
 [`apps/web/components/`](../../apps/web/components) contains the app-specific UI. The two important subdirectories:
@@ -156,8 +158,8 @@ These are imported by [`landing-page.tsx`](../../apps/web/components/landing/lan
 
 | Component | Renders |
 |---|---|
-| [`site-header.tsx`](../../apps/web/components/landing/site-header.tsx) | Sticky top nav, theme toggle, mobile menu, CTAs |
-| [`hero.tsx`](../../apps/web/components/landing/hero.tsx) | Centered headline / dual CTA / trust strip / `<RouteSignal />` illustration |
+| [`site-header.tsx`](../../apps/web/components/landing/site-header.tsx) | Sticky top nav: from `xl` a nav-link pill (active section highlighted via `usePathname`), centred logo and a CTA pill with both front doors; below `xl` logo, campaign CTA and a menu button. Theme toggle in the bar at every width |
+| [`hero.tsx`](../../apps/web/components/landing/hero.tsx) | Centered headline / dual CTA / trust strip / `<RouteSignal />` illustration with `<GreenScreenCarVideo />` (`green-screen-car.tsx`): a chroma-keyed clip of the car with its roof LED screen, `public/videos/car-hero-screen-greenscreen.mp4` |
 | [`why-taxis.tsx`](../../apps/web/components/landing/why-taxis.tsx) | Argument for moving screens + `<StaticVsMoving />` figure |
 | [`mission-section.tsx`](../../apps/web/components/landing/mission-section.tsx) | Mission copy |
 | [`product-section.tsx`](../../apps/web/components/landing/product-section.tsx) | `<SystemAnatomy />` (lg) + four-up `<dl>` |
@@ -166,8 +168,8 @@ These are imported by [`landing-page.tsx`](../../apps/web/components/landing/lan
 | [`markets.tsx`](../../apps/web/components/landing/markets.tsx) | Kenya rollout map / timeline |
 | [`process.tsx`](../../apps/web/components/landing/process.tsx) | Four-step brief-to-launch flow |
 | [`faq.tsx`](../../apps/web/components/landing/faq.tsx) | Native `<details>` accordion |
-| [`get-started-section.tsx`](../../apps/web/components/landing/get-started-section.tsx) | Three CTA cards + waitlist form |
-| [`site-footer.tsx`](../../apps/web/components/landing/site-footer.tsx) | Footer nav + theme hint |
+| [`get-started-section.tsx`](../../apps/web/components/landing/get-started-section.tsx) | Two door cards (campaign, fleet) over one muted panel split on the same line: owner-drivers link left, city-launch waitlist (`#waitlist`, styled `Select` for persona) right. City names come from [`rollout.ts`](../../apps/web/components/landing/rollout.ts) |
+| [`site-footer.tsx`](../../apps/web/components/landing/site-footer.tsx) | Footer nav + theme hint over `<FooterVideo />` (`footer-video.tsx`): `public/videos/footer-bg.jpg` poster shows at once; the looping `footer-bg.mp4` (faststart, keep `moov` first when re-encoding) loads within 400px of the footer. Reduced motion keeps the poster as a still |
 | [`mobile-sticky-cta.tsx`](../../apps/web/components/landing/mobile-sticky-cta.tsx) | Bottom-fixed mobile CTA bar (`lg:hidden`) |
 | [`whatsapp-fab.tsx`](../../apps/web/components/landing/whatsapp-fab.tsx) | Sitewide floating WhatsApp chat button (mounted in root layout, not just landing) |
 
@@ -176,7 +178,7 @@ Plus three building blocks:
 - [`container.tsx`](../../apps/web/components/landing/container.tsx) — `max-w-72rem` centered wrapper used by every section.
 - [`logo.tsx`](../../apps/web/components/landing/logo.tsx) — the Admobi mark: terra signal-wave glyph + `Admobi` wordmark in foreground. Used by site header and footer.
 - [`in-view.tsx`](../../apps/web/components/landing/in-view.tsx) — `"use client"` IntersectionObserver wrapper that flips `data-visible="true"` on its host when scrolled into view. Drives the animation gates in `globals.css`.
-- [`system-illustration.tsx`](../../apps/web/components/landing/system-illustration.tsx) — semantic SVG primitives used in three places: `<RouteSignal />` (Hero — taxi-top LED + brand-kit UI chips), `<SystemAnatomy />` (Product section — four-node horizontal flow), `<StaticVsMoving />` (Why Taxis — comparison diagram).
+- [`system-illustration.tsx`](../../apps/web/components/landing/system-illustration.tsx) — semantic SVG primitives used in three places: `<RouteSignal />` (Hero — skyline, signal arcs fanned from the car's roof screen, a red LIVE chip and a route chip cycling high-value routes; the LED screen itself is in the car clip), `<SystemAnatomy />` (Product section — four-node horizontal flow), `<StaticVsMoving />` (Why Taxis — comparison diagram).
 
 #### `components/`
 
@@ -264,7 +266,7 @@ Every form follows the same pattern:
 
 Forms live in the page files themselves: [`drivers/page.tsx`](../../apps/web/app/(marketing)/drivers/page.tsx), [`partner-fleet/page.tsx`](../../apps/web/app/(marketing)/partner-fleet/page.tsx), [`start-campaign/page.tsx`](../../apps/web/app/(marketing)/start-campaign/page.tsx), [`media-kit/page.tsx`](../../apps/web/app/(marketing)/media-kit/page.tsx), plus the waitlist form inline in [`get-started-section.tsx`](../../apps/web/components/landing/get-started-section.tsx).
 
-The `zod` version is pinned to `3.25.76` via a workspace-root [package.json](../../package.json) `overrides` block, so every transitive dependency uses the same Zod.
+Zod 4 is set in a workspace-root [package.json](../../package.json) `overrides` block and declared as a root dev dependency, so the workspaces share one Zod. npm keeps nested copies for `shadcn` (Zod 3) and `@vercel/cli-config`, both CLI tooling.
 
 ## 8. Build, dev, lint, typecheck
 

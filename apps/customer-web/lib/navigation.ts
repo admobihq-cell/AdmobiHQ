@@ -3,6 +3,7 @@ import {
   Bell,
   CalendarDays,
   HelpCircle,
+  Images,
   LayoutDashboard,
   Map,
   Megaphone,
@@ -37,16 +38,22 @@ export const appNavItems: AppNavItem[] = [
     description: "Create and manage out-of-home campaigns from this workspace.",
   },
   {
+    href: "/media",
+    label: "Media Manager",
+    icon: Images,
+    description: "Upload creative once and reuse it across campaigns.",
+  },
+  {
     href: "/calendar",
     label: "Calendar",
     icon: CalendarDays,
     description: "Plan campaign flights on a shared month calendar.",
   },
   {
-    href: "/settings/billing",
-    label: "Wallet",
+    href: "/billing",
+    label: "Finance & Billing",
     icon: Wallet,
-    description: "Fund your campaigns and track spend.",
+    description: "Your funds, spending, invoices and statements.",
   },
   {
     href: "/map",
@@ -59,7 +66,7 @@ export const appNavItems: AppNavItem[] = [
     href: "/reports",
     label: "Reports",
     icon: BarChart3,
-    description: "Performance metrics and delivery reports will live here.",
+    description: "How your campaigns are delivering, who they reach and what they cost.",
   },
   {
     href: "/notifications",

@@ -3,21 +3,9 @@ export {
   formatDate,
   formatDateTime,
   formatLabel,
+  toCsv,
   truncate,
 } from "@workspace/ops-contracts/format"
-
-export function toCsv(rows: Record<string, unknown>[], columns: string[]): string {
-  const escape = (v: unknown) => {
-    const s = v == null ? "" : String(v)
-    if (s.includes(",") || s.includes('"') || s.includes("\n")) {
-      return `"${s.replace(/"/g, '""')}"`
-    }
-    return s
-  }
-  const header = columns.join(",")
-  const body = rows.map((row) => columns.map((c) => escape(row[c])).join(","))
-  return [header, ...body].join("\n")
-}
 
 export function downloadCsv(filename: string, csv: string) {
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" })
@@ -40,4 +28,10 @@ export function downloadBlob(filename: string, blob: Blob) {
   a.download = filename
   a.click()
   URL.revokeObjectURL(url)
+}
+
+/** Case-insensitive "any field contains the query" for client-side list search. */
+export function matchesSearch(query: string, ...fields: (string | null | undefined)[]): boolean {
+  const q = query.trim().toLowerCase()
+  return !q || fields.some((f) => f?.toLowerCase().includes(q))
 }
