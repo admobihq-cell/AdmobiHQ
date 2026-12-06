@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { useRouter } from "next/navigation"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Eye, Loader2, Plus, Radio, RotateCcw, Trash2 } from "lucide-react"
 import { toast } from "sonner"
@@ -103,6 +104,10 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
   const [page, setPage] = useState(initialData.page)
   const [pageSize, setPageSize] = useState(initialData.pageSize)
   const [view, setView] = useState("sent")
+  const router = useRouter()
+  // The dashboard's Message buttons arrive with orgs and an intent in the URL. They apply to that one
+  // opening only: closing or finishing clears them, so "New announcement" afterwards starts blank.
+  const [prefill, setPrefill] = useState({ orgIds: initialOrgIds, intent: initialIntent })
   const [formOpen, setFormOpen] = useState(initialOrgIds.length > 0)
   const [pendingOrgs, setPendingOrgs] = useState<OrgFormValues | null>(null)
   const templates = useAnnouncementTemplates()
@@ -151,6 +156,16 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
     setPage(1)
   }
 
+  const closeComposer = () => {
+    setFormOpen(false)
+    setPending(null)
+    setPendingOrgs(null)
+    if (prefill.orgIds.length > 0) {
+      setPrefill({ orgIds: [], intent: null })
+      router.replace("/announcements")
+    }
+  }
+
   const deleteMutation = useMutation({
     mutationFn: (announcement: AnnouncementDto) => client.notifications.delete(announcement.id),
     onSuccess: () => {
@@ -191,8 +206,7 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
     },
     onSuccess: (_result, broadcast) => {
       toast.success(broadcast.mode === "resend" ? "Announcement resent" : "Announcement sent")
-      setPending(null)
-      setFormOpen(false)
+      closeComposer()
       setPage(1)
       void queryClient.invalidateQueries({ queryKey: ["ops-announcements"] })
     },
@@ -222,8 +236,7 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
       toast.success(
         `Sent to ${values.people} ${values.people === 1 ? "person" : "people"} in ${values.organizations} ${values.organizations === 1 ? "organization" : "organizations"}`,
       )
-      setPendingOrgs(null)
-      setFormOpen(false)
+      closeComposer()
       setPage(1)
       void queryClient.invalidateQueries({ queryKey: ["ops-announcements"] })
     },
@@ -472,18 +485,17 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
       <AnnouncementFormDialog
         open={formOpen}
         onOpenChange={(open) => {
-          setFormOpen(open)
-          if (!open) {
-            setPending(null)
-            setPendingOrgs(null)
+          if (open) setFormOpen(true)
+          else {
+            closeComposer()
           }
         }}
         saving={saving || sendOrgsMutation.isPending}
         onSubmit={queueNewAnnouncement}
         onSubmitOrgs={setPendingOrgs}
         templates={templates.data ?? []}
-        initialOrgIds={initialOrgIds}
-        initialIntent={initialIntent}
+        initialOrgIds={prefill.orgIds}
+        initialIntent={prefill.intent}
       />
 
       <AnnouncementDetailDialog

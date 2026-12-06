@@ -176,6 +176,7 @@ export function AnnouncementFormDialog({
   const [emailSubject, setEmailSubject] = useState("")
   const [emailBody, setEmailBody] = useState("")
   const intentApplied = useRef(false)
+  const hydratedFor = useRef<string | null>(null)
   const prefillKey = initialOrgIds.join(",")
 
   const applyTemplate = useCallback((template: AnnouncementTemplateDto) => {
@@ -209,18 +210,25 @@ export function AnnouncementFormDialog({
     setEmailBody("")
     intentApplied.current = false
     if (fileInputRef.current) fileInputRef.current.value = ""
+  }, [open, prefillKey])
 
-    if (prefilled.length === 0) return
-    let cancelled = false
+  // Names for a pre-filled selection, fetched once per open. Kept apart from the reset above so a
+  // new client identity (Clerk refreshing its token) can never wipe what someone has typed.
+  useEffect(() => {
+    if (!open) {
+      hydratedFor.current = null
+      return
+    }
+    if (!prefillKey || hydratedFor.current === prefillKey) return
+    hydratedFor.current = prefillKey
+    const key = prefillKey
     client.notifications
-      .searchOrgs({ ids: prefilled })
+      .searchOrgs({ ids: key.split(",").map(Number) })
       .then((result) => {
-        if (!cancelled) setOrgs(result.items)
+        // Closing the dialog clears the guard, so a late answer can't repopulate a closed form.
+        if (hydratedFor.current === key) setOrgs(result.items)
       })
       .catch(() => toast.error("Couldn't load the selected organizations. Pick them again."))
-    return () => {
-      cancelled = true
-    }
   }, [open, prefillKey, client])
 
   // Templates load after the dialog can already be open; apply the matching one once they arrive.
