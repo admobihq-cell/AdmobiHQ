@@ -8,7 +8,16 @@ export type LeadCity = (typeof LEAD_CITIES)[number]
 export const AD_FORMATS = ["taxi_top", "delivery_bike"] as const
 export type AdFormat = (typeof AD_FORMATS)[number]
 
-export const LEAD_STATUSES = ["new", "contacted", "qualified", "closed"] as const
+export const LEAD_STATUSES = [
+  "new",
+  "contacted",
+  "qualified",
+  "proposal_sent",
+  "negotiating",
+  "won",
+  "lost",
+  "closed",
+] as const
 export type LeadStatus = (typeof LEAD_STATUSES)[number]
 
 export const BUDGET_RANGES = [
@@ -20,10 +29,25 @@ export const BUDGET_RANGES = [
 ] as const
 export type BudgetRange = (typeof BUDGET_RANGES)[number]
 
-export const FLEET_STATUSES = ["pending", "verified", "active"] as const
+export const FLEET_STATUSES = [
+  "pending",
+  "contacted",
+  "in_discussion",
+  "verified",
+  "active",
+  "inactive",
+  "declined",
+] as const
 export type FleetStatus = (typeof FLEET_STATUSES)[number]
 
-export const DRIVER_STATUSES = ["pending", "verified", "active"] as const
+export const DRIVER_STATUSES = [
+  "pending",
+  "contacted",
+  "verified",
+  "active",
+  "inactive",
+  "rejected",
+] as const
 export type DriverStatus = (typeof DRIVER_STATUSES)[number]
 
 /** Progression of a driver's profile-completion application — see

@@ -26,7 +26,7 @@ model Lead {
   industry            String?
   creative_status     String? // "ready", "needs_design", "not_sure"
   target_audience     String?
-  status              String?   @default("new") // new, contacted, qualified, closed
+  status              String?   @default("new") // new, contacted, qualified, proposal_sent, negotiating, won, lost, closed
   created_at          DateTime  @default(now())
   updated_at          DateTime  @updatedAt
   deleted_at          DateTime?
@@ -54,7 +54,7 @@ model FleetPartner {
   operating_cities     String[]  @default([]) // "Nairobi", "Mombasa", "Kisumu"
   ev_status            String? // "none", "some", "mostly", "all"
   notes                String?
-  status               String?   @default("pending") // "pending", "verified", "active"
+  status               String?   @default("pending") // see FLEET_STATUSES / DRIVER_STATUSES in ops-contracts
   created_at           DateTime  @default(now())
   updated_at           DateTime  @updatedAt
   deleted_at           DateTime?
@@ -84,7 +84,7 @@ model Driver {
   hours_per_day      String? // "under_4", "4_8", "8_12", "over_12"
   platforms          String[]  @default([]) // "uber", "bolt", "little", "faras", "independent"
   applicant_message  String?
-  status             String?   @default("pending") // "pending", "verified", "active"
+  status             String?   @default("pending") // see FLEET_STATUSES / DRIVER_STATUSES in ops-contracts
   notes              String?
   created_at         DateTime  @default(now())
   updated_at         DateTime  @updatedAt
