@@ -1,4 +1,4 @@
-export { emailColors, emailFonts, emailStyles, emailType } from "./theme"
+export { EMAIL_IMAGE_BASE, emailColors, emailFonts, emailStyles, emailType } from "./theme"
 export type { StatusTone } from "./theme"
 export { BulletList } from "./blocks/BulletList"
 export { Callout } from "./blocks/Callout"

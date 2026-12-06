@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { emailColors, emailType } from "./theme"
+import { EMAIL_IMAGE_BASE, emailColors, emailType } from "./theme"
 
 function channel(value: number): number {
   const c = value / 255
@@ -55,5 +55,11 @@ describe("email theme", () => {
     const size = parseInt(emailType.headline.fontSize, 10)
     expect(size).toBeGreaterThanOrEqual(26)
     expect(size).toBeLessThanOrEqual(30)
+  })
+})
+
+describe("EMAIL_IMAGE_BASE", () => {
+  it("points at the public email image folder over https with no trailing slash", () => {
+    expect(EMAIL_IMAGE_BASE).toBe("https://admobihq.com/email")
   })
 })

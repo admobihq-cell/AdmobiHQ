@@ -171,3 +171,6 @@ export const emailStyles = {
     margin: 0,
   },
 } as const
+
+/** Public folder the hero images are served from (apps/web/public/email). */
+export const EMAIL_IMAGE_BASE = "https://admobihq.com/email"
