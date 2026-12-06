@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "email:preview": "tsx scripts/render-email-previews.ts",
+    "email:send-previews": "tsx --env-file=.env.local scripts/send-email-previews.ts",
     "env:check": "dotenv -e .env.local -- tsx scripts/check-env.ts",
     "backfill:advertiser-orgs": "dotenv -e .env.local -- tsx scripts/backfill-advertiser-orgs.ts",
     "backfill:advertiser-orgs:prod": "dotenv -e ../web/.env.production.local -- tsx scripts/backfill-advertiser-orgs.ts",

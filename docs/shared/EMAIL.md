@@ -40,6 +40,8 @@ Body content goes in `<Section style={emailStyles.body}>` and the button in `<Se
 
 `npm run email:preview -w api` writes `apps/api/.email-previews/` (gitignored): one HTML file per fixture and an index that shows each at 375px and 640px.
 
+`npm run email:send-previews -w api -- you@example.com` sends every standard fixture (about 30 emails, subjects start "[Preview]", fixture data only) to one inbox so you can check them in a real mail client. It needs `resend_api_key` in `apps/api/.env.local`.
+
 ## Images
 
 Hero images are 1120×560 JPEG under 200 KB, served from `apps/web/public/email/` at `EMAIL_IMAGE_BASE` (`https://admobihq.com/email`). Needed: `hero-welcome.jpg` and `hero-live.jpg`. Until they exist the photo emails render the plain `Hero`. After adding them, pass `src={`${EMAIL_IMAGE_BASE}/hero-welcome.jpg`}` to `PhotoHero` in `AdvertiserWelcome`, `DriverWelcome` and `CampaignLive`.
