@@ -40,17 +40,17 @@ export function CampaignQuickView({
 }) {
   return (
     <Sheet open={campaign !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+      <SheetContent floating>
         {campaign ? (
           <>
-            <SheetHeader>
-              <SheetTitle>{campaign.name}</SheetTitle>
+            <SheetHeader className="border-b px-5 pt-5 pb-4">
+              <SheetTitle className="pr-8">{campaign.name}</SheetTitle>
               <SheetDescription>
                 {campaign.phase ? PHASE_LABEL[campaign.phase] : campaign.status}
                 {campaign.market ? ` · ${campaign.market}` : ""}
               </SheetDescription>
             </SheetHeader>
-            <div className="grid gap-4 px-4 pb-4">
+            <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-5 py-5">
               <div className="flex flex-col items-start gap-1.5 rounded-md border bg-muted/20 p-3">
                 <StatusPill tone={HEALTH_TONE[campaign.health.level]}>{HEALTH_LABEL[campaign.health.level]}</StatusPill>
                 <p className="text-sm">{campaign.health.reason}</p>

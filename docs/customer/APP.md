@@ -88,6 +88,10 @@ bearer token and handed to the browser as a blob, never linked to directly.
 - `GET /api/health` on this app for deploy smoke tests (separate from `api.admobihq.com/v1/health`)
 - Builds & APKs: [MOBILE-BUILDS.md](../shared/MOBILE-BUILDS.md)
 
+### Side sheets
+
+Detail sheets (invoice, transaction, campaign quick view, How we estimate) use `<SheetContent floating>` from `@workspace/ui`: inset from the viewport edges, with a fixed header and a scrolling body.
+
 ### Search (⌘K)
 
 The header **Search** button (or ⌘K / Ctrl+K) opens the command palette: recent picks, pages (including billing and report tabs and settings), quick actions (new campaign, top up, upload media, contact support, switch theme), and the organization's own records from `GET /v1/customer/search`.

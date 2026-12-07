@@ -37,14 +37,14 @@ export function HowWeEstimateSheet({
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-md">
-        <SheetHeader>
-          <SheetTitle>How we estimate</SheetTitle>
+      <SheetContent floating>
+        <SheetHeader className="border-b px-5 pt-5 pb-4">
+          <SheetTitle className="pr-8">How we estimate</SheetTitle>
           <SheetDescription>
             This page shows {MEASUREMENT_LEVEL_LABELS[level].toLowerCase()}. It never claims more than the data behind it.
           </SheetDescription>
         </SheetHeader>
-        <div className="grid gap-5 px-4 pb-6 text-sm">
+        <div className="grid min-h-0 flex-1 content-start gap-5 overflow-y-auto px-5 py-5 text-sm">
           <section>
             <h3 className="font-medium">Levels of measurement</h3>
             <dl className="mt-2 grid gap-3">
