@@ -255,9 +255,9 @@ export async function toAdminRequestDtos(
  */
 export async function resolveCustomerIdentities(
   clerkUserIds: string[],
-): Promise<Map<string, { email: string | null; name: string | null }>> {
+): Promise<Map<string, { email: string | null; name: string | null; imageUrl: string | null }>> {
   const unique = [...new Set(clerkUserIds)]
-  const byId = new Map<string, { email: string | null; name: string | null }>()
+  const byId = new Map<string, { email: string | null; name: string | null; imageUrl: string | null }>()
   if (!unique.length) return byId
 
   for (let i = 0; i < unique.length; i += CLERK_USER_BATCH) {
@@ -272,6 +272,7 @@ export async function resolveCustomerIdentities(
         byId.set(user.id, {
           email: primary?.emailAddress ?? user.emailAddresses[0]?.emailAddress ?? null,
           name: user.firstName ?? user.username ?? null,
+          imageUrl: user.hasImage ? user.imageUrl : null,
         })
       }
     } catch (error) {

@@ -3,10 +3,14 @@
 import { useEffect, useState } from "react"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import Link from "next/link"
+import { ChevronRight } from "lucide-react"
 import { toast } from "sonner"
 import type { OpsAdvertiserOrgListItemDto, PaginatedResponse } from "@workspace/ops-contracts"
 import { formatApiError } from "@workspace/ops-api-client"
 
+import { formatKes } from "@workspace/ops-contracts"
+import { Avatar, AvatarFallback, AvatarImage } from "@workspace/ui/components/avatar"
+import { formatRelativeTime } from "@workspace/ui/lib/notifications"
 import { cn } from "@workspace/ui/lib/utils"
 import { DataTable, type ColumnDef } from "@/components/ui/data-table"
 import { PageHero } from "@/components/ui/page-hero"
@@ -35,24 +39,71 @@ function OrgLink({
   )
 }
 
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("") || "?"
+
+/** "3h ago", "6d ago", or the date once it is more than a week old. */
+function ago(iso: string): string {
+  const text = formatRelativeTime(iso)
+  return /^\d+[mhd]$/.test(text) ? `${text} ago` : text
+}
+
+/** A count chip that goes quiet at zero, so the rows that have something stand out. */
+function Count({ value, label }: { value: number; label: string }) {
+  return (
+    <span className={cn("tabular-nums", value === 0 && "text-muted-foreground")}>
+      {value} <span className="text-muted-foreground">{label}{value === 1 ? "" : "s"}</span>
+    </span>
+  )
+}
+
 const columns: ColumnDef<OpsAdvertiserOrgListItemDto, unknown>[] = [
   {
     id: "name",
-    header: "Name",
+    header: "Organization",
     meta: { cellClassName: "p-0" },
-    cell: ({ row }) => (
-      <OrgLink id={row.original.id} className="block px-2 py-2 font-medium">
-        {row.original.name || "—"}
-      </OrgLink>
-    ),
+    cell: ({ row }) => {
+      const org = row.original
+      const missing = [!org.billingEmail && "No billing email", !org.hasTaxPin && "No KRA PIN"].filter(Boolean)
+      return (
+        <OrgLink id={org.id} className="flex min-w-64 items-center gap-3 px-2 py-2.5">
+          <Avatar>
+            {org.ownerImageUrl ? <AvatarImage src={org.ownerImageUrl} alt="" /> : null}
+            <AvatarFallback className="font-medium">{initials(org.name)}</AvatarFallback>
+          </Avatar>
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate font-medium" title={org.name}>
+              {org.name || "—"}
+            </span>
+            <span className="truncate text-xs text-muted-foreground">
+              {org.billingEmail ?? org.ownerName ?? "No contact on file"}
+            </span>
+            {missing.length ? (
+              <span className="mt-0.5 flex flex-wrap gap-1">
+                {missing.map((m) => (
+                  <span key={String(m)} className="rounded-full bg-amber-500/10 px-1.5 py-px text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                    {m}
+                  </span>
+                ))}
+              </span>
+            ) : null}
+          </span>
+        </OrgLink>
+      )
+    },
   },
   {
     id: "members",
     header: "Members",
     meta: { cellClassName: "p-0" },
     cell: ({ row }) => (
-      <OrgLink id={row.original.id} className="block px-2 py-2 tabular-nums">
-        {row.original.memberCount}
+      <OrgLink id={row.original.id} className="block px-2 py-2">
+        <Count value={row.original.memberCount} label="member" />
       </OrgLink>
     ),
   },
@@ -60,9 +111,44 @@ const columns: ColumnDef<OpsAdvertiserOrgListItemDto, unknown>[] = [
     id: "campaigns",
     header: "Campaigns",
     meta: { cellClassName: "p-0" },
+    cell: ({ row }) => {
+      const { liveCampaignCount: live, campaignCount: total } = row.original
+      return (
+        <OrgLink id={row.original.id} className="flex items-center gap-2 px-2 py-2 tabular-nums">
+          {live > 0 ? (
+            <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+              {live} live
+            </span>
+          ) : null}
+          <span className={cn(total === 0 && "text-muted-foreground")}>
+            {total} total
+          </span>
+        </OrgLink>
+      )
+    },
+  },
+  {
+    id: "wallet",
+    header: "Wallet",
+    meta: { cellClassName: "p-0" },
     cell: ({ row }) => (
-      <OrgLink id={row.original.id} className="block px-2 py-2 tabular-nums">
-        {row.original.campaignCount}
+      <OrgLink
+        id={row.original.id}
+        className={cn("block px-2 py-2 tabular-nums", row.original.walletBalanceKes <= 0 && "text-muted-foreground")}
+      >
+        {formatKes(row.original.walletBalanceKes)}
+      </OrgLink>
+    ),
+  },
+  {
+    id: "activity",
+    header: "Last activity",
+    meta: { cellClassName: "p-0" },
+    cell: ({ row }) => (
+      <OrgLink id={row.original.id} className="block px-2 py-2 text-muted-foreground">
+        <span title={row.original.lastActivityAt ? formatDateTime(row.original.lastActivityAt) : undefined}>
+          {row.original.lastActivityAt ? ago(row.original.lastActivityAt) : "None yet"}
+        </span>
       </OrgLink>
     ),
   },
@@ -71,8 +157,9 @@ const columns: ColumnDef<OpsAdvertiserOrgListItemDto, unknown>[] = [
     header: "Created",
     meta: { cellClassName: "p-0" },
     cell: ({ row }) => (
-      <OrgLink id={row.original.id} className="block px-2 py-2 text-muted-foreground">
-        {formatDateTime(row.original.createdAt)}
+      <OrgLink id={row.original.id} className="group flex items-center justify-between gap-2 px-2 py-2 text-muted-foreground">
+        <span title={formatDateTime(row.original.createdAt)}>{ago(row.original.createdAt)}</span>
+        <ChevronRight aria-hidden className="size-4 opacity-0 transition-opacity group-hover:opacity-100" />
       </OrgLink>
     ),
   },
@@ -82,6 +169,11 @@ const exportColumns: ExportColumn<OpsAdvertiserOrgListItemDto>[] = [
   { key: "name", header: "Name", value: (r) => r.name },
   { key: "members", header: "Members", value: (r) => r.memberCount },
   { key: "campaigns", header: "Campaigns", value: (r) => r.campaignCount },
+  { key: "live", header: "Live campaigns", value: (r) => r.liveCampaignCount },
+  { key: "wallet", header: "Wallet (KES)", value: (r) => r.walletBalanceKes },
+  { key: "billingEmail", header: "Billing email", value: (r) => r.billingEmail },
+  { key: "taxPin", header: "KRA PIN on file", value: (r) => (r.hasTaxPin ? "Yes" : "No") },
+  { key: "activity", header: "Last activity", value: (r) => (r.lastActivityAt ? formatDateTime(r.lastActivityAt) : "") },
   { key: "created", header: "Created", value: (r) => formatDateTime(r.createdAt) },
 ]
 

@@ -277,7 +277,7 @@ codepoint rather than substituting one.
 | `PATCH` | `/v1/campaigns/[id]/review` | Ops `campaigns` | `{ decision: "approved" | "rejected" | "changes_requested", reason? }`. Reason required except approved; reason is **advertiser-visible** |
 | `POST` | `/v1/campaigns/bulk-review` | Ops `campaigns` | `{ ids (1–100), decision: "approved" \| "rejected", reason? }` — reason required to reject, one reason for every row. Each id runs the same review as the single route (audit, inbox, email, credit release). Only `submitted` campaigns change; the rest are skipped, never walked back. Returns `{ updated: number[], skipped: { id, error }[] }` |
 | `GET` | `/v1/campaigns/[id]/creatives/[creativeId]/file` | Ops `campaigns` | Stream creative for review |
-| `GET` | `/v1/advertiser-orgs` | Ops `campaigns` | Paginated org directory (search by name) |
+| `GET` | `/v1/advertiser-orgs` | Ops `campaigns` | Paginated org directory (search by name): counts, live campaigns (approved, not past end date), net wallet balance, last activity, billing email / KRA PIN on file, and the owner's name and Clerk profile photo (null unless uploaded) |
 | `GET` | `/v1/advertiser-orgs/[id]` | Ops `campaigns` | Members, pending invites, campaigns, projected activity |
 
 **Ownership mismatch returns 404, not 403** — otherwise campaign ids are enumerable. Flight phase (`scheduled` / `live` / `completed`) is derived from `starts_on` / `ends_on` at read time; there is no stored `live` column.
