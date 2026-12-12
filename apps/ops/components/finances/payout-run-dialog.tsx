@@ -64,14 +64,19 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
       const data = await client.payouts.getRun(month)
       setRun(data)
       setAmounts(Object.fromEntries(data.drivers.map((d) => [d.driverProfileId, d.payout ? String(d.payout.amountKes) : ""])))
-      setSelected(new Set())
+      // Keep ticks on rows that can still be sent; drop the rest (sent, or another month).
+      const sendableIds = new Set(data.drivers.flatMap((d) => (d.payout && ["pending", "failed"].includes(d.payout.status) ? [d.payout.id] : [])))
+      setSelected((prev) => new Set([...prev].filter((id) => sendableIds.has(id))))
+      return data
     } catch (e) {
       setError(errorText(e, "Could not load the payout run."))
+      return null
     }
   }, [client, month])
 
   useEffect(() => {
     if (open) void load()
+    else setSelected(new Set())
   }, [open, load])
 
   const editable = (status: string | undefined) => status === undefined || status === "pending"
@@ -80,7 +85,8 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
   const totalKes = chosen.reduce((sum, d) => sum + d.payout!.amountKes, 0)
   const feesKes = chosen.reduce((sum, d) => sum + d.payout!.estimatedFeeKes, 0)
 
-  function save() {
+  /** Saves the typed amounts. With `thenDisburse`, ticks exactly those rows and opens the confirmation. */
+  function save(thenDisburse = false) {
     if (!run) return
     const items = run.drivers
       .filter((d) => editable(d.payout?.status) && Number(amounts[d.driverProfileId]) > 0)
@@ -92,8 +98,16 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
         toast.success(`Saved ${result.saved} pending payout${result.saved === 1 ? "" : "s"}`)
         if (result.skipped.length) toast.warning(`${result.skipped.length} skipped: ${result.skipped[0]!.reason}`)
         await refreshFinance()
-        await load()
+        const data = await load()
         router.refresh()
+        if (thenDisburse && data) {
+          const ids = data.drivers.flatMap((d) =>
+            d.payout && ["pending", "failed"].includes(d.payout.status) && items.some((i) => i.driverProfileId === d.driverProfileId) ? [d.payout.id] : [],
+          )
+          if (!ids.length) return setError("Nothing was saved, so there is nothing to disburse.")
+          setSelected(new Set(ids))
+          openConfirm()
+        }
       } catch (e) {
         setError(errorText(e, "Could not save the payouts."))
       }
@@ -141,6 +155,7 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
     setConfirming(null)
   }
 
+  const allSelected = sendable.length > 0 && chosen.length === sendable.length
   const short = confirming?.balanceKes != null && confirming.balanceKes < totalKes + feesKes
 
   return (
@@ -218,7 +233,16 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
                 <table className="w-full text-sm">
                   <thead className="text-left text-muted-foreground">
                     <tr>
-                      {canDisburse ? <th className="w-8 py-2" aria-label="Select" /> : null}
+                      {canDisburse ? (
+                        <th className="w-8 py-2">
+                          <Checkbox
+                            aria-label="Select all saved payouts"
+                            checked={allSelected}
+                            disabled={sendable.length === 0}
+                            onCheckedChange={(checked) => setSelected(new Set(checked ? sendable.map((d) => d.payout!.id) : []))}
+                          />
+                        </th>
+                      ) : null}
                       <th className="py-2">Driver</th>
                       <th className="py-2">Pays to</th>
                       <th className="py-2">Status</th>
@@ -290,14 +314,18 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
             ) : null}
 
             <DialogFooter>
-              <Button variant="outline" onClick={save} loading={pending} loadingText="Saving…" disabled={!run}>
+              {!canDisburse ? (
+                <p className="mr-auto self-center text-xs text-muted-foreground">Sending money needs the payouts permission.</p>
+              ) : null}
+              <Button variant="outline" onClick={() => save()} loading={pending} loadingText="Saving…" disabled={!run}>
                 Save as pending
               </Button>
-              {canDisburse ? (
-                <Button onClick={openConfirm} disabled={chosen.length === 0 || pending}>
-                  Disburse {chosen.length > 0 ? `(${chosen.length})` : ""}
-                </Button>
-              ) : null}
+              <Button variant="outline" onClick={openConfirm} disabled={!canDisburse || chosen.length === 0 || pending}>
+                Disburse {chosen.length > 0 ? `(${chosen.length})` : ""}
+              </Button>
+              <Button onClick={() => save(true)} disabled={!canDisburse || !run || pending}>
+                Save &amp; disburse
+              </Button>
             </DialogFooter>
           </>
         )}
