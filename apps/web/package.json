@@ -109,7 +109,7 @@
     "@workspace/eslint-config": "*",
     "@workspace/typescript-config": "*",
     "cli-color": "^2.0.4",
-    "cross-env": "^7.0.3",
+    "cross-env": "^10.1.0",
     "dotenv-cli": "^8.0.0",
     "eslint": "^9.39.2",
     "prisma": "^7.10.1",
