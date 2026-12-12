@@ -31,7 +31,7 @@
     "@workspace/ui": "*",
     "antd": "^6.7.2",
     "date-fns": "^4.1.0",
-    "dotenv": "^16.6.1",
+    "dotenv": "^18.0.10",
     "exceljs": "^4.4.0",
     "lucide-react": "^1.87.0",
     "next": "^16.5.0",

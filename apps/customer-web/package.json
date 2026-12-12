@@ -30,7 +30,7 @@
     "@workspace/sentry-config": "^0.0.0",
     "@workspace/ui": "*",
     "antd": "^6.7.2",
-    "dotenv": "^16.6.1",
+    "dotenv": "^18.0.10",
     "lucide-react": "^1.87.0",
     "next": "^16.5.0",
     "react": "19.2.4",
