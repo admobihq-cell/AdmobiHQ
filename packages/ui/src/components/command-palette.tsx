@@ -137,7 +137,8 @@ export function CommandPalette({
 
   React.useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey)) return
+      // Browser autofill dispatches keydown events with no `key`.
+      if (event.key?.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey)) return
       if ((event.target as HTMLElement | null)?.isContentEditable) return
       event.preventDefault()
       setOpen(!open)
