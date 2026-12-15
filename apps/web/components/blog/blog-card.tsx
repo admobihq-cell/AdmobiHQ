@@ -1,5 +1,6 @@
-import Image from "next/image"
 import Link from "next/link"
+
+import { ResilientImage } from "@/components/blog/resilient-image"
 
 import { getMediaAlt, getMediaImageSrc } from "@/lib/payload/media-url"
 import type { BlogPostListItem } from "@/lib/payload/types"
@@ -24,7 +25,7 @@ export function BlogCard({ post }: BlogCardProps) {
     >
       {imageUrl ? (
         <div className="relative aspect-[16/10] overflow-hidden bg-muted">
-          <Image
+          <ResilientImage
             src={imageUrl}
             alt={getMediaAlt(post.featuredImage)}
             fill

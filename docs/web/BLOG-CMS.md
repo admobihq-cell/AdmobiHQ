@@ -129,15 +129,28 @@ npm run seed:blog:industry -w web
 | `programmatic-dooh-is-being-judged-like-digital-media` | Insights — US DOOH trends |
 | `measuring-foot-traffic-lift-from-moving-outdoor-ads` | Campaigns — measurement |
 
-### Refreshing the original seven covers
+### Covers and inline photos for existing posts
 
 ```bash
-npm run refresh:blog-covers -w web
+npm run refresh:blog-covers -w web   # topic-matched branded cover for all 12 posts
+npm run blog:inline-images -w web    # inline photos for the original seven posts
 ```
 
-[`scripts/refresh-blog-covers.ts`](../../apps/web/scripts/refresh-blog-covers.ts) swaps the cover of the seven original posts for a topic-matched Pexels photo with the same branded overlay as the industry batch. It writes only `featuredImage` (plus `_status: published`), so body text and admin edits stay intact, and it reuses an existing cover when the alt text already matches.
+- [`scripts/refresh-blog-covers.ts`](../../apps/web/scripts/refresh-blog-covers.ts) rebuilds each post's cover from a Pexels photo as a ~100-350 KB JPEG. It writes only `featuredImage` (plus `_status: published`) and reuses an existing JPEG cover when the alt text matches. Don't run two copies at once: they race on the Media filename.
+- [`scripts/add-blog-inline-images.ts`](../../apps/web/scripts/add-blog-inline-images.ts) inserts photos after the paragraph following the 2nd and 4th H2. It skips posts that already contain an upload node, so it never stacks images.
 
 > Both seed scripts set `_status: "published"` explicitly. Payload's `draft: false` alone leaves new documents as drafts when the collection has versions enabled.
+
+### Image loading
+
+- **Keep covers small.** Cover art is generated as JPEG (quality 82). Multi-MB PNG covers made the first `next/image` optimization slow enough to fail, which showed as a blank image with alt text on the first visit.
+- [`ResilientImage`](../../apps/web/components/blog/resilient-image.tsx) wraps `next/image` for blog cards, the featured lead, the article hero and inline photos. A failed load is retried twice, then hidden so the muted placeholder shows instead of a broken-image icon.
+- Inline photos render through the `upload` converter in [`lexical-renderer.tsx`](../../apps/web/components/help/lexical-renderer.tsx): optimized, lazy, fixed 16:10 aspect (no layout shift), with the Media caption (photographer credit) underneath.
+- After a deploy, the first request to each image still pays the optimization cost. Warm the covers by opening `/blog` once, or request them with `curl -H "Accept: image/webp"`.
+
+### Article layout
+
+The "On this page" list on the right is `sticky` (top-28) and scrolls internally when long, so it stays visible while reading (desktop `lg` and up).
 
 ## Regenerate types
 

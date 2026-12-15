@@ -428,7 +428,7 @@ async function renderCover(bytes: Buffer, c: Post["cover"]) {
   return sharp(bytes)
     .resize(1920, 1080, { fit: "cover" })
     .composite([{ input: Buffer.from(svg) }])
-    .png()
+    .jpeg({ quality: 82, mozjpeg: true })
     .toBuffer()
 }
 
@@ -442,7 +442,7 @@ async function ensureMedia(
   const existing = await payload.find({
     collection: "media",
     limit: 1,
-    where: { alt: { equals: alt } },
+    where: { and: [{ alt: { equals: alt } }, { mimeType: { equals: "image/jpeg" } }] },
   })
   if (existing.docs[0]) return existing.docs[0].id
 
@@ -482,7 +482,7 @@ async function upsert(payload: Payload, post: Post) {
     payload,
     coverAlt,
     `Photo: ${photographer} / Pexels`,
-    `${post.slug}-cover.png`,
+    `${post.slug}-cover.jpg`,
     coverPng,
   )
 

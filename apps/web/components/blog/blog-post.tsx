@@ -1,7 +1,7 @@
-import Image from "next/image"
 import Link from "next/link"
 
 import { BlogCard } from "@/components/blog/blog-card"
+import { ResilientImage } from "@/components/blog/resilient-image"
 import { LexicalRenderer } from "@/components/help/lexical-renderer"
 import { Container } from "@/components/landing/container"
 import { JsonLd } from "@/components/seo/json-ld"
@@ -100,7 +100,7 @@ export function BlogPostView({ post, related }: BlogPostViewProps) {
           <section className="border-border border-b">
             <Container className="py-8 sm:py-10">
               <div className="relative aspect-[16/9] max-h-[32rem] w-full overflow-hidden rounded-2xl bg-muted">
-                <Image
+                <ResilientImage
                   src={heroUrl}
                   alt={getMediaAlt(post.featuredImage)}
                   fill
@@ -121,6 +121,7 @@ export function BlogPostView({ post, related }: BlogPostViewProps) {
               </article>
               {headings.length > 0 ? (
                 <aside className="hidden lg:block">
+                  <div className="sticky top-28 max-h-[calc(100vh-8rem)] overflow-y-auto">
                   <p className="text-foreground font-mono text-[0.6875rem] font-medium uppercase tracking-[0.17em]">
                     On this page
                   </p>
@@ -136,6 +137,7 @@ export function BlogPostView({ post, related }: BlogPostViewProps) {
                       </li>
                     ))}
                   </ul>
+                  </div>
                 </aside>
               ) : null}
             </div>

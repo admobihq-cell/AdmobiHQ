@@ -2,7 +2,9 @@ import { RichText } from "@payloadcms/richtext-lexical/react"
 import type { SerializedEditorState } from "@payloadcms/richtext-lexical/lexical"
 import type { JSXConvertersFunction } from "@payloadcms/richtext-lexical/react"
 
+import { ResilientImage } from "@/components/blog/resilient-image"
 import { slugifyHeading } from "@/lib/payload/lexical-headings"
+import { getMediaAlt, getMediaImageSrc, isMediaPopulated } from "@/lib/payload/media-url"
 
 type LexicalRendererProps = {
   data: SerializedEditorState
@@ -40,6 +42,31 @@ const converters: JSXConvertersFunction = ({ defaultConverters }) => ({
       <Tag id={id || undefined} className="scroll-mt-28">
         {children}
       </Tag>
+    )
+  },
+  // Inline photos: optimized, lazy, fixed aspect (no layout shift), credit as caption.
+  upload: ({ node }) => {
+    const media = (node as { value?: unknown }).value as Parameters<typeof getMediaAlt>[0]
+    if (!isMediaPopulated(media)) return null
+    const src = getMediaImageSrc(media, "hero") ?? getMediaImageSrc(media, "card")
+    if (!src) return null
+    const caption = typeof media === "object" && media ? (media.caption ?? null) : null
+    return (
+      <figure className="not-prose my-8">
+        <div className="bg-muted relative aspect-[16/10] overflow-hidden rounded-xl">
+          <ResilientImage
+            src={src}
+            alt={getMediaAlt(media)}
+            fill
+            loading="lazy"
+            className="object-cover"
+            sizes="(max-width: 768px) 100vw, 672px"
+          />
+        </div>
+        {caption ? (
+          <figcaption className="text-muted-foreground mt-2 text-xs">{caption}</figcaption>
+        ) : null}
+      </figure>
     )
   },
   table: ({ node, nodesToJSX }) => {

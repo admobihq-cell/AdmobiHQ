@@ -1,6 +1,8 @@
 /**
- * Replace the cover image of the original seven blog posts with photos that
- * match their subject, using the same branded cover as seed-blog-industry.ts.
+ * Rebuild the cover image of every blog post as a light (~200 KB) JPEG from a
+ * photo that matches its subject, using the same branded cover as
+ * seed-blog-industry.ts. Heavy PNG covers made the first image-optimizer hit
+ * slow enough to fail, so this also serves as the "re-encode covers" tool.
  *
  * Only `featuredImage` is written; titles, bodies and everything edited in
  * /admin stay as they are. Safe to re-run: covers are matched by alt text.
@@ -80,6 +82,42 @@ const COVERS: Cover[] = [
     headline: ["Inside the Admobi", "partner network"],
     subtitle: "Drivers, riders & payouts",
   },
+  // Industry batch (see seed-blog-industry.ts)
+  {
+    slug: "what-nairobi-can-learn-from-new-york-taxi-top-advertising",
+    pexelsId: 12689746,
+    badge: "OOH & MEDIA",
+    headline: ["What Nairobi can learn from", "New York's taxi tops"],
+    subtitle: "Firefly, Somo and the Nairobi playbook",
+  },
+  {
+    slug: "geo-fenced-moving-ads-how-location-based-switching-works",
+    pexelsId: 8824105,
+    badge: "PRODUCT",
+    headline: ["Geo-fenced ads on", "a moving vehicle"],
+    subtitle: "How location-based switching works",
+  },
+  {
+    slug: "delivery-bike-ooh-from-dubai-to-johannesburg-and-lagos",
+    pexelsId: 33411898,
+    badge: "OOH & MEDIA",
+    headline: ["Delivery-bike OOH:", "Dubai to Joburg to Lagos"],
+    subtitle: "Who else is putting screens on the move",
+  },
+  {
+    slug: "programmatic-dooh-is-being-judged-like-digital-media",
+    pexelsId: 41444096,
+    badge: "INSIGHTS",
+    headline: ["Programmatic DOOH is judged", "like digital media now"],
+    subtitle: "What US trends mean for Kenyan buyers",
+  },
+  {
+    slug: "measuring-foot-traffic-lift-from-moving-outdoor-ads",
+    pexelsId: 14780175,
+    badge: "CAMPAIGNS",
+    headline: ["Measuring foot-traffic lift", "from moving outdoor ads"],
+    subtitle: "A practical guide for advertisers",
+  },
 ]
 
 const esc = (s: string) =>
@@ -115,7 +153,7 @@ async function renderCover(bytes: Buffer, c: Cover) {
   return sharp(bytes)
     .resize(1920, 1080, { fit: "cover" })
     .composite([{ input: Buffer.from(svg) }])
-    .png()
+    .jpeg({ quality: 82, mozjpeg: true })
     .toBuffer()
 }
 
@@ -144,13 +182,13 @@ async function run() {
     const existing = await payload.find({
       collection: "media",
       limit: 1,
-      where: { alt: { equals: alt } },
+      where: { and: [{ alt: { equals: alt } }, { mimeType: { equals: "image/jpeg" } }] },
     })
     let mediaId = existing.docs[0]?.id
     if (!mediaId) {
       const { bytes, photographer } = await pexelsPhoto(c.pexelsId)
       const dir = await fs.mkdtemp(path.join(os.tmpdir(), "admobi-cover-"))
-      const file = path.join(dir, `${c.slug}-cover.png`)
+      const file = path.join(dir, `${c.slug}-cover.jpg`)
       await fs.writeFile(file, await renderCover(bytes, c))
       const media = await payload.create({
         collection: "media",

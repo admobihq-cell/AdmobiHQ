@@ -58,6 +58,7 @@
     "seed:blog": "dotenv -e .env.local -- tsx scripts/seed-blog.ts",
     "seed:blog:industry": "dotenv -e .env.local -- tsx scripts/seed-blog-industry.ts",
     "refresh:blog-covers": "dotenv -e .env.local -- tsx scripts/refresh-blog-covers.ts",
+    "blog:inline-images": "dotenv -e .env.local -- tsx scripts/add-blog-inline-images.ts",
     "seed:advertiser-roles": "dotenv -e .env.local -- tsx scripts/seed-advertiser-roles.ts",
     "seed:advertiser-roles:prod": "dotenv -e .env.production.local -- tsx scripts/seed-advertiser-roles.ts",
     "env:pull": "infisical export --env=dev --format=dotenv --output-file=.env.local",
