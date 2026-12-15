@@ -144,8 +144,8 @@ async function run() {
 
     // Anchor after the paragraph following the 2nd H2, and the 4th (or last) H2.
     const anchors = [
-      h2Indexes[1] + 1,
-      h2Indexes[Math.min(3, h2Indexes.length - 1)] + 1,
+      h2Indexes[1]! + 1,
+      h2Indexes[Math.min(3, h2Indexes.length - 1)]! + 1,
     ]
     const uniqueAnchors = [...new Set(anchors)].slice(0, photos.length)
 
@@ -156,7 +156,7 @@ async function run() {
     // Insert from the back so earlier indexes stay valid.
     const next = [...children]
     for (let k = uniqueAnchors.length - 1; k >= 0; k--) {
-      next.splice(uniqueAnchors[k] + 1, 0, nodes[k])
+      next.splice(uniqueAnchors[k]! + 1, 0, nodes[k]!)
     }
 
     await payload.update({
