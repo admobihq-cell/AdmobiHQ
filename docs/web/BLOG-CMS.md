@@ -129,6 +129,16 @@ npm run seed:blog:industry -w web
 | `programmatic-dooh-is-being-judged-like-digital-media` | Insights — US DOOH trends |
 | `measuring-foot-traffic-lift-from-moving-outdoor-ads` | Campaigns — measurement |
 
+### Refreshing the original seven covers
+
+```bash
+npm run refresh:blog-covers -w web
+```
+
+[`scripts/refresh-blog-covers.ts`](../../apps/web/scripts/refresh-blog-covers.ts) swaps the cover of the seven original posts for a topic-matched Pexels photo with the same branded overlay as the industry batch. It writes only `featuredImage` (plus `_status: published`), so body text and admin edits stay intact, and it reuses an existing cover when the alt text already matches.
+
+> Both seed scripts set `_status: "published"` explicitly. Payload's `draft: false` alone leaves new documents as drafts when the collection has versions enabled.
+
 ## Regenerate types
 
 After changing collections:
