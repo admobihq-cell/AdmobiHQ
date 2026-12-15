@@ -101,7 +101,7 @@ npm run dev -w web
 npm run seed:blog -w web
 ```
 
-Creates or updates four sample posts (generated cover art each):
+Creates or updates the seven sample posts below (generated cover art each). It re-publishes all of them, so it overwrites any edits made to those slugs in `/admin`.
 
 | Slug | Topic |
 |------|--------|
@@ -109,6 +109,25 @@ Creates or updates four sample posts (generated cover art each):
 | `planning-nairobi-taxi-top-campaign-corridors` | Campaigns — corridor planning |
 | `gps-proof-of-play-outdoor-advertising-kenya` | Product — GPS proof-of-play |
 | `delivery-bike-ooh-lunch-hour-estates-nairobi` | OOH — delivery bike estates |
+| `cost-of-taxi-top-led-advertising-nairobi` | Insights — indicative pricing |
+| `sme-first-ooh-campaign-nairobi-guide` | Campaigns — first campaign for SMEs |
+| `how-admobi-driver-partner-network-works` | Company — driver/rider network |
+
+### Industry batch (competitor-informed, with photos)
+
+```bash
+npm run seed:blog:industry -w web
+```
+
+[`scripts/seed-blog-industry.ts`](../../apps/web/scripts/seed-blog-industry.ts) upserts only its own five slugs, so it is safe to re-run without touching the posts above. Each post gets a branded cover built from a Pexels photo plus inline Pexels photos (looked up by id at runtime via `API_KEY_PEXELS`; the photographer is credited in the Media caption). Inline images are Lexical `upload` nodes and source citations are `link` nodes. Competitor facts are cited from public reporting and dated; keep new claims sourced the same way.
+
+| Slug | Topic |
+|------|--------|
+| `what-nairobi-can-learn-from-new-york-taxi-top-advertising` | OOH — Firefly / Somo lessons |
+| `geo-fenced-moving-ads-how-location-based-switching-works` | Product — geo-zones and schedules |
+| `delivery-bike-ooh-from-dubai-to-johannesburg-and-lagos` | OOH — Flyby, Polygon, Levvy Box |
+| `programmatic-dooh-is-being-judged-like-digital-media` | Insights — US DOOH trends |
+| `measuring-foot-traffic-lift-from-moving-outdoor-ads` | Campaigns — measurement |
 
 ## Regenerate types
 

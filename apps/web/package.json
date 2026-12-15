@@ -56,6 +56,7 @@
     "seed:help": "dotenv -e .env.local -- tsx scripts/seed-help.ts",
     "seed:help:prod": "dotenv -e .env.production.local -- tsx scripts/seed-help.ts",
     "seed:blog": "dotenv -e .env.local -- tsx scripts/seed-blog.ts",
+    "seed:blog:industry": "dotenv -e .env.local -- tsx scripts/seed-blog-industry.ts",
     "seed:advertiser-roles": "dotenv -e .env.local -- tsx scripts/seed-advertiser-roles.ts",
     "seed:advertiser-roles:prod": "dotenv -e .env.production.local -- tsx scripts/seed-advertiser-roles.ts",
     "env:pull": "infisical export --env=dev --format=dotenv --output-file=.env.local",

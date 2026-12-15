@@ -548,6 +548,7 @@ async function upsertPost(payload: Payload, post: SeedPost) {
     featured: post.featured,
     seoTitle: post.seoTitle,
     seoDescription: post.seoDescription,
+    _status: "published" as const,
   }
 
   const existing = await findPostBySlug(payload, post.slug)
