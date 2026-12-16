@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { CalendarDays, LayoutGrid, MapPin, Plus, Rows3, UserRound } from "lucide-react"
+import { CalendarDays, KanbanSquare, LayoutGrid, MapPin, Plus, Rows3, UserRound } from "lucide-react"
 import type { CampaignDto, ReportCampaignRowDto } from "@workspace/ops-contracts"
 
 import { CampaignStatusBadge } from "@/components/campaign-status-badge"
+import { CampaignBoard, CampaignStatStrip, campaignHref } from "@/components/campaigns/campaign-board"
 import {
   FORMAT_LABELS,
   flightLabel,
@@ -131,24 +132,18 @@ function DeliveredValue({ report }: { report: ReportCampaignRowDto }) {
   )
 }
 
-function campaignHref(campaign: CampaignDto): string {
-  return campaign.status === "draft"
-    ? `/campaigns/new?id=${campaign.id}`
-    : `/campaigns/${campaign.id}`
-}
-
-type ViewMode = "cards" | "table"
+type ViewMode = "board" | "cards" | "table"
 
 const VIEW_MODE_KEY = "admobi.campaigns.view"
 
 /** Read after mount, not in the initializer — the server render has no
  * localStorage and a mismatched first paint would hydrate-error. */
 function useViewMode() {
-  const [mode, setMode] = useState<ViewMode>("cards")
+  const [mode, setMode] = useState<ViewMode>("board")
 
   useEffect(() => {
     const stored = window.localStorage.getItem(VIEW_MODE_KEY)
-    if (stored === "cards" || stored === "table") setMode(stored)
+    if (stored === "board" || stored === "cards" || stored === "table") setMode(stored)
   }, [])
 
   function changeMode(next: ViewMode) {
@@ -167,6 +162,7 @@ function ViewModeToggle({
   onChange: (mode: ViewMode) => void
 }) {
   const options = [
+    { value: "board" as const, label: "Board", icon: KanbanSquare },
     { value: "cards" as const, label: "Cards", icon: LayoutGrid },
     { value: "table" as const, label: "Table", icon: Rows3 },
   ]
@@ -362,6 +358,8 @@ export function CampaignsView() {
         </Button>
       </div>
 
+      {campaigns.length > 0 ? <CampaignStatStrip campaigns={campaigns} reports={reports} /> : null}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
           {FILTERS.map((item) => {
@@ -421,6 +419,13 @@ export function CampaignsView() {
             </Button>
           ) : null}
         </div>
+      ) : viewMode === "board" ? (
+        <CampaignBoard
+          campaigns={visible}
+          reports={reports}
+          showOwner={multiMember}
+          hideEmptyColumns={filter !== "All"}
+        />
       ) : viewMode === "table" ? (
         <CampaignsTable campaigns={visible} showOwner={multiMember} reports={reports} />
       ) : (
