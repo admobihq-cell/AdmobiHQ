@@ -59,12 +59,12 @@ describe("briefCompleteness", () => {
   }
 
   it("counts a complete brief as 6 of 6", () => {
-    expect(briefCompleteness(full)).toEqual({ filled: 6, total: 6 })
+    expect(briefCompleteness(full)).toEqual({ filled: 6, total: 6, missing: [] })
   })
 
   it("treats blanks, missing dates and no creatives as unfilled", () => {
     expect(
       briefCompleteness({ ...full, market: "  ", ends_on: null, creative_count: 0 }),
-    ).toEqual({ filled: 3, total: 6 })
+    ).toEqual({ filled: 3, total: 6, missing: ["market", "dates", "creative"] })
   })
 })

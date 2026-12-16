@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { Check, Clock, KanbanSquare, Radio, Rows3, Wallet } from "lucide-react"
+import { CalendarArrowDown, CalendarArrowUp, Check, Clock, KanbanSquare, Rows3, Wallet } from "lucide-react"
 import {
   CAMPAIGN_STAGE_LABELS,
   nairobiDay,
@@ -116,8 +116,17 @@ function StageBody({ item, stage }: { item: CampaignBoardItemDto; stage: Campaig
         </p>
       )
     }
-    case "needs_changes":
-      return <p className="line-clamp-2 text-xs text-destructive">{item.review_reason ?? "Sent back"}</p>
+    case "needs_changes": {
+      const days = item.reviewed_at ? daysSince(item.reviewed_at) : 0
+      return (
+        <div className="space-y-1">
+          <p className="line-clamp-2 text-xs text-foreground/80">{item.review_reason ?? "Sent back"}</p>
+          <p className="text-xs text-muted-foreground">
+            Waiting on advertiser{days < 1 ? "" : ` · ${days}d`}
+          </p>
+        </div>
+      )
+    }
     case "scheduled":
       return (
         <div className="flex items-center justify-between gap-2">
@@ -134,7 +143,7 @@ function StageBody({ item, stage }: { item: CampaignBoardItemDto; stage: Campaig
       const label = `Day ${day} of ${total}`
       return (
         <div className="space-y-1.5">
-          <ProgressBar value={day / total} tone="good" label={label} />
+          <ProgressBar value={day / total} label={label} />
           <p className="text-xs text-muted-foreground">{label}</p>
         </div>
       )
@@ -170,7 +179,12 @@ function BoardCard({
         >
           {item.name}
         </Link>
-        <StatusBadge status={item.status} />
+        {/* The column names the stage; a badge only where the column can't tell it apart. */}
+        {item.status === "rejected" ? (
+          <StatusPill tone="serious">Rejected</StatusPill>
+        ) : stage === "closed" ? (
+          <StatusBadge status={item.status} />
+        ) : null}
       </div>
       <p className="line-clamp-2 text-xs text-muted-foreground">
         {[item.advertiser_org_name ?? item.contact_email, item.market, formatLabel(item.format)].filter(Boolean).join(" · ")}
@@ -261,13 +275,17 @@ export function CampaignsBoard({ onViewAll }: { onViewAll: (status: string) => v
   const data = boardQuery.data
   const column = (stage: CampaignStage) => data.columns.find((c) => c.stage === stage)
   const inReview = column("in_review")
-  // ponytail: oldest among the loaded (newest-first, capped) cards; can under-read once the queue passes 50 — add an oldest_submitted_at to the board payload then.
+  // ponytail: oldest / starting / ending count only the loaded (capped at 50) cards; can under-read past 50 a column — add these figures to the board payload then.
   const oldest = inReview?.items.reduce<number | null>((max, i) => {
     if (!i.submitted_at) return max
     const age = daysSince(i.submitted_at)
     return max == null || age > max ? age : max
   }, null)
   const unfunded = column("scheduled")?.items.filter((i) => !i.funded_at).length ?? 0
+  const today = nairobiDay(new Date())
+  const withinWeek = (day: string | null) => day != null && daysBetween(today, day) >= 0 && daysBetween(today, day) < 7
+  const starting = column("scheduled")?.items.filter((i) => withinWeek(i.starts_on)).length ?? 0
+  const ending = column("live")?.items.filter((i) => withinWeek(i.ends_on)).length ?? 0
 
   const columns: KanbanColumn<CampaignBoardItemDto & { stage: CampaignStage }>[] = data.columns.map((c) => {
     const status = STAGE_STATUS[c.stage]
@@ -295,14 +313,16 @@ export function CampaignsBoard({ onViewAll }: { onViewAll: (status: string) => v
         variant="cards"
         columns={4}
         items={[
-          { label: "Awaiting review", value: inReview?.total ?? 0, icon: <Clock /> },
-          { label: "Oldest in queue", value: oldest == null ? "—" : `${oldest}d`, icon: <Clock /> },
-          { label: "Live now", value: column("live")?.total ?? 0, icon: <Radio /> },
-          { label: "Approved, not funded", value: unfunded, icon: <Wallet /> },
+          // Column headers already count each stage; these are what the columns don't show.
+          { label: "Oldest in queue", value: oldest == null ? "—" : `${oldest}d`, note: oldest == null ? "Queue is clear" : "Waiting for review", icon: <Clock /> },
+          { label: "Approved, not funded", value: unfunded, note: "Can't go live yet", icon: <Wallet /> },
+          { label: "Starting this week", value: starting, note: "Next 7 days", icon: <CalendarArrowUp /> },
+          { label: "Ending this week", value: ending, note: "Next 7 days", icon: <CalendarArrowDown /> },
         ]}
       />
       <KanbanBoard
         aria-label="Campaigns by stage"
+        storageKey="admobi.ops.campaigns.board.columns"
         columns={columns}
         getKey={(i) => i.id}
         renderCard={(item) => (

@@ -139,6 +139,9 @@ export function groupByStage<T>(
 const filled = (value: string | null) => !!value?.trim()
 
 /** How much of a draft brief is filled in: name, market, format, budget, dates, ≥1 creative. */
+/** The parts of a brief a draft can be missing, in the order the wizard asks for them. */
+export type BriefField = "name" | "market" | "format" | "budget" | "dates" | "creative"
+
 export function briefCompleteness(c: {
   name: string
   market: string | null
@@ -147,14 +150,15 @@ export function briefCompleteness(c: {
   starts_on: string | null
   ends_on: string | null
   creative_count: number
-}): { filled: number; total: 6 } {
-  const checks = [
-    filled(c.name),
-    filled(c.market),
-    filled(c.format),
-    filled(c.budget_kes),
-    filled(c.starts_on) && filled(c.ends_on),
-    c.creative_count >= 1,
+}): { filled: number; total: 6; missing: BriefField[] } {
+  const checks: [BriefField, boolean][] = [
+    ["name", filled(c.name)],
+    ["market", filled(c.market)],
+    ["format", filled(c.format)],
+    ["budget", filled(c.budget_kes)],
+    ["dates", filled(c.starts_on) && filled(c.ends_on)],
+    ["creative", c.creative_count >= 1],
   ]
-  return { filled: checks.filter(Boolean).length, total: 6 }
+  const missing = checks.filter(([, ok]) => !ok).map(([field]) => field)
+  return { filled: 6 - missing.length, total: 6, missing }
 }

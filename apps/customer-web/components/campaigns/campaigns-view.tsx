@@ -42,7 +42,7 @@ import { useOrg, useOrgPermissions } from "@/lib/use-org"
 const FILTERS = [
   { label: "All", match: () => true },
   { label: "Live", match: (c: CampaignDto) => c.flight_phase === "live" },
-  { label: "In queue", match: (c: CampaignDto) => c.status === "submitted" },
+  { label: "In review", match: (c: CampaignDto) => c.status === "submitted" },
   { label: "Scheduled", match: (c: CampaignDto) => c.flight_phase === "scheduled" },
   {
     label: "Needs changes",
@@ -336,10 +336,22 @@ export function CampaignsView() {
     [canReport, reportQuery.data],
   )
 
+  const reportsState = !canReport
+    ? "off"
+    : reportQuery.isPending
+      ? "loading"
+      : reportQuery.isError
+        ? "error"
+        : "ready"
+
+  // The board's columns are its filter, so the chips (and any filter left set) apply only
+  // to Cards and Table.
+  const boardMode = viewMode === "board"
   const visible = useMemo(() => {
+    if (boardMode) return campaigns
     const active = FILTERS.find((f) => f.label === filter) ?? FILTERS[0]
     return campaigns.filter(active.match)
-  }, [campaigns, filter])
+  }, [campaigns, filter, boardMode])
 
   return (
     <div className="relative flex flex-1 flex-col gap-8 pb-20">
@@ -352,21 +364,31 @@ export function CampaignsView() {
             team before it goes live.
           </p>
         </div>
-        <Button variant="outline" asChild>
-          <Link href="/calendar">
-            <CalendarDays data-icon="inline-start" />
-            Calendar
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <ViewModeToggle mode={viewMode} onChange={setViewMode} />
+          <Button variant="outline" asChild>
+            <Link href="/calendar">
+              <CalendarDays data-icon="inline-start" />
+              Calendar
+            </Link>
+          </Button>
+          {/* On wider screens the action sits here, clear of the board; phones keep the floating button. */}
+          <Button asChild className="hidden md:inline-flex">
+            <Link href="/campaigns/new">
+              <Plus data-icon="inline-start" />
+              New campaign
+            </Link>
+          </Button>
+        </div>
       </div>
 
       {campaignsQuery.isPending ? (
-        <KpiStripSkeleton variant="cards" cells={4} columns={4} />
+        <KpiStripSkeleton variant="cards" cells={canReport ? 3 : 2} columns={canReport ? 3 : 2} />
       ) : campaigns.length > 0 ? (
-        <CampaignStatStrip campaigns={campaigns} reports={reports} />
+        <CampaignStatStrip campaigns={campaigns} reports={reports} reportsState={reportsState} />
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {boardMode ? null : (
         <div className="flex flex-wrap gap-2">
           {FILTERS.map((item) => {
             const active = filter === item.label
@@ -395,8 +417,7 @@ export function CampaignsView() {
             )
           })}
         </div>
-        <ViewModeToggle mode={viewMode} onChange={setViewMode} />
-      </div>
+      )}
 
       {campaignsQuery.isPending ? (
         // Same skeleton as campaigns/loading.tsx — the server render is
@@ -432,7 +453,6 @@ export function CampaignsView() {
           campaigns={visible}
           reports={reports}
           showOwner={multiMember}
-          hideEmptyColumns={filter !== "All"}
         />
       ) : viewMode === "table" ? (
         <CampaignsTable campaigns={visible} showOwner={multiMember} reports={reports} />
@@ -519,7 +539,7 @@ export function CampaignsView() {
 
       <Button
         asChild
-        className="fixed bottom-6 right-6 z-10 gap-2 rounded-full px-5 shadow-lg md:bottom-8 md:right-8"
+        className="fixed bottom-6 right-6 z-10 gap-2 rounded-full px-5 shadow-lg md:hidden"
       >
         <Link href="/campaigns/new">
           <Plus className="size-4" />

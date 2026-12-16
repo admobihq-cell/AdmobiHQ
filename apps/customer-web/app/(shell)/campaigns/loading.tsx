@@ -7,22 +7,17 @@ import { KpiStripSkeleton } from "@workspace/ui/components/dashboard/dashboard-s
 export default function CampaignsLoading() {
   return (
     <div className="flex flex-1 flex-col gap-8">
-      <div className="space-y-2">
-        <Skeleton className="h-3 w-20" />
-        <Skeleton className="h-9 w-48" />
-        <Skeleton className="h-4 w-full max-w-2xl" />
-      </div>
-
-      <KpiStripSkeleton variant="cards" cells={4} columns={4} />
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-8 w-20 rounded-lg" />
-          ))}
+      <div className="flex items-end justify-between gap-4">
+        <div className="flex-1 space-y-2">
+          <Skeleton className="h-3 w-20" />
+          <Skeleton className="h-9 w-48" />
+          <Skeleton className="h-4 w-full max-w-2xl" />
         </div>
-        <Skeleton className="h-9 w-56 rounded-lg" />
+        <Skeleton className="hidden h-9 w-[30rem] rounded-md md:block" />
       </div>
+
+      <KpiStripSkeleton variant="cards" cells={3} columns={3} />
+
 
       <KanbanBoardSkeleton />
     </div>

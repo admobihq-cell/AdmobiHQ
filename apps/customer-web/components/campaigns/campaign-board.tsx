@@ -1,25 +1,26 @@
 "use client"
 
 import Link from "next/link"
-import { CircleCheck, Clock, Eye, MessageSquareWarning, Radio } from "lucide-react"
+import { CalendarClock, Eye, Wallet } from "lucide-react"
 import {
   CAMPAIGN_STAGE_LABELS,
   briefCompleteness,
   campaignStage,
   groupByStage,
+  type BriefField,
   type CampaignDto,
   type CampaignStage,
   type ReportCampaignRowDto,
 } from "@workspace/ops-contracts"
 
-import { CampaignStatusBadge } from "@/components/campaign-status-badge"
-import { FORMAT_LABELS, flightLabel, flightOf, shortTimestamp } from "@/components/campaigns/flight"
-import { HEALTH_LABEL, HEALTH_TONE, compactOrDash, percentOrDash } from "@/components/reports/format"
+import { FORMAT_LABELS, flightLabel, flightOf, shortDate, shortTimestamp } from "@/components/campaigns/flight"
+import { HEALTH_LABEL, HEALTH_TONE, compactOrDash, percentOrDash, rateTone } from "@/components/reports/format"
 import { Avatar, AvatarFallback } from "@workspace/ui/components/avatar"
 import { KanbanBoard, type KanbanColumn } from "@workspace/ui/components/dashboard/kanban-board"
-import { KpiStrip } from "@workspace/ui/components/dashboard/kpi-strip"
+import { KpiStrip, type KpiItem } from "@workspace/ui/components/dashboard/kpi-strip"
 import { ProgressBar } from "@workspace/ui/components/dashboard/progress-bar"
 import { StatusPill, type StatusTone } from "@workspace/ui/components/dashboard/status-pill"
+import { cn } from "@workspace/ui/lib/utils"
 
 const STAGE_TONE: Record<CampaignStage, StatusTone> = {
   draft: "neutral",
@@ -31,7 +32,26 @@ const STAGE_TONE: Record<CampaignStage, StatusTone> = {
   closed: "neutral",
 }
 
+/** What the next step on a draft reads as, per missing part of the brief. */
+const MISSING_STEP: Record<BriefField, string> = {
+  name: "name it",
+  market: "pick a market",
+  format: "pick a format",
+  budget: "set a budget",
+  dates: "choose dates",
+  creative: "add creative",
+}
+
+const RATE_TEXT = {
+  good: "text-foreground",
+  warning: "text-amber-700 dark:text-amber-300",
+  serious: "text-destructive",
+  neutral: "text-muted-foreground",
+} as const
+
 type Reports = Map<number, ReportCampaignRowDto> | null
+/** Where the lifetime report figures stand: `off` when the viewer can't read reports. */
+export type ReportsState = "off" | "loading" | "error" | "ready"
 
 export function campaignHref(campaign: CampaignDto): string {
   return campaign.status === "draft" ? `/campaigns/new?id=${campaign.id}` : `/campaigns/${campaign.id}`
@@ -62,17 +82,29 @@ function formatKes(value: string | number): string {
   return `KES ${Number(value).toLocaleString("en-KE", { maximumFractionDigits: 0 })}`
 }
 
-/** The stage-specific middle of a card: a bar where there's a real fraction, otherwise one line. */
+/** The one thing a card asks of the advertiser, on the cards that are waiting on them. */
+function NextStep({ children }: { children: React.ReactNode }) {
+  return <p className="text-xs font-medium text-primary">{children} →</p>
+}
+
+/**
+ * The stage-specific middle of a card. The column already names the stage, so this carries
+ * the one fact that stage is about: what's missing, how long it's waited, what was said,
+ * when it starts, how it's delivering.
+ */
 function StageBody({ campaign, report }: { campaign: CampaignDto; report: ReportCampaignRowDto | null }) {
-  const stage = stageOf(campaign)
-  switch (stage) {
+  switch (stageOf(campaign)) {
     case "draft": {
       const brief = briefCompleteness({ ...campaign, creative_count: campaign.creatives.length })
       const label = `Brief ${brief.filled} of ${brief.total}`
+      const next = brief.missing[0]
       return (
-        <div className="space-y-1.5">
-          <ProgressBar value={brief.filled / brief.total} label={label} />
-          <p className="text-xs text-muted-foreground">{label}</p>
+        <div className="space-y-2">
+          <div className="space-y-1.5">
+            <ProgressBar value={brief.filled / brief.total} label={label} />
+            <p className="text-xs text-muted-foreground">{label}</p>
+          </div>
+          <NextStep>{next ? `Next: ${MISSING_STEP[next]}` : "Ready to send for review"}</NextStep>
         </div>
       )
     }
@@ -80,15 +112,18 @@ function StageBody({ campaign, report }: { campaign: CampaignDto; report: Report
       const days = campaign.submitted_at ? daysSince(campaign.submitted_at) : 0
       return (
         <p className="text-xs text-muted-foreground">
-          {days < 1 ? "Waiting <1d" : `Waiting ${days}d`} for our team
+          {days < 1 ? "Sent today" : `Waiting ${days}d`} for our team
         </p>
       )
     }
     case "needs_changes":
       return (
-        <p className="line-clamp-2 text-xs text-destructive">
-          {campaign.review_reason ?? "Our team asked for changes before this can be approved."}
-        </p>
+        <div className="space-y-2">
+          <p className="line-clamp-2 text-xs text-foreground/80">
+            {campaign.review_reason ?? "Our team asked for changes before this can be approved."}
+          </p>
+          <NextStep>Read the note and resubmit</NextStep>
+        </div>
       )
     case "scheduled": {
       const flight = flightOf(campaign.starts_on, campaign.ends_on)
@@ -104,16 +139,21 @@ function StageBody({ campaign, report }: { campaign: CampaignDto; report: Report
       )
     }
     case "live": {
+      // Time is neutral; only delivery carries a colour, so green always means "delivering".
       const flight = flightOf(campaign.starts_on, campaign.ends_on)
       const label = flightLabel(flight)
       const unhealthy = report && report.health.level !== "on_track"
       return (
         <div className="space-y-1.5">
-          <ProgressBar value={flight.kind === "running" ? flight.fraction : 0} tone="good" label={label} />
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs text-muted-foreground">{label}</p>
+          <ProgressBar value={flight.kind === "running" ? flight.fraction : 0} label={label} />
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <p className="text-muted-foreground">{label}</p>
             {unhealthy ? (
               <StatusPill tone={HEALTH_TONE[report.health.level]}>{HEALTH_LABEL[report.health.level]}</StatusPill>
+            ) : report ? (
+              <p className={cn("tabular-nums", RATE_TEXT[rateTone(report.deliveryRate)])}>
+                Delivered {percentOrDash(report.deliveryRate)}
+              </p>
             ) : null}
           </div>
         </div>
@@ -124,13 +164,17 @@ function StageBody({ campaign, report }: { campaign: CampaignDto; report: Report
       const label = `Delivered ${percentOrDash(report.deliveryRate)}`
       return (
         <div className="space-y-1.5">
-          <ProgressBar value={report.deliveryRate ?? 0} tone="good" label={label} />
+          <ProgressBar value={report.deliveryRate ?? 0} tone={rateTone(report.deliveryRate)} label={label} />
           <p className="text-xs text-muted-foreground">{label}</p>
         </div>
       )
     }
     case "closed":
-      return <p className="text-xs text-muted-foreground">Withdrawn. Nothing ran.</p>
+      return (
+        <p className="text-xs text-muted-foreground">
+          {campaign.status === "cancelled" ? "Withdrawn. Nothing ran." : "Closed"}
+        </p>
+      )
   }
 }
 
@@ -159,16 +203,19 @@ function BoardCard({
       href={campaignHref(campaign)}
       className="relative block space-y-3 rounded-lg border bg-card p-3 transition-colors hover:bg-muted/30 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
     >
-      <div className="flex items-start justify-between gap-2">
-        <p className="min-w-0 text-sm font-semibold leading-snug [overflow-wrap:anywhere]">{campaign.name}</p>
-        <CampaignStatusBadge status={campaign.status} flightPhase={campaign.flight_phase} />
+      <div className="space-y-1">
+        <div className="flex items-start justify-between gap-2">
+          <p className="min-w-0 text-sm font-semibold leading-snug [overflow-wrap:anywhere]">{campaign.name}</p>
+          {/* The column names the stage; a pill only where the column can't tell it apart. */}
+          {campaign.status === "rejected" ? <StatusPill tone="serious">Rejected</StatusPill> : null}
+        </div>
+        <p className="truncate text-xs text-muted-foreground">
+          {campaign.market ?? "Market not set"} · {FORMAT_LABELS[campaign.format] ?? campaign.format}
+        </p>
       </div>
-      <p className="truncate text-xs text-muted-foreground">
-        {campaign.market ?? "Market not set"} · {FORMAT_LABELS[campaign.format] ?? campaign.format}
-      </p>
       <StageBody campaign={campaign} report={report} />
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        {report?.impressions.likely != null ? (
+        {report?.impressions.likely ? (
           <span className="inline-flex items-center gap-1 tabular-nums">
             <Eye className="size-3.5" aria-hidden />
             {compactOrDash(report.impressions.likely)}
@@ -195,56 +242,78 @@ export function CampaignBoard({
   campaigns,
   reports,
   showOwner,
-  hideEmptyColumns,
 }: {
   campaigns: CampaignDto[]
   reports: Reports
   showOwner: boolean
-  hideEmptyColumns: boolean
 }) {
-  const columns: KanbanColumn<CampaignDto>[] = groupByStage(campaigns, stageOf)
-    .filter((column) => !hideEmptyColumns || column.total > 0)
-    .map((column) => ({
-      id: column.stage,
-      label: CAMPAIGN_STAGE_LABELS[column.stage],
-      tone: STAGE_TONE[column.stage],
-      total: column.total,
-      items: column.items,
-      // Closed always starts folded; the rest fold only when empty (the board's default).
-      collapsed: column.stage === "closed" || undefined,
-    }))
+  // A face on every card is noise when one person made them all.
+  const owners = new Set(campaigns.map((c) => c.created_by_name).filter(Boolean))
+  const columns: KanbanColumn<CampaignDto>[] = groupByStage(campaigns, stageOf).map((column) => ({
+    id: column.stage,
+    label: CAMPAIGN_STAGE_LABELS[column.stage],
+    tone: STAGE_TONE[column.stage],
+    total: column.total,
+    items: column.items,
+    // Closed always starts folded; the rest fold only when empty (the board's default).
+    collapsed: column.stage === "closed" || undefined,
+  }))
 
   return (
     <KanbanBoard
       aria-label="Campaigns by stage"
+      storageKey="admobi.campaigns.board.columns"
       columns={columns}
       getKey={(c) => c.id}
-      renderCard={(c) => <BoardCard campaign={c} report={reportFor(reports, c.id)} showOwner={showOwner} />}
+      renderCard={(c) => (
+        <BoardCard campaign={c} report={reportFor(reports, c.id)} showOwner={showOwner && owners.size > 1} />
+      )}
     />
   )
 }
 
-export function CampaignStatStrip({ campaigns, reports }: { campaigns: CampaignDto[]; reports: Reports }) {
-  const count = (stage: CampaignStage) => campaigns.filter((c) => stageOf(c) === stage).length
-  const impressions = reports
-    ? [...reports.values()].reduce((sum, row) => sum + (row.impressions.likely ?? 0), 0)
-    : null
-  const committed = campaigns
-    .filter((c) => c.funded_at && c.budget_kes)
-    .reduce((sum, c) => sum + Number(c.budget_kes), 0)
+/**
+ * Figures the board can't show at a glance. Stage counts live in the column headers, so
+ * none are repeated here.
+ */
+export function CampaignStatStrip({
+  campaigns,
+  reports,
+  reportsState,
+}: {
+  campaigns: CampaignDto[]
+  reports: Reports
+  reportsState: ReportsState
+}) {
+  const funded = campaigns.filter((c) => c.funded_at && c.budget_kes)
+  const committed = funded.reduce((sum, c) => sum + Number(c.budget_kes), 0)
+  const next = campaigns
+    .filter((c) => stageOf(c) === "scheduled" && c.starts_on)
+    .sort((a, b) => a.starts_on!.localeCompare(b.starts_on!))[0]
 
-  return (
-    <KpiStrip
-      variant="cards"
-      columns={4}
-      items={[
-        { label: "Live now", value: count("live"), icon: <Radio /> },
-        { label: "In review", value: count("in_review"), icon: <Clock /> },
-        { label: "Needs your attention", value: count("needs_changes"), icon: <MessageSquareWarning /> },
-        impressions != null
-          ? { label: "Est. impressions", value: compactOrDash(impressions), note: "All time", icon: <Eye /> }
-          : { label: "Budget committed", value: formatKes(committed), icon: <CircleCheck /> },
-      ]}
-    />
-  )
+  const items: KpiItem[] = [
+    {
+      label: "Budget committed",
+      value: formatKes(committed),
+      note: funded.length === 1 ? "1 funded campaign" : `${funded.length} funded campaigns`,
+      icon: <Wallet />,
+    },
+    {
+      label: "Next flight",
+      value: next ? shortDate(next.starts_on!) : "—",
+      note: next ? <span className="block truncate">{next.name}</span> : "Nothing scheduled",
+      icon: <CalendarClock />,
+    },
+  ]
+  if (reportsState !== "off") {
+    const impressions = [...(reports?.values() ?? [])].reduce((sum, row) => sum + (row.impressions.likely ?? 0), 0)
+    items.push({
+      label: "Est. impressions",
+      value: reportsState === "ready" ? compactOrDash(impressions) : "—",
+      note: reportsState === "ready" ? "All time" : reportsState === "loading" ? "Loading reports…" : "Reports unavailable",
+      icon: <Eye />,
+    })
+  }
+
+  return <KpiStrip variant="cards" columns={items.length as 2 | 3} items={items} />
 }
