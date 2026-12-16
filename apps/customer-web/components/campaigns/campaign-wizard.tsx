@@ -159,7 +159,7 @@ function DraftActions({
   primary?: ReactNode
 }) {
   return (
-    <div className="flex flex-col gap-2 sm:flex-row">
+    <div data-tour-id="wizard-actions" className="flex flex-col gap-2 sm:flex-row">
       <Button
         type="button"
         variant="outline"
@@ -432,7 +432,7 @@ export function CampaignWizard({
       {/* Pinned under FlowChrome's h-14 bar so the step names stay on screen
           while a long step scrolls. -mx cancels the page gutter so the
           background covers the content scrolling beneath it. */}
-      <div className="sticky top-14 z-10 -mx-4 -mt-4 border-b border-border bg-background px-4 py-3 sm:-mx-6 sm:px-6">
+      <div data-tour-id="wizard-stepper" className="sticky top-14 z-10 -mx-4 -mt-4 border-b border-border bg-background px-4 py-3 sm:-mx-6 sm:px-6">
         <Stepper steps={steps} />
       </div>
       <div className="space-y-3">
@@ -461,7 +461,7 @@ export function CampaignWizard({
             />
           </div>
 
-          <div className="space-y-2">
+          <div data-tour-id="wizard-markets" className="space-y-2">
             <Label>Markets *</Label>
             <MultiChoiceRow
               options={CAMPAIGN_MARKETS}
@@ -471,7 +471,7 @@ export function CampaignWizard({
             <p className="text-xs text-muted-foreground">Pick every market this campaign runs in.</p>
           </div>
 
-          <div className="space-y-2">
+          <div data-tour-id="wizard-format" className="space-y-2">
             <Label>Format</Label>
             <ChoiceRow
               options={CAMPAIGN_FORMATS}

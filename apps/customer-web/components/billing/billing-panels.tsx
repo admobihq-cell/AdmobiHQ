@@ -123,12 +123,12 @@ export function FundingStatement({
           {onTopUp || onRequestRefund ? (
             <div className="flex shrink-0 flex-wrap gap-2">
               {onRequestRefund ? (
-                <Button variant="outline" onClick={onRequestRefund}>
+                <Button data-tour-id="request-refund" variant="outline" onClick={onRequestRefund}>
                   Request refund
                 </Button>
               ) : null}
               {onTopUp ? (
-                <Button onClick={onTopUp}>
+                <Button data-tour-id="top-up" onClick={onTopUp}>
                   <PiggyBank data-icon="inline-start" />
                   Top up
                 </Button>

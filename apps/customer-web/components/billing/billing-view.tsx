@@ -330,7 +330,7 @@ export function BillingView() {
         </div>
         {/* The overview carries Top up beside the funding answer; other tabs keep it here. */}
         {!orgLoading && canRead && canWrite && activeTab !== "overview" ? (
-          <Button className="self-start sm:self-auto" onClick={() => setTopUpOpen(true)}>
+          <Button data-tour-id="top-up" className="self-start sm:self-auto" onClick={() => setTopUpOpen(true)}>
             <Plus aria-hidden />
             Top up
           </Button>

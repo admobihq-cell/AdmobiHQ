@@ -364,7 +364,7 @@ export function CampaignsView() {
             team before it goes live.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div data-tour-id="campaigns-actions" className="flex flex-wrap gap-2">
           <ViewModeToggle mode={viewMode} onChange={setViewMode} />
           <Button variant="outline" asChild>
             <Link href="/calendar">

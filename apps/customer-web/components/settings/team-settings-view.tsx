@@ -311,7 +311,7 @@ export function TeamSettingsView() {
             </div>
             <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
               <DialogTrigger asChild>
-                <Button>
+                <Button data-tour-id="team-invite">
                   <UserPlus className="size-4" />
                   Invite
                 </Button>

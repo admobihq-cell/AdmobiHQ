@@ -151,7 +151,7 @@ export function CampaignCalendarView() {
         ))}
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
+      <div data-tour-id="calendar-grid" className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
         {campaignsQuery.isPending ? (
           <FlightCalendarSkeleton />
         ) : (
@@ -208,7 +208,7 @@ export function CampaignCalendarView() {
             )}
           </section>
 
-          <section className="flex flex-col gap-3">
+          <section data-tour-id="calendar-unscheduled" className="flex flex-col gap-3">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Unscheduled · {unscheduled.length}
             </h2>
