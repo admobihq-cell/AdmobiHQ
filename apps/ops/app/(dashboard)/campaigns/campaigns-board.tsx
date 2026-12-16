@@ -22,6 +22,7 @@ import { StatusPill, type StatusTone } from "@workspace/ui/components/dashboard/
 import { cn } from "@workspace/ui/lib/utils"
 import { StatusBadge } from "@/components/entity/status-badge"
 import { RequestChangesDialog } from "@/components/review/request-changes-dialog"
+import { formatLabel } from "@/lib/format"
 import { useOpsClient } from "@/lib/ops-client"
 
 export type OpsCampaignsMode = "board" | "table"
@@ -172,7 +173,7 @@ function BoardCard({
         <StatusBadge status={item.status} />
       </div>
       <p className="line-clamp-2 text-xs text-muted-foreground">
-        {[item.advertiser_org_name ?? item.contact_email, item.market, item.format].filter(Boolean).join(" · ")}
+        {[item.advertiser_org_name ?? item.contact_email, item.market, formatLabel(item.format)].filter(Boolean).join(" · ")}
       </p>
       <StageBody item={item} stage={stage} />
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
