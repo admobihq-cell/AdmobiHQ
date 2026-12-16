@@ -14,8 +14,8 @@ import {
 import { formatApiError } from "@workspace/ops-api-client"
 
 import { Button } from "@workspace/ui/components/button"
-import { Skeleton } from "@workspace/ui/components/skeleton"
-import { KanbanBoard, type KanbanColumn } from "@workspace/ui/components/dashboard/kanban-board"
+import { KanbanBoard, KanbanBoardSkeleton, type KanbanColumn } from "@workspace/ui/components/dashboard/kanban-board"
+import { KpiStripSkeleton } from "@workspace/ui/components/dashboard/dashboard-skeletons"
 import { KpiStrip } from "@workspace/ui/components/dashboard/kpi-strip"
 import { ProgressBar } from "@workspace/ui/components/dashboard/progress-bar"
 import { StatusPill, type StatusTone } from "@workspace/ui/components/dashboard/status-pill"
@@ -255,13 +255,7 @@ export function CampaignsBoard({ onViewAll }: { onViewAll: (status: string) => v
   }
 
   if (!boardQuery.data) {
-    return (
-      <div className="flex gap-3 overflow-hidden">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <Skeleton key={i} className="h-80 w-[300px] shrink-0 rounded-xl" />
-        ))}
-      </div>
-    )
+    return <CampaignsBoardBodySkeleton />
   }
 
   const data = boardQuery.data
@@ -283,7 +277,7 @@ export function CampaignsBoard({ onViewAll }: { onViewAll: (status: string) => v
       tone: STAGE_TONE[c.stage],
       total: c.total,
       items: c.items.map((item) => ({ ...item, stage: c.stage })),
-      collapsed: c.stage === "closed",
+      collapsed: c.stage === "closed" || undefined,
       footer:
         c.total > c.items.length && status ? (
           <Button variant="ghost" size="sm" onClick={() => onViewAll(status)}>
@@ -327,6 +321,16 @@ export function CampaignsBoard({ onViewAll }: { onViewAll: (status: string) => v
         campaignName={sendingBack?.name ?? ""}
         onConfirm={(reason) => requestChanges(sendingBack!, reason)}
       />
+    </div>
+  )
+}
+
+/** Stat tiles + board, as the board renders them. Ops has no draft column, so five slots. */
+export function CampaignsBoardBodySkeleton() {
+  return (
+    <div className="flex flex-col gap-6">
+      <KpiStripSkeleton variant="cards" cells={4} columns={4} />
+      <KanbanBoardSkeleton cards={[2, 1, 0, 3, 2]} />
     </div>
   )
 }

@@ -31,6 +31,8 @@ import {
 } from "@workspace/ui/components/table"
 import { cn } from "@workspace/ui/lib/utils"
 import { CardGridSkeleton } from "@/components/skeletons/card-grid-skeleton"
+import { KanbanBoardSkeleton } from "@workspace/ui/components/dashboard/kanban-board"
+import { KpiStripSkeleton } from "@workspace/ui/components/dashboard/dashboard-skeletons"
 import { useReportCampaigns } from "@/lib/use-analytics"
 import { useCampaigns } from "@/lib/use-campaigns"
 import { useOrg, useOrgPermissions } from "@/lib/use-org"
@@ -358,7 +360,11 @@ export function CampaignsView() {
         </Button>
       </div>
 
-      {campaigns.length > 0 ? <CampaignStatStrip campaigns={campaigns} reports={reports} /> : null}
+      {campaignsQuery.isPending ? (
+        <KpiStripSkeleton variant="cards" cells={4} columns={4} />
+      ) : campaigns.length > 0 ? (
+        <CampaignStatStrip campaigns={campaigns} reports={reports} />
+      ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
@@ -395,7 +401,9 @@ export function CampaignsView() {
       {campaignsQuery.isPending ? (
         // Same skeleton as campaigns/loading.tsx — the server render is
         // instant, so this is the wait people actually see.
-        viewMode === "table" ? (
+        viewMode === "board" ? (
+          <KanbanBoardSkeleton />
+        ) : viewMode === "table" ? (
           <CampaignsTableSkeleton rows={5} />
         ) : (
           <CardGridSkeleton count={4} />

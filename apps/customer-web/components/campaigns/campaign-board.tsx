@@ -210,7 +210,8 @@ export function CampaignBoard({
       tone: STAGE_TONE[column.stage],
       total: column.total,
       items: column.items,
-      collapsed: column.stage === "closed",
+      // Closed always starts folded; the rest fold only when empty (the board's default).
+      collapsed: column.stage === "closed" || undefined,
     }))
 
   return (
