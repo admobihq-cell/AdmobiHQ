@@ -4,7 +4,6 @@ import { campaignStage, groupByStage, type CampaignBoardDto } from "@workspace/o
 
 import { requireOpsPermissionAccess } from "@/lib/api-utils"
 import { toCampaignBoardItemDto } from "@/lib/campaigns/campaign-dto"
-import { DEFAULT_LIST_STATUSES } from "@/lib/campaigns/campaign-store"
 import { prisma } from "@/lib/prisma"
 
 const PER_COLUMN = 50
@@ -17,7 +16,8 @@ export async function GET() {
 
   // ponytail: loads every non-draft campaign and groups in memory; switch to per-stage queries if this passes a few thousand rows.
   const rows = await prisma.campaign.findMany({
-    where: { status: { in: DEFAULT_LIST_STATUSES } },
+    // Not DEFAULT_LIST_STATUSES: a status added later must still reach the board (as Closed), not vanish.
+    where: { status: { not: "draft" } },
     orderBy: { created_at: "desc" },
     include: { _count: { select: { creatives: true } }, org: { select: { name: true } } },
   })

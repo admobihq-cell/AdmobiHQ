@@ -287,7 +287,9 @@ export function CampaignsBoard({ onViewAll }: { onViewAll: (status: string) => v
       footer:
         c.total > c.items.length && status ? (
           <Button variant="ghost" size="sm" onClick={() => onViewAll(status)}>
-            View all {c.total}
+            {/* Names the status it opens: the table filters one status, so a column
+                spanning several (Needs changes, the approved stages) wouldn't match a count. */}
+            View {formatLabel(status).toLowerCase()} in table
           </Button>
         ) : null,
     }
