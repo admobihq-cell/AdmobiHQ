@@ -21,6 +21,7 @@ import {
   type OrgBroadcastPreview,
   type OrgBroadcastPreviewInput,
   type BulkResponse,
+  type CampaignBoardDto,
   type CampaignDto,
   type CampaignListItemDto,
   type BulkReviewInput,
@@ -290,6 +291,8 @@ export type OpsClient = {
       params?: Partial<PaginationParams> & { status?: string },
     ) => Promise<PaginatedResponse<CampaignListItemDto>>
     get: (id: number) => Promise<CampaignDto>
+    /** Every non-draft campaign grouped by board stage, 50 per column. */
+    board: () => Promise<CampaignBoardDto>
     review: (id: number, body: CampaignReviewInput) => Promise<CampaignDto>
     bulkReview: (body: BulkReviewInput) => Promise<BulkReviewResult>
     /** No JSON endpoint — the file route streams raw bytes, so the caller
@@ -830,6 +833,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
         )
       },
       get: (id) => request<CampaignDto>(`${apiPrefix}/campaigns/${id}`),
+      board: () => request<CampaignBoardDto>(`${apiPrefix}/campaigns/board`),
       review: (id, body) =>
         request<CampaignDto>(`${apiPrefix}/campaigns/${id}/review`, {
           method: "PATCH",

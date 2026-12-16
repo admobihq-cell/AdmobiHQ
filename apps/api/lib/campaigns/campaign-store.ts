@@ -11,6 +11,11 @@ import { prisma } from "@/lib/prisma"
  * both cases need ops to walk the status back first. */
 export const EDITABLE_STATUSES = new Set(["draft", "changes_requested", "rejected"])
 
+/** Drafts aren't ops's concern yet — an advertiser still filling out the
+ * wizard shouldn't appear in the review queue. Everything past that is listed,
+ * newest first, with a status filter to narrow further. */
+export const DEFAULT_LIST_STATUSES = ["submitted", "approved", "rejected", "changes_requested", "cancelled"]
+
 /** An attachment together with the library file it points at — everything a
  * creative's DTO, file proxy and submit check need. */
 export type CampaignCreativeWithAsset = CampaignCreative & { media_asset: MediaAsset }

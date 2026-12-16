@@ -1,6 +1,7 @@
 import type * as React from "react"
 
 import { Card } from "@workspace/ui/components/card"
+import { ProgressBar } from "@workspace/ui/components/dashboard/progress-bar"
 
 /** A card for one item in flight (a campaign): title, status, a progress bar, and a footer line. */
 export function ProgressCard({
@@ -21,7 +22,6 @@ export function ProgressCard({
   href?: string
   LinkComponent?: React.ElementType
 }) {
-  const value = Number.isFinite(percent) ? Math.min(100, Math.max(0, percent)) : 0
   const heading = <span className="truncate text-sm font-medium">{title}</span>
 
   return (
@@ -40,15 +40,7 @@ export function ProgressCard({
         {status}
       </div>
       <div className="px-(--card-spacing)">
-        <div
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(value)}
-          className="h-1.5 overflow-hidden rounded-full bg-muted"
-        >
-          <div className="h-full rounded-full bg-foreground/70" style={{ width: `${value}%` }} />
-        </div>
+        <ProgressBar value={percent / 100} label="Progress" />
       </div>
       {footer ? (
         <div className="flex items-center justify-between gap-2 px-(--card-spacing) text-xs text-muted-foreground tabular-nums">
