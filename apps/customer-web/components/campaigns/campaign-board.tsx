@@ -157,7 +157,7 @@ function BoardCard({
   return (
     <Link
       href={campaignHref(campaign)}
-      className="block space-y-3 rounded-lg border bg-card p-3 transition-colors hover:bg-muted/30 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      className="relative block space-y-3 rounded-lg border bg-card p-3 transition-colors hover:bg-muted/30 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
     >
       <div className="flex items-start justify-between gap-2">
         <p className="min-w-0 text-sm font-semibold leading-snug [overflow-wrap:anywhere]">{campaign.name}</p>
@@ -168,7 +168,7 @@ function BoardCard({
       </p>
       <StageBody campaign={campaign} report={report} />
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        {report ? (
+        {report?.impressions.likely != null ? (
           <span className="inline-flex items-center gap-1 tabular-nums">
             <Eye className="size-3.5" aria-hidden />
             {compactOrDash(report.impressions.likely)}

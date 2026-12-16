@@ -53,7 +53,7 @@ export function KanbanBoard<T>({
   const [expanded, setExpanded] = React.useState<Set<string>>(new Set())
 
   return (
-    <div role="region" aria-label={ariaLabel} className="flex gap-3 overflow-x-auto pb-2">
+    <div role="region" aria-label={ariaLabel} className="flex gap-3 overflow-x-auto pb-2 [contain:inline-size]">
       {columns.map((column) => {
         if (column.collapsed && !expanded.has(column.id)) {
           return (
