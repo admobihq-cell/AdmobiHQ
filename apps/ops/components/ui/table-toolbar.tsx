@@ -73,7 +73,7 @@ export function TableToolbar({
   actions?: React.ReactNode
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div data-tour-id="table-toolbar" className="flex flex-wrap items-center gap-2">
       {search ? (
         <div className="relative min-w-[200px] flex-1">
           <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />

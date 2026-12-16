@@ -117,7 +117,7 @@ export function ReportsView() {
             spreadsheet.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2 print:hidden">
+        <div data-tour-id="report-actions" className="flex flex-wrap gap-2 print:hidden">
           <Button variant="outline" className="h-10 gap-2" onClick={download}>
             <Download className="size-4" aria-hidden />
             Download CSV

@@ -107,7 +107,7 @@ export function SosClient() {
             read past a form to get help, and this stacks above everything on a phone. The
             grid coordinates park it beside the form on a desktop rather than pushing the
             form itself below the fold. */}
-        <Card className="border-destructive/40 bg-destructive/5 lg:col-start-2 lg:row-start-1">
+        <Card data-tour-id="sos-999" className="border-destructive/40 bg-destructive/5 lg:col-start-2 lg:row-start-1">
           <CardContent className="flex flex-col gap-3 pt-6">
             <Button asChild size="lg" variant="destructive" className="w-full">
               <a href="tel:999">
@@ -123,7 +123,7 @@ export function SosClient() {
         </Card>
 
         <div className="flex flex-col gap-6 lg:col-start-1 lg:row-start-1">
-          <div className="flex flex-col gap-3">
+          <div data-tour-id="sos-type" className="flex flex-col gap-3">
             <Label>What happened?</Label>
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
               {TYPES.map(({ value, label, icon: Icon }) => {
@@ -216,6 +216,7 @@ export function SosClient() {
           </div>
 
           <Button
+            data-tour-id="sos-send"
             size="lg"
             variant="destructive"
             className="w-full sm:w-fit sm:min-w-64"

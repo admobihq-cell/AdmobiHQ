@@ -33,6 +33,7 @@ export function SosFab() {
 
   return (
     <Link
+      data-tour-id="sos-fab"
       href="/sos"
       aria-label="Report an emergency"
       title="Report an emergency"
