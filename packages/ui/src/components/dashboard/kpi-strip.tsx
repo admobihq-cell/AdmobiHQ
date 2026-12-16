@@ -86,7 +86,7 @@ export function KpiStrip({
   }
 
   return (
-    <Card className={cn("gap-0 py-0 shadow-xs", className)}>
+    <Card data-tour-id="kpis" className={cn("gap-0 py-0 shadow-xs", className)}>
       {/* -m-px hides the outer border of the last row and column. */}
       <div className={cn("-mr-px -mb-px grid grid-cols-1", COLUMNS[cols])}>
         {items.map((item, index) => (

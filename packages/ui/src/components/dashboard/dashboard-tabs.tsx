@@ -18,7 +18,7 @@ export function DashboardTabs({
   onChange: (value: string) => void
 }) {
   return (
-    <Tabs value={value} onValueChange={onChange} className="max-w-full gap-0">
+    <Tabs data-tour-id="tabs" value={value} onValueChange={onChange} className="max-w-full gap-0">
       {/* No bottom padding: it pushed the pills above the centre line of a toolbar row they share with the range. */}
       <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <TabsList>

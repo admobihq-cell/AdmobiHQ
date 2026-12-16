@@ -99,7 +99,7 @@ export function LedgerCard<T>({
   }
 
   return (
-    <Card className="shadow-xs">
+    <Card data-tour-id="ledger" className="shadow-xs">
       <CardHeader>
         <CardTitle>{title}</CardTitle>
         <CardDescription>{description}</CardDescription>

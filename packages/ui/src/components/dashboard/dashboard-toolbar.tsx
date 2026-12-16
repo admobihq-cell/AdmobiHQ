@@ -127,7 +127,7 @@ export function DashboardToolbar({
   const custom = Boolean(range.from && range.to)
 
   return (
-    <div className={cn("flex flex-wrap items-center justify-between gap-2", className)}>
+    <div data-tour-id="toolbar" className={cn("flex flex-wrap items-center justify-between gap-2", className)}>
       <div className="flex flex-wrap items-center gap-2">
         {view}
         {filters ? (

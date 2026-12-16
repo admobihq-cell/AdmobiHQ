@@ -129,7 +129,7 @@ export function KanbanBoard<T>({
   }
 
   return (
-    <div className="relative">
+    <div data-tour-id="board" className="relative">
       <div
         ref={row}
         role="region"
