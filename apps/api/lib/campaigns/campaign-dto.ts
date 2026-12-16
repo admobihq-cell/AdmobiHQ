@@ -1,6 +1,7 @@
 import type { Campaign } from "@prisma/client"
 import { campaignFlightPhase, toDayIso } from "@workspace/ops-contracts"
 import type {
+  CampaignBoardItemDto,
   CampaignCreativeDto,
   CampaignDto,
   CampaignListItemDto,
@@ -93,5 +94,18 @@ export function toCampaignListItemDto(
     creative_count: campaign._count.creatives,
     submitted_at: campaign.submitted_at?.toISOString() ?? null,
     created_at: campaign.created_at.toISOString(),
+  }
+}
+
+export function toCampaignBoardItemDto(
+  campaign: Campaign & { _count: { creatives: number }; org: { name: string } | null },
+  today?: Date,
+): CampaignBoardItemDto {
+  return {
+    ...toCampaignListItemDto(campaign, today),
+    reviewed_at: campaign.reviewed_at?.toISOString() ?? null,
+    reviewed_by_email: campaign.reviewed_by_email,
+    review_reason: campaign.review_reason,
+    funded_at: campaign.funded_at?.toISOString() ?? null,
   }
 }

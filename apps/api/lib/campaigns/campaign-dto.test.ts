@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { flightPhase, toCampaignCreativeDto, toDayIso } from "./campaign-dto"
+import { flightPhase, toCampaignBoardItemDto, toCampaignCreativeDto, toDayIso } from "./campaign-dto"
 import { missingCampaignCreatives, missingCampaignFields } from "./campaign-store"
 
 /** A Prisma `@db.Date` value: UTC midnight of that calendar day. */
@@ -199,5 +199,48 @@ describe("toCampaignCreativeDto", () => {
       slot: "side_a",
       created_at: "2026-10-01T09:00:00.000Z",
     })
+  })
+})
+
+describe("toCampaignBoardItemDto", () => {
+  const row = {
+    id: 7,
+    clerk_user_id: "user_1",
+    name: "Westlands Launch",
+    objective: null,
+    market: "Westlands",
+    corridors: null,
+    format: "taxi_top",
+    notes: null,
+    budget_kes: { toString: () => "50000" },
+    starts_on: dbDate("2026-12-10"),
+    ends_on: dbDate("2026-12-20"),
+    status: "approved",
+    submitted_at: new Date("2026-11-30T08:00:00Z"),
+    reviewed_at: new Date("2026-12-01T09:00:00Z"),
+    reviewed_by_email: "ops@x.co",
+    review_reason: null,
+    funded_at: null,
+    contact_name: null,
+    contact_email: "ad@x.co",
+    contact_phone: null,
+    created_at: new Date("2026-11-29T08:00:00Z"),
+    updated_at: new Date("2026-12-01T09:00:00Z"),
+    org_id: 3,
+    _count: { creatives: 2 },
+    org: { name: "Acme" },
+  } as never
+
+  it("adds review and funding fields to the list item", () => {
+    const today = at("2026-12-15")
+    const dto = toCampaignBoardItemDto(row, today)
+    expect(dto.reviewed_by_email).toBe("ops@x.co")
+    expect(dto.reviewed_at).toBe("2026-12-01T09:00:00.000Z")
+    expect(dto.funded_at).toBeNull()
+    expect(dto.review_reason).toBeNull()
+    expect(dto.advertiser_org_name).toBe("Acme")
+    expect(dto.flight_phase).toBe(
+      flightPhase("approved", dbDate("2026-12-10"), dbDate("2026-12-20"), today),
+    )
   })
 })

@@ -4,12 +4,8 @@ import { paginatedResponse, paginationSchema } from "@workspace/ops-contracts"
 
 import { requireOpsPermissionAccess } from "@/lib/api-utils"
 import { toCampaignListItemDto } from "@/lib/campaigns/campaign-dto"
+import { DEFAULT_LIST_STATUSES } from "@/lib/campaigns/campaign-store"
 import { prisma } from "@/lib/prisma"
-
-/** Drafts aren't ops's concern yet — an advertiser still filling out the
- * wizard shouldn't appear in the review queue. Everything past that is listed,
- * newest first, with a status filter to narrow further. */
-const DEFAULT_LIST_STATUSES = ["submitted", "approved", "rejected", "changes_requested", "cancelled"]
 
 export async function GET(req: Request) {
   const auth = await requireOpsPermissionAccess("campaigns")
