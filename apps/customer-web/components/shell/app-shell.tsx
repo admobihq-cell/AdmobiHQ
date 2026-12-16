@@ -1,8 +1,8 @@
 "use client"
 
 import Link from "next/link"
-import { usePathname } from "next/navigation"
-import { useEffect, useState } from "react"
+import { usePathname, useRouter } from "next/navigation"
+import { useCallback, useEffect, useState } from "react"
 import { useUser, useAuth } from "@clerk/nextjs"
 import { Building2 } from "lucide-react"
 
@@ -32,12 +32,12 @@ import {
 } from "@workspace/ui/components/sidebar"
 import { Separator } from "@workspace/ui/components/separator"
 import { ThemeToggle } from "@workspace/ui/components/theme-toggle"
-import { TourProvider } from "@workspace/ui/components/tour-provider"
+import { navMatch, TourProvider } from "@workspace/ui/components/tour-provider"
 
 import type { AdvertiserOrgDto } from "@workspace/ops-contracts"
 
 import { getOrg } from "@/lib/org-client"
-import { navItemForPath, visibleNavItems } from "@/lib/navigation"
+import { appNavItems, navItemForPath, visibleNavItems } from "@/lib/navigation"
 import { customerTourChapters } from "@/lib/tour-chapters"
 import { NavUser } from "@/components/shell/nav-user"
 import { CustomerCommandPalette } from "@/components/shell/customer-command-palette"
@@ -81,6 +81,15 @@ export function AppShell({
   const navItems = visibleNavItems(new Set(enabledFlags))
   const { user } = useUser()
   const { getToken } = useAuth()
+  const router = useRouter()
+  // Flag-gated pages (Deliveries, say) are left out of the tour when off.
+  const canOpenPage = useCallback(
+    (href: string) => {
+      const flag = navMatch(appNavItems, href)?.flag
+      return !flag || enabledFlags.includes(flag)
+    },
+    [enabledFlags],
+  )
 
   const [org, setOrg] = useState<AdvertiserOrgDto | null>(null)
 
@@ -118,7 +127,16 @@ export function AppShell({
   const orgName = org?.name.trim() || null
 
   return (
-    <TourProvider app="customer" userId={user?.id ?? null} chapters={customerTourChapters}>
+    <TourProvider
+      app="customer"
+      account={user ?? null}
+      navigate={router.push}
+      canOpen={canOpenPage}
+      chapters={customerTourChapters}
+      // First run starts from Overview only, never over a deep-linked page
+      // (a payment return, an invitation).
+      autoStartReady={pathname === "/"}
+    >
       <SidebarProvider>
         <Sidebar variant="inset" collapsible="icon">
           <SidebarHeader className="h-12 justify-center border-b border-sidebar-border px-4 group-data-[collapsible=icon]:px-0">

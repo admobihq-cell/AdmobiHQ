@@ -1,8 +1,9 @@
 "use client"
 
 import Link from "next/link"
-import { usePathname } from "next/navigation"
-import { UserButton } from "@clerk/nextjs"
+import { usePathname, useRouter } from "next/navigation"
+import { UserButton, useUser } from "@clerk/nextjs"
+import { useCallback } from "react"
 import type { OpsPermission, OpsRole } from "@workspace/ops-contracts"
 
 import { Badge } from "@workspace/ui/components/badge"
@@ -32,7 +33,7 @@ import {
 } from "@workspace/ui/components/sidebar"
 import { Separator } from "@workspace/ui/components/separator"
 import { ThemeToggle } from "@workspace/ui/components/theme-toggle"
-import { TourProvider } from "@workspace/ui/components/tour-provider"
+import { navMatch, TourProvider } from "@workspace/ui/components/tour-provider"
 
 import { NotificationBell } from "@/components/shell/notification-bell"
 import { OpsCommandPalette } from "@/components/shell/ops-command-palette"
@@ -99,6 +100,17 @@ export function OpsShell({
   pendingCounts?: Partial<Record<string, number>>
 }) {
   const pathname = usePathname()
+  const router = useRouter()
+  const { user } = useUser()
+  // Chapters skip pages this role can't open, so a support-only staffer
+  // never gets sent to Finances.
+  const canOpenPage = useCallback(
+    (href: string) => {
+      const item = navMatch([...dashboardNavItems, ...navItems, ...secondaryItems], href)
+      return !item || canSeeNavItem(item, role, permissions)
+    },
+    [role, permissions],
+  )
   const canSee = (item: { permission?: OpsPermission; adminOnly?: boolean }) =>
     canSeeNavItem(item, role, permissions)
   const canSeeNotifications =
@@ -154,7 +166,15 @@ export function OpsShell({
     )
 
   return (
-    <TourProvider app="ops" userId={userId} chapters={opsTourChapters}>
+    <TourProvider
+      app="ops"
+      account={user ?? null}
+      navigate={router.push}
+      canOpen={canOpenPage}
+      chapters={opsTourChapters}
+      // First run starts from Overview only, never over a deep-linked page.
+      autoStartReady={pathname === "/overview"}
+    >
       <SidebarProvider>
         <Sidebar variant="inset" collapsible="icon">
           <SidebarHeader className="h-12 justify-center border-b border-sidebar-border px-4 group-data-[collapsible=icon]:px-0">
