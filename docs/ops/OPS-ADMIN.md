@@ -27,6 +27,10 @@ Overview, **Map**, Campaign Leads, Fleet Partners, Drivers, **Driver Application
 
 **Table pagination.** `LedgerCard` (`@workspace/ui`) pages its rows itself, 25 a page with Previous/Next and a "Viewing 1–25 of 80" line, unless the caller passes a real `footer` because the list is paged on the server (Paystack, customer transactions); `note` adds context to that line. The ops `DataTable` takes `pageSize` for lists fetched whole (integrations, content drafts, team, admins); entity pages page on the server with `TablePagination`. In the Ledger, money in shows green with a `+` and money out red, in the rows and the Net tile. `Skeleton` only pulses under `prefers-reduced-motion: no-preference`.
 
+### Product tour
+
+`/settings/tour` (also in ⌘K as "Settings · Product tour") lists searchable chapters for each queue and task: reviewing driver applications and campaigns, answering an SOS, writing an invoice, recording a wallet top-up, messaging advertisers, adding staff. Each chapter opens the pages it covers. The first run plays once per account and only covers areas the role can open. Details: [PRODUCT-TOUR.md](../shared/PRODUCT-TOUR.md).
+
 ### Search (⌘K)
 
 The header **Search** button (or ⌘K / Ctrl+K anywhere) opens the command palette: recent picks, every page the role can open (including the finance and settings tabs), quick actions (new invoice or quote, payout run, record a transaction, new announcement, switch theme), and records from `GET /v1/ops/search`.
