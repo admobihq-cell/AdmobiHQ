@@ -139,6 +139,7 @@ const NOTES: Record<string, string> = {
   "/v1/campaigns": "List advertiser campaigns",
   "/v1/campaigns/[id]": "Read one campaign",
   "/v1/campaigns/[id]/review": "Approve or reject a submitted campaign",
+  "/v1/campaigns/board": "Every non-draft campaign grouped by stage for the ops board, 50 per column",
   "/v1/campaigns/bulk-review": "Approve or reject several submitted campaigns at once",
   "/v1/campaigns/[id]/creatives/[creativeId]/file": "Stream a campaign creative",
   "/v1/advertiser-orgs": "List advertiser organizations",
