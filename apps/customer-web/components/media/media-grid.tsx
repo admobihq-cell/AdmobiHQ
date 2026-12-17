@@ -385,7 +385,7 @@ function FolderCard({
                 type="button"
                 onClick={onOpen}
                 title={folder.name}
-                className="max-w-full truncate rounded-sm text-left outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                className="max-w-full truncate rounded-sm text-left outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring"
               >
                 {folder.name}
               </button>
@@ -860,7 +860,7 @@ export function MediaGrid({
             <MediaGridSkeleton columns={gridColumns} />
           )
         ) : mediaQuery.isError ? (
-          <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed bg-muted/20 px-6 py-12 text-center">
+          <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed bg-muted/20 px-6 py-12 text-center">
             <p className="text-sm font-medium">Couldn&apos;t load your media</p>
             <p className="max-w-sm text-sm text-muted-foreground">{mediaQuery.error.message}</p>
             <Button type="button" variant="outline" onClick={() => void mediaQuery.refetch()}>
@@ -868,7 +868,7 @@ export function MediaGrid({
             </Button>
           </div>
         ) : !data || data.items.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed bg-muted/20 px-6 py-16 text-center">
+          <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed bg-muted/20 px-6 py-16 text-center">
             <p className="text-sm font-medium">
               {filtering
                 ? "Nothing matches"

@@ -68,7 +68,7 @@ export function PlanCards() {
           <div
             key={plan.id}
             className={cn(
-              "flex flex-col rounded-xl border p-6 sm:p-7",
+              "flex flex-col rounded-lg border p-6 sm:p-7",
               featured
                 ? "border-primary bg-primary/[0.04] lg:-translate-y-2 lg:shadow-[0_1px_2px_rgb(0_0_0_/_0.04),0_20px_36px_-20px_rgb(0_0_0_/_0.35)]"
                 : plan.id === "enterprise"

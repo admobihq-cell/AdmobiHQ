@@ -99,7 +99,7 @@ export function BlogPostView({ post, related }: BlogPostViewProps) {
         {heroUrl ? (
           <section className="border-border border-b">
             <Container className="py-8 sm:py-10">
-              <div className="relative aspect-[16/9] max-h-[32rem] w-full overflow-hidden rounded-2xl bg-muted">
+              <div className="relative aspect-[16/9] max-h-[32rem] w-full overflow-hidden rounded-lg bg-muted">
                 <ResilientImage
                   src={heroUrl}
                   alt={getMediaAlt(post.featuredImage)}

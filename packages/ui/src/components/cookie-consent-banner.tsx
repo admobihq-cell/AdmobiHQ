@@ -35,7 +35,7 @@ export function CookieConsentBanner({ privacyHref = "/privacy#cookies" }: { priv
       aria-label="Cookie consent"
       className="fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-50 ease-out animate-in fade-in-0 slide-in-from-bottom-4 duration-300 motion-reduce:animate-none sm:inset-x-auto sm:right-6 sm:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] sm:w-full sm:max-w-sm"
     >
-      <div className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-5 shadow-xl shadow-foreground/5">
+      <div className="flex flex-col gap-4 rounded-lg border border-border bg-card p-5 shadow-xl shadow-foreground/5">
         <div className="flex items-start gap-3">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
             <CookieIcon className="size-4" aria-hidden="true" />

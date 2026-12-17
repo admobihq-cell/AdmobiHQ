@@ -1,11 +1,15 @@
 "use client"
 
 import { publicApiFetch } from "@workspace/ops-api-client"
+import type { SupportLink, SupportLinkType } from "@workspace/ops-contracts"
+
+import { authedFetch, type GetToken } from "@/lib/campaigns-client"
 
 const CASE_TOKENS_KEY = "admobi.customer.supportCaseTokens"
 const IDENTITY_KEY = "admobi.customer.supportIdentity"
 
 export type SupportCase = {
+  related?: Omit<SupportLink, "hint"> | null
   id: number
   subject: string
   category: string
@@ -88,6 +92,7 @@ export async function createSupportCase(
     category: string
     subject: string
     message: string
+    related?: { type: SupportLinkType; id: number }
   },
   token?: string | null,
 ): Promise<SupportCase & { accessToken: string }> {
@@ -143,6 +148,12 @@ export async function replyToSupportCase(
   })
   if (!res.ok) throw new Error(res.message)
   return res.data.data
+}
+
+/** What the signed-in advertiser can tag for this category. */
+export async function listSupportLinks(category: string, getToken: GetToken): Promise<SupportLink[]> {
+  const res = await authedFetch(getToken, `/v1/customer/support-links?category=${encodeURIComponent(category)}`)
+  return ((await res.json()) as { items: SupportLink[] }).items
 }
 
 export async function listMySupportCases(): Promise<SupportCase[]> {

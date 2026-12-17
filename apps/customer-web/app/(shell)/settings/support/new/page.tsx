@@ -1,3 +1,5 @@
+import { SETTINGS_SURFACE } from "@/components/settings/settings-card"
+import { IdentityPanel } from "@/components/settings/identity-panel"
 import { NewRequestChrome } from "@/components/support/new-request-chrome"
 import { NewSupportRequestForm } from "@/components/support/new-support-request-form"
 
@@ -16,16 +18,15 @@ export default async function NewSupportRequestPage({
   const { category, subject } = await searchParams
   return (
     <NewRequestChrome>
-      <div className="w-full space-y-8">
-        <div className="space-y-2">
-          <h1 className="text-2xl font-semibold tracking-tight">New request</h1>
-          <p className="text-sm text-muted-foreground">
-            Tell us what&apos;s going on. We&apos;ll email you at the address below when the team
-            replies — usually within one business day.
-          </p>
-        </div>
+      <div className="w-full space-y-6">
+        <IdentityPanel
+          title={<h1>New request</h1>}
+          subtitle="Tell us what's going on. The team usually replies within one business day, by email and here."
+        />
 
-        <NewSupportRequestForm initialCategory={category} initialSubject={subject} />
+        <div className={`rounded-lg bg-card p-6 sm:p-8 ${SETTINGS_SURFACE}`}>
+          <NewSupportRequestForm initialCategory={category} initialSubject={subject} />
+        </div>
       </div>
     </NewRequestChrome>
   )

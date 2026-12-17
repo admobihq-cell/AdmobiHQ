@@ -223,7 +223,7 @@ export function BillingDocumentForm({
             <Input id="feeKes" type="number" inputMode="decimal" min={0} step="0.01" {...register("feeKes", { valueAsNumber: true })} />
           </Field>
         </div>
-        <dl className="flex flex-col gap-2 rounded-2xl bg-foreground p-5 text-sm text-background tabular-nums">
+        <dl className="flex flex-col gap-2 rounded-lg bg-foreground p-5 text-sm text-background tabular-nums">
           <TotalRow label="Subtotal" value={formatKes(totals.subtotalKes)} />
           {totals.discountKes > 0 ? <TotalRow label={`Discount (${values.discountPct}%)`} value={`−${formatKes(totals.discountKes)}`} /> : null}
           {totals.taxKes > 0 ? <TotalRow label={`Tax (${values.taxPct}%)`} value={formatKes(totals.taxKes)} /> : null}

@@ -64,7 +64,7 @@ export function ActivitySettingsView() {
     return (
       <div className="flex flex-col gap-6">
         <Header />
-        <div className="overflow-hidden rounded-xl border bg-card shadow-none">
+        <div className="overflow-hidden rounded-lg border bg-card shadow-none">
           <div className="flex h-32 flex-col items-center justify-center px-6 text-center">
             <History className="mb-2 size-5 text-muted-foreground" />
             <p className="text-sm font-medium text-foreground">
@@ -103,7 +103,7 @@ export function ActivitySettingsView() {
         }
       />
 
-      <div className="overflow-hidden rounded-xl border bg-card shadow-none">
+      <div className="overflow-hidden rounded-lg border bg-card shadow-none">
         {items.length === 0 ? (
           <div className="flex h-32 flex-col items-center justify-center px-6 text-center">
             <History className="mb-2 size-5 text-muted-foreground" />

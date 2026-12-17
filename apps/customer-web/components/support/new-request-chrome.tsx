@@ -28,19 +28,10 @@ export function NewRequestSkeleton() {
         </div>
 
         <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-2">
-            {[0, 1].map((field) => (
-              <div key={field} className="space-y-2">
-                <Skeleton className="h-3 w-20" />
-                <Skeleton className="h-10 w-full rounded-lg" />
-              </div>
-            ))}
-          </div>
-
           <div className="space-y-2">
             <Skeleton className="h-3 w-20" />
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-              {[0, 1, 2, 3, 4].map((chip) => (
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+              {[0, 1, 2, 3, 4, 5, 6].map((chip) => (
                 <Skeleton key={chip} className="h-[70px] w-full rounded-lg" />
               ))}
             </div>

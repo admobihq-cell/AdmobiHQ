@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Laptop, Mail, Pencil, ShieldCheck, Smartphone, TriangleAlert } from "lucide-react"
+import { Building2, Laptop, Mail, Pencil, ShieldCheck, Smartphone, TriangleAlert } from "lucide-react"
 import { useAuth, useUser } from "@clerk/nextjs"
 import { toast } from "sonner"
 
@@ -17,6 +17,7 @@ import {
   AlertDialogTitle,
 } from "@workspace/ui/components/alert-dialog"
 import { Avatar, AvatarFallback, AvatarImage } from "@workspace/ui/components/avatar"
+import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent } from "@workspace/ui/components/card"
 import { GoogleIcon } from "@workspace/ui/components/google-icon"
@@ -29,6 +30,8 @@ import {
   leaveOrganization,
 } from "@/lib/org-client"
 import { isVerificationCancelled, useVerifiedPrivacyRequest } from "@/lib/privacy-request"
+import { IdentityPanel } from "@/components/settings/identity-panel"
+import { SETTINGS_SURFACE } from "@/components/settings/settings-card"
 import { AccountSettingsSkeleton } from "@/components/skeletons/account-settings-skeleton"
 
 /** Clerk rejects a taken username or a malformed value with a structured
@@ -123,7 +126,8 @@ export function AccountSettingsView() {
     staleTime: 60_000,
     retry: false,
   })
-  const isOrgOwner = orgQuery.data?.myRoleName === "Admin"
+  const isOrgOwner = orgQuery.data?.isOwner === true
+  const memberCount = orgQuery.data?.memberCount ?? 1
 
   const deletionStatusQuery = useQuery({
     queryKey: ["customer-org-deletion-status", user?.id],
@@ -151,6 +155,7 @@ export function AccountSettingsView() {
       if (!isVerificationCancelled(error)) toast.error(error instanceof Error ? error.message : "Could not delete the organization.")
     },
     onSuccess: async () => {
+      toast.success("Organization deleted")
       await queryClient.invalidateQueries({ queryKey: ["customer-org-deletion-status"] })
       await queryClient.invalidateQueries({ queryKey: ["customer-org"] })
     },
@@ -268,43 +273,48 @@ export function AccountSettingsView() {
       </div>
 
       {user ? (
-        <Card className="shadow-none">
-          <CardContent className="space-y-6 p-6">
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-center gap-4">
-                <Avatar size="lg">
-                  {user.imageUrl ? <AvatarImage src={user.imageUrl} alt={fullName} /> : null}
-                  <AvatarFallback className="text-sm font-semibold">{initials}</AvatarFallback>
-                </Avatar>
-                <div className="space-y-0.5">
-                  <p className="text-sm font-semibold">{fullName || "Add your name"}</p>
-                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <span>{email}</span>
-                    {emailVerified ? (
-                      <ShieldCheck
-                        className="size-3.5 text-emerald-600 dark:text-emerald-400"
-                        aria-hidden
-                      />
-                    ) : null}
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    {user.username ? `@${user.username}` : "No username set"}
-                  </p>
-                  {memberSince ? (
-                    <p className="text-xs text-muted-foreground">Member since {memberSince}</p>
-                  ) : null}
-                </div>
-              </div>
-              {!editing ? (
-                <Button type="button" variant="outline" size="sm" onClick={startEditing}>
-                  <Pencil aria-hidden />
-                  Edit
-                </Button>
+        <IdentityPanel
+          leading={
+            <Avatar className="size-16 ring-2 ring-white/20">
+              {user.imageUrl ? <AvatarImage src={user.imageUrl} alt={fullName} /> : null}
+              <AvatarFallback className="bg-primary text-lg font-semibold text-primary-foreground">
+                {initials}
+              </AvatarFallback>
+            </Avatar>
+          }
+          title={fullName || "Add your name"}
+          subtitle={
+            <div className="flex items-center gap-1.5">
+              <span className="truncate">{email}</span>
+              {emailVerified ? (
+                <ShieldCheck className="size-4 shrink-0 text-emerald-400" aria-label="Verified email" />
               ) : null}
             </div>
+          }
+          action={
+            !editing ? (
+              <Button type="button" variant="secondary" size="sm" onClick={startEditing}>
+                <Pencil aria-hidden />
+                Edit profile
+              </Button>
+            ) : null
+          }
+        >
+            <dl className="grid gap-px bg-border sm:grid-cols-3">
+              {[
+                ["Username", user.username ? `@${user.username}` : "Not set"],
+                ["Member since", memberSince ?? "—"],
+                ["Role", orgQuery.data?.myRoleName ?? "—"],
+              ].map(([label, value]) => (
+                <div key={label} className="bg-card px-6 py-3">
+                  <dt className="text-xs text-muted-foreground">{label}</dt>
+                  <dd className="truncate text-sm font-medium">{value}</dd>
+                </div>
+              ))}
+            </dl>
 
             {editing ? (
-              <div className="space-y-4 border-t pt-6">
+              <div className="space-y-4 border-t p-6">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
                     <Label htmlFor="first-name">First name</Label>
@@ -362,10 +372,9 @@ export function AccountSettingsView() {
                 </div>
               </div>
             ) : null}
-          </CardContent>
-        </Card>
+        </IdentityPanel>
       ) : (
-        <Card className="shadow-none">
+        <Card className={`rounded-lg ${SETTINGS_SURFACE}`}>
           <CardContent className="space-y-2 p-6">
             <p className="text-sm font-semibold">Browsing anonymously</p>
             <p className="text-sm text-muted-foreground">
@@ -380,7 +389,7 @@ export function AccountSettingsView() {
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Sign-in methods
           </p>
-          <Card className="overflow-hidden p-0 shadow-none">
+          <Card className={`overflow-hidden rounded-lg p-0 ${SETTINGS_SURFACE}`}>
             <CardContent className="p-0">
               <div className="flex items-center gap-4 px-4 py-3">
                 <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary">
@@ -431,7 +440,7 @@ export function AccountSettingsView() {
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Active sessions
           </p>
-          <Card className="overflow-hidden p-0 shadow-none">
+          <Card className={`overflow-hidden rounded-lg p-0 ${SETTINGS_SURFACE}`}>
             <CardContent className="p-0">
               {sessions === null ? (
                 <div className="space-y-3 p-4">
@@ -498,36 +507,47 @@ export function AccountSettingsView() {
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Organization
           </p>
-          <Card className="shadow-none">
-            <CardContent className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
-              <div className="space-y-1">
-                <p className="text-sm font-medium">
-                  Leave {orgQuery.data.name || "this organization"}
-                </p>
+          <Card className={`gap-0 rounded-lg py-0 ${SETTINGS_SURFACE}`}>
+            <CardContent className="p-0">
+              <div className="flex items-center gap-4 p-6">
+                <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary/10">
+                  <Building2 className="size-5 text-primary" aria-hidden />
+                </div>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="truncate text-base font-semibold tracking-tight">
+                    {orgQuery.data.name || "Your organization"}
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    {memberCount} member{memberCount === 1 ? "" : "s"}
+                  </p>
+                </div>
+                <Badge variant="secondary">{orgQuery.data.myRoleName}</Badge>
+              </div>
+              <div className="flex flex-col gap-3 border-t bg-muted/40 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <p className="max-w-prose text-xs text-muted-foreground">
                   {isOrgOwner
-                    ? "You're the owner — transfer ownership to someone else in Team settings before you can leave."
-                    : "You'll lose access to its campaigns, reports, and activity immediately. An admin can re-invite you later."}
+                    ? "You own this organization. Transfer ownership to someone else before you can leave."
+                    : "Leaving ends your access to its campaigns, reports and activity immediately."}
                 </p>
+                {isOrgOwner ? (
+                  <Button type="button" variant="outline" size="sm" asChild className="shrink-0">
+                    <a href="/settings/team">Transfer ownership</a>
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0 text-destructive hover:text-destructive"
+                    onClick={() => {
+                      leaveOrgMutation.reset()
+                      setLeaveOrgOpen(true)
+                    }}
+                  >
+                    Leave organization
+                  </Button>
+                )}
               </div>
-              {isOrgOwner ? (
-                <Button type="button" variant="outline" size="sm" asChild className="shrink-0">
-                  <a href="/settings/team">Transfer in Team settings</a>
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  className="shrink-0"
-                  onClick={() => {
-                    leaveOrgMutation.reset()
-                    setLeaveOrgOpen(true)
-                  }}
-                >
-                  Leave organization
-                </Button>
-              )}
             </CardContent>
           </Card>
         </div>
@@ -535,31 +555,26 @@ export function AccountSettingsView() {
 
       {user?.deleteSelfEnabled ? (
         <div className="space-y-3">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-wider text-destructive">
             Danger zone
           </p>
-          <Card className="border-destructive/40 shadow-none">
-            <CardContent className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-start gap-3">
-                <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
-                <div className="space-y-1">
-                  <p className="text-sm font-medium">Delete this account</p>
-                  <p className="max-w-prose text-xs text-muted-foreground">
-                    {isSoleOwner
-                      ? "You're the only admin of this organization. Transfer admin in Team settings, or delete the organization, before deleting your account."
-                      : "Removes your sign-in and profile permanently. Campaigns already booked stay on our records for billing and reporting — contact support to have those removed."}
-                  </p>
-                </div>
-              </div>
+          <Card className={`gap-0 rounded-lg py-0 ${SETTINGS_SURFACE} ring-destructive/30`}>
+            <CardContent className="divide-y divide-destructive/20 p-0">
               {isSoleOwner ? (
-                <div className="flex shrink-0 flex-col gap-2 sm:items-end">
-                  <Button type="button" variant="outline" size="sm" asChild>
-                    <a href="/settings/team">Transfer in Team settings</a>
-                  </Button>
+                <div className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="space-y-1">
+                    <p className="text-sm font-semibold">Delete organization</p>
+                    <p className="max-w-prose text-xs text-muted-foreground">
+                      Removes {memberCount === 1 ? "your" : `all ${memberCount} members'`} access,
+                      pending invitations and billing details, and emails{" "}
+                      {memberCount === 1 ? "you" : "every member"}. This can&apos;t be undone.
+                    </p>
+                  </div>
                   <Button
                     type="button"
                     variant="destructive"
                     size="sm"
+                    className="shrink-0"
                     loading={deleteOrgMutation.isPending}
                     loadingText="Deleting…"
                     onClick={() => {
@@ -571,24 +586,39 @@ export function AccountSettingsView() {
                     Delete organization
                   </Button>
                 </div>
-              ) : (
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  className="shrink-0"
-                  disabled={!canDeleteAccount || deletionStatusQuery.isLoading}
-                  loading={deleteAccountMutation.isPending}
-                  loadingText="Deleting…"
-                  onClick={() => {
-                    deleteAccountMutation.reset()
-                    setDeleteConfirmText("")
-                    setDeleteOpen(true)
-                  }}
-                >
-                  Delete account
-                </Button>
-              )}
+              ) : null}
+              <div className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold">Delete account</p>
+                  <p className="max-w-prose text-xs text-muted-foreground">
+                    {isSoleOwner
+                      ? "You're the only owner. Delete the organization or transfer ownership first."
+                      : "Removes your sign-in and profile permanently. Campaigns already booked stay on our records for billing and reporting — contact support to have those removed."}
+                  </p>
+                </div>
+                {isSoleOwner ? (
+                  <Button type="button" variant="outline" size="sm" asChild className="shrink-0">
+                    <a href="/settings/team">Transfer ownership</a>
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    className="shrink-0"
+                    disabled={!canDeleteAccount || deletionStatusQuery.isLoading}
+                    loading={deleteAccountMutation.isPending}
+                    loadingText="Deleting…"
+                    onClick={() => {
+                      deleteAccountMutation.reset()
+                      setDeleteConfirmText("")
+                      setDeleteOpen(true)
+                    }}
+                  >
+                    Delete account
+                  </Button>
+                )}
+              </div>
             </CardContent>
           </Card>
         </div>
@@ -599,7 +629,11 @@ export function AccountSettingsView() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this organization?</AlertDialogTitle>
             <AlertDialogDescription>
-              Removes the team and memberships. Afterward you can delete your personal account.
+              Removes the team and memberships.{" "}
+              {memberCount === 1
+                ? "You'll get a confirmation email."
+                : `All ${memberCount} members will be emailed.`}{" "}
+              Afterward you can delete your personal account.
               {detachedByOrgDelete.length
                 ? ` ${detachedByOrgDelete.join(" and ")} stay on our ops record but become
                    permanently unreachable from any Admobi account — export or contact support

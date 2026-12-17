@@ -222,7 +222,7 @@ function EditorBody({ options, saved }: { options: BillingDocumentOptionsDto; sa
               </fieldset>
             </form>
           </div>
-          <aside className="rounded-2xl bg-muted/60 p-4 sm:p-6 lg:sticky lg:top-4">
+          <aside className="rounded-lg bg-muted/60 p-4 sm:p-6 lg:sticky lg:top-4">
             <PdfPreview
               input={values}
               id={saved?.id}

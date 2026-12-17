@@ -19,7 +19,7 @@ export function SettingsNav() {
   )
 
   return (
-    <nav className="flex gap-1 overflow-x-auto pb-2 lg:w-56 lg:shrink-0 lg:flex-col lg:overflow-visible lg:pb-0">
+    <nav className="flex gap-1 overflow-x-auto pb-2 lg:sticky lg:top-6 lg:max-h-[calc(100svh-3rem)] lg:w-56 lg:shrink-0 lg:flex-col lg:overflow-y-auto lg:pb-0">
       {items.map((item) => {
         const active = pathname === item.href || pathname.startsWith(`${item.href}/`)
         return (

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react"
 import { useAuth } from "@clerk/nextjs"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { MessageSquareText, UserPlus } from "lucide-react"
+import { Mail, MessageSquareText, MoreHorizontal, UserPlus } from "lucide-react"
 import { toast } from "sonner"
 
 import type { AdvertiserInviteInput, AdvertiserMemberDto } from "@workspace/ops-contracts"
@@ -20,7 +20,6 @@ import {
 import { Avatar, AvatarFallback } from "@workspace/ui/components/avatar"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
-import { Card, CardContent } from "@workspace/ui/components/card"
 import {
   Dialog,
   DialogContent,
@@ -29,6 +28,12 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@workspace/ui/components/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@workspace/ui/components/dropdown-menu"
 import { Input } from "@workspace/ui/components/input"
 import { Label } from "@workspace/ui/components/label"
 import {
@@ -38,14 +43,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui/components/select"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@workspace/ui/components/table"
 
 import {
   getOrg,
@@ -61,7 +58,9 @@ import {
 } from "@/lib/org-client"
 import { orgCan, type AdvertiserAdminRequestDto } from "@workspace/ops-contracts"
 import { ADMIN_REQUESTS_KEY, AdminRequestsCard } from "@/components/settings/admin-requests-card"
+import { AVATAR_TONES, IdentityPanel } from "@/components/settings/identity-panel"
 import { OrgBillingCard } from "@/components/settings/org-billing-card"
+import { SettingsCard } from "@/components/settings/settings-card"
 import { TeamSettingsSkeleton } from "@/components/skeletons/team-settings-skeleton"
 
 const ORG_KEY = ["customer-org"] as const
@@ -238,107 +237,163 @@ export function TeamSettingsView() {
     const org = orgQuery.data
     return (
       <div className="space-y-6">
-        <Card>
-          <CardContent className="space-y-3 p-6">
-            <div>
-              <h2 className="text-lg font-medium">{org?.name || "Your organization"}</h2>
-              <p className="text-sm text-muted-foreground">
-                {org?.memberCount ?? 1} member{org?.memberCount === 1 ? "" : "s"} · you&apos;re a{" "}
-                {org?.myRoleName ?? "Member"}
-              </p>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Only organization admins can invite people or change roles.
-            </p>
-          </CardContent>
-        </Card>
+        <IdentityPanel
+          title={org?.name || "Your organization"}
+          subtitle={`${org?.memberCount ?? 1} member${org?.memberCount === 1 ? "" : "s"}. You're a ${org?.myRoleName ?? "Member"}.`}
+        >
+          <p className="px-6 py-4 text-sm text-muted-foreground">
+            Only organization admins can invite people or change roles.
+          </p>
+        </IdentityPanel>
         <AdminRequestsCard canReview={false} />
       </div>
     )
   }
 
+  // Only the owner may transfer ownership or change their own role.
+  const isOwner = orgQuery.data?.isOwner === true
   const members = membersQuery.data?.members ?? []
   const invitations = membersQuery.data?.invitations ?? []
 
   return (
     <div className="space-y-6">
-      <Card>
-        <CardContent className="space-y-4 p-6">
-          <div>
-            <h2 className="text-lg font-medium">Organization</h2>
-            <p className="text-sm text-muted-foreground">
-              Name shown on campaigns and invites. Only admins can change it.
-            </p>
+      <IdentityPanel
+        title={orgQuery.data?.name || "Your organization"}
+        subtitle={
+          <div className="flex items-center gap-3">
+            <span className="flex -space-x-2" aria-hidden>
+              {members.slice(0, 5).map((member, index) => (
+                <span
+                  key={member.id}
+                  className={`flex size-7 items-center justify-center rounded-full text-[11px] font-semibold text-white ring-2 ring-[oklch(0.21_0.028_268)] dark:ring-[oklch(0.13_0.018_268)] ${AVATAR_TONES[index % AVATAR_TONES.length]}`}
+                >
+                  {getInitials(member.name ?? member.email ?? "?")}
+                </span>
+              ))}
+            </span>
+            <span>
+              {members.length} member{members.length === 1 ? "" : "s"}
+              {invitations.length ? `, ${invitations.length} invited` : ""}
+            </span>
           </div>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-            <div className="flex-1 space-y-1.5">
-              <Label htmlFor="org-name">Organization name</Label>
-              <Input
-                id="org-name"
-                value={displayName}
-                onChange={(e) => setOrgName(e.target.value)}
-                placeholder="Acme Media"
-                disabled={!canRenameOrg}
-              />
-            </div>
-            {canRenameOrg ? (
-              <Button
-                disabled={
-                  renameMutation.isPending ||
-                  !displayName.trim() ||
-                  displayName.trim() === (orgQuery.data?.name ?? "")
-                }
-                loading={renameMutation.isPending}
-                onClick={() => renameMutation.mutate(displayName.trim())}
-              >
-                Save name
+        }
+        action={
+          <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
+            <DialogTrigger asChild>
+              <Button data-tour-id="team-invite">
+                <UserPlus className="size-4" />
+                Invite
               </Button>
-            ) : null}
-          </div>
-        </CardContent>
-      </Card>
-
-      <OrgBillingCard org={orgQuery.data} />
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Invite a teammate</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="invite-email">Email</Label>
+                  <Input
+                    id="invite-email"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="colleague@company.com"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Role</Label>
+                  <Select
+                    value={roleId || defaultRoleId}
+                    onValueChange={setRoleId}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Choose a role" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {roles.map((role) => (
+                        <SelectItem key={role.id} value={String(role.id)}>
+                          {role.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button
+                  disabled={!email.trim() || !(roleId || defaultRoleId) || inviteMutation.isPending}
+                  loading={inviteMutation.isPending}
+                  onClick={() =>
+                    inviteMutation.mutate({
+                      email: email.trim(),
+                      roleId: Number(roleId || defaultRoleId),
+                    })
+                  }
+                >
+                  Send invite
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        }
+      />
 
       <AdminRequestsCard canReview={canManageTeam} />
 
-      <Card>
-        <CardContent className="space-y-4 p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-medium">Members</h2>
-              <p className="text-sm text-muted-foreground">People who can work on your campaigns.</p>
-            </div>
-            <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
-              <DialogTrigger asChild>
-                <Button data-tour-id="team-invite">
-                  <UserPlus className="size-4" />
-                  Invite
-                </Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>Invite a teammate</DialogTitle>
-                </DialogHeader>
-                <div className="space-y-3">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="invite-email">Email</Label>
-                    <Input
-                      id="invite-email"
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="colleague@company.com"
-                    />
+      <SettingsCard
+        title="Members"
+        description="People who can work on your campaigns."
+        bodyClassName="p-0"
+      >
+        <ul className="divide-y border-t">
+          {members.map((member, index) => {
+            const displayName = member.name ?? member.email ?? member.clerkUserId
+            const isSelf = Boolean(userId) && member.clerkUserId === userId
+            const request = latestRequestByMember.get(member.clerkUserId)
+            return (
+              <li key={member.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-6 py-4 transition-colors hover:bg-muted/40">
+                <Avatar className="size-10">
+                  <AvatarFallback
+                    className={`text-xs font-semibold text-white ${AVATAR_TONES[index % AVATAR_TONES.length]}`}
+                  >
+                    {getInitials(displayName)}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="min-w-32 flex-1 basis-0">
+                  <div className="flex items-center gap-1.5 text-sm font-medium">
+                    <span className="truncate">{displayName}</span>
+                    {isSelf ? <Badge variant="outline">You</Badge> : null}
+                    {request ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-6 text-muted-foreground hover:text-foreground"
+                        title="View their admin request"
+                        onClick={() => setHistoryTarget(request)}
+                      >
+                        <MessageSquareText className="size-3.5" aria-hidden />
+                        <span className="sr-only">View their admin request</span>
+                      </Button>
+                    ) : null}
                   </div>
-                  <div className="space-y-1.5">
-                    <Label>Role</Label>
+                  {member.email ? (
+                    <p className="truncate text-xs text-muted-foreground">{member.email}</p>
+                  ) : null}
+                </div>
+                <div className="flex items-center justify-end gap-2">
+                  {member.isOwner ? (
+                    <Badge>Owner</Badge>
+                  ) : (
                     <Select
-                      value={roleId || defaultRoleId}
-                      onValueChange={setRoleId}
+                      value={member.roleId != null ? String(member.roleId) : undefined}
+                      disabled={isSelf && !isOwner}
+                      onValueChange={(value) =>
+                        roleChangeMutation.mutate({ memberId: member.id, roleId: Number(value) })
+                      }
                     >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Choose a role" />
+                      <SelectTrigger className="w-36" aria-label={`Role for ${displayName}`}>
+                        <SelectValue placeholder="Role" />
                       </SelectTrigger>
                       <SelectContent>
                         {roles.map((role) => (
@@ -348,188 +403,118 @@ export function TeamSettingsView() {
                         ))}
                       </SelectContent>
                     </Select>
-                  </div>
+                  )}
+                  {member.isOwner ? (
+                    <span className="size-8" />
+                  ) : (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon" className="size-8">
+                          <MoreHorizontal className="size-4" aria-hidden />
+                          <span className="sr-only">Actions for {displayName}</span>
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        {isOwner ? (
+                          <DropdownMenuItem onSelect={() => setTransferTarget(member)}>
+                            Make owner
+                          </DropdownMenuItem>
+                        ) : null}
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onSelect={() => setRemoveTarget(member)}
+                        >
+                          Remove
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
                 </div>
-                <DialogFooter>
+              </li>
+            )
+          })}
+          {invitations.map((invite) => {
+            const declined = invite.status === "declined"
+            return (
+              <li key={invite.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 bg-muted/30 px-6 py-4">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-full border border-dashed">
+                  <Mail className="size-3.5 text-muted-foreground" aria-hidden />
+                </span>
+                <div className="min-w-32 flex-1 basis-0">
+                  <div className="flex items-center gap-2 text-sm font-medium">
+                    <span className="truncate">{invite.email}</span>
+                    <Badge variant="outline">{declined ? "Declined" : "Invited"}</Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {invite.roleName ?? "Member"}
+                    {declined
+                      ? " · they turned this down"
+                      : ` · expires ${new Date(invite.expiresAt).toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Nairobi" })}`}
+                  </p>
+                </div>
+                <div className="flex justify-end gap-1">
                   <Button
-                    disabled={!email.trim() || !(roleId || defaultRoleId) || inviteMutation.isPending}
-                    loading={inviteMutation.isPending}
+                    variant="outline"
+                    size="sm"
+                    disabled={invite.roleId == null || resendMutation.isPending}
                     onClick={() =>
-                      inviteMutation.mutate({
-                        email: email.trim(),
-                        roleId: Number(roleId || defaultRoleId),
-                      })
+                      invite.roleId != null &&
+                      resendMutation.mutate({ email: invite.email, roleId: invite.roleId })
                     }
                   >
-                    Send invite
+                    {declined ? "Ask again" : "Resend"}
                   </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
-          </div>
+                  {declined ? null : (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={revokeMutation.isPending}
+                      onClick={() => revokeMutation.mutate(invite.id)}
+                    >
+                      Revoke
+                    </Button>
+                  )}
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      </SettingsCard>
 
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Person</TableHead>
-                <TableHead>Role</TableHead>
-                <TableHead className="w-28" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {members.map((member) => {
-                const displayName = member.name ?? member.email ?? member.clerkUserId
-                const isSelf = Boolean(userId) && member.clerkUserId === userId
-                const request = latestRequestByMember.get(member.clerkUserId)
-                return (
-                  <TableRow key={member.id}>
-                    <TableCell>
-                      <div className="flex items-center gap-2.5">
-                        <Avatar size="sm" className="rounded-lg">
-                          <AvatarFallback className="rounded-lg bg-secondary text-xs font-semibold text-secondary-foreground">
-                            {getInitials(displayName)}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div>
-                          <div className="flex items-center gap-1.5 font-medium">
-                            {displayName}
-                            {isSelf ? (
-                              <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                                You
-                              </span>
-                            ) : null}
-                            {request ? (
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                className="size-6 text-muted-foreground hover:text-foreground"
-                                title="View their admin request"
-                                onClick={() => setHistoryTarget(request)}
-                              >
-                                <MessageSquareText className="size-3.5" aria-hidden />
-                                <span className="sr-only">View their admin request</span>
-                              </Button>
-                            ) : null}
-                          </div>
-                          {member.email ? (
-                            <div className="text-xs text-muted-foreground">{member.email}</div>
-                          ) : null}
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      {member.isOwner ? (
-                        <Badge variant="default">Owner</Badge>
-                      ) : (
-                        <Select
-                          value={member.roleId != null ? String(member.roleId) : undefined}
-                          onValueChange={(value) =>
-                            roleChangeMutation.mutate({ memberId: member.id, roleId: Number(value) })
-                          }
-                        >
-                          <SelectTrigger className="w-36">
-                            <SelectValue placeholder="Role" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {roles.map((role) => (
-                              <SelectItem key={role.id} value={String(role.id)}>
-                                {role.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {!member.isOwner ? (
-                        <div className="flex justify-end gap-1">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            disabled={transferMutation.isPending}
-                            onClick={() => setTransferTarget(member)}
-                          >
-                            Make owner
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            disabled={removeMutation.isPending}
-                            onClick={() => setRemoveTarget(member)}
-                          >
-                            Remove
-                          </Button>
-                        </div>
-                      ) : null}
-                    </TableCell>
-                  </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
+      <SettingsCard
+        split
+        title="Organization"
+        description="The name shown on campaigns and invites. Only admins can change it."
+        footer={
+          canRenameOrg ? (
+            <Button
+              size="sm"
+              disabled={
+                renameMutation.isPending ||
+                !displayName.trim() ||
+                displayName.trim() === (orgQuery.data?.name ?? "")
+              }
+              loading={renameMutation.isPending}
+              onClick={() => renameMutation.mutate(displayName.trim())}
+            >
+              Save name
+            </Button>
+          ) : null
+        }
+      >
+        <div className="max-w-md space-y-1.5">
+          <Label htmlFor="org-name">Organization name</Label>
+          <Input
+            id="org-name"
+            value={displayName}
+            onChange={(e) => setOrgName(e.target.value)}
+            placeholder="Acme Media"
+            disabled={!canRenameOrg}
+          />
+        </div>
+      </SettingsCard>
 
-          {invitations.length > 0 ? (
-            <div className="space-y-2 pt-2">
-              <h3 className="text-sm font-medium">Invitations</h3>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Invite</TableHead>
-                    <TableHead className="w-28" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {invitations.map((invite) => {
-                    const declined = invite.status === "declined"
-                    return (
-                      <TableRow key={invite.id}>
-                        <TableCell>
-                          <div className="flex items-center gap-2">
-                            {invite.email}
-                            {declined ? <Badge variant="outline">Declined</Badge> : null}
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            {invite.roleName ?? "Member"}
-                            {declined
-                              ? " · they turned this down"
-                              : ` · expires ${new Date(invite.expiresAt).toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Nairobi" })}`}
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              disabled={invite.roleId == null || resendMutation.isPending}
-                              onClick={() =>
-                                invite.roleId != null &&
-                                resendMutation.mutate({ email: invite.email, roleId: invite.roleId })
-                              }
-                            >
-                              {declined ? "Ask again" : "Resend"}
-                            </Button>
-                            {declined ? null : (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                disabled={revokeMutation.isPending}
-                                onClick={() => revokeMutation.mutate(invite.id)}
-                              >
-                                Revoke
-                              </Button>
-                            )}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    )
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-          ) : null}
-        </CardContent>
-      </Card>
+      <OrgBillingCard org={orgQuery.data} />
 
       <AlertDialog open={removeTarget !== null} onOpenChange={() => setRemoveTarget(null)}>
         <AlertDialogContent>

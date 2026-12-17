@@ -50,6 +50,8 @@ export function SupportClient({
   // Signed in: start from the account's name and email, as customer-web does.
   const [name, setName] = useState(user?.fullName ?? "")
   const [email, setEmail] = useState(user?.primaryEmailAddress?.emailAddress ?? "")
+  // Signed in, we already know who they are: no name or email fields.
+  const accountEmail = session.status === "authenticated" ? user?.primaryEmailAddress?.emailAddress : undefined
   const [category, setCategory] = useState<Category>(
     SUPPORT_CATEGORIES.find((c) => c.value === initialCategory)?.value ?? "driver",
   )
@@ -116,11 +118,10 @@ export function SupportClient({
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (submitting || session.status === "loading") return
-    // Clerk may load after the first render, leaving the fields empty.
-    const contactName = name.trim() || user?.fullName?.trim() || ""
-    const contactEmail = email.trim() || user?.primaryEmailAddress?.emailAddress || ""
+    const contactName = accountEmail ? user?.fullName?.trim() || accountEmail.split("@")[0]! : name.trim()
+    const contactEmail = accountEmail ?? email.trim()
     if (!contactName || !contactEmail || !subject.trim() || !message.trim()) {
-      toast.error("Fill in your name, email, subject, and message.")
+      toast.error(accountEmail ? "Fill in the subject and message." : "Fill in your name, email, subject, and message.")
       return
     }
     createCaseMutation.mutate({
@@ -148,36 +149,38 @@ export function SupportClient({
           <CardHeader>
             <CardTitle>New request</CardTitle>
             <CardDescription>
-              We&apos;ll email you at the address below when the team replies.
+              We&apos;ll email {accountEmail ?? "you at the address below"} when the team replies.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <form className="flex flex-col gap-5" onSubmit={handleSubmit}>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="support-name">Your name</Label>
-                  <Input
-                    id="support-name"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder={user?.fullName ?? "Jane Doe"}
-                  />
+              {accountEmail ? null : (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="support-name">Your name</Label>
+                    <Input
+                      id="support-name"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder={user?.fullName ?? "Jane Doe"}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="support-email">Email</Label>
+                    <Input
+                      id="support-email"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder={user?.primaryEmailAddress?.emailAddress ?? "you@example.com"}
+                    />
+                  </div>
                 </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="support-email">Email</Label>
-                  <Input
-                    id="support-email"
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder={user?.primaryEmailAddress?.emailAddress ?? "you@example.com"}
-                  />
-                </div>
-              </div>
+              )}
 
               <fieldset className="flex flex-col gap-1.5">
                 <legend className="mb-0.5 text-sm font-medium text-foreground">Category</legend>
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                   {SUPPORT_CATEGORIES.map(({ value, label, icon: Icon }) => {
                     const active = category === value
                     return (

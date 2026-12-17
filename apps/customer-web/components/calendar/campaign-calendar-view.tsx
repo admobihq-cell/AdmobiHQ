@@ -124,7 +124,7 @@ export function CampaignCalendarView() {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-card px-4 py-3 ring-1 ring-foreground/10">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-card px-4 py-3 ring-1 ring-foreground/10">
         <div className="flex items-center gap-3">
           <Wallet className="size-5 shrink-0 text-muted-foreground" aria-hidden />
           <div>
@@ -181,7 +181,7 @@ export function CampaignCalendarView() {
               ) : null}
             </div>
             {selectedFlights.length === 0 ? (
-              <p className="rounded-xl border border-dashed bg-muted/20 px-4 py-6 text-sm text-muted-foreground">
+              <p className="rounded-lg border border-dashed bg-muted/20 px-4 py-6 text-sm text-muted-foreground">
                 No flights on this day. Plan a new one, or schedule an unscheduled campaign below.
               </p>
             ) : (
@@ -219,7 +219,7 @@ export function CampaignCalendarView() {
                 {unscheduled.map((campaign) => (
                   <li
                     key={campaign.id}
-                    className="flex flex-col gap-2 rounded-xl bg-card p-3 ring-1 ring-foreground/10"
+                    className="flex flex-col gap-2 rounded-lg bg-card p-3 ring-1 ring-foreground/10"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <Link
@@ -279,7 +279,7 @@ function FlightRow({ campaign }: { campaign: CampaignDto }) {
     <li>
       <Link
         href={`/campaigns/${campaign.id}`}
-        className="flex flex-col gap-2 rounded-xl bg-card p-3 ring-1 ring-foreground/10 transition-colors hover:bg-muted/20"
+        className="flex flex-col gap-2 rounded-lg bg-card p-3 ring-1 ring-foreground/10 transition-colors hover:bg-muted/20"
       >
         <div className="flex items-start justify-between gap-2">
           <p className="text-sm font-medium leading-snug">{campaign.name}</p>

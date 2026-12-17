@@ -5,7 +5,7 @@ const tintByIndex = ["bg-primary/[0.025]", "bg-primary/[0.065]", "bg-primary/[0.
 export function ZoneReferenceTable() {
   return (
     <div className="space-y-4">
-      <ol className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+      <ol className="divide-y divide-border overflow-hidden rounded-lg border border-border">
         {zoneTiers.map((zone, i) => (
           <li
             key={zone.id}
@@ -34,7 +34,7 @@ export function ZoneReferenceTable() {
         ))}
       </ol>
 
-      <div className="flex flex-col gap-4 rounded-xl border border-dashed border-border px-5 py-5 sm:flex-row sm:items-center sm:gap-8 sm:px-7 sm:py-6">
+      <div className="flex flex-col gap-4 rounded-lg border border-dashed border-border px-5 py-5 sm:flex-row sm:items-center sm:gap-8 sm:px-7 sm:py-6">
         <div className="shrink-0 sm:w-20">
           <span className="text-foreground font-mono text-2xl font-semibold tabular-nums sm:text-3xl">
             {allScreensFlatMultiplier.toFixed(1)}x

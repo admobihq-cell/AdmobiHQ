@@ -26,7 +26,7 @@ export function SheetMotion() {
     >
       <div className="flex flex-col gap-10">
         <Block label="Easing">
-          <div className="rounded-xl border border-border p-4">
+          <div className="rounded-lg border border-border p-4">
             <Spec name="--ease-out-strong" value="cubic-bezier(0.16, 1, 0.3, 1)" />
             <p className="mt-2 px-1.5 text-sm text-muted-foreground">
               A strong ease-out — fast start, long settle. Drives fade-rise
@@ -40,7 +40,7 @@ export function SheetMotion() {
             threshold={0.4}
             className="grid grid-cols-1 gap-3 sm:grid-cols-3"
           >
-            <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-border p-6">
+            <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-border p-6">
               <svg width="72" height="50" viewBox="0 0 40 28" aria-hidden>
                 <path
                   d={ROUTE_PATH}
@@ -58,7 +58,7 @@ export function SheetMotion() {
               </span>
             </div>
 
-            <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-border p-6">
+            <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-border p-6">
               <div
                 className="anim-rise rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
                 style={{ ["--rise-delay" as string]: "150ms" }}
@@ -70,7 +70,7 @@ export function SheetMotion() {
               </span>
             </div>
 
-            <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-border p-6">
+            <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-border p-6">
               <span className="relative flex size-4 items-center justify-center">
                 <span className="anim-pulse absolute size-4 rounded-full bg-primary" />
                 <span className="relative size-2 rounded-full bg-primary" />

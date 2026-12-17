@@ -83,7 +83,7 @@ export function BikeSimulator() {
 
   return (
     <div className="grid gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-10 lg:items-start">
-      <div className="rounded-xl border border-border bg-card p-6 sm:p-8">
+      <div className="rounded-lg border border-border bg-card p-6 sm:p-8">
         <div className="space-y-8">
           <div className="grid gap-6 sm:grid-cols-2">
             <NumberStepper
@@ -186,7 +186,7 @@ export function BikeSimulator() {
       <div className="lg:sticky lg:top-24">
         <div
           aria-live="polite"
-          className="overflow-hidden rounded-xl border border-border bg-background shadow-[0_1px_2px_rgb(0_0_0_/_0.04),0_16px_32px_-18px_rgb(0_0_0_/_0.35)]"
+          className="overflow-hidden rounded-lg border border-border bg-background shadow-[0_1px_2px_rgb(0_0_0_/_0.04),0_16px_32px_-18px_rgb(0_0_0_/_0.35)]"
         >
           <div className="px-6 pt-6 sm:px-7 sm:pt-7">
             <p className="text-muted-foreground font-mono text-[0.65rem] uppercase tracking-[0.2em]">

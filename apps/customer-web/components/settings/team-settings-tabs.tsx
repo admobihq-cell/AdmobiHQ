@@ -22,7 +22,7 @@ export function TeamSettingsTabs() {
   if (tabs.length < 2) return null
 
   return (
-    <div className="inline-flex w-fit gap-1 rounded-lg bg-muted p-1">
+    <div className="flex gap-6 border-b">
       {tabs.map((tab) => {
         const isActive = pathname === tab.href
         return (
@@ -30,10 +30,10 @@ export function TeamSettingsTabs() {
             key={tab.href}
             href={tab.href}
             className={cn(
-              "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+              "-mb-px border-b-2 pb-2.5 text-sm font-medium transition-colors",
               isActive
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground",
             )}
           >
             {tab.label}

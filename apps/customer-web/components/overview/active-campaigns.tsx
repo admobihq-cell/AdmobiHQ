@@ -29,7 +29,7 @@ export function ActiveCampaigns({
 
   if (live.length === 0) {
     return (
-      <p className="rounded-xl border border-dashed bg-muted/20 px-6 py-10 text-center text-sm text-muted-foreground">
+      <p className="rounded-lg border border-dashed bg-muted/20 px-6 py-10 text-center text-sm text-muted-foreground">
         No campaigns are live right now.
       </p>
     )

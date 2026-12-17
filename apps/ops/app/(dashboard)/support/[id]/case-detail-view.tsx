@@ -122,7 +122,7 @@ export function CaseDetailView({ caseId }: { caseId: number }) {
 
   if (!data) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-dashed bg-muted/20 px-6 py-20 text-center">
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-dashed bg-muted/20 px-6 py-20 text-center">
         <LifeBuoy className="size-8 text-muted-foreground" aria-hidden />
         <p className="text-sm font-medium">Case not found</p>
         <p className="max-w-sm text-sm text-muted-foreground">
@@ -154,6 +154,23 @@ export function CaseDetailView({ caseId }: { caseId: number }) {
           <p className="truncate text-sm text-muted-foreground">
             Case #{data.id} · {data.contact_name} · Opened {formatDate(data.created_at)}
           </p>
+          {data.related ? (
+            <p className="text-sm">
+              About{" "}
+              <Link
+                href={
+                  data.related.type === "campaign"
+                    ? `/campaigns/${data.related.id}`
+                    : data.related.type === "billing_document"
+                      ? `/finances/documents/${data.related.id}`
+                      : "/finances"
+                }
+                className="font-medium text-primary hover:underline"
+              >
+                {data.related.label}
+              </Link>
+            </p>
+          ) : null}
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <Badge variant="outline" className="gap-1">
@@ -207,7 +224,7 @@ export function CaseDetailView({ caseId }: { caseId: number }) {
                     >
                       <div
                         className={cn(
-                          "rounded-2xl px-3.5 py-2 text-sm leading-relaxed whitespace-pre-line",
+                          "rounded-lg px-3.5 py-2 text-sm leading-relaxed whitespace-pre-line",
                           message.internal_note
                             ? "flex items-start gap-1.5 rounded-br-sm border border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200"
                             : isCustomer

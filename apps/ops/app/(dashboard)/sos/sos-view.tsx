@@ -392,7 +392,7 @@ export function SosView() {
 
       {fetchError ? <ApiErrorBanner message={fetchError} onRetry={() => void refresh()} /> : null}
 
-      <div className="overflow-hidden rounded-xl border bg-card shadow-none">
+      <div className="overflow-hidden rounded-lg border bg-card shadow-none">
         {loading && !data ? (
           <div className="flex h-32 items-center justify-center">
             <Loader2 className="size-5 animate-spin text-muted-foreground" />

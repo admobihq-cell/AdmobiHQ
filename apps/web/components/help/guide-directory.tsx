@@ -37,7 +37,7 @@ export function GuideRow({ href, title, text, icon: Icon }: GuideRowProps) {
   return (
     <Link
       href={href}
-      className="group hover:bg-muted/70 focus-visible:ring-ring -mx-3 flex items-center gap-4 rounded-2xl px-3 py-4 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+      className="group hover:bg-muted/70 focus-visible:ring-ring -mx-3 flex items-center gap-4 rounded-lg px-3 py-4 transition-colors focus-visible:ring-2 focus-visible:outline-none"
     >
       {Icon ? (
         <span className="bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground flex size-11 shrink-0 items-center justify-center rounded-xl transition-colors">

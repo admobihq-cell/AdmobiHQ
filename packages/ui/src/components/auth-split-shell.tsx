@@ -42,7 +42,7 @@ export function AuthSplitShell({
       )}
     >
       <div className="mx-auto grid min-h-screen w-full lg:h-[calc(100vh-2.5rem)] lg:max-h-[880px] lg:min-h-0 lg:max-w-[1480px] lg:grid-cols-2 lg:gap-4 xl:h-[calc(100vh-3rem)] xl:max-h-[920px] 2xl:max-w-[1680px]">
-        <div className="relative hidden overflow-hidden lg:block lg:rounded-4xl">
+        <div className="relative hidden overflow-hidden lg:block lg:rounded-lg">
           <img
             src={photoSrc}
             alt={photoAlt}
@@ -61,7 +61,7 @@ export function AuthSplitShell({
           </div>
         </div>
 
-        <div className="flex flex-col bg-background px-6 py-10 sm:px-10 sm:py-12 lg:rounded-4xl lg:bg-gradient-to-br lg:from-background lg:to-accent/60 lg:px-12 lg:py-14">
+        <div className="flex flex-col bg-background px-6 py-10 sm:px-10 sm:py-12 lg:rounded-lg lg:bg-gradient-to-br lg:from-background lg:to-accent/60 lg:px-12 lg:py-14">
           <Logo />
           <div className="flex flex-1 items-center py-10 lg:py-0">
             <div className={cn("mx-auto w-full", formClassName)}>{children}</div>

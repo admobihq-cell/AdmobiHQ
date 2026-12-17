@@ -642,7 +642,7 @@ export function CampaignWizard({
 
       {stepIndex === 3 && campaign ? (
         <StepPanel>
-          <dl className="rounded-xl border bg-card p-4 text-sm">
+          <dl className="rounded-lg border bg-card p-4 text-sm">
             {[
               ["Campaign", name.trim() || campaign.name],
               ["Markets", market || campaign.market || "—"],

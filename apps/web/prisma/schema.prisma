@@ -316,7 +316,11 @@ model SupportCase {
   anonymous_device_id  String?
   access_token_hash    String         @unique
   channel              String // "web" | "customer-web" | "customer-mobile"
-  category             String         @default("general") // billing, campaign, technical, driver, general
+  category             String         @default("general") // billing, campaign, technical, driver, general, privacy, other
+  // What the case is about, when the advertiser tagged it. related_type: campaign, payment, invoice, billing_document
+  related_type         String?
+  related_id           Int?
+  related_label        String?
   subject              String
   status               String         @default("open") // open, pending, resolved, closed
   priority             String         @default("normal") // low, normal, high, urgent

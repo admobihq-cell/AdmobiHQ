@@ -202,7 +202,7 @@ function ViewModeToggle({
 
 function CampaignsTableSkeleton({ rows = 5 }: { rows?: number }) {
   return (
-    <div className="overflow-hidden rounded-xl border bg-card shadow-none">
+    <div className="overflow-hidden rounded-lg border bg-card shadow-none">
       <div className="divide-y">
         {Array.from({ length: rows }).map((_, i) => (
           <div key={i} className="flex items-center gap-4 px-4 py-3.5">
@@ -229,7 +229,7 @@ function CampaignsTable({
   reports: Map<number, ReportCampaignRowDto> | null
 }) {
   return (
-    <div className="overflow-hidden rounded-xl border bg-card shadow-none">
+    <div className="overflow-hidden rounded-lg border bg-card shadow-none">
       <Table>
         <TableHeader>
           <TableRow>
@@ -430,7 +430,7 @@ export function CampaignsView() {
           <CardGridSkeleton count={4} />
         )
       ) : visible.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed bg-muted/20 px-6 py-16 text-center">
+        <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed bg-muted/20 px-6 py-16 text-center">
           <p className="text-sm font-medium">
             {campaigns.length === 0 ? "No campaigns yet" : `Nothing matches "${filter}"`}
           </p>

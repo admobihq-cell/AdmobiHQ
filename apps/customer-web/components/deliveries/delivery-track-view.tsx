@@ -156,7 +156,7 @@ export function DeliveryTrackView({ id }: { id: string }) {
                   >
                     <div
                       className={cn(
-                        "max-w-[85%] rounded-2xl px-3 py-2 text-sm",
+                        "max-w-[85%] rounded-lg px-3 py-2 text-sm",
                         note.fromCustomer
                           ? "rounded-br-sm bg-primary text-primary-foreground"
                           : "rounded-bl-sm bg-muted",
@@ -190,7 +190,7 @@ export function DeliveryTrackView({ id }: { id: string }) {
         </div>
 
         <div className="space-y-6">
-          <div className="relative h-[360px] overflow-hidden rounded-xl border bg-muted/30">
+          <div className="relative h-[360px] overflow-hidden rounded-lg border bg-muted/30">
             <Map
               center={truckLng && truckLat ? [truckLng, truckLat] : undefined}
               zoom={13.2}

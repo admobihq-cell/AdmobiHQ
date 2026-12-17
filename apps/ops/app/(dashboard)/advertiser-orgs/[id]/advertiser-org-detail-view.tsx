@@ -138,7 +138,7 @@ export function AdvertiserOrgDetailView({ orgId }: { orgId: number }) {
   const data = query.data
   if (!data) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-dashed bg-muted/20 px-6 py-20 text-center">
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-dashed bg-muted/20 px-6 py-20 text-center">
         <Building2 className="size-8 text-muted-foreground" aria-hidden />
         <p className="text-sm font-medium">Organization not found</p>
         <p className="max-w-sm text-sm text-muted-foreground">

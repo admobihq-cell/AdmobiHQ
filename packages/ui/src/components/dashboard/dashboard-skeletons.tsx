@@ -76,7 +76,7 @@ export function KpiStripSkeleton({
     return (
       <div className={cn("grid grid-cols-1 gap-3", KPI_COLUMNS[columns], className)}>
         {Array.from({ length: cells }, (_, i) => (
-          <div key={i} className="flex flex-col gap-3 rounded-2xl bg-muted/60 p-4">
+          <div key={i} className="flex flex-col gap-3 rounded-lg bg-muted/60 p-4">
             <Skeleton className="size-9 rounded-xl" />
             <div>
               <Skeleton className="my-[3px] h-3.5 w-24" />

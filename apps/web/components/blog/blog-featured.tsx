@@ -33,7 +33,7 @@ export function BlogFeatured({ post }: BlogFeaturedProps) {
       href={`/blog/${post.slug}`}
       className="group grid items-center gap-8 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-14"
     >
-      <div className="relative aspect-[16/10] overflow-hidden rounded-2xl bg-muted">
+      <div className="relative aspect-[16/10] overflow-hidden rounded-lg bg-muted">
         {imageUrl ? (
           <ResilientImage
             src={imageUrl}

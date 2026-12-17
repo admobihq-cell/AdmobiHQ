@@ -51,6 +51,7 @@ const exportColumns: ExportColumn<AuditEventDto>[] = [
 const columns: ColumnDef<AuditEventDto, any>[] = [
   {
     accessorKey: "created_at",
+    meta: { className: "w-36 whitespace-normal" },
     header: ({ column }) => (
       <DataTableSortHeader
         label="When"
@@ -59,14 +60,13 @@ const columns: ColumnDef<AuditEventDto, any>[] = [
       />
     ),
     cell: ({ row }) => (
-      <span className="whitespace-nowrap text-muted-foreground">
-        {formatDateTime(row.original.created_at)}
-      </span>
+      <span className="text-muted-foreground">{formatDateTime(row.original.created_at)}</span>
     ),
   },
   {
     id: "actor",
     header: "Actor",
+    meta: { className: "w-[28%] whitespace-normal break-words" },
     cell: ({ row }) => (
       <div className="flex flex-col gap-0.5">
         <span className="text-sm font-medium">
@@ -84,29 +84,27 @@ const columns: ColumnDef<AuditEventDto, any>[] = [
     ),
   },
   {
-    id: "action",
-    header: "Action",
-    cell: ({ row }) => <Badge variant="secondary">{formatLabel(row.original.action)}</Badge>,
-  },
-  {
-    id: "entity",
-    header: "Entity",
+    id: "change",
+    header: "Change",
+    meta: { className: "w-44 whitespace-normal break-words" },
     cell: ({ row }) => (
-      <span className="whitespace-nowrap">
-        {formatLabel(row.original.entity_type)}
-        {row.original.entity_id ? (
-          <span className="text-muted-foreground"> #{row.original.entity_id}</span>
-        ) : null}
-      </span>
+      <div className="flex flex-col items-start gap-1">
+        <Badge variant="secondary">{formatLabel(row.original.action)}</Badge>
+        <span className="text-xs">
+          {formatLabel(row.original.entity_type)}
+          {row.original.entity_id ? (
+            <span className="text-muted-foreground"> #{row.original.entity_id}</span>
+          ) : null}
+        </span>
+      </div>
     ),
   },
   {
     id: "summary",
     header: "Summary",
+    meta: { className: "whitespace-normal break-words" },
     cell: ({ row }) => (
-      <span className="max-w-md whitespace-normal break-words text-muted-foreground">
-        {truncate(row.original.summary, 100)}
-      </span>
+      <span className="text-muted-foreground">{truncate(row.original.summary, 100)}</span>
     ),
   },
 ]
@@ -224,7 +222,7 @@ export function ActivityView() {
         onClear={selection.clear}
       />
 
-      <div className="overflow-hidden rounded-xl border bg-card shadow-none">
+      <div className="overflow-hidden rounded-lg border bg-card shadow-none">
         {loading && !data ? (
           <div className="flex h-32 items-center justify-center">
             <Loader2 className="size-5 animate-spin text-muted-foreground" />
@@ -239,7 +237,9 @@ export function ActivityView() {
           </div>
         ) : (
           <DataTable
-            columns={[selection.selectColumn, ...columns]}
+            columns={[{ ...selection.selectColumn, meta: { className: "w-10" } }, ...columns]}
+            // Fixed layout so long emails and summaries wrap; it only scrolls on phones.
+            tableClassName="min-w-[40rem] table-fixed"
             data={data.items}
             sorting={sorting}
             onSortingChange={setSorting}

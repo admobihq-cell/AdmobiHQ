@@ -7,10 +7,10 @@ import { toast } from "sonner"
 
 import { type AdvertiserOrgDto, orgCan } from "@workspace/ops-contracts"
 import { Button } from "@workspace/ui/components/button"
-import { Card, CardContent } from "@workspace/ui/components/card"
 import { Input } from "@workspace/ui/components/input"
 import { Label } from "@workspace/ui/components/label"
 
+import { SettingsCard } from "@/components/settings/settings-card"
 import { updateOrg } from "@/lib/org-client"
 
 /**
@@ -49,47 +49,46 @@ export function OrgBillingCard({ org }: { org: AdvertiserOrgDto | undefined }) {
     billingEmail.trim() !== (org?.billingEmail ?? "") || taxPin.trim() !== (org?.taxPin ?? "")
 
   return (
-    <Card>
-      <CardContent className="space-y-4 p-6">
-        <div>
-          <h2 className="text-lg font-medium">Billing details</h2>
-          <p className="text-sm text-muted-foreground">
-            Where invoices go, and the KRA PIN they&apos;re issued against.
-          </p>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="billing-email">Billing email</Label>
-            <Input
-              id="billing-email"
-              type="email"
-              value={billingEmail}
-              onChange={(e) => setBillingEmail(e.target.value)}
-              placeholder="finance@company.co.ke"
-              disabled={!canWrite}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="tax-pin">KRA PIN</Label>
-            <Input
-              id="tax-pin"
-              value={taxPin}
-              onChange={(e) => setTaxPin(e.target.value.toUpperCase())}
-              placeholder="P051234567M"
-              disabled={!canWrite}
-            />
-          </div>
-        </div>
-        {canWrite ? (
+    <SettingsCard
+      split
+      title="Billing details"
+      description="Where invoices go, and the KRA PIN they're issued against."
+      footer={
+        canWrite ? (
           <Button
+            size="sm"
             disabled={!dirty || save.isPending}
             loading={save.isPending}
             onClick={() => save.mutate()}
           >
             Save billing details
           </Button>
-        ) : null}
-      </CardContent>
-    </Card>
+        ) : null
+      }
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="billing-email">Billing email</Label>
+          <Input
+            id="billing-email"
+            type="email"
+            value={billingEmail}
+            onChange={(e) => setBillingEmail(e.target.value)}
+            placeholder="finance@company.co.ke"
+            disabled={!canWrite}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="tax-pin">KRA PIN</Label>
+          <Input
+            id="tax-pin"
+            value={taxPin}
+            onChange={(e) => setTaxPin(e.target.value.toUpperCase())}
+            placeholder="P051234567M"
+            disabled={!canWrite}
+          />
+        </div>
+      </div>
+    </SettingsCard>
   )
 }

@@ -69,7 +69,7 @@ export function SheetComponents() {
       <TooltipProvider>
         <div className="flex flex-col gap-10">
           <Block label="Buttons">
-            <div className="divide-y divide-border rounded-xl border border-border">
+            <div className="divide-y divide-border rounded-lg border border-border">
               {BUTTON_VARIANTS.map((variant) => (
                 <div
                   key={variant}
@@ -94,7 +94,7 @@ export function SheetComponents() {
           </Block>
 
           <Block label="Badges">
-            <div className="flex flex-wrap gap-2 rounded-xl border border-border p-4">
+            <div className="flex flex-wrap gap-2 rounded-lg border border-border p-4">
               <Badge>Default</Badge>
               <Badge variant="secondary">Secondary</Badge>
               <Badge variant="outline">Outline</Badge>
@@ -105,7 +105,7 @@ export function SheetComponents() {
           </Block>
 
           <Block label="Form fields">
-            <div className="grid gap-4 rounded-xl border border-border p-4 sm:grid-cols-2">
+            <div className="grid gap-4 rounded-lg border border-border p-4 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="ds-campaign">Campaign name</Label>
                 <Input id="ds-campaign" placeholder="Nairobi launch week" />
@@ -170,7 +170,7 @@ export function SheetComponents() {
           </Block>
 
           <Block label="Overlays">
-            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border p-4">
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-4">
               <Dialog>
                 <DialogTrigger asChild>
                   <Button variant="outline">Open dialog</Button>
@@ -209,7 +209,7 @@ export function SheetComponents() {
           </Block>
 
           <Block label="Avatar">
-            <div className="flex flex-wrap items-center gap-6 rounded-xl border border-border p-4">
+            <div className="flex flex-wrap items-center gap-6 rounded-lg border border-border p-4">
               <div className="flex items-center gap-2">
                 <Avatar size="sm">
                   <AvatarFallback>KE</AvatarFallback>
@@ -238,7 +238,7 @@ export function SheetComponents() {
           </Block>
 
           <Block label="Table">
-            <div className="overflow-hidden rounded-xl border border-border">
+            <div className="overflow-hidden rounded-lg border border-border">
               <Table>
                 <TableHeader>
                   <TableRow>

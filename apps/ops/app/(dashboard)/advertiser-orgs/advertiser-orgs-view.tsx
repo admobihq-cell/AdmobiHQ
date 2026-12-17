@@ -252,7 +252,7 @@ export function AdvertiserOrgsView() {
         onClear={selection.clear}
       />
 
-      <div className="overflow-hidden rounded-xl border bg-card shadow-none">
+      <div className="overflow-hidden rounded-lg border bg-card shadow-none">
         {data.items.length === 0 ? (
           <div className="py-10 text-center text-muted-foreground">
             {loading ? "Loading…" : "No advertiser organizations found."}

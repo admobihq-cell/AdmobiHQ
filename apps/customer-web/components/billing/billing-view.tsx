@@ -161,7 +161,7 @@ export function TopUpDialog({
           </div>
 
           {available !== null ? (
-            <dl className="grid grid-cols-2 gap-3 rounded-xl bg-muted/60 px-4 py-3 text-sm">
+            <dl className="grid grid-cols-2 gap-3 rounded-lg bg-muted/60 px-4 py-3 text-sm">
               <div>
                 <dt className="text-xs text-muted-foreground">Available now</dt>
                 <dd className="mt-0.5 font-medium tabular-nums">{kes(available)}</dd>

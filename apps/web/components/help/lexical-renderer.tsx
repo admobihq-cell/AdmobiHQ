@@ -53,7 +53,7 @@ const converters: JSXConvertersFunction = ({ defaultConverters }) => ({
     const caption = typeof media === "object" && media ? (media.caption ?? null) : null
     return (
       <figure className="not-prose my-8">
-        <div className="bg-muted relative aspect-[16/10] overflow-hidden rounded-xl">
+        <div className="bg-muted relative aspect-[16/10] overflow-hidden rounded-lg">
           <ResilientImage
             src={src}
             alt={getMediaAlt(media)}
@@ -105,7 +105,7 @@ const converters: JSXConvertersFunction = ({ defaultConverters }) => ({
 
 export function LexicalRenderer({ data }: LexicalRendererProps) {
   return (
-    <div className="payload-richtext prose prose-neutral dark:prose-invert max-w-none [&_a]:text-primary [&_a]:underline [&_figure]:my-8 [&_h2]:mt-10 [&_h2]:text-2xl [&_h2]:font-semibold [&_h3]:mt-8 [&_h3]:text-xl [&_h3]:font-semibold [&_img]:rounded-xl [&_li]:text-muted-foreground [&_p]:text-muted-foreground [&_p]:leading-relaxed [&_td_p]:my-0 [&_th_p]:my-0">
+    <div className="payload-richtext prose prose-neutral dark:prose-invert max-w-none [&_a]:text-primary [&_a]:underline [&_figure]:my-8 [&_h2]:mt-10 [&_h2]:text-2xl [&_h2]:font-semibold [&_h3]:mt-8 [&_h3]:text-xl [&_h3]:font-semibold [&_img]:rounded-lg [&_li]:text-muted-foreground [&_p]:text-muted-foreground [&_p]:leading-relaxed [&_td_p]:my-0 [&_th_p]:my-0">
       <RichText data={data} converters={converters} />
     </div>
   )

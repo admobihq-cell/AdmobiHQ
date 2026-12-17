@@ -37,7 +37,7 @@ export function SheetBrand() {
     >
       <div className="flex flex-col gap-10">
         <Block label="Mark & lockup">
-          <div className="flex flex-wrap items-center gap-4 rounded-xl border border-border p-6">
+          <div className="flex flex-wrap items-center gap-4 rounded-lg border border-border p-6">
             <div
               className="flex items-center justify-center rounded-lg px-8 py-6"
               style={{ background: BRAND_OG_DARK }}
@@ -69,7 +69,7 @@ export function SheetBrand() {
         </Block>
 
         <Block label="Geometry">
-          <div className="rounded-xl border border-border p-4">
+          <div className="rounded-lg border border-border p-4">
             <Spec
               name="viewBox"
               value={`0 0 ${ROUTE_SIGNAL_VIEWBOX.width} ${ROUTE_SIGNAL_VIEWBOX.height}`}
@@ -86,7 +86,7 @@ export function SheetBrand() {
         <Block label="Brand constants">
           <div className="grid grid-cols-3 gap-3">
             {BRAND_COLORS.map((c) => (
-              <div key={c.name} className="overflow-hidden rounded-xl border border-border">
+              <div key={c.name} className="overflow-hidden rounded-lg border border-border">
                 <div className="h-14" style={{ background: c.value }} />
                 <div className="border-t border-border p-1">
                   <p className="px-1.5 pt-1 text-sm font-medium text-foreground">
@@ -100,7 +100,7 @@ export function SheetBrand() {
         </Block>
 
         <Block label="Reference board — public/brand/admobi-brand-kit.png">
-          <div className="overflow-hidden rounded-xl border border-border">
+          <div className="overflow-hidden rounded-lg border border-border">
             {/* Plain img, not next/image: a flat 3x3 reference board gets nothing from responsive
                 srcset generation, and it's simpler to guarantee loads than debug the optimizer. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}

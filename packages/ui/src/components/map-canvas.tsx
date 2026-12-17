@@ -78,7 +78,7 @@ export function MapCanvas({
         // ponytail: coupled to that padding value, duplicated in all three
         // app shells today — if a shell's padding ever changes independently,
         // give MapCanvas its own prop instead of guessing here.
-        "relative -m-4 h-[calc(100vh-3rem-2rem)] overflow-hidden md:-m-6 md:h-[calc(100vh-3rem-3rem)] md:rounded-b-xl",
+        "relative -m-4 h-[calc(100vh-3rem-2rem)] overflow-hidden md:-m-6 md:h-[calc(100vh-3rem-3rem)] md:rounded-b-lg",
         className,
       )}
     >
@@ -96,7 +96,7 @@ export function MapCanvas({
 
         <div className="pointer-events-none absolute inset-y-3 left-3 z-10 flex max-w-[calc(100%-1.5rem)] items-start sm:max-w-sm">
           {railOpen ? (
-            <div className="pointer-events-auto flex max-h-full w-80 max-w-full flex-col overflow-hidden rounded-xl border bg-background shadow-sm">
+            <div className="pointer-events-auto flex max-h-full w-80 max-w-full flex-col overflow-hidden rounded-lg border bg-background shadow-sm">
               <div className="flex items-start justify-between gap-2 border-b px-4 py-3.5">
                 <div className="min-w-0 space-y-1">
                   <h1 className="truncate text-lg font-semibold tracking-tight">

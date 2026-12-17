@@ -21,7 +21,7 @@ export function ReviewNote({
         : "border-border bg-muted/40 text-foreground"
 
   return (
-    <div className={cn("flex gap-3 rounded-xl border p-4 text-sm", tone)}>
+    <div className={cn("flex gap-3 rounded-lg border p-4 text-sm", tone)}>
       <MessageSquareWarning className="mt-0.5 size-4 shrink-0" aria-hidden />
       <div className="min-w-0 space-y-1">
         <p className="font-medium">Last review note — {audience} sees this</p>

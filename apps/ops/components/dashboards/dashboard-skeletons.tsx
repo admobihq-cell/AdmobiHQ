@@ -118,7 +118,7 @@ export function OverviewSkeleton() {
     <SkeletonShell label="Loading overview">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {Array.from({ length: 5 }, (_, i) => (
-          <div key={i} className="flex flex-col gap-3 rounded-2xl bg-muted/60 p-4">
+          <div key={i} className="flex flex-col gap-3 rounded-lg bg-muted/60 p-4">
             <Skeleton className="size-9 rounded-xl" />
             <div className="space-y-2">
               <Skeleton className="h-3.5 w-24" />
@@ -319,7 +319,7 @@ export function BillingEditorSkeleton() {
           )}
           {section("totals", fields(4))}
         </div>
-        <div className="rounded-2xl bg-muted/60 p-4 sm:p-6">
+        <div className="rounded-lg bg-muted/60 p-4 sm:p-6">
           <Skeleton className="mb-3 h-3 w-20" />
           <div className="mx-auto aspect-[1/1.414] w-full max-w-[720px] rounded-sm bg-background p-[8%] shadow-xs">
             <div className="flex justify-between">

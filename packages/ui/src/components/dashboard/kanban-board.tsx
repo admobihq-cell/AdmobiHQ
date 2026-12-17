@@ -28,8 +28,8 @@ const DOT: Record<StatusTone, string> = {
 
 // Every column is the same fixed height; its cards scroll inside it, header and footer stay put.
 const HEIGHT = "h-[min(70dvh,720px)] min-h-96"
-const COLUMN = `flex w-[300px] shrink-0 flex-col gap-2 rounded-xl bg-muted/60 p-2 ${HEIGHT}`
-const STRIP = `flex w-12 shrink-0 flex-col items-center gap-3 rounded-xl bg-muted/60 py-3 ${HEIGHT}`
+const COLUMN = `flex w-[300px] shrink-0 flex-col gap-2 rounded-lg bg-muted/60 p-2 ${HEIGHT}`
+const STRIP = `flex w-12 shrink-0 flex-col items-center gap-3 rounded-lg bg-muted/60 py-3 ${HEIGHT}`
 // Scrolls without a visible bar (same treatment as DashboardTabs); trackpad, shift+wheel and
 // keyboard still scroll it.
 const NO_BAR = "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden"

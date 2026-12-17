@@ -135,7 +135,7 @@ export function SosClient() {
                     aria-pressed={selected}
                     onClick={() => setType(value)}
                     className={cn(
-                      "flex aspect-square flex-col items-center justify-center gap-1.5 rounded-xl border p-2 text-center transition sm:aspect-auto sm:h-24",
+                      "flex aspect-square flex-col items-center justify-center gap-1.5 rounded-lg border p-2 text-center transition sm:aspect-auto sm:h-24",
                       "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none",
                       selected
                         ? "border-destructive bg-destructive/10 text-destructive"

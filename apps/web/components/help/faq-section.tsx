@@ -38,7 +38,7 @@ export function FaqSection({ groups }: { groups: HelpGroup[] }) {
   return (
     <section className="pt-14 pb-8 sm:pt-20 sm:pb-10">
       <Container>
-        <div className="bg-muted/70 rounded-3xl px-5 py-8 sm:px-10 sm:py-12">
+        <div className="bg-muted/70 rounded-lg px-5 py-8 sm:px-10 sm:py-12">
           <div className="grid gap-8 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-16">
             <div>
               <h2 className="text-foreground text-2xl font-semibold tracking-tight text-balance sm:text-[1.75rem]">

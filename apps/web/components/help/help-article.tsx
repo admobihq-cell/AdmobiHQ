@@ -30,7 +30,7 @@ const GUIDE_BODY = cn(
   "[&_ol]:list-none [&_ol]:pl-0 [&_ol]:[counter-reset:step]",
   "[&_ol>li]:relative [&_ol>li]:my-5 [&_ol>li]:pl-11 [&_ol>li]:[counter-increment:step]",
   "[&_ol>li]:before:bg-primary [&_ol>li]:before:text-primary-foreground [&_ol>li]:before:absolute [&_ol>li]:before:top-0 [&_ol>li]:before:left-0 [&_ol>li]:before:flex [&_ol>li]:before:size-7 [&_ol>li]:before:items-center [&_ol>li]:before:justify-center [&_ol>li]:before:rounded-full [&_ol>li]:before:font-mono [&_ol>li]:before:text-xs [&_ol>li]:before:font-medium [&_ol>li]:before:content-[counter(step)]",
-  "[&_blockquote]:border-border [&_blockquote]:bg-muted/60 [&_blockquote]:text-muted-foreground [&_blockquote]:my-8 [&_blockquote]:rounded-xl [&_blockquote]:border [&_blockquote]:px-5 [&_blockquote]:py-4 [&_blockquote]:text-[0.95rem] [&_blockquote]:leading-relaxed [&_blockquote]:font-normal [&_blockquote]:not-italic",
+  "[&_blockquote]:border-border [&_blockquote]:bg-muted/60 [&_blockquote]:text-muted-foreground [&_blockquote]:my-8 [&_blockquote]:rounded-lg [&_blockquote]:border [&_blockquote]:px-5 [&_blockquote]:py-4 [&_blockquote]:text-[0.95rem] [&_blockquote]:leading-relaxed [&_blockquote]:font-normal [&_blockquote]:not-italic",
   "[&_strong]:text-foreground",
 )
 
@@ -294,7 +294,7 @@ function PagerLink({
     <Link
       href={`/help/${item.slug}`}
       className={cn(
-        "group border-border hover:border-primary/50 flex flex-col rounded-xl border p-4 transition-colors",
+        "group border-border hover:border-primary/50 flex flex-col rounded-lg border p-4 transition-colors",
         LINK_FOCUS,
         alignEnd && "sm:items-end sm:text-right",
       )}

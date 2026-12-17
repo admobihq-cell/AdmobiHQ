@@ -2,7 +2,7 @@ import { Skeleton } from "@workspace/ui/components/skeleton"
 
 function CardShell({ children, flush = true }: { children: React.ReactNode; flush?: boolean }) {
   return (
-    <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
+    <div className="overflow-hidden rounded-lg bg-card ring-1 ring-foreground/10">
       <div className="px-4 py-4">
         <Skeleton className="h-4 w-28" />
       </div>
@@ -26,7 +26,7 @@ export function SosDetailSkeleton() {
         <Skeleton className="h-5 w-24 rounded-4xl" />
       </div>
 
-      <Skeleton className="h-12 w-full rounded-xl" />
+      <Skeleton className="h-12 w-full rounded-lg" />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex flex-col gap-6">

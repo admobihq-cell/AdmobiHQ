@@ -202,7 +202,7 @@ export function UpcomingChargesCard({ summary }: { summary: FinanceSummaryDto })
                 <li key={charge.campaignId}>
                   <Link
                     href={`/campaigns/${charge.campaignId}`}
-                    className="group flex items-center gap-3 rounded-xl border p-2.5 transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    className="group flex items-center gap-3 rounded-lg border p-2.5 transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                   >
                     <IconTile icon={Megaphone} className="size-10 bg-background" />
                     <span className="min-w-0 flex-1">

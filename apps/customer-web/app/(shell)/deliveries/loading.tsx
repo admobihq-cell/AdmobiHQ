@@ -17,8 +17,8 @@ export default function DeliveriesLoading() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Skeleton className="h-32 rounded-xl" />
-        <Skeleton className="h-32 rounded-xl" />
+        <Skeleton className="h-32 rounded-lg" />
+        <Skeleton className="h-32 rounded-lg" />
       </div>
     </div>
   )

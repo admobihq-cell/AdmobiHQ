@@ -27,7 +27,7 @@ export function LineItemsField() {
         const lineErrors = Array.isArray(errors) ? errors[i] : undefined
         const id = (name: string) => `line-${field.id}-${name}`
         return (
-          <fieldset key={field.id} className="rounded-xl border bg-card p-4">
+          <fieldset key={field.id} className="rounded-lg border bg-card p-4">
             <div className="mb-3 flex items-center justify-between">
               <legend className="text-sm font-medium text-muted-foreground">Item {i + 1}</legend>
               <div className="flex items-center gap-0.5">

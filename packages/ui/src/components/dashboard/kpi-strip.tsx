@@ -55,7 +55,7 @@ export function KpiStrip({
               key={index}
               {...(item.href ? { href: item.href } : {})}
               className={cn(
-                "group @container flex flex-col gap-3 rounded-2xl bg-muted/60 p-4 transition-colors",
+                "group @container flex flex-col gap-3 rounded-lg bg-muted/60 p-4 transition-colors",
                 item.href &&
                   "hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
               )}

@@ -449,7 +449,7 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
         onClear={selection.clear}
       />
 
-      <div className="overflow-hidden rounded-xl border bg-card shadow-none [&_[data-slot=table-container]]:overflow-hidden">
+      <div className="overflow-hidden rounded-lg border bg-card shadow-none [&_[data-slot=table-container]]:overflow-hidden">
         {!data.items.length ? (
           <div className="flex h-32 flex-col items-center justify-center text-center">
             <p className="text-sm font-medium text-foreground">No announcements yet.</p>

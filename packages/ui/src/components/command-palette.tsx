@@ -221,7 +221,7 @@ export function CommandPalette({
           <DialogPrimitive.Content
             aria-label="Search"
             className={cn(
-              "fixed top-[12vh] left-1/2 z-50 w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-xl border border-border/70 bg-popover text-popover-foreground shadow-2xl outline-none",
+              "fixed top-[12vh] left-1/2 z-50 w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-lg border border-border/70 bg-popover text-popover-foreground shadow-2xl outline-none",
               "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-98 data-[state=open]:blur-in-sm data-[state=open]:duration-150",
               "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-98 data-[state=closed]:duration-100",
               "motion-reduce:data-[state=open]:zoom-in-100 motion-reduce:data-[state=open]:blur-in-0 motion-reduce:data-[state=closed]:zoom-out-100"
