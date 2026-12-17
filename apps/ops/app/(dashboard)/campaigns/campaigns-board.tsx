@@ -20,6 +20,7 @@ import { KpiStrip } from "@workspace/ui/components/dashboard/kpi-strip"
 import { ProgressBar } from "@workspace/ui/components/dashboard/progress-bar"
 import { StatusPill, type StatusTone } from "@workspace/ui/components/dashboard/status-pill"
 import { cn } from "@workspace/ui/lib/utils"
+import { StaffEmail } from "@/components/staff-email"
 import { StatusBadge } from "@/components/entity/status-badge"
 import { RequestChangesDialog } from "@/components/review/request-changes-dialog"
 import { formatLabel } from "@/lib/format"
@@ -198,7 +199,7 @@ function BoardCard({
       </div>
       {item.reviewed_at && item.reviewed_by_email ? (
         <p className="truncate border-t pt-2 text-xs text-muted-foreground">
-          {item.status === "approved" ? "Approved" : "Reviewed"} by {item.reviewed_by_email} · {shortDay(item.reviewed_at)}
+          {item.status === "approved" ? "Approved" : "Reviewed"} by <StaffEmail email={item.reviewed_by_email} /> · {shortDay(item.reviewed_at)}
         </p>
       ) : null}
       {stage === "in_review" ? (

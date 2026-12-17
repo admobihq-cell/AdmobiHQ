@@ -3,6 +3,7 @@ import { unstable_cache } from "next/cache"
 import { resolveReportRange, type DailyPoint, type DateRangeKey, type NamedValue } from "@workspace/ops-contracts"
 
 import { getPgPool } from "@/lib/pg"
+import { orgLabelSql } from "@/lib/queries/finance-constants"
 import { OPS_LIVE_TAG } from "@/lib/queries/live-tag"
 
 /**
@@ -77,7 +78,7 @@ export async function querySupport(range: DateRangeKey, includeSafety: boolean):
       [w.start, w.end]
     ),
     rows<{ id: number; subject: string; category: string; priority: string; status: string; org_name: string | null; hours: number }>(
-      `SELECT s.id, s.subject, s.category, s.priority, s.status, o.name AS org_name,
+      `SELECT s.id, s.subject, s.category, s.priority, s.status, ${orgLabelSql("o")} AS org_name,
               (EXTRACT(EPOCH FROM (now() AT TIME ZONE 'UTC' - s.created_at)) / 3600)::float8 AS hours
        FROM support_cases s LEFT JOIN advertiser_orgs o ON o.id = s.org_id
        WHERE s.status IN ${SUPPORT_OPEN} ORDER BY s.created_at ASC LIMIT 20`,

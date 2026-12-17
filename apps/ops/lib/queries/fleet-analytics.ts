@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache"
 
 import {
+  FORMER_LABEL,
   rate,
   resolveReportRange,
   type DailyPoint,
@@ -66,7 +67,9 @@ export async function queryFleet(range: DateRangeKey, includeMoney: boolean): Pr
     ),
     rows<{ n: number }>(`SELECT COUNT(*)::int AS n FROM driver_profiles WHERE status = 'submitted'`, []),
     rows<{ approved: number; rejected: number }>(
-      `SELECT COUNT(*) FILTER (WHERE p.status = 'approved')::int AS approved,
+      // 'deleted' = a driver who deleted their account; the stub is only kept
+      // when they had payouts, so they were approved. History keeps counting them.
+      `SELECT COUNT(*) FILTER (WHERE p.status IN ('approved', 'deleted'))::int AS approved,
               COUNT(*) FILTER (WHERE p.status = 'rejected')::int AS rejected
        FROM driver_profiles p WHERE p.reviewed_at IS NOT NULL AND ${NAIROBI("p.reviewed_at")} BETWEEN $1::date AND $2::date`,
       [w.start, w.end]
@@ -74,7 +77,7 @@ export async function queryFleet(range: DateRangeKey, includeMoney: boolean): Pr
     rows<{ started: number; submitted: number; approved: number }>(
       `SELECT COUNT(*)::int AS started,
               COUNT(*) FILTER (WHERE p.submitted_at IS NOT NULL)::int AS submitted,
-              COUNT(*) FILTER (WHERE p.status = 'approved')::int AS approved
+              COUNT(*) FILTER (WHERE p.status IN ('approved', 'deleted'))::int AS approved
        FROM driver_profiles p WHERE ${profileIn}`,
       [w.start, w.end]
     ),
@@ -163,8 +166,8 @@ export async function queryFleet(range: DateRangeKey, includeMoney: boolean): Pr
       pendingKes: roundTo(num(m.pending), 2),
       failedKes: roundTo(num(m.failed), 2),
     })),
-    topDrivers: top.map((t) => ({ name: t.name ?? "Removed driver", value: roundTo(num(t.total), 2) })),
-    failedPayouts: failed.map((p) => ({ id: p.id, driverName: p.name ?? "Removed driver", amountKes: roundTo(num(p.amount), 2), period: p.period })),
+    topDrivers: top.map((t) => ({ name: t.name ?? FORMER_LABEL.driver, value: roundTo(num(t.total), 2) })),
+    failedPayouts: failed.map((p) => ({ id: p.id, driverName: p.name ?? FORMER_LABEL.driver, amountKes: roundTo(num(p.amount), 2), period: p.period })),
   }
   return dto
 }

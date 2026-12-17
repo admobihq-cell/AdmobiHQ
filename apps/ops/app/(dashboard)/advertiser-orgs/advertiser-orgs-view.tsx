@@ -69,7 +69,10 @@ const columns: ColumnDef<OpsAdvertiserOrgListItemDto, unknown>[] = [
     meta: { cellClassName: "p-0" },
     cell: ({ row }) => {
       const org = row.original
-      const missing = [!org.billingEmail && "No billing email", !org.hasTaxPin && "No KRA PIN"].filter(Boolean)
+      // A deleted org has its billing details cleared on purpose — nothing to chase.
+      const missing = org.deletedAt
+        ? []
+        : [!org.billingEmail && "No billing email", !org.hasTaxPin && "No KRA PIN"].filter(Boolean)
       return (
         <OrgLink id={org.id} className="flex min-w-64 items-center gap-3 px-2 py-2.5">
           <Avatar>

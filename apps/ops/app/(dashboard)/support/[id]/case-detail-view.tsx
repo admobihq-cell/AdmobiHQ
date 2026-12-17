@@ -30,6 +30,7 @@ import { Textarea } from "@workspace/ui/components/textarea"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { CaseDetailSkeleton } from "@/components/support/case-detail-skeleton"
+import { StaffEmail } from "@/components/staff-email"
 import { StatusBadge } from "@/components/entity/status-badge"
 import { SupportCategoryIcon } from "@/components/support/support-category-icon"
 import {
@@ -325,7 +326,7 @@ export function CaseDetailView({ caseId }: { caseId: number }) {
                 {data.assigned_to_email ? (
                   <div className="flex items-center gap-1.5 rounded-md border bg-muted/40 py-1 pr-1 pl-2.5 text-sm">
                     <UserCircle className="size-3.5 shrink-0 text-muted-foreground" />
-                    <span className="min-w-0 flex-1 truncate">{data.assigned_to_email}</span>
+                    <span className="min-w-0 flex-1 truncate"><StaffEmail email={data.assigned_to_email} /></span>
                     <button
                       type="button"
                       onClick={unassign}

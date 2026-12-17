@@ -27,6 +27,7 @@ import { PageHero } from "@/components/ui/page-hero"
 import { BulkBar, FilterSelect, TableToolbar } from "@/components/ui/table-toolbar"
 import { TablePagination } from "@/components/ui/table-pagination"
 import { formatDateTime, truncate } from "@/lib/format"
+import { StaffEmail } from "@/components/staff-email"
 import { useOpsClient } from "@/lib/ops-client"
 import { exportTableRows, type ExportColumn, type ExportFormat } from "@/lib/table-export"
 import { useDebouncedValue } from "@/lib/use-debounced-value"
@@ -68,7 +69,13 @@ const columns: ColumnDef<AuditEventDto, any>[] = [
     header: "Actor",
     cell: ({ row }) => (
       <div className="flex flex-col gap-0.5">
-        <span className="text-sm font-medium">{row.original.actor_email ?? "—"}</span>
+        <span className="text-sm font-medium">
+          {row.original.actor_email && row.original.actor_type === "ops_user" ? (
+            <StaffEmail email={row.original.actor_email} />
+          ) : (
+            (row.original.actor_email ?? "—")
+          )}
+        </span>
         <span className="text-xs text-muted-foreground">
           {formatLabel(row.original.actor_type)}
           {row.original.app ? ` · ${row.original.app}` : ""}

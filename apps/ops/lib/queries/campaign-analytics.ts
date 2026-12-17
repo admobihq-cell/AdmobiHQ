@@ -17,6 +17,7 @@ import {
 } from "@workspace/ops-contracts"
 
 import { getPgPool } from "@/lib/pg"
+import { DELETED_ORG, orgLabelSql } from "@/lib/queries/finance-constants"
 import { OPS_LIVE_TAG } from "@/lib/queries/live-tag"
 
 /**
@@ -114,7 +115,7 @@ export async function queryPipeline(range: DateRangeKey, includeMoney: boolean):
       [w.start, w.end]
     ),
     rows<{ id: number; name: string; org_name: string | null; submitted_at: Date; hours: number; budget: number | null }>(
-      `SELECT c.id, c.name, o.name AS org_name, c.submitted_at,
+      `SELECT c.id, c.name, ${orgLabelSql("o")} AS org_name, c.submitted_at,
               (EXTRACT(EPOCH FROM (now() AT TIME ZONE 'UTC' - c.submitted_at)) / 3600)::float8 AS hours,
               ${includeMoney ? "c.budget_kes::float8" : "NULL::float8"} AS budget
        FROM campaigns c LEFT JOIN advertiser_orgs o ON o.id = c.org_id
@@ -160,7 +161,7 @@ export async function queryPipeline(range: DateRangeKey, includeMoney: boolean):
     queue: queue.map((q) => ({
       id: q.id,
       name: q.name,
-      orgName: q.org_name ?? "Deleted organization",
+      orgName: q.org_name ?? DELETED_ORG,
       submittedAt: new Date(q.submitted_at).toISOString(),
       waitingHours: roundTo(num(q.hours)),
       budgetKes: includeMoney ? nullable(q.budget) : null,
@@ -237,7 +238,7 @@ export async function queryDelivery(range: DateRangeKey): Promise<DeliveryDto> {
       status: string; starts_on: string | null; ends_on: string | null; has_creative: boolean
       life_sched: number; life_net: number; likely: number | null
     }>(
-      `SELECT c.id, c.name, c.org_id, o.name AS org_name, COALESCE(c.contact_name, c.contact_email) AS contact, c.market, c.status,
+      `SELECT c.id, c.name, c.org_id, ${orgLabelSql("o")} AS org_name, COALESCE(c.contact_name, c.contact_email) AS contact, c.market, c.status,
               c.starts_on::text AS starts_on, c.ends_on::text AS ends_on,
               EXISTS (SELECT 1 FROM campaign_creatives cc WHERE cc.campaign_id = c.id) AS has_creative,
               COALESCE(l.sched, 0)::float8 AS life_sched, COALESCE(l.net, 0)::float8 AS life_net, r.likely::float8 AS likely
@@ -272,7 +273,7 @@ export async function queryDelivery(range: DateRangeKey): Promise<DeliveryDto> {
         id: c.id,
         name: c.name,
         orgId: c.org_id,
-        orgName: c.org_name ?? "Deleted organization",
+        orgName: c.org_name ?? DELETED_ORG,
         contact: c.contact,
         market: c.market,
         phase: phaseOf(c),
@@ -324,7 +325,7 @@ export async function queryInventory(range: DateRangeKey, includeMoney: boolean)
       [w.start, w.end]
     ),
     rows<{ id: number; name: string; org_name: string | null; ends_on: string; days_left: number; sched: number; net: number }>(
-      `SELECT c.id, c.name, o.name AS org_name, c.ends_on::text AS ends_on, (c.ends_on - $1::date)::int AS days_left,
+      `SELECT c.id, c.name, ${orgLabelSql("o")} AS org_name, c.ends_on::text AS ends_on, (c.ends_on - $1::date)::int AS days_left,
               COALESCE(l.sched, 0)::float8 AS sched, COALESCE(l.net, 0)::float8 AS net
        FROM campaigns c LEFT JOIN advertiser_orgs o ON o.id = c.org_id
        LEFT JOIN (SELECT campaign_id, SUM(plays_scheduled) AS sched, SUM(plays_delivered - plays_over) AS net
@@ -347,7 +348,7 @@ export async function queryInventory(range: DateRangeKey, includeMoney: boolean)
     endingSoon: ending.map((e) => ({
       id: e.id,
       name: e.name,
-      orgName: e.org_name ?? "Deleted organization",
+      orgName: e.org_name ?? DELETED_ORG,
       endsOn: e.ends_on,
       daysLeft: num(e.days_left),
       deliveryRate: rate(num(e.net), num(e.sched) || null),
