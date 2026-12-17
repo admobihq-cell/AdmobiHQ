@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useAuth } from "@clerk/nextjs"
+import { useAuth, useUser } from "@clerk/nextjs"
 import Link from "next/link"
-import { ChevronRight, Inbox } from "lucide-react"
+import { ChevronRight, Database, Inbox } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@workspace/ui/components/button"
@@ -31,17 +31,29 @@ import {
 } from "@/lib/support-client"
 import { CategoryIcon, SUPPORT_CATEGORIES } from "@/lib/support-categories"
 
-export function SupportClient() {
+type Category = (typeof SUPPORT_CATEGORIES)[number]["value"]
+
+/** `initialCategory` / `initialSubject` come from the URL, so links such as
+ * "Request data deletion" open the form already filled in. */
+export function SupportClient({
+  initialCategory,
+  initialSubject,
+}: {
+  initialCategory?: string
+  initialSubject?: string
+} = {}) {
   const session = useDriverSession()
   const { getToken } = useAuth()
+  const { user } = useUser()
   const queryClient = useQueryClient()
 
-  const [name, setName] = useState("")
-  const [email, setEmail] = useState("")
-  const [category, setCategory] = useState<(typeof SUPPORT_CATEGORIES)[number]["value"]>(
-    "driver",
+  // Signed in: start from the account's name and email, as customer-web does.
+  const [name, setName] = useState(user?.fullName ?? "")
+  const [email, setEmail] = useState(user?.primaryEmailAddress?.emailAddress ?? "")
+  const [category, setCategory] = useState<Category>(
+    SUPPORT_CATEGORIES.find((c) => c.value === initialCategory)?.value ?? "driver",
   )
-  const [subject, setSubject] = useState("")
+  const [subject, setSubject] = useState(initialSubject?.slice(0, 200) ?? "")
   const [message, setMessage] = useState("")
 
   // getStoredIdentity() guards its own localStorage access for SSR/private
@@ -103,14 +115,17 @@ export function SupportClient() {
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (submitting || session.status !== "anonymous") return
-    if (!name.trim() || !email.trim() || !subject.trim() || !message.trim()) {
+    if (submitting || session.status === "loading") return
+    // Clerk may load after the first render, leaving the fields empty.
+    const contactName = name.trim() || user?.fullName?.trim() || ""
+    const contactEmail = email.trim() || user?.primaryEmailAddress?.emailAddress || ""
+    if (!contactName || !contactEmail || !subject.trim() || !message.trim()) {
       toast.error("Fill in your name, email, subject, and message.")
       return
     }
     createCaseMutation.mutate({
-      contact_name: name.trim(),
-      contact_email: email.trim(),
+      contact_name: contactName,
+      contact_email: contactEmail,
       anonymous_device_id: session.deviceId,
       category,
       subject: subject.trim(),
@@ -145,7 +160,7 @@ export function SupportClient() {
                     id="support-name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Jane Doe"
+                    placeholder={user?.fullName ?? "Jane Doe"}
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
@@ -155,14 +170,14 @@ export function SupportClient() {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
+                    placeholder={user?.primaryEmailAddress?.emailAddress ?? "you@example.com"}
                   />
                 </div>
               </div>
 
               <fieldset className="flex flex-col gap-1.5">
                 <legend className="mb-0.5 text-sm font-medium text-foreground">Category</legend>
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
                   {SUPPORT_CATEGORIES.map(({ value, label, icon: Icon }) => {
                     const active = category === value
                     return (
@@ -251,6 +266,36 @@ export function SupportClient() {
               ))}
             </div>
           )}
+
+          <div className="mt-3 flex flex-col gap-3 rounded-lg border bg-card p-4">
+            <div className="flex items-center gap-2">
+              <Database className="size-4 text-primary" aria-hidden />
+              <h2 className="text-sm font-medium">Your data</h2>
+            </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Download what we hold about you, or ask us to delete it. You can also delete your
+              account yourself in Profile &amp; sign-in.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild size="sm" variant="outline">
+                <Link href="/settings/data">Download your data</Link>
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setCategory("privacy")
+                  setSubject("Data deletion request")
+                  if (!message.trim()) {
+                    setMessage("Please delete the personal data Admobi holds about me.")
+                  }
+                  document.getElementById("support-subject")?.focus()
+                }}
+              >
+                Request data deletion
+              </Button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

@@ -1,5 +1,6 @@
 import {
   Car,
+  Lock,
   Megaphone,
   MessageCircle,
   Wallet,
@@ -8,7 +9,7 @@ import {
 } from "lucide-react"
 
 export const SUPPORT_CATEGORIES: {
-  value: "general" | "billing" | "campaign" | "technical" | "driver"
+  value: "general" | "billing" | "campaign" | "technical" | "driver" | "privacy"
   label: string
   icon: LucideIcon
 }[] = [
@@ -17,6 +18,7 @@ export const SUPPORT_CATEGORIES: {
   { value: "billing", label: "Payouts", icon: Wallet },
   { value: "campaign", label: "Campaign", icon: Megaphone },
   { value: "general", label: "General", icon: MessageCircle },
+  { value: "privacy", label: "Privacy", icon: Lock },
 ]
 
 export function getCategoryLabel(value: string): string {
@@ -34,6 +36,8 @@ export function CategoryIcon({ value, className }: { value: string; className?: 
       return <Wrench className={className} aria-hidden />
     case "driver":
       return <Car className={className} aria-hidden />
+    case "privacy":
+      return <Lock className={className} aria-hidden />
     default:
       return <MessageCircle className={className} aria-hidden />
   }

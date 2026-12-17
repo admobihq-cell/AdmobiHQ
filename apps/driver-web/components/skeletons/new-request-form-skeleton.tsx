@@ -20,8 +20,8 @@ export function NewRequestFormSkeleton() {
             <Skeleton className="h-9 w-full rounded-md" />
           </div>
         </div>
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-          {Array.from({ length: 5 }).map((_, i) => (
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+          {Array.from({ length: 6 }).map((_, i) => (
             <Skeleton key={i} className="h-16 rounded-lg" />
           ))}
         </div>
