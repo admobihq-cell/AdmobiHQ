@@ -8,7 +8,12 @@ export const metadata = { title: "New request" }
  * `/campaigns/new` — a support request is often half-written and abandoned,
  * and a sheet loses it on reload and can't be linked to.
  */
-export default function NewSupportRequestPage() {
+export default async function NewSupportRequestPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ category?: string; subject?: string }>
+}) {
+  const { category, subject } = await searchParams
   return (
     <NewRequestChrome>
       <div className="w-full space-y-8">
@@ -20,7 +25,7 @@ export default function NewSupportRequestPage() {
           </p>
         </div>
 
-        <NewSupportRequestForm />
+        <NewSupportRequestForm initialCategory={category} initialSubject={subject} />
       </div>
     </NewRequestChrome>
   )

@@ -4,13 +4,14 @@ import { useMemo } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useAuth } from "@clerk/nextjs"
 import Link from "next/link"
-import { ChevronRight, Inbox, Plus } from "lucide-react"
+import { ChevronRight, Database, Inbox, Plus } from "lucide-react"
 
 import { formatDate, formatRelativeTime } from "@workspace/ops-contracts/format"
 import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent } from "@workspace/ui/components/card"
 import { Separator } from "@workspace/ui/components/separator"
 
+import { DELETION_REQUEST_HREF } from "@/components/settings/data-privacy-view"
 import { CaseListSkeleton } from "@/components/skeletons/case-list-skeleton"
 import { SupportStatusBadge } from "@/components/support-status-badge"
 import { useCustomerSession } from "@/lib/auth/customer-session"
@@ -166,6 +167,31 @@ export function SupportClient() {
           ) : null}
         </div>
       )}
+
+      <section className="space-y-3">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          Your data
+        </h2>
+        <Card className="shadow-none">
+          <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary">
+              <Database className="size-4 text-primary" aria-hidden />
+            </div>
+            <p className="flex-1 text-sm text-muted-foreground">
+              Download a copy of what we hold about you, or ask us to delete it. We&apos;ll confirm by
+              email once it&apos;s done.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild variant="outline">
+                <Link href="/settings/data">Download your data</Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link href={DELETION_REQUEST_HREF}>Request data deletion</Link>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </section>
     </div>
   )
 }

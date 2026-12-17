@@ -15,7 +15,15 @@ import { useCustomerSession } from "@/lib/auth/customer-session"
 import { createSupportCase, getStoredIdentity } from "@/lib/support-client"
 import { SUPPORT_CATEGORIES } from "@/lib/support-categories"
 
-export function NewSupportRequestForm() {
+/** `initialCategory` / `initialSubject` come from the URL, so links such as
+ * "Request data deletion" open the form already filled in. */
+export function NewSupportRequestForm({
+  initialCategory,
+  initialSubject,
+}: {
+  initialCategory?: string
+  initialSubject?: string
+} = {}) {
   const router = useRouter()
   const session = useCustomerSession()
   const { getToken } = useAuth()
@@ -27,10 +35,14 @@ export function NewSupportRequestForm() {
     identity?.email ?? user?.primaryEmailAddress?.emailAddress ?? "",
   )
   const [category, setCategory] = useState<(typeof SUPPORT_CATEGORIES)[number]["value"]>(
-    "general",
+    SUPPORT_CATEGORIES.find((c) => c.value === initialCategory)?.value ?? "general",
   )
-  const [subject, setSubject] = useState("")
-  const [message, setMessage] = useState("")
+  const [subject, setSubject] = useState(initialSubject?.slice(0, 200) ?? "")
+  const [message, setMessage] = useState(
+    initialCategory === "privacy" && initialSubject === "Data deletion request"
+      ? "Please delete the personal data Admobi holds about me."
+      : "",
+  )
   const [submitting, setSubmitting] = useState(false)
 
   async function handleSubmit(e: FormEvent) {
@@ -91,7 +103,7 @@ export function NewSupportRequestForm() {
 
       <fieldset className="flex flex-col gap-1.5">
         <legend className="mb-0.5 text-sm font-medium text-foreground">Category</legend>
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
           {SUPPORT_CATEGORIES.map(({ value, label, icon: Icon }) => {
             const active = category === value
             return (

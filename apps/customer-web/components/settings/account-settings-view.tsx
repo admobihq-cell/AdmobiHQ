@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Laptop, Mail, Pencil, ShieldCheck, Smartphone, TriangleAlert } from "lucide-react"
 import { useAuth, useUser } from "@clerk/nextjs"
+import { toast } from "sonner"
 
 import {
   AlertDialog,
@@ -23,11 +24,11 @@ import { Input } from "@workspace/ui/components/input"
 import { Label } from "@workspace/ui/components/label"
 
 import {
-  deleteOrganization,
   getOrg,
   getOrgDeletionStatus,
   leaveOrganization,
 } from "@/lib/org-client"
+import { isVerificationCancelled, useVerifiedPrivacyRequest } from "@/lib/privacy-request"
 import { AccountSettingsSkeleton } from "@/components/skeletons/account-settings-skeleton"
 
 /** Clerk rejects a taken username or a malformed value with a structured
@@ -110,6 +111,8 @@ export function AccountSettingsView() {
   const [username, setUsername] = useState(user?.username ?? "")
   const [signOutOpen, setSignOutOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleteConfirmText, setDeleteConfirmText] = useState("")
+  const privacyRequest = useVerifiedPrivacyRequest()
   const [deleteOrgOpen, setDeleteOrgOpen] = useState(false)
   const [leaveOrgOpen, setLeaveOrgOpen] = useState(false)
 
@@ -139,10 +142,15 @@ export function AccountSettingsView() {
       : null,
   ].filter(Boolean)
 
+  const [deleteOrgConfirmText, setDeleteOrgConfirmText] = useState("")
+  const orgDeletionBlockedReason = deletionStatusQuery.data?.orgDeletionBlockedReason ?? null
   const deleteOrgMutation = useMutation({
-    mutationFn: () => deleteOrganization(getToken),
+    // Clerk asks the owner to confirm it's them (emailed code or password) first.
+    mutationFn: () => privacyRequest("/v1/customer/org/delete-organization", { method: "POST" }),
+    onError: (error) => {
+      if (!isVerificationCancelled(error)) toast.error(error instanceof Error ? error.message : "Could not delete the organization.")
+    },
     onSuccess: async () => {
-      setDeleteOrgOpen(false)
       await queryClient.invalidateQueries({ queryKey: ["customer-org-deletion-status"] })
       await queryClient.invalidateQueries({ queryKey: ["customer-org"] })
     },
@@ -205,7 +213,13 @@ export function AccountSettingsView() {
   const saveError = updateProfileMutation.error
 
   const deleteAccountMutation = useMutation({
-    mutationFn: () => user!.delete(),
+    // Through the API, not user.delete(): the server enforces the sole-owner
+    // guard and removes our own rows before deleting the Clerk user.
+    // Clerk asks the user to confirm it's them (emailed code or password) first.
+    mutationFn: () => privacyRequest("/v1/customer/privacy/account", { method: "DELETE" }),
+    onError: (error) => {
+      if (!isVerificationCancelled(error)) toast.error(clerkErrorMessage(error, "Could not delete the account. Try again."))
+    },
     // A hard navigation rather than router.push: the Clerk client still holds a
     // session for a user that no longer exists, and a full reload is the one
     // thing guaranteed to clear it.
@@ -546,8 +560,11 @@ export function AccountSettingsView() {
                     type="button"
                     variant="destructive"
                     size="sm"
+                    loading={deleteOrgMutation.isPending}
+                    loadingText="Deleting…"
                     onClick={() => {
                       deleteOrgMutation.reset()
+                      setDeleteOrgConfirmText("")
                       setDeleteOrgOpen(true)
                     }}
                   >
@@ -561,8 +578,11 @@ export function AccountSettingsView() {
                   size="sm"
                   className="shrink-0"
                   disabled={!canDeleteAccount || deletionStatusQuery.isLoading}
+                  loading={deleteAccountMutation.isPending}
+                  loadingText="Deleting…"
                   onClick={() => {
                     deleteAccountMutation.reset()
+                    setDeleteConfirmText("")
                     setDeleteOpen(true)
                   }}
                 >
@@ -587,23 +607,41 @@ export function AccountSettingsView() {
                 : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {deleteOrgMutation.error ? (
-            <p className="text-sm text-destructive">
-              {(deleteOrgMutation.error as Error).message || "Could not delete the organization."}
+          {orgDeletionBlockedReason ? (
+            <p className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+              {orgDeletionBlockedReason}
             </p>
-          ) : null}
+          ) : (
+            <div className="space-y-1.5">
+              <Label htmlFor="confirm-delete-org">
+                Type <span className="font-mono font-semibold">DELETE</span> to confirm
+              </Label>
+              <Input
+                id="confirm-delete-org"
+                value={deleteOrgConfirmText}
+                onChange={(event) => setDeleteOrgConfirmText(event.target.value)}
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+              />
+            </div>
+          )}
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleteOrgMutation.isPending}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={deleteOrgMutation.isPending}
-              onClick={(event) => {
-                event.preventDefault()
-                deleteOrgMutation.mutate()
-              }}
-            >
-              {deleteOrgMutation.isPending ? "Deleting…" : "Delete organization"}
-            </AlertDialogAction>
+            <AlertDialogCancel>{orgDeletionBlockedReason ? "Close" : "Cancel"}</AlertDialogCancel>
+            {orgDeletionBlockedReason ? null : (
+              <AlertDialogAction
+                variant="destructive"
+                disabled={deleteOrgConfirmText.trim() !== "DELETE"}
+                onClick={() => {
+                  // The dialog closes first: Clerk's verify dialog can't take
+                  // focus inside an open modal. Errors show as a toast.
+                  deleteOrgMutation.mutate()
+                }}
+              >
+                Delete organization
+              </AlertDialogAction>
+            )}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -647,27 +685,31 @@ export function AccountSettingsView() {
               sign up again to book new campaigns.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {deleteAccountMutation.error ? (
-            <p className="text-sm text-destructive">
-              {clerkErrorMessage(
-                deleteAccountMutation.error,
-                "Could not delete the account. Try again.",
-              )}
-            </p>
-          ) : null}
+          <div className="space-y-1.5">
+            <Label htmlFor="confirm-delete-account">
+              Type <span className="font-mono font-semibold">DELETE</span> to confirm
+            </Label>
+            <Input
+              id="confirm-delete-account"
+              value={deleteConfirmText}
+              onChange={(event) => setDeleteConfirmText(event.target.value)}
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+            />
+          </div>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleteAccountMutation.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              disabled={deleteAccountMutation.isPending}
-              onClick={(event) => {
-                // Keep the dialog open while the request is in flight so the
-                // error above has somewhere to render if Clerk refuses.
-                event.preventDefault()
+              disabled={deleteConfirmText.trim() !== "DELETE"}
+              onClick={() => {
+                // The dialog closes first: Clerk's verify dialog can't take
+                // focus inside an open modal. Errors show as a toast.
                 deleteAccountMutation.mutate()
               }}
             >
-              {deleteAccountMutation.isPending ? "Deleting…" : "Delete account"}
+              Delete account
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
