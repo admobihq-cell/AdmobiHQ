@@ -21,6 +21,10 @@ export default function NewSupportRequestScreen() {
 
   const [name, setName] = useState("")
   const [email, setEmail] = useState("")
+  // Signed in, we already know who they are: no name or email fields.
+  const signedIn = session.status === "authenticated" && Boolean(clerkEmail)
+  const contactName = signedIn ? fullName || clerkEmail!.split("@")[0]! : name.trim()
+  const contactEmail = signedIn ? clerkEmail! : email.trim()
   const [category, setCategory] = useState("general")
   const [subject, setSubject] = useState("")
   const [message, setMessage] = useState("")
@@ -113,8 +117,8 @@ export default function NewSupportRequestScreen() {
 
   async function handleSubmit() {
     if (submitting || session.status === "loading") return
-    if (!name.trim() || !email.trim() || !subject.trim() || !message.trim()) {
-      setError("Fill in your name, email, subject, and message.")
+    if (!contactName || !contactEmail || !subject.trim() || !message.trim()) {
+      setError(signedIn ? "Fill in the subject and message." : "Fill in your name, email, subject, and message.")
       return
     }
 
@@ -124,8 +128,8 @@ export default function NewSupportRequestScreen() {
       const token = session.status === "authenticated" ? await getToken() : null
       const created = await createSupportCase(
         {
-          contact_name: name.trim(),
-          contact_email: email.trim(),
+          contact_name: contactName,
+          contact_email: contactEmail,
           anonymous_device_id: session.deviceId,
           category,
           subject: subject.trim(),
@@ -150,34 +154,38 @@ export default function NewSupportRequestScreen() {
       >
         <View style={styles.intro}>
           <Text style={styles.introBody}>
-            We&apos;ll email you at the address below when the team replies.
+            We&apos;ll email {signedIn ? clerkEmail : "you at the address below"} when the team replies.
           </Text>
         </View>
 
-        <View style={styles.fieldGroup}>
-          <Text style={styles.label}>Your name</Text>
-          <TextInput
-            style={styles.input}
-            value={name}
-            onChangeText={setName}
-            placeholder="Jane Doe"
-            placeholderTextColor={colors.mutedForeground}
-            autoCapitalize="words"
-          />
-        </View>
+        {signedIn ? null : (
+          <>
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>Your name</Text>
+              <TextInput
+                style={styles.input}
+                value={name}
+                onChangeText={setName}
+                placeholder="Jane Doe"
+                placeholderTextColor={colors.mutedForeground}
+                autoCapitalize="words"
+              />
+            </View>
 
-        <View style={styles.fieldGroup}>
-          <Text style={styles.label}>Email</Text>
-          <TextInput
-            style={styles.input}
-            value={email}
-            onChangeText={setEmail}
-            placeholder="you@example.com"
-            placeholderTextColor={colors.mutedForeground}
-            autoCapitalize="none"
-            keyboardType="email-address"
-          />
-        </View>
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>Email</Text>
+              <TextInput
+                style={styles.input}
+                value={email}
+                onChangeText={setEmail}
+                placeholder="you@example.com"
+                placeholderTextColor={colors.mutedForeground}
+                autoCapitalize="none"
+                keyboardType="email-address"
+              />
+            </View>
+          </>
+        )}
 
         <View style={styles.fieldGroup}>
           <Text style={styles.label}>Category</Text>
