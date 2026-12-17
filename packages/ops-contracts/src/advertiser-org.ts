@@ -194,6 +194,8 @@ export type OpsAdvertiserOrgListItemDto = {
   walletBalanceKes: number
   billingEmail: string | null
   hasTaxPin: boolean
+  /** Set once the org was deleted (retired); billing details are cleared then, so don't flag them. */
+  deletedAt: string | null
   ownerName: string | null
   /** The owner's Clerk profile photo, only when they uploaded one. */
   ownerImageUrl: string | null
