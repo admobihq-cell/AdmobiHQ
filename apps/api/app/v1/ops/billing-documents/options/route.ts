@@ -12,6 +12,7 @@ export async function GET() {
   if (auth.error) return auth.error
 
   const orgs = await prisma.advertiserOrg.findMany({
+    where: { deleted_at: null },
     orderBy: { name: "asc" },
     select: {
       id: true,

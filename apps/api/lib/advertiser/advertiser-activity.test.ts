@@ -2,7 +2,7 @@ import { PrismaPg } from "@prisma/adapter-pg"
 import { PrismaClient } from "@prisma/client"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
-import { isAdvertiserVisibleActivity, toAdvertiserActivityItem } from "@/lib/advertiser/advertiser-activity"
+import { isAdvertiserVisibleActivity, toAdvertiserActivityItems } from "@/lib/advertiser/advertiser-activity"
 import { testDatabaseUrl } from "@/lib/test-database-url"
 
 const databaseUrl = testDatabaseUrl()
@@ -36,11 +36,6 @@ vi.mock("@/lib/api-utils", async () => {
     }),
   }
 })
-
-vi.mock("@/lib/customer/customer-clerk", () => ({
-  getCustomerEmail: vi.fn(async () => "actor@example.com"),
-  getCustomerName: vi.fn(async () => "Ada"),
-}))
 
 describe("advertiser activity allowlist", () => {
   it("allows known triples and rejects unknown ones", () => {
@@ -188,7 +183,7 @@ describe.skipIf(!databaseUrl)("GET /v1/customer/org/activity", () => {
   )
 
   it("masks ops actors in the DTO builder", async () => {
-    const item = await toAdvertiserActivityItem({
+    const [item] = await toAdvertiserActivityItems([{
       id: 1,
       actor_type: "ops_user",
       actor_user_id: "ops_1",
@@ -196,8 +191,8 @@ describe.skipIf(!databaseUrl)("GET /v1/customer/org/activity", () => {
       entity_type: "campaign",
       entity_id: null,
       created_at: new Date(),
-    })
-    expect(item.actorLabel).toBe("Admobi review team")
+    }], 1)
+    expect(item!.actorLabel).toBe("Admobi review team")
     expect(item).not.toHaveProperty("actor_email")
   })
 })

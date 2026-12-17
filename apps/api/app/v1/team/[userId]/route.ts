@@ -19,7 +19,7 @@ async function isProtectedAdmin(
   organizationId: string,
   userId: string,
 ): Promise<boolean> {
-  const { data } = await client.organizations.getOrganizationMembershipList({ organizationId })
+  const { data } = await client.organizations.getOrganizationMembershipList({ organizationId, limit: 100 })
   return data.some((m) => m.publicUserData?.userId === userId && m.role === "org:admin")
 }
 

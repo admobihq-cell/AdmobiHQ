@@ -80,7 +80,7 @@ export async function GET(req: Request) {
 
   // One batched Clerk lookup for the page, same as the campaigns list.
   const [uploaders, stars] = await Promise.all([
-    resolveCustomerIdentities(rows.map((r) => r.created_by_clerk_user_id)),
+    resolveCustomerIdentities(rows.map((r) => r.created_by_clerk_user_id), { orgId: auth.access.orgId }),
     prisma.mediaAssetStar.findMany({
       where: { clerk_user_id: userId, media_asset_id: { in: rows.map((r) => r.id) } },
       select: { media_asset_id: true },

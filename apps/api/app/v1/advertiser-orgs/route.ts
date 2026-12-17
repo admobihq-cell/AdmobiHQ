@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 
-import { paginatedResponse, paginationSchema } from "@workspace/ops-contracts"
+import { paginatedResponse, paginationSchema, orgDisplayName } from "@workspace/ops-contracts"
 import type { OpsAdvertiserOrgListItemDto } from "@workspace/ops-contracts"
 
 import { requireOpsPermissionAccess } from "@/lib/api-utils"
@@ -71,7 +71,7 @@ export async function GET(req: Request) {
     const owner = identities.get(row.members[0]?.clerk_user_id ?? "")
     return {
       id: row.id,
-      name: row.name,
+      name: orgDisplayName(row),
       memberCount: row._count.members,
       campaignCount: row._count.campaigns,
       liveCampaignCount: liveBy.get(row.id) ?? 0,
@@ -80,6 +80,7 @@ export async function GET(req: Request) {
       walletBalanceKes: Math.round(Number(w?._sum.amount_kes ?? 0) * 100) / 100,
       billingEmail: row.billing_email,
       hasTaxPin: !!row.tax_pin?.trim(),
+      deletedAt: row.deleted_at?.toISOString() ?? null,
       ownerName: owner?.name ?? owner?.email ?? null,
       ownerImageUrl: owner?.imageUrl ?? null,
     }

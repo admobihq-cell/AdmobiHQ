@@ -1,3 +1,4 @@
+import { orgDisplayName } from "@workspace/ops-contracts"
 import { NextResponse } from "next/server"
 
 import type { OpsAdvertiserOrgDetailDto } from "@workspace/ops-contracts"
@@ -9,7 +10,7 @@ import {
 } from "@/lib/advertiser/advertiser-org"
 import {
   advertiserActivityWhere,
-  toAdvertiserActivityItem,
+  toAdvertiserActivityItems,
 } from "@/lib/advertiser/advertiser-activity"
 import { jsonError, parseId, requireOpsPermissionAccess } from "@/lib/api-utils"
 import { prisma } from "@/lib/prisma"
@@ -95,11 +96,12 @@ export async function GET(_req: Request, { params }: Params) {
 
   const authorIdentities = await resolveCustomerIdentities(
     campaigns.map((c) => c.clerk_user_id).filter((v): v is string => !!v),
+    { orgId: org.id },
   )
 
   const body: OpsAdvertiserOrgDetailDto = {
     id: org.id,
-    name: org.name,
+    name: orgDisplayName(org),
     createdAt: org.created_at.toISOString(),
     updatedAt: org.updated_at.toISOString(),
     memberCount: org._count.members,
@@ -122,7 +124,7 @@ export async function GET(_req: Request, { params }: Params) {
         createdByName: author?.name ?? author?.email ?? null,
       }
     }),
-    activity: await Promise.all(activityRows.map((row) => toAdvertiserActivityItem(row))),
+    activity: await toAdvertiserActivityItems(activityRows, org.id),
   }
 
   return NextResponse.json(body)

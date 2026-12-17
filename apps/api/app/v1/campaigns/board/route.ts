@@ -19,7 +19,7 @@ export async function GET() {
     // Not DEFAULT_LIST_STATUSES: a status added later must still reach the board (as Closed), not vanish.
     where: { status: { not: "draft" } },
     orderBy: { created_at: "desc" },
-    include: { _count: { select: { creatives: true } }, org: { select: { name: true } } },
+    include: { _count: { select: { creatives: true } }, org: { select: { name: true, deleted_at: true } } },
   })
 
   const items = rows.map((row) => toCampaignBoardItemDto(row))

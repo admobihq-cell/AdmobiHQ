@@ -86,8 +86,10 @@ async function collectWebRecipients(app: "customer-web" | "driver-web"): Promise
     return rows.map((row) => ({ clerkUserId: row.clerk_user_id! }))
   }
 
-  // DriverProfile.clerk_user_id is String @unique (never null), so no filter is needed.
+  // DriverProfile.clerk_user_id is never null, but a deleted driver's payout
+  // stub holds a placeholder ("deleted:<id>") that no one can sign in as.
   const rows = await prisma.driverProfile.findMany({
+    where: { status: { not: "deleted" } },
     select: { clerk_user_id: true },
   })
   return rows.map((row) => ({ clerkUserId: row.clerk_user_id }))

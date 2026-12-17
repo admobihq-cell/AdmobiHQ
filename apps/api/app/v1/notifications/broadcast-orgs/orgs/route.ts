@@ -19,7 +19,8 @@ export async function GET(req: Request) {
 
   try {
     const items = await prisma.advertiserOrg.findMany({
-      where: ids.length > 0 ? { id: { in: ids } } : q ? { name: { contains: q, mode: "insensitive" } } : {},
+      // Retired orgs have no members left to notify.
+      where: ids.length > 0 ? { id: { in: ids } } : { deleted_at: null, ...(q ? { name: { contains: q, mode: "insensitive" } } : {}) },
       orderBy: { name: "asc" },
       take: ids.length > 0 ? ids.length : LIMIT,
       select: { id: true, name: true },

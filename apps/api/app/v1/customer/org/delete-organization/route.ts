@@ -1,14 +1,16 @@
 import { NextResponse } from "next/server"
 
 import { auditFromCustomerUser } from "@/lib/audit"
-import { countOrgOwners, detachAndDeleteOrg } from "@/lib/advertiser/advertiser-org"
+import { countOrgOwners, getOrgDeletionBlockers, orgDeletionBlockedMessage, retireOrg } from "@/lib/advertiser/advertiser-org"
 import { jsonError, requireCustomerPermissionAccess } from "@/lib/api-utils"
 import { invalidateAdvertiserAccessCache } from "@/lib/customer/customer-auth"
+import { requireRecentVerification } from "@/lib/privacy/recent-verification"
 import { prisma } from "@/lib/prisma"
 
 /**
- * Deletes the advertiser org (cascades members/invites/custom roles).
- * Campaigns are detached (org_id null) and retained for the ops record.
+ * Deletes the advertiser org: retireOrg keeps it as a tombstone so history
+ * reads "<name> (former advertiser)" in ops, and removes members, invites,
+ * custom roles and the billing details.
  * Sole-owner path when transfer is not desired.
  */
 export async function POST() {
@@ -21,12 +23,20 @@ export async function POST() {
     return jsonError("Resolve the extra owners first", 409)
   }
 
+  const blockers = await getOrgDeletionBlockers(auth.access.orgId)
+  const blockedMessage = orgDeletionBlockedMessage(blockers)
+  if (blockedMessage) return NextResponse.json({ error: blockedMessage, reason: "deletion_blocked", ...blockers }, { status: 409 })
+
+  // Same step-up as account deletion: Clerk asks the owner to confirm it's them.
+  const unverified = await requireRecentVerification("customer")
+  if (unverified) return unverified
+
   const memberIds = await prisma.advertiserMember.findMany({
     where: { org_id: auth.access.orgId },
     select: { clerk_user_id: true },
   })
 
-  await detachAndDeleteOrg(auth.access.orgId)
+  await retireOrg(auth.access.orgId)
 
   for (const m of memberIds) {
     invalidateAdvertiserAccessCache(m.clerk_user_id)

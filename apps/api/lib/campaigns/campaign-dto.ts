@@ -1,5 +1,5 @@
 import type { Campaign } from "@prisma/client"
-import { campaignFlightPhase, toDayIso } from "@workspace/ops-contracts"
+import { campaignFlightPhase, toDayIso, orgDisplayName } from "@workspace/ops-contracts"
 import type {
   CampaignBoardItemDto,
   CampaignCreativeDto,
@@ -76,14 +76,14 @@ export function toCampaignDto(
  * full CampaignDto separately, so this deliberately omits creatives, notes and
  * corridors. */
 export function toCampaignListItemDto(
-  campaign: Campaign & { _count: { creatives: number }; org: { name: string } | null },
+  campaign: Campaign & { _count: { creatives: number }; org: { name: string; deleted_at: Date | null } | null },
   today?: Date,
 ): CampaignListItemDto {
   return {
     id: campaign.id,
     name: campaign.name,
     contact_email: campaign.contact_email,
-    advertiser_org_name: campaign.org?.name?.trim() || null,
+    advertiser_org_name: orgDisplayName(campaign.org),
     market: campaign.market,
     format: campaign.format,
     budget_kes: campaign.budget_kes?.toString() ?? null,
@@ -98,7 +98,7 @@ export function toCampaignListItemDto(
 }
 
 export function toCampaignBoardItemDto(
-  campaign: Campaign & { _count: { creatives: number }; org: { name: string } | null },
+  campaign: Campaign & { _count: { creatives: number }; org: { name: string; deleted_at: Date | null } | null },
   today?: Date,
 ): CampaignBoardItemDto {
   return {

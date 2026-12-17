@@ -6,7 +6,7 @@ import {
   advertiserActivityWhere,
   decodeActivityCursor,
   encodeActivityCursor,
-  toAdvertiserActivityItem,
+  toAdvertiserActivityItems,
 } from "@/lib/advertiser/advertiser-activity"
 import { jsonError, requireCustomerPermissionAccess } from "@/lib/api-utils"
 import { prisma } from "@/lib/prisma"
@@ -56,7 +56,7 @@ export async function GET(req: Request) {
   })
 
   const page = rows.slice(0, limit)
-  const items = await Promise.all(page.map((row) => toAdvertiserActivityItem(row)))
+  const items = await toAdvertiserActivityItems(page, auth.access.orgId)
   const last = page[page.length - 1]
   const nextCursor =
     rows.length > limit && last ? encodeActivityCursor(last.created_at, last.id) : null

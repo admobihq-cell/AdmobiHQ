@@ -38,7 +38,7 @@ export async function GET(req: Request) {
       orderBy: { created_at: "desc" },
       skip: (page - 1) * pageSize,
       take: pageSize,
-      include: { _count: { select: { creatives: true } }, org: { select: { name: true } } },
+      include: { _count: { select: { creatives: true } }, org: { select: { name: true, deleted_at: true } } },
     }),
     prisma.campaign.count({ where }),
   ])

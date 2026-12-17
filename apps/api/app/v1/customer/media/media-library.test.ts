@@ -372,8 +372,19 @@ describe.skipIf(!databaseUrl)("media library", () => {
 
     it("names who uploaded each file", async () => {
       const asset = await (await uploadToLibrary(png("by-whom.png"))).json()
-      const items = await listItems("?search=by-whom")
-      expect(items.find((item) => item.id === asset.id)?.created_by_name).toBe("Amina")
+      const member = await prisma.advertiserMember.create({ data: { clerk_user_id: USER, org_id: orgId, is_owner: true } })
+      try {
+        const items = await listItems("?search=by-whom")
+        expect(items.find((item) => item.id === asset.id)?.created_by_name).toBe("Amina")
+      } finally {
+        await prisma.advertiserMember.delete({ where: { id: member.id } })
+      }
+    }, 30_000)
+
+    it("marks an uploader who has left the org", async () => {
+      const asset = await (await uploadToLibrary(png("by-leaver.png"))).json()
+      const items = await listItems("?search=by-leaver")
+      expect(items.find((item) => item.id === asset.id)?.created_by_name).toBe("Amina (former team member)")
     }, 30_000)
 
     it("hides another org's file behind a 404 on every route", async () => {
@@ -691,22 +702,23 @@ describe.skipIf(!databaseUrl)("media library", () => {
       const unused = await (await uploadToLibrary(png("unused.png"))).json()
       destroyPrivateAsset.mockClear()
 
-      const { detachAndDeleteOrg, getOrgDetachmentImpact } = await import(
+      const { retireOrg, getOrgDetachmentImpact } = await import(
         "@/lib/advertiser/advertiser-org"
       )
       expect((await getOrgDetachmentImpact(doomed.id)).mediaAssetCount).toBe(2)
 
-      await detachAndDeleteOrg(doomed.id)
+      await retireOrg(doomed.id)
 
-      expect(await prisma.advertiserOrg.findUnique({ where: { id: doomed.id } })).toBeNull()
+      const retired = await prisma.advertiserOrg.findUnique({ where: { id: doomed.id } })
+      expect(retired?.deleted_at).not.toBeNull()
       expect(await prisma.mediaAsset.findUnique({ where: { id: unused.id } })).toBeNull()
       expect(destroyPrivateAsset).toHaveBeenCalledTimes(1)
 
       const kept = await prisma.mediaAsset.findUnique({ where: { id: used.media_asset_id } })
       expect(kept).not.toBeNull()
-      expect(kept?.org_id).toBeNull()
+      expect(kept?.org_id).toBe(doomed.id)
 
-      // Ops keeps the detached campaign, and can still open its creative.
+      // Ops keeps the campaign, and can still open its creative.
       const { GET } = await import("../../campaigns/[id]/creatives/[creativeId]/file/route")
       const res = await GET(bare("GET"), creativeParams(campaign.id, used.id))
       expect(res.status).toBe(200)
