@@ -349,6 +349,10 @@ The marketing site's shared `useLeadForm` hook gets the token from an invisible 
 
 **Fails open** when `TURNSTILE_SECRET_KEY` is unset (local dev, PR previews) or Cloudflare's siteverify is unreachable. Set `TURNSTILE_SECRET_KEY` (api) and `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (web) together, on Production and the `staging` branch only — a site key without a secret is harmless, a secret without a site key 403s every lead.
 
+## Tagging a support case
+
+`GET /v1/customer/support-links?category=campaign|billing` (customer Clerk JWT) returns `{ items: [{ type, id, label, hint }] }`: what the caller can tag, scoped to their org and permissions. `POST /v1/public/support` takes an optional `related: { type, id }` and accepts it only if it appears in that list for the case's category; otherwise `400`. Anonymous and driver callers can't tag.
+
 ## Support case identity token
 
 `GET /v1/public/support` (list a customer's own cases) requires `Authorization: Bearer <identity-token>`, not just an `email` query param — email alone is guessable. The token is minted once per email, the first time that email opens a case (`POST /v1/public/support`), and returned as `identityToken` in that response only — an email that already has one doesn't get reissued (this would silently invalidate whatever device already stored the original). See `mintIdentityTokenIfAbsent` / `verifyIdentityToken` in `apps/api/lib/support/support.ts`, backed by the `support_identities` table (mirrors the existing per-case `access_token_hash` model).
