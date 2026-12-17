@@ -63,8 +63,10 @@ export async function PATCH(req: Request, { params }: Params) {
     return jsonError("The flight can't end before it starts", 400)
   }
 
-  const updated = await prisma.campaign.update({
-    where: { id },
+  // Conditional on what was checked above: a submit or review landing at the
+  // same moment (status change, or funding that locks the budget) wins.
+  const { count } = await prisma.campaign.updateMany({
+    where: { id, org_id: auth.access.orgId, status: campaign.status, funded_at: campaign.funded_at },
     data: {
       ...rest,
       ...(starts_on !== undefined
@@ -74,8 +76,9 @@ export async function PATCH(req: Request, { params }: Params) {
         ? { ends_on: ends_on ? new Date(`${ends_on}T00:00:00Z`) : null }
         : {}),
     },
-    include: CREATIVES_INCLUDE,
   })
+  if (count === 0) return jsonError("The campaign changed while you were editing it. Refresh and try again.", 409)
+  const updated = await prisma.campaign.findUniqueOrThrow({ where: { id }, include: CREATIVES_INCLUDE })
 
   await auditFromCustomerUser(auth.access.userId, {
     action: "update",

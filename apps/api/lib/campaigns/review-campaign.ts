@@ -81,8 +81,11 @@ export async function reviewCampaign(
     return { ok: false, status: 400, error: "A reason is required to reject or request changes" }
   }
 
-  const updated = await prisma.campaign.update({
-    where: { id },
+  // Conditional on the status read above: an advertiser withdrawing at the same
+  // moment (status "cancelled", hold released) must not be overwritten by an
+  // approval, which would leave an approved campaign with no money held.
+  const { count } = await prisma.campaign.updateMany({
+    where: { id, status: existing.status },
     data: {
       status: decision,
       reviewed_at: new Date(),
@@ -92,8 +95,11 @@ export async function reviewCampaign(
       // changes_requested keeps the campaign funded.
       ...(decision === "rejected" ? { funded_at: null } : {}),
     },
-    include: CREATIVES_INCLUDE,
   })
+  if (count === 0) {
+    return { ok: false, status: 409, error: "The campaign changed while you were reviewing it. Refresh and try again." }
+  }
+  const updated = await prisma.campaign.findUniqueOrThrow({ where: { id }, include: CREATIVES_INCLUDE })
 
   // Other ops screens (queue, badge, dashboards) follow the decision. Advertisers hear it
   // through their notifications below. publishLive never throws.
