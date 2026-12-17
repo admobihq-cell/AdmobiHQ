@@ -18,6 +18,7 @@ import { DriverApplicationDecision } from "@/lib/email/templates/DriverApplicati
 import { DriverApplicationSubmitted } from "@/lib/email/templates/DriverApplicationSubmitted"
 import { DriverConfirmation } from "@/lib/email/templates/DriverConfirmation"
 import { FleetPartnerConfirmation } from "@/lib/email/templates/FleetPartnerConfirmation"
+import { OrgDeleted } from "@/lib/email/templates/OrgDeleted"
 import { MoneyUpdate } from "@/lib/email/templates/MoneyUpdate"
 import { OutreachMessage } from "@/lib/email/templates/OutreachMessage"
 import { PaymentReceipt } from "@/lib/email/templates/PaymentReceipt"
@@ -99,6 +100,7 @@ add("AdminAlert.minimal", AdminAlert, { type: "driver", submitterName: "Joseph M
 add("SafetyIncidentAlert", SafetyIncidentAlert, { incidentId: 7, driverName: "Joseph Mwangi", driverPhone: "+254712345678", type: "accident", severity: "high", description: "Rear-ended at Museum Hill. Nobody hurt, car is blocking the lane.", mapsUrl: "https://maps.google.com/?q=-1.2741,36.8155", opsUrl: "https://ops.admobihq.com/safety/7" }, { keep: ["mapsUrl", "opsUrl"] })
 add("SafetyIncidentAlert.no-fix", SafetyIncidentAlert, { incidentId: 8, driverName: "Joseph Mwangi", type: "other", severity: "low" })
 add("AdvertiserOrgInvite", AdvertiserOrgInvite, { orgName: "Sunrise Foods", inviterName: "Amina Otieno", acceptUrl: "https://app.admobihq.com/invitations/abc123" }, { keep: ["acceptUrl"] })
+add("OrgDeleted", OrgDeleted, { orgName: "Sunrise Foods", actorName: "Amina Otieno", when: "17 Dec 2026, 14:05 (Nairobi)" }, { worst: { orgName: UNBROKEN, actorName: UNBROKEN } })
 add("OutreachMessage", OutreachMessage, { orgName: "Sunrise Foods", body: "Hi Ann,\n\nWe noticed you haven't launched a campaign yet and wanted to help.\n\nThe Admobi team" }, { worst: { body: `${UNBROKEN}\n\n${LONG}` } })
 
 // New lifecycle emails

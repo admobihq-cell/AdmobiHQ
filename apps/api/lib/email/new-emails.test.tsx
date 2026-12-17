@@ -9,6 +9,7 @@ import { CampaignWrapUp } from "@/lib/email/templates/CampaignWrapUp"
 import { DriverPayout } from "@/lib/email/templates/DriverPayout"
 import { DriverWelcome } from "@/lib/email/templates/DriverWelcome"
 import { FlightEndingSoon } from "@/lib/email/templates/FlightEndingSoon"
+import { OrgDeleted } from "@/lib/email/templates/OrgDeleted"
 
 describe("new lifecycle emails", () => {
   it("AdvertiserWelcome greets by name and links to starting a campaign", async () => {
@@ -81,5 +82,12 @@ describe("new lifecycle emails", () => {
     const without = await render(<AdvertiserReengagement name="Amina" />)
     expect(withLast).toContain("Festive Push")
     expect(without).not.toContain("undefined")
+  })
+
+  it("OrgDeleted says who deleted what and what members lose", async () => {
+    const html = await render(<OrgDeleted orgName="Sunrise Foods" actorName="Amina" when="17 Dec 2026" />)
+    expect(html).toContain("Sunrise Foods")
+    expect(html).toContain("Amina")
+    expect(html).toContain("no longer have access")
   })
 })

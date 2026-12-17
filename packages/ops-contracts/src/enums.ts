@@ -419,8 +419,13 @@ export const SUPPORT_CATEGORIES = [
   "technical",
   "driver",
   "privacy",
+  "other",
 ] as const
 export type SupportCategory = (typeof SUPPORT_CATEGORIES)[number]
+
+/** What a support case can be tagged with. */
+export const SUPPORT_LINK_TYPES = ["campaign", "payment", "invoice", "billing_document"] as const
+export type SupportLinkType = (typeof SUPPORT_LINK_TYPES)[number]
 
 export const SUPPORT_STATUSES = ["open", "pending", "resolved", "closed"] as const
 export type SupportStatus = (typeof SUPPORT_STATUSES)[number]

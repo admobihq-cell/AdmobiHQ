@@ -411,7 +411,16 @@ export type AuditEventDto = {
   created_at: string
 }
 
+export type SupportLink = {
+  type: import("./enums").SupportLinkType
+  id: number
+  label: string
+  /** Shown in the picker only, never stored. */
+  hint?: string
+}
+
 export type SupportCaseDto = {
+  related?: Omit<SupportLink, "hint"> | null
   id: number
   customer_id: number | null
   subject: string

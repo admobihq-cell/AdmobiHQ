@@ -289,8 +289,14 @@ export async function verifyIdentityToken(email: string, token: string): Promise
   return timingSafeEqual(identity.access_token_hash, hashAccessToken(token))
 }
 
+const toRelated = (c: SupportCase) =>
+  c.related_type && c.related_id != null
+    ? { type: c.related_type, id: c.related_id, label: c.related_label ?? "" }
+    : null
+
 export function toPublicCase(c: SupportCase) {
   return {
+    related: toRelated(c),
     id: c.id,
     subject: c.subject,
     category: c.category,
@@ -315,6 +321,7 @@ export function toPublicMessage(m: SupportMessage) {
 
 export function toOpsCase(c: SupportCase) {
   return {
+    related: toRelated(c),
     id: c.id,
     customer_id: c.customer_id,
     subject: c.subject,

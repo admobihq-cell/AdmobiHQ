@@ -1,16 +1,17 @@
 import { NextResponse } from "next/server"
 
 import { auditFromCustomerUser } from "@/lib/audit"
-import { countOrgOwners, getOrgDeletionBlockers, orgDeletionBlockedMessage, retireOrg } from "@/lib/advertiser/advertiser-org"
+import { countOrgOwners, getOrgDeletionBlockers, orgDeletionBlockedMessage, resolveCustomerIdentities, retireOrg } from "@/lib/advertiser/advertiser-org"
 import { jsonError, requireCustomerPermissionAccess } from "@/lib/api-utils"
 import { invalidateAdvertiserAccessCache } from "@/lib/customer/customer-auth"
+import { notifyOrgDeleted } from "@/lib/privacy/notify"
 import { requireRecentVerification } from "@/lib/privacy/recent-verification"
 import { prisma } from "@/lib/prisma"
 
 /**
  * Deletes the advertiser org: retireOrg keeps it as a tombstone so history
  * reads "<name> (former advertiser)" in ops, and removes members, invites,
- * custom roles and the billing details.
+ * custom roles and the billing details. Every active member is emailed.
  * Sole-owner path when transfer is not desired.
  */
 export async function POST() {
@@ -31,10 +32,14 @@ export async function POST() {
   const unverified = await requireRecentVerification("customer")
   if (unverified) return unverified
 
-  const memberIds = await prisma.advertiserMember.findMany({
-    where: { org_id: auth.access.orgId },
-    select: { clerk_user_id: true },
-  })
+  // Read now: retireOrg removes the member rows.
+  const [org, memberIds] = await Promise.all([
+    prisma.advertiserOrg.findUnique({ where: { id: auth.access.orgId }, select: { name: true } }),
+    prisma.advertiserMember.findMany({
+      where: { org_id: auth.access.orgId },
+      select: { clerk_user_id: true, removed_at: true },
+    }),
+  ])
 
   await retireOrg(auth.access.orgId)
 
@@ -53,6 +58,16 @@ export async function POST() {
   } catch {
     // membership gone; org_id stamp may be null — still fine
   }
+
+  const identities = await resolveCustomerIdentities(
+    memberIds.filter((m) => !m.removed_at).map((m) => m.clerk_user_id),
+  )
+  const actor = identities.get(auth.access.userId)
+  await notifyOrgDeleted({
+    orgName: org?.name || "Your organization",
+    actorName: actor?.name || actor?.email || "The owner",
+    emails: [...identities.values()].flatMap((i) => (i.email ? [i.email] : [])),
+  })
 
   return NextResponse.json({ success: true })
 }

@@ -4,6 +4,7 @@ import { supportCaseCreateSchema } from "@workspace/ops-contracts"
 
 import { auditPublic } from "@/lib/audit"
 import { jsonError, parseJsonBody } from "@/lib/api-utils"
+import { getCustomerAccess } from "@/lib/customer/customer-auth"
 import { AdminAlert } from "@/lib/email/templates/AdminAlert"
 import { SupportCaseConfirmation } from "@/lib/email/templates/SupportCaseConfirmation"
 import { renderTemplate } from "@/lib/email/render-template"
@@ -13,6 +14,7 @@ import { prisma } from "@/lib/prisma"
 import { liveChannel, publishLive } from "@/lib/realtime"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { getBearerToken, mintIdentityTokenIfAbsent, resolveSupportAuthor, resolveSupportAuthorFromBearer, toPublicCase, verifyIdentityToken } from "@/lib/support/support"
+import { listSupportLinks } from "@/lib/support/related"
 import { generateAccessToken, hashAccessToken } from "@/lib/support/support-token"
 import { verifyTurnstile } from "@/lib/turnstile"
 
@@ -32,6 +34,15 @@ export async function POST(req: Request) {
   const accessToken = generateAccessToken()
   const { customerId, driverClerkUserId, orgId } = await resolveSupportAuthor(data.channel)
 
+  // A tagged record is looked up in the caller's own list; ids from the client are never trusted.
+  let related: { type: string; id: number; label: string } | undefined
+  if (data.related) {
+    const access = data.channel.startsWith("customer-") ? await getCustomerAccess() : null
+    const links = access?.status === "authorized" ? await listSupportLinks(access, data.category) : []
+    related = links.find((l) => l.type === data.related!.type && l.id === data.related!.id)
+    if (!related) return jsonError("That record isn't available to tag on this request", 400)
+  }
+
   try {
     const supportCase = await prisma.supportCase.create({
       data: {
@@ -45,6 +56,9 @@ export async function POST(req: Request) {
         access_token_hash: hashAccessToken(accessToken),
         channel: data.channel,
         category: data.category,
+        related_type: related?.type,
+        related_id: related?.id,
+        related_label: related?.label,
         subject: data.subject,
         messages: {
           create: {
@@ -88,7 +102,7 @@ export async function POST(req: Request) {
         submitterName: data.contact_name,
         submitterEmail: data.contact_email,
         submitterPhone: data.contact_phone,
-        additionalInfo: data.message,
+        additionalInfo: related ? `About: ${related.label}\n\n${data.message}` : data.message,
       })
 
       if (verified) {

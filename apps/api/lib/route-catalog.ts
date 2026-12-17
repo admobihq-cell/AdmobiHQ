@@ -244,6 +244,7 @@ const NOTES: Record<string, string> = {
   "/v1/customer/org/leave": "Leave the organization",
   "/v1/customer/org/transfer-ownership": "Hand ownership to another member",
   "/v1/customer/org/delete-organization": "Delete the organization",
+  "/v1/customer/support-links": "Records a support request can be tagged with",
   "/v1/customer/org/deletion-status": "Whether the caller can delete their account, and what blocks deleting the org",
   "/v1/customer/privacy/export": "Download your personal data as a PDF (identity re-check)",
   "/v1/customer/privacy/account": "Delete your own account (identity re-check)",
