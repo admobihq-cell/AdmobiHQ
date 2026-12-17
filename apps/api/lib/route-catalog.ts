@@ -66,6 +66,7 @@ const SYSTEM_PATHS = new Set([
   "/v1/health",
   "/v1/push-receipts/check",
   "/v1/cron/finance-daily",
+  "/v1/cron/privacy-retention",
   "/v1/payments/paystack/webhook",
   "/v1/payments/paystack/transfer-approval",
 ])
@@ -243,7 +244,9 @@ const NOTES: Record<string, string> = {
   "/v1/customer/org/leave": "Leave the organization",
   "/v1/customer/org/transfer-ownership": "Hand ownership to another member",
   "/v1/customer/org/delete-organization": "Delete the organization",
-  "/v1/customer/org/deletion-status": "Whether the caller can delete their account",
+  "/v1/customer/org/deletion-status": "Whether the caller can delete their account, and what blocks deleting the org",
+  "/v1/customer/privacy/export": "Download your personal data as a PDF (identity re-check)",
+  "/v1/customer/privacy/account": "Delete your own account (identity re-check)",
   "/v1/customer/notifications": "Notification inbox",
   "/v1/customer/notifications/[id]": "Mark one notification read or unread",
   "/v1/customer/notifications/read": "Mark all notifications read",
@@ -273,11 +276,14 @@ const NOTES: Record<string, string> = {
   "/v1/driver/announcements/read": "Mark all announcements read",
   "/v1/driver/mobile-announcements": "Announcement inbox on mobile",
   "/v1/driver/mobile-announcements/read": "Mark all announcements read",
+  "/v1/driver/privacy/export": "Download your personal data as a PDF (identity re-check)",
+  "/v1/driver/privacy/account": "Delete your driver account (identity re-check)",
 
   // System
   "/v1/health": "Service status JSON for uptime checks",
   "/v1/push-receipts/check": "Nightly Expo push receipt reconciliation",
   "/v1/cron/finance-daily": "Nightly payment reconciliation, daily spend and finance digest",
+  "/v1/cron/privacy-retention": "Weekly privacy retention: stale driver documents and old incident data",
   "/v1/payments/paystack/webhook": "Paystack webhook (signed)",
   "/v1/payments/paystack/transfer-approval": "Paystack transfer approval: allow only queued payouts",
   "/v1/ops/payouts": "Driver payout run for a month: list and save amounts",
