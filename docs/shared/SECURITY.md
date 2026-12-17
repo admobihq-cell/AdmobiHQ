@@ -87,6 +87,8 @@ No org concept: every driver route scopes by the verified `clerk_user_id` (profi
 | Org activity feed | Allowlisted projection over `audit_events`; never exposes raw summaries or ops staff emails. |
 | Ops broadcast images | Public Vercel Blob (by design — announcement images), type- and size-checked. |
 
+Personal data export, account deletion and the retention schedule are described in [DATA-PROTECTION.md](DATA-PROTECTION.md). Export and deletion need a Clerk identity re-check within the last 10 minutes, email the account holder afterwards, and are audited.
+
 Uploads are validated server-side for MIME type against a fixed allowlist and maximum size, and creative dimensions are checked against Cloudinary's own measurements after upload (not trusted from the client).
 
 ---
@@ -194,7 +196,7 @@ Controls that are planned or configured outside the codebase. Track progress her
 - **Script `Content-Security-Policy`** (report-only first) — Clerk, Google Analytics, Sentry and MapLibre need allowlisting.
 - **n8n** on its own database before it is ever redeployed (the compose file already pins the image and binds to loopback behind Caddy).
 - **Payments (Paystack)**: webhooks are verified with HMAC-SHA512 of the raw body (`x-paystack-signature`, constant-time compare); every handler re-verifies the transaction with Paystack and checks currency and exact amount against our own `Payment` row; one function (`settlePayment`) credits money, locked per row and idempotent per reference; amounts, orgs and campaigns always come from our rows. The transfer-approval URL answers yes only to a queued payout with the exact amount (for a bulk batch, only if every transfer in it qualifies), so a leaked secret key can't send money elsewhere. Disburse uses `/transfer/bulk`, which Paystack refuses while the dashboard's transfer OTP ("Confirm transfers before sending") is on, so approval must be by URL, not OTP. Disburse needs the separate `payouts` ops permission. `raw_event` stores the verified transaction without card or customer details.
-- **Data protection**: retention and deletion policy for driver identity documents under Kenya's Data Protection Act 2019.
+- **Data protection**: retention, export and deletion are built — see [DATA-PROTECTION.md](DATA-PROTECTION.md). Remaining: ODPC registration, turning on `PRIVACY_RETENTION_ENFORCE`, and in-app export/deletion in the mobile apps.
 
 ## 15. Reporting a vulnerability
 

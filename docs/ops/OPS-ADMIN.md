@@ -112,7 +112,7 @@ Creative tiles use the authenticated ops file proxy (image lightbox / `<video co
 
 Sidebar **Advertiser orgs** (permission: `campaigns`) — directory of `AdvertiserOrg` rows (each with the owner's profile photo or initials, billing email, amber "No billing email" / "No KRA PIN" flags, members, live vs total campaigns, wallet balance, and last activity) plus detail: active members and roles, pending invitations, org campaigns (links into Campaigns detail), and the same allowlisted activity projection advertisers see. Campaign detail **Company** links here when `org_id` is set, and **Created by** names the org member who authored the campaign (resolved from the retained `Campaign.clerk_user_id`). ops-mobile has the same list + detail under the drawer's **Advertiser orgs** entry.
 
-A campaign whose `org_id` is null was detached when its org was deleted (or abandoned during invite acceptance) — it stays on the ops record for billing and reporting, but no advertiser can reach it. It will not appear under any org.
+A deleted org is **retired**, not removed: it stays in this directory as "Java House (former advertiser)" with its campaigns, payments and history, but no members. Campaigns detached before retirement existed (`org_id` null) show as "Former advertiser". People who left show as "(former team member)", deleted drivers as "(former driver)", and ops users no longer on the team as "(former staff)" — see docs/shared/DATA-PROTECTION.md.
 
 ### Announcements
 

@@ -27,7 +27,7 @@ Vercel project root `apps/driver-web`, include-files-outside-root on. Smoke: `GE
 | **Payouts** | `/payouts` | Redirects to Earnings, where payouts now live. Hidden from the nav |
 | **Deliveries** | `/deliveries` | Preview in the dashboard kit: KPI strip (sample jobs near you and average fee; real zero completed / earned), a Sample-tagged jobs table with disabled Accept, and an empty job history. **Only when** the `deliveries` platform flag is on |
 | **SOS** | `/sos`, `/sos/[id]` | Safety incident report + tracking. Reachable from a red FAB on every page — **not** flag-gated |
-| **Settings** | `/settings/*` | Profile, account, preferences, tour (searchable chapters, completion saved on the account; see [PRODUCT-TOUR.md](../shared/PRODUCT-TOUR.md)), support |
+| **Settings** | `/settings/*` | Profile, account, preferences, **Your data** (`/settings/data`: toggle sections and download the personal data export PDF, request deletion, or **Delete account** via `DELETE /v1/driver/privacy/account` (type `DELETE` to confirm; both download and delete open Clerk's identity check first); see [DATA-PROTECTION.md](../shared/DATA-PROTECTION.md)), tour (searchable chapters, completion saved on the account; see [PRODUCT-TOUR.md](../shared/PRODUCT-TOUR.md)), support (`?category=&subject=` pre-fill the form; the **Your data** card offers export and a deletion request) |
 | **Auth** | `/auth/login`, `/auth/signup` | Clerk (email code + Google), always on |
 
 Below `md` the sidebar collapses to its sheet and a **bottom tab bar** (Home, Earnings, Routes, Support) takes over, matching the native app; the SOS FAB sits above it.

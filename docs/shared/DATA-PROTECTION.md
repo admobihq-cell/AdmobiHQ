@@ -1,0 +1,136 @@
+# Data protection (Kenya Data Protection Act, 2019)
+
+How Admobi meets the Data Protection Act (DPA) 2019 in code, and the paperwork that sits around it. Engineering reference first; the breach runbook and DPIA draft are at the end.
+
+## Source of truth
+
+`packages/ops-contracts/src/privacy.ts` describes every category of personal data we hold: what it is, why, the lawful basis, how long we keep it, and which processors handle it. Three things read it:
+
+| Reader | What it uses |
+|---|---|
+| Public policy — `apps/web/app/(marketing)/privacy/page.tsx` | `DATA_CATEGORIES`, `DATA_PROCESSORS`, `DATA_RIGHTS`, `ODPC`, `PRIVACY_POLICY_UPDATED` |
+| Export PDF "How we process your data" section — `apps/api/lib/privacy/data-export.ts` `processingSection()` | the same constants, filtered to advertiser or driver |
+| Retention cron — `apps/api/lib/privacy/purge.ts` | `RETENTION` |
+
+**If you start collecting a new kind of personal data, add it to `DATA_CATEGORIES` in the same change.** Add new third-party services to `DATA_PROCESSORS`, then bump `PRIVACY_POLICY_UPDATED`.
+
+## Right of access — personal data export
+
+Settings → **Your data** (`/settings/data`) in customer-web and driver-web. The user toggles sections and downloads one PDF, in the invoice letterhead (`BrandHeader`/`BrandPage`), with each section under a numbered black header bar.
+
+| Route | Auth | Sections |
+|---|---|---|
+| `GET /v1/customer/privacy/export?sections=…` | Customer Clerk JWT | `account, organization, team, campaigns, billing, activity, support, notifications, processing` |
+| `GET /v1/driver/privacy/export?sections=…` | Driver Clerk JWT | `account, application, documents, payouts, safety, support, notifications, processing` |
+
+- `sections` is checked against the allowlists `CUSTOMER_EXPORT_SECTIONS` / `DRIVER_EXPORT_SECTIONS`. Unknown names are dropped; an empty list means everything.
+- Org-level advertiser sections need the same permission as the screen that shows the same data: `campaigns` → `reports:read`, `billing` → `billing:read`, `activity` → `activity:read`. A section the caller lacks permission for is silently left out, and the UI disables its toggle.
+- "Team" means **invitations the caller sent** and **their own admin requests**, not the whole roster.
+- Limited to 5 per 10 minutes per user. The response is sent with `Cache-Control: private, no-store`.
+
+**Leak rules** (enforced in `data-export.ts`; keep them when adding a section):
+- Scope every query by the caller's own Clerk user id or org id.
+- Support threads go through `toPublicCase`/`toPublicMessage` and filter `internal_note: false`. SOS threads filter `internal_note` too.
+- Activity goes through `advertiserActivityWhere` + `toAdvertiserActivityItems`, never raw `audit_events`.
+- Never include an ops staff email (`reviewed_by_email`, `assigned_to_email`, `author_email`, `initiated_by_email`, …).
+- Never include a `cloudinary_public_id`. Documents are listed by type, filename and date.
+- The template runs every string through `latin1()`. The PDF font throws on anything outside Latin-1.
+
+## Security on export and deletion
+
+Both export routes, both account-deletion routes and `POST /v1/customer/org/delete-organization` add these checks on top of the signed-in session (the org route has the identity check and typed `DELETE`; it doesn't send an email):
+
+1. **Identity check before acting (step-up).** `requireRecentVerification` (`apps/api/lib/privacy/recent-verification.ts`) reads Clerk's `fva` session claim and refuses with Clerk's reverification `403` unless the user confirmed their identity in the last 10 minutes (Clerk's "strict" level: the second factor if they have one, otherwise password or emailed code). In the web apps, `useVerifiedPrivacyRequest` (`lib/privacy-request.ts` in customer-web and driver-web) wraps the call in Clerk's `useReverification`. Clerk opens its own verify dialog, then the request retries. Closing the dialog cancels quietly.
+2. **Type DELETE to confirm.** The delete-account dialogs keep the button disabled until the user types `DELETE`. The dialog closes before the request so Clerk's verify dialog can take focus; errors show as a toast.
+3. **Email after the fact.** `notifyPrivacyActivity` (template `PrivacyActivity`) emails the account address after every download (listing the sections) and every deletion, saying to reply straight away if it wasn't them. A failed email never fails the action.
+4. **Audit log.** Downloads write an `export` audit event (`advertiser_member` / `driver_profile`, with the section names), and deletions write a `delete` event as before.
+
+Rate limits still apply on top: 5 downloads and 3 deletion attempts per 10 minutes per user.
+
+The mobile apps don't call these routes yet. When they do, they need Clerk Expo's reverification handling too, or the `403` will look like a plain error.
+
+## Right to erasure — account deletion
+
+| Route | Who | What happens |
+|---|---|---|
+| `DELETE /v1/customer/privacy/account` | Advertiser (identity-only auth, so a removed member can still delete) | `409` if they are the org's only owner. Otherwise soft-removes the membership and deletes their push tokens, notifications, announcement deliveries, media stars and admin requests. Unlinks the `customers` support row (clears name and phone). Writes an audit event, then deletes the Clerk user. Campaigns, billing and org support threads stay with the org. |
+| `DELETE /v1/driver/privacy/account` | Driver | `409` while any payout is unpaid (`pending`, `processing`, `failed` or `reversed`). Destroys every document in Cloudinary. If Cloudinary doesn't confirm a file is gone, it returns `503` and nothing else changes, so the driver can retry. A profile **with** payout history is kept as a stub: `full_name` and `kra_pin` only, `status: "deleted"`, `clerk_user_id: "deleted:<id>"`, so the payouts stay valid tax records. A profile with no payouts is deleted outright. Also deletes their notifications, push tokens, announcement deliveries and support cases, then the Clerk user. Safety incidents stay until the retention cron scrubs them. |
+
+Both routes are limited to 3 per 10 minutes per user. They delete the Clerk user **last**, so a failure part-way leaves the person able to retry. customer-web's "Delete account" button calls the API, not `user.delete()`.
+
+**Deletion requests that aren't self-serve** arrive as support cases with category `privacy` (Help & contact → Request data deletion, which pre-fills `?category=privacy&subject=Data deletion request`). Ops handles them by hand: confirm identity from the account the case came from, delete or anonymize, and reply on the thread. Don't touch the financial records listed below.
+
+**Deleting an organization** (`POST /v1/customer/org/delete-organization`, and the "leave and join" path of invite acceptance) **retires** the org rather than removing the row. `retireOrg` in `apps/api/lib/advertiser/advertiser-org.ts` removes every member, invitation, role, admin request, media folder and unused media file, clears `billing_email` and `tax_pin`, and sets `advertiser_orgs.deleted_at`. The org's name stays. A company name isn't personal data, and keeping the row means campaigns, payments, refunds, invoices and support threads keep pointing at a named account. Before this, payments' `ON DELETE RESTRICT` made any org that had ever paid impossible to delete. Retired orgs are left out of the announcement and new-billing-document pickers, and ops doesn't flag their missing billing details. An org can't be deleted while it has campaigns in review or running, wallet money, or a refund in progress (see AUTH.md). A driver can't delete their account while any payout is unpaid (`pending`, `processing`, `failed` or `reversed`): deletion would wipe the payout details ops needs to pay them.
+
+### "Former" labels on history
+
+History is never deleted with its owner, so every screen labels who it *was* instead of showing a blank. The wording lives in `FORMER_LABEL` / `formerName` / `orgDisplayName` in `packages/ops-contracts/src/former.ts`; ops raw SQL mirrors it with `orgLabelSql` / `driverLabelSql` in `apps/ops/lib/queries/finance-constants.ts`.
+
+| Scenario | Label |
+|---|---|
+| Org retired (has `deleted_at`) | "Java House (former advertiser)" |
+| Record whose org link was cleared before retiring existed | "Former advertiser" |
+| Advertiser who deleted their account (Clerk has no such user) | "Former team member" |
+| Advertiser who left or was removed from the org but still has an account | "Jane (former team member)" — in that org's activity feed, campaign authors and media uploaders |
+| Driver who deleted their account | Payouts and the finance attention list: "Jane Doe (former driver)" (profile `status: "deleted"`); their SOS incidents get the same suffix written into `driver_name` at deletion |
+| Ops user no longer on the team | "jane@admobihq.com (former staff)" — activity log, campaign board reviewer, support assignee (`useStaffLabel` in `apps/ops/lib/use-staff-label.ts`) |
+
+A Clerk lookup that *fails* stays blank; only a successful lookup that comes back without the user counts as "former".
+
+**Never deleted on request:** payments, wallet transactions, invoices/quotes, refunds and payouts. The Tax Procedures Act 2015 s.23 requires keeping them for 5 years (`RETENTION.financialRecordYears`).
+
+## Retention cron
+
+`GET/POST /v1/cron/privacy-retention`, weekly (Sunday 01:00 UTC, `apps/api/vercel.json`), with `CRON_SECRET` or an ops JWT. It does two things:
+
+1. **Abandoned driver applications.** Profiles in `draft`/`rejected` untouched for `RETENTION.abandonedDriverApplicationMonths` (12) → documents destroyed in Cloudinary and their rows deleted.
+2. **Closed safety incidents.** `resolved`/`cancelled` incidents last updated more than `RETENTION.closedSafetyIncidentMonths` (36) months ago → photos destroyed, and GPS coordinates and `driver_phone` cleared.
+
+Erasure uses `destroyPrivateAssetConfirmed`, not the best-effort `destroyPrivateAsset`. A row is only deleted once Cloudinary reports its file `ok`/`not found`, and a file that fails is retried on the next run.
+
+**It only reports counts until `PRIVACY_RETENTION_ENFORCE=true`** is set on the API project. Deletion is irreversible, so read the first runs' logged counts (`[cron/privacy-retention]`) before turning it on.
+
+## Breach response runbook
+
+DPA s.43: notify the ODPC **within 72 hours** of becoming aware of a breach that risks data subjects. Notify affected people in writing as soon as practicable, unless their identity can't be established.
+
+1. **Contain (hour 0).** Rotate the exposed secret (Infisical → redeploy), revoke Clerk sessions, or take the route offline. Preserve logs: Vercel, Sentry, Neon, Clerk, Cloudinary.
+2. **Assess (hours 0–12).**
+   - What data was involved? Use the category ids in `privacy.ts`.
+   - Whose data, and how many people?
+   - Is it still exposed?
+   - Was it encrypted, or private-by-URL? Cloudinary `authenticated` assets need a signed URL.
+3. **Decide (by hour 24).** Notify unless the breach is unlikely to result in risk to anyone. Record the decision and the reasoning either way.
+4. **Notify the ODPC (by hour 72).** Include:
+   - the nature of the breach;
+   - the categories and approximate numbers of people and records;
+   - likely consequences;
+   - what was done to contain it;
+   - a contact person.
+5. **Tell the people affected.** Email from the Admobi domain: what happened, what data, what we did, and what they should do. For drivers, also send an in-app notification.
+6. **Write it up.** Record the incident in `docs/shared/` with a timeline, root cause and fixes. Keep a register of every breach, notified or not.
+
+## DPIA (draft)
+
+A data protection impact assessment is required (DPA s.31) because we process identity documents and location data of gig workers at scale. **This is a draft for the owner to complete and sign off.**
+
+| Item | Assessment |
+|---|---|
+| Processing | Driver onboarding (National ID, KRA PIN, photo, payout account), SOS location and photos, advertiser accounts and billing |
+| Necessity | ID and KRA PIN: identity verification and tax compliance on payouts. Location: only while an SOS is open, to send help |
+| Risks | Identity theft from leaked ID images. Payout fraud from changed payout details. Tracking drivers' movements. Ops staff over-access |
+| Mitigations in place | Private Cloudinary storage served only through an ownership-checked proxy. Payout recipient cleared whenever payout details change. No location history table, only the current pin while open. Per-permission ops roles with an audit log. Rate limits. Retention cron. Self-serve export and deletion |
+| Residual risks / to do | Data stored outside Kenya (see processors) — confirm DPAs/SCCs with each provider. MFA for ops staff (SECURITY.md §14). Mobile apps lack in-app export/delete |
+| Sign-off | _Owner, date_ |
+
+## Open items for the owner
+
+- **Turn on the retention cron.** Until `PRIVACY_RETENTION_ENFORCE=true` is set on the API project, the 12- and 36-month deletions the policy promises only report counts. Check the first runs' logs, then turn it on.
+- **ODPC registration** as data controller (and processor, if applicable). When registered, add the registration number to the privacy page's "Who we are".
+- **DPO / privacy contact.** The policy uses `PRIVACY_CONTACT_EMAIL` (`victor@admobihq.com`). Switch it to a role address such as privacy@ if you create one.
+- **Legal entity name.** The policy says "Admobi Media", taken from `ADMOBI_COMPANY`. Use the registered company name.
+- **Processor agreements.** Confirm each provider in `DATA_PROCESSORS` has data processing terms you've accepted. Confirm the Upstash and Cloudinary regions; the listed regions are assumed.
+- **n8n** shares the Neon database and reads leads. If it sends data to any other service, add that service to `DATA_PROCESSORS`.
+- **Website enquiries retention** says "until the enquiry is closed". No cron enforces it, so close or delete stale leads in ops periodically.
+- **Apply the org-retirement migration** (`20261217000000_advertiser_org_tombstone`, one nullable column) to prod before deploying **any** app built from this schema (api, ops, web): ops raw SQL and every Prisma query without a `select` read `deleted_at`, so they fail without it. Dev already has it (applied 2026-12-17).
+- **Mobile apps** (customer-mobile, driver-mobile) don't yet have in-app export or deletion. Apple requires in-app account deletion. Both routes above are ready for the apps to call.

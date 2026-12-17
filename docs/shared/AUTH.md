@@ -310,7 +310,9 @@ falls back to the campaign's free-text `contact_email` only if the campaign has 
 | `solo_org_with_content` | Sole member, but it holds real work — `campaignCount` / `supportCaseCount` say how much | Destructive confirm naming what is lost / Decline |
 | `existing_team` | Belongs to an org with other members | No accept path — transfer admin or leave first / Decline |
 
-`POST .../accept/[token]` then acts **only on that choice**. If the caller already has an org, it refuses with `409 { reason: "solo_org_conflict", currentOrgName, soloOrgIsEmpty, campaignCount, supportCaseCount }` unless the body carries `{ leaveSoleOrg: true }` — consent is never inferred from an empty body, and `soloOrgIsEmpty` exists so the client can word "replace this empty workspace" differently from "delete this workspace and its N campaigns". Campaigns and support cases are **detached** (`org_id = null`), not deleted; campaign reads scope purely by `org_id`, so a detached campaign is unreachable by every advertiser afterwards. Same detach semantics for `POST /v1/customer/org/delete-organization`, whose counts come from `GET /v1/customer/org/deletion-status`.
+`POST .../accept/[token]` then acts **only on that choice**. If the caller already has an org, it refuses with `409 { reason: "solo_org_conflict", currentOrgName, soloOrgIsEmpty, campaignCount, supportCaseCount }` unless the body carries `{ leaveSoleOrg: true }` — consent is never inferred from an empty body, and `soloOrgIsEmpty` exists so the client can word "replace this empty workspace" differently from "delete this workspace and its N campaigns". The org is **retired** (`retireOrg`: members, invitations and roles removed, `deleted_at` set), not deleted; campaigns and support cases keep their `org_id` and show as "<name> (former advertiser)" in ops. With no members left, no advertiser can reach them. Same semantics for `POST /v1/customer/org/delete-organization`, whose counts come from `GET /v1/customer/org/deletion-status`. An org with no history at all is deleted outright instead of retired.
+
+**Deletion is refused (`409 { reason: "deletion_blocked" }`)** while the org has a campaign in review, sent back for changes, or approved and not yet ended; a wallet balance of 1 KES or more; or a refund still in progress (`getOrgDeletionBlockers`). The same check guards `leaveSoleOrg` on invite acceptance. `deletion-status` returns the customer-facing reason as `orgDeletionBlockedReason` so the dialog can explain it up front. `delete-organization` also needs a Clerk identity re-check within 10 minutes (see DATA-PROTECTION.md); customer-mobile can't show Clerk's verify dialog yet, so it tells the owner to delete from the web app.
 
 > An earlier revision silently absorbed an untouched solo org on accept. That was wrong: "we judged your workspace worthless" is not a call the server gets to make, and it deleted a tenant off the back of a link visit. Consent is now required in every case; `isUntouchedSoloOrg()` only decides the *wording*.
 
@@ -350,8 +352,8 @@ unique index (`WHERE status = 'pending'`), plus a 5/hour per-user rate limit.
 
 **Inviting an existing member is refused up front** (`409`). Beyond the
 confusing dead-end it used to create, a sole owner inviting their own address
-could accept, confirm "leave and join", and have `detachAndDeleteOrg` strip
-every campaign off the org the invitation pointed *into*.
+could accept, confirm "leave and join", and have `retireOrg` retire
+the org the invitation pointed *into*.
 
 **Declined invitations stay visible.** `GET /v1/customer/org/members` returns
 declined rows alongside pending ones (declined regardless of expiry), so Team
