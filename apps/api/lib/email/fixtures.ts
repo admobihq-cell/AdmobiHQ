@@ -24,6 +24,7 @@ import { PaymentReceipt } from "@/lib/email/templates/PaymentReceipt"
 import { SafetyIncidentAlert } from "@/lib/email/templates/SafetyIncidentAlert"
 import { SupportCaseConfirmation } from "@/lib/email/templates/SupportCaseConfirmation"
 import { SupportCaseReply } from "@/lib/email/templates/SupportCaseReply"
+import { PrivacyActivity } from "@/lib/email/templates/PrivacyActivity"
 
 export type EmailFixture = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -79,6 +80,10 @@ add("FleetPartnerConfirmation", FleetPartnerConfirmation, { name: "Wanjiru", com
 // Support
 add("SupportCaseConfirmation", SupportCaseConfirmation, { name: "Amina", caseId: 1042, subject: "Creative upload keeps failing" }, { worst: { name: UNBROKEN } })
 add("SupportCaseReply", SupportCaseReply, { name: "Amina", caseId: 1042, subject: "Creative upload keeps failing", reply: "Thanks for the screenshot. The file was 40 MB; please export it under 25 MB and try again.\n\nTell us if it still fails." }, { worst: { reply: `${UNBROKEN} ${LONG}` } })
+
+// Privacy
+add("PrivacyActivity.export", PrivacyActivity, { kind: "export", name: "Amina", when: "17 Dec 2026, 14:05 (Nairobi)", sections: ["Account", "Campaigns", "Billing"] }, { keep: ["kind"], worst: { name: UNBROKEN } })
+add("PrivacyActivity.deletion", PrivacyActivity, { kind: "deletion", name: "Amina", when: "17 Dec 2026, 14:05 (Nairobi)" }, { keep: ["kind"] })
 
 // Money
 add("PaymentReceipt", PaymentReceipt, { amountKes: 48000, method: "M-Pesa", invoiceNumber: "INV-2026-0142", campaignName: "Safaricom Festive Push", paidAt: new Date("2026-12-06T09:30:00Z") })
