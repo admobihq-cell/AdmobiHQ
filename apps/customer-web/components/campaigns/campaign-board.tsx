@@ -249,15 +249,21 @@ export function CampaignBoard({
 }) {
   // A face on every card is noise when one person made them all.
   const owners = new Set(campaigns.map((c) => c.created_by_name).filter(Boolean))
-  const columns: KanbanColumn<CampaignDto>[] = groupByStage(campaigns, stageOf).map((column) => ({
-    id: column.stage,
-    label: CAMPAIGN_STAGE_LABELS[column.stage],
-    tone: STAGE_TONE[column.stage],
-    total: column.total,
-    items: column.items,
-    // Closed always starts folded; the rest fold only when empty (the board's default).
-    collapsed: column.stage === "closed" || undefined,
-  }))
+  const columns: KanbanColumn<CampaignDto>[] = groupByStage(campaigns, stageOf).map((column) => {
+    const attention = column.stage === "in_review" || column.stage === "needs_changes"
+    const history = column.stage === "completed" || column.stage === "closed"
+    return {
+      id: column.stage,
+      label: CAMPAIGN_STAGE_LABELS[column.stage],
+      tone: STAGE_TONE[column.stage],
+      total: column.total,
+      items: column.items,
+      // History starts folded and review columns fold when empty (the board's default). The
+      // rest stay open even when empty, so the board isn't bare.
+      collapsed: history ? true : attention ? undefined : false,
+      attention,
+    }
+  })
 
   return (
     <KanbanBoard

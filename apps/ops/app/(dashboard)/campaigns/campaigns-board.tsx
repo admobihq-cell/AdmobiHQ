@@ -203,7 +203,7 @@ function BoardCard({
         </p>
       ) : null}
       {stage === "in_review" ? (
-        <div className="relative z-10 flex gap-2 border-t pt-2">
+        <div className="relative z-10 flex flex-wrap gap-2 border-t pt-2">
           <Button
             size="sm"
             className="flex-1"
@@ -290,13 +290,17 @@ export function CampaignsBoard({ onViewAll }: { onViewAll: (status: string) => v
 
   const columns: KanbanColumn<CampaignBoardItemDto & { stage: CampaignStage }>[] = data.columns.map((c) => {
     const status = STAGE_STATUS[c.stage]
+    const attention = c.stage === "in_review" || c.stage === "needs_changes"
+    const history = c.stage === "completed" || c.stage === "closed"
     return {
       id: c.stage,
       label: CAMPAIGN_STAGE_LABELS[c.stage],
       tone: STAGE_TONE[c.stage],
       total: c.total,
       items: c.items.map((item) => ({ ...item, stage: c.stage })),
-      collapsed: c.stage === "closed" || undefined,
+      // Review columns fold when empty; Scheduled and Live stay open either way.
+      collapsed: history ? true : attention ? undefined : false,
+      attention,
       footer:
         c.total > c.items.length && status ? (
           <Button variant="ghost" size="sm" onClick={() => onViewAll(status)}>
@@ -346,12 +350,12 @@ export function CampaignsBoard({ onViewAll }: { onViewAll: (status: string) => v
   )
 }
 
-/** Stat tiles + board, as the board renders them. Ops has no draft column, so five slots. */
+/** Stat tiles + board, as the board renders them. Ops has no draft column, so six slots. */
 export function CampaignsBoardBodySkeleton() {
   return (
     <div className="flex flex-col gap-6">
       <KpiStripSkeleton variant="cards" cells={4} columns={4} />
-      <KanbanBoardSkeleton cards={[2, 1, 0, 3, 2]} />
+      <KanbanBoardSkeleton cards={[0, 0, 2, 3, 0, 0]} />
     </div>
   )
 }

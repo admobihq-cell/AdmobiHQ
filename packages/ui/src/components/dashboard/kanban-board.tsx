@@ -16,6 +16,11 @@ export type KanbanColumn<T> = {
   items: T[]
   /** Start collapsed. Defaults to collapsed when the column is empty. */
   collapsed?: boolean
+  /**
+   * A column waiting on someone: open whenever it has items. A fold by hand lasts only
+   * until its count changes, and nothing about it is remembered across reloads.
+   */
+  attention?: boolean
   footer?: React.ReactNode
 }
 
@@ -28,7 +33,8 @@ const DOT: Record<StatusTone, string> = {
 
 // Every column is the same fixed height; its cards scroll inside it, header and footer stay put.
 const HEIGHT = "h-[min(70dvh,720px)] min-h-96"
-const COLUMN = `flex w-[300px] shrink-0 flex-col gap-2 rounded-lg bg-muted/60 p-2 ${HEIGHT}`
+// Open columns give up width before the row scrolls.
+const COLUMN = `flex w-[300px] min-w-60 shrink flex-col gap-2 rounded-lg bg-muted/60 p-2 ${HEIGHT}`
 const STRIP = `flex w-12 shrink-0 flex-col items-center gap-3 rounded-lg bg-muted/60 py-3 ${HEIGHT}`
 // Scrolls without a visible bar (same treatment as DashboardTabs); trackpad, shift+wheel and
 // keyboard still scroll it.
@@ -51,7 +57,7 @@ function CountBadge({ count }: { count: number }) {
  *
  * Empty columns start as narrow strips; any column can be collapsed or expanded by hand.
  * A hand choice holds even if the column's count changes, and survives reloads when
- * `storageKey` is set. Columns past either edge get a fade and a scroll button, since the
+ * `storageKey` is set (`attention` columns excepted). Columns past either edge get a fade and a scroll button, since the
  * row has no visible scrollbar.
  */
 export function KanbanBoard<T>({
@@ -93,7 +99,10 @@ export function KanbanBoard<T>({
       if (storageKey)
         window.localStorage.setItem(
           storageKey,
-          JSON.stringify(Object.fromEntries(next))
+          // Keys with a count belong to attention columns, which aren't remembered.
+          JSON.stringify(
+            Object.fromEntries([...next].filter(([key]) => !key.includes(":")))
+          )
         )
       return next
     })
@@ -138,8 +147,11 @@ export function KanbanBoard<T>({
         className={ROW}
       >
         {columns.map((column) => {
+          const choice = column.attention
+            ? `${column.id}:${column.total}`
+            : column.id
           const collapsed =
-            chosen.get(column.id) ?? column.collapsed ?? column.total === 0
+            chosen.get(choice) ?? column.collapsed ?? column.total === 0
 
           if (collapsed) {
             return (
@@ -148,7 +160,7 @@ export function KanbanBoard<T>({
                 type="button"
                 aria-expanded={false}
                 aria-label={`${column.label}, ${column.total}. Expand`}
-                onClick={() => setCollapsed(column.id, false)}
+                onClick={() => setCollapsed(choice, false)}
                 className={cn(
                   STRIP,
                   "text-sm font-medium transition-colors hover:bg-muted"
@@ -183,7 +195,7 @@ export function KanbanBoard<T>({
                   type="button"
                   aria-expanded
                   aria-label={`Collapse ${column.label}`}
-                  onClick={() => setCollapsed(column.id, true)}
+                  onClick={() => setCollapsed(choice, true)}
                   className="ml-auto inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 >
                   <ChevronsLeft className="size-4" aria-hidden />
@@ -264,7 +276,7 @@ function EdgeCue({
  * column would.
  */
 export function KanbanBoardSkeleton({
-  cards = [2, 1, 0, 2, 3, 0],
+  cards = [2, 0, 0, 2, 3, 0, 0],
 }: {
   cards?: number[]
 }) {
