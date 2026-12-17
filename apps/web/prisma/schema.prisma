@@ -502,6 +502,13 @@ model AdvertiserOrg {
   /// KRA PIN. Kenyan tax invoices are issued to a company PIN, not a person,
   /// so it belongs on the tenant even though Paystack invoicing isn't built yet.
   tax_pin       String?
+  /// Set when the organization is deleted. The row is kept as a tombstone so
+  /// campaigns, payments and support history keep a name ("Java House (former
+  /// advertiser)") — payments can't lose their org (ON DELETE RESTRICT) and are
+  /// tax records. Deletion clears billing_email/tax_pin and removes members,
+  /// invitations, custom roles and admin requests. An org with no history at
+  /// all is deleted instead. See retireOrg in apps/api/lib/advertiser.
+  deleted_at    DateTime?
   created_at    DateTime @default(now())
   updated_at    DateTime @updatedAt
 
