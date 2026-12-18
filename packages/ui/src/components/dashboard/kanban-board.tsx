@@ -21,6 +21,8 @@ export type KanbanColumn<T> = {
    * until its count changes, and nothing about it is remembered across reloads.
    */
   attention?: boolean
+  /** What an empty column says, in place of the board's `emptyLabel`. */
+  empty?: React.ReactNode
   footer?: React.ReactNode
 }
 
@@ -202,8 +204,8 @@ export function KanbanBoard<T>({
                 </button>
               </header>
               {column.items.length === 0 ? (
-                <p className="px-1.5 py-6 text-center text-xs text-muted-foreground">
-                  {emptyLabel}
+                <p className="px-3 py-10 text-center text-sm text-balance text-muted-foreground">
+                  {column.empty ?? emptyLabel}
                 </p>
               ) : (
                 <ul

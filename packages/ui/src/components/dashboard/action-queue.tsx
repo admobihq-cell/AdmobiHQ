@@ -1,5 +1,5 @@
 import type * as React from "react"
-import { ChevronRight } from "lucide-react"
+import { ChevronRight, CircleCheck } from "lucide-react"
 
 import { StatusPill, type StatusTone } from "@workspace/ui/components/dashboard/status-pill"
 
@@ -26,7 +26,13 @@ export function ActionQueue({
   LinkComponent?: React.ElementType
 }) {
   if (items.length === 0) {
-    return <p className="rounded-md border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">{empty}</p>
+    // Nothing waiting is the goal, so it reads as done, not as missing.
+    return (
+      <p className="flex items-center gap-2.5 rounded-md bg-muted/50 px-3 py-4 text-sm text-muted-foreground">
+        <CircleCheck className="size-4 shrink-0 text-green-600 dark:text-green-400" aria-hidden />
+        {empty}
+      </p>
+    )
   }
 
   return (

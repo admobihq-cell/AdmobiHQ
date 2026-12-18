@@ -98,6 +98,25 @@ export function LedgerCard<T>({
     onPageChange: setLocalPage,
   }
 
+  const head = (
+    <TableHeader>
+      <TableRow className="hover:bg-transparent">
+        {columns.map((col) => (
+          <TableHead
+            key={col.key}
+            className={cn(
+              "px-3 text-xs text-muted-foreground",
+              col.align === "right" && "text-right",
+              col.className
+            )}
+          >
+            {col.header}
+          </TableHead>
+        ))}
+      </TableRow>
+    </TableHeader>
+  )
+
   return (
     <Card data-tour-id="ledger" className="shadow-xs">
       <CardHeader>
@@ -119,28 +138,23 @@ export function LedgerCard<T>({
           </div>
         ) : null}
         {rows.length === 0 ? (
-          <p className="rounded-md border border-dashed px-3 py-8 text-center text-sm text-muted-foreground">
-            {empty}
-          </p>
+          // The real column headers stay, so the empty card shows what will fill it.
+          <div className="overflow-x-auto rounded-md border">
+            <Table>
+              {head}
+              <TableBody>
+                <TableRow className="hover:bg-transparent">
+                  <TableCell colSpan={columns.length} className="h-36 px-6 text-center text-sm text-balance text-muted-foreground">
+                    {empty}
+                  </TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
+          </div>
         ) : (
           <div className="overflow-x-auto rounded-md border">
             <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  {columns.map((col) => (
-                    <TableHead
-                      key={col.key}
-                      className={cn(
-                        "px-3 text-xs text-muted-foreground",
-                        col.align === "right" && "text-right",
-                        col.className
-                      )}
-                    >
-                      {col.header}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              </TableHeader>
+              {head}
               <TableBody>
                 {visible.map((row) => (
                   <TableRow

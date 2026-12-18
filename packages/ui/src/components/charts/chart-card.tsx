@@ -20,6 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from "@workspace/ui/components/table"
+import { EmptyPlot, type EmptyPlotShape } from "@workspace/ui/components/charts/empty-plot"
 import { cn } from "@workspace/ui/lib/utils"
 
 export type ChartTableData = {
@@ -38,6 +39,9 @@ export function ChartCard({
   action,
   isEmpty,
   emptyMessage,
+  emptyHint,
+  emptyShape,
+  emptyAction,
   table,
   takeaway,
   className,
@@ -51,6 +55,11 @@ export function ChartCard({
   takeaway?: React.ReactNode
   isEmpty: boolean
   emptyMessage: React.ReactNode
+  /** What to do about it, e.g. "Try a wider date range." Leave out when there's nothing to do. */
+  emptyHint?: React.ReactNode
+  /** Which chart the empty plot sketches; defaults to columns. */
+  emptyShape?: EmptyPlotShape
+  emptyAction?: React.ReactNode
   table?: ChartTableData
   className?: string
   children: React.ReactNode
@@ -94,9 +103,7 @@ export function ChartCard({
       <CardContent className="flex flex-col gap-3">
         {takeaway && !isEmpty ? <p className="text-sm font-medium text-pretty">{takeaway}</p> : null}
         {isEmpty ? (
-          <p className="flex min-h-40 items-center justify-center rounded-md border border-dashed px-4 text-center text-sm text-muted-foreground">
-            {emptyMessage}
-          </p>
+          <EmptyPlot message={emptyMessage} hint={emptyHint} shape={emptyShape} action={emptyAction} />
         ) : showTable ? (
           <div className="max-h-80 overflow-auto rounded-md border">
             <Table>

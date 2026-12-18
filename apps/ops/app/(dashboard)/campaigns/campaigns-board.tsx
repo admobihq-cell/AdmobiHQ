@@ -96,6 +96,13 @@ const STAGE_STATUS: Partial<Record<CampaignStage, string>> = {
   closed: "cancelled",
 }
 
+const EMPTY_COLUMN: Partial<Record<CampaignStage, string>> = {
+  in_review: "Nothing to review.",
+  needs_changes: "Nothing waiting on an advertiser.",
+  scheduled: "Nothing scheduled.",
+  live: "Nothing live right now.",
+}
+
 const DAY_MS = 86_400_000
 const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS)
@@ -301,6 +308,7 @@ export function CampaignsBoard({ onViewAll }: { onViewAll: (status: string) => v
       // Review columns fold when empty; Scheduled and Live stay open either way.
       collapsed: history ? true : attention ? undefined : false,
       attention,
+      empty: EMPTY_COLUMN[c.stage],
       footer:
         c.total > c.items.length && status ? (
           <Button variant="ghost" size="sm" onClick={() => onViewAll(status)}>

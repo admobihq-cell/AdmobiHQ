@@ -32,6 +32,22 @@ const STAGE_TONE: Record<CampaignStage, StatusTone> = {
   closed: "neutral",
 }
 
+/** What an empty column says; a draft column also offers the way to fill it. */
+const EMPTY_COLUMN: Partial<Record<CampaignStage, React.ReactNode>> = {
+  draft: (
+    <>
+      No drafts in progress.{" "}
+      <Link href="/campaigns/new" className="font-medium text-primary underline-offset-4 hover:underline">
+        Start a campaign
+      </Link>
+    </>
+  ),
+  in_review: "Nothing waiting on our team.",
+  needs_changes: "Nothing sent back.",
+  scheduled: "Nothing scheduled yet.",
+  live: "Nothing live right now.",
+}
+
 /** What the next step on a draft reads as, per missing part of the brief. */
 const MISSING_STEP: Record<BriefField, string> = {
   name: "name it",
@@ -262,6 +278,7 @@ export function CampaignBoard({
       // rest stay open even when empty, so the board isn't bare.
       collapsed: history ? true : attention ? undefined : false,
       attention,
+      empty: EMPTY_COLUMN[column.stage],
     }
   })
 
