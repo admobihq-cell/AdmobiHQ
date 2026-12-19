@@ -339,10 +339,10 @@ model SupportCase {
   @@map("support_cases")
 }
 
-/// Email-level identity token, minted once the first time an email opens a
-/// support case. Lets a device list all cases for that email without trusting
-/// a bare email query param — see SupportCase.access_token_hash for the
-/// equivalent per-case model this mirrors.
+/// Retired (#169): the email-level identity token it held went to whoever first
+/// used an email, without proof they owned it. Nothing reads or writes it now.
+/// ponytail: table left in place to avoid a prod migration; drop it whenever the
+/// next support schema change ships.
 model SupportIdentity {
   id                  Int      @id @default(autoincrement())
   contact_email       String   @unique

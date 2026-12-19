@@ -9,7 +9,7 @@ import { SkeletonCaseRows } from "@/components/app/skeleton"
 import { ChevronRight, HelpCircle, Plus } from "@/components/icons"
 import { CategoryIcon, SupportStatusPill } from "@/components/support/support-ui"
 import { useDriverSession } from "@/lib/auth/use-driver-session"
-import { getStoredIdentity, listMySupportCases } from "@/lib/support"
+import { listMySupportCases } from "@/lib/support"
 import { radius, spacing, typography, useThemeColors, useThemedStyles } from "@/lib/theme"
 
 export default function SupportScreen() {
@@ -21,16 +21,8 @@ export default function SupportScreen() {
 
   const casesQuery = useQuery({
     queryKey: ["driver-support-cases", session.status],
-    queryFn: async () => {
-      if (session.status === "authenticated") {
-        const token = await getToken()
-        return listMySupportCases(token)
-      }
-
-      const identity = await getStoredIdentity()
-      if (!identity) return []
-      return listMySupportCases()
-    },
+    queryFn: async () =>
+      listMySupportCases(session.status === "authenticated" ? await getToken() : null),
     enabled: session.status !== "loading",
   })
   const cases = casesQuery.data ?? []

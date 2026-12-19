@@ -26,7 +26,8 @@ export type SupportMessage = {
   created_at: string
 }
 
-export type SupportIdentity = { name: string; email: string; token?: string }
+/** Remembered only to prefill the next request form. */
+export type SupportIdentity = { name: string; email: string }
 
 // Tokens live in SecureStore: AsyncStorage is included in Android backups (#203).
 // Installs from before that kept them in AsyncStorage, so the first read moves them over.
@@ -61,13 +62,8 @@ export async function getStoredIdentity(): Promise<SupportIdentity | null> {
   return raw ? (JSON.parse(raw) as SupportIdentity) : null
 }
 
-// Merges rather than overwrites: a case created from a device that already
-// has a stored identity token won't get a fresh one from the API (see
-// mintIdentityTokenIfAbsent), so a naive overwrite here would wipe it out.
 async function saveIdentity(identity: SupportIdentity) {
-  const existing = await getStoredIdentity()
-  const merged: SupportIdentity = { ...identity, token: identity.token ?? existing?.token }
-  await SecureStore.setItemAsync(IDENTITY_KEY, JSON.stringify(merged))
+  await SecureStore.setItemAsync(IDENTITY_KEY, JSON.stringify(identity))
 }
 
 export async function createSupportCase(
@@ -84,7 +80,7 @@ export async function createSupportCase(
 ): Promise<SupportCase & { accessToken: string }> {
   const res = await postJson<{
     success: true
-    data: SupportCase & { accessToken: string; identityToken?: string }
+    data: SupportCase & { accessToken: string }
   }>(
     "/v1/public/support",
     { ...input, channel: "customer-mobile" },
@@ -92,11 +88,7 @@ export async function createSupportCase(
   )
 
   await saveCaseToken(res.data.id, res.data.accessToken)
-  await saveIdentity({
-    name: input.contact_name,
-    email: input.contact_email,
-    token: res.data.identityToken,
-  })
+  await saveIdentity({ name: input.contact_name, email: input.contact_email })
 
   return res.data
 }
@@ -121,20 +113,11 @@ export async function replyToSupportCase(caseId: number, body: string): Promise<
   return res.data
 }
 
+/** Cases are listed by account only; support is behind sign-in. */
 export async function listMySupportCases(token?: string | null): Promise<SupportCase[]> {
-  if (token) {
-    const res = await getJson<{ items: SupportCase[] }>("/v1/public/support", {
-      Authorization: `Bearer ${token}`,
-    })
-    return res.items
-  }
-
-  const identity = await getStoredIdentity()
-  if (!identity?.token) return []
-
-  const res = await getJson<{ items: SupportCase[] }>(
-    `/v1/public/support?email=${encodeURIComponent(identity.email)}`,
-    { Authorization: `Bearer ${identity.token}` },
-  )
+  if (!token) return []
+  const res = await getJson<{ items: SupportCase[] }>("/v1/public/support", {
+    Authorization: `Bearer ${token}`,
+  })
   return res.items
 }

@@ -34,7 +34,7 @@ The page at `/` (`apps/api/app/page.tsx`) lists every route, grouped by who may 
 | `POST /v1/public/media-kit` | None (Turnstile) | Media kit request; emails the creative spec PDF |
 | `GET /v1/public/announcements` | None | Public announcement poll |
 | `POST /v1/public/push-tokens`, `/v1/public/driver-push-tokens` | None | Expo push-token registration |
-| `POST /v1/public/support`, `/v1/public/support/[id]/messages` | Identity token (see below) | Customer/driver support cases |
+| `POST /v1/public/support`, `/v1/public/support/[id]/messages` | Per-case token or account token (see below) | Customer/driver support cases |
 | `/v1/leads`, `/v1/fleet`, `/v1/drivers`, `/v1/waitlist`, `/v1/media-kit` | Ops Clerk JWT | Ops admin CRUD (+ `[id]`, `bulk`) |
 | `/v1/driver-applications` (+ `bulk-review`) | Ops Clerk JWT | Onboarding review (documents via driver instance). List takes `status` and `search` (name, phone, city). `POST …/bulk-review` works like the campaigns one: `{ ids (1–100), decision: "approved" \| "rejected", reason? }`, only `submitted` rows change, returns `{ updated, skipped }` |
 | `GET /v1/stats`, `GET /v1/audit`, `GET /v1/me` | Ops Clerk JWT | Dashboard stats, activity trail, current user |
@@ -366,15 +366,13 @@ The marketing site's shared `useLeadForm` hook gets the token from an invisible 
 
 `GET /v1/customer/support-links?category=campaign|billing` (customer Clerk JWT) returns `{ items: [{ type, id, label, hint }] }`: what the caller can tag, scoped to their org and permissions. `POST /v1/public/support` takes an optional `related: { type, id }` and accepts it only if it appears in that list for the case's category; otherwise `400`. Anonymous and driver callers can't tag.
 
-## Support case identity token
+## Support case listing (identity token retired)
 
-`GET /v1/public/support` (list a customer's own cases) requires `Authorization: Bearer <identity-token>`, not just an `email` query param — email alone is guessable. The token is minted once per email, the first time that email opens a case (`POST /v1/public/support`), and returned as `identityToken` in that response only — an email that already has one doesn't get reissued (this would silently invalidate whatever device already stored the original). See `mintIdentityTokenIfAbsent` / `verifyIdentityToken` in `apps/api/lib/support/support.ts`, backed by the `support_identities` table (mirrors the existing per-case `access_token_hash` model).
+`GET /v1/public/support` lists the caller's own cases by account: `Authorization: Bearer <Clerk JWT>` from the customer or driver instance, no query params. Every app puts support behind sign-in and sends the account token when it creates a case, so the case carries `customer_id` (and `org_id`) or `driver_clerk_user_id` and shows up on any device.
 
-That token proves only that its holder was the **first** to open a case under the email — the email itself is never verified. So the email path lists **anonymous cases only** (`customer_id` and `driver_clerk_user_id` both null); anything opened by a signed-in customer or driver is reachable solely through the account path (`GET /v1/public/support` with a Clerk bearer and no `email` param). Every first-party app sends the account token on create and lists by account when signed in.
+The email-level identity token is retired (#169). It used to be minted for the **first** caller to open a case under an email and returned as `identityToken` in the create response, so it proved nothing about owning the address. `POST /v1/public/support` no longer returns it, and `GET /v1/public/support?email=…` answers `200 { items: [] }` whatever token is sent — an empty list rather than an error, so older app builds that still call it keep a working support screen. The `support_identities` table is no longer read or written; its rows were all issued without verification and grant nothing now.
 
-Emails are case-insensitive here: `supportCaseCreateSchema` lowercases `contact_email`, identities are minted lowercased, and the email list matches case-insensitively. Identities minted before that keep their original case, so `verifyIdentityToken` checks both spellings. On the mobile apps, case tokens and the identity token are kept in `expo-secure-store` (moved from AsyncStorage on first read), because AsyncStorage is included in Android backups.
-
-**Known gap:** a customer who cleared local storage before ever opening a case has no way to recover access to old cases from a new device — that needs an email-verification/magic-link flow, not yet built.
+Opening and replying to one case is unchanged: the per-case `accessToken` returned on create, or the account token for a case the account path would list (`loadCaseForCaller`). On the mobile apps, case tokens are kept in `expo-secure-store` (moved from AsyncStorage on first read), because AsyncStorage is included in Android backups.
 
 ## Soft delete
 

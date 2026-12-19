@@ -81,9 +81,9 @@ No org concept: every driver route scopes by the verified `clerk_user_id` (profi
 | Data | How it is protected |
 |---|---|
 | Driver documents (National ID, KRA PIN certificate, payout proof), campaign creatives, SOS photos | Cloudinary **`authenticated`** delivery type. A signed URL is minted and fetched **server-side only** after an ownership check, then streamed back with `Cache-Control: private` — the URL and Cloudinary public id never reach a client ([lib/storage/private-media.ts](../../apps/api/lib/storage/private-media.ts)). |
-| Support case access tokens, support identity tokens, invitation tokens | 192 bits from `crypto.randomBytes`, returned once, stored only as **SHA-256 hashes**, compared with `timingSafeEqual` ([lib/support/support-token.ts](../../apps/api/lib/support/support-token.ts)). |
+| Support case access tokens, invitation tokens | 192 bits from `crypto.randomBytes`, returned once, stored only as **SHA-256 hashes**, compared with `timingSafeEqual` ([lib/support/support-token.ts](../../apps/api/lib/support/support-token.ts)). |
 | Invitations | Bound to the invited email (fails closed if Clerk can't resolve the caller's address), 7-day expiry, single use, explicit decline state. |
-| Support threads | Ops internal notes (`internal_note`) are filtered out of every public response; public DTOs (`toPublicCase`, `toPublicMessage`) are allowlists. The email-level identity token lists only anonymous cases — account-linked cases are reachable only with the account's own token. |
+| Support threads | Ops internal notes (`internal_note`) are filtered out of every public response; public DTOs (`toPublicCase`, `toPublicMessage`) are allowlists. Cases are listed only by account token; the email-level identity token is retired and `?email=` lists nothing (#169). |
 | Org activity feed | Allowlisted projection over `audit_events`; never exposes raw summaries or ops staff emails. |
 | Ops broadcast images | Public Vercel Blob (by design — announcement images), type- and size-checked. |
 

@@ -27,7 +27,7 @@ Tables (see Prisma schema):
 | `drivers` | `Driver` | Driver onboarding (`POST /v1/public/drivers`) |
 | `waitlist_entries`, `media_kit_requests`, etc. | — | Public + ops admin routes under `/v1/*` |
 | `audit_events` | `AuditEvent` | Cross-app activity trail (who did what, when, email) |
-| `support_identities` | `SupportIdentity` | Email-level identity token gating `GET /v1/public/support` — see [API.md](../api/API.md#support-case-identity-token) |
+| `support_identities` | `SupportIdentity` | Retired email-level identity token; no longer read or written — see [API.md](../api/API.md#support-case-listing-identity-token-retired) |
 | `campaigns` | `Campaign` | Advertiser campaign briefs + review state (`/v1/customer/campaigns`, `/v1/campaigns`) |
 | `media_assets` | `MediaAsset` | Org-owned private Cloudinary files (width/height/duration captured at upload) — `/v1/customer/media` |
 | `media_folders` | `MediaFolder` | Org-shared, one-level folders — `/v1/customer/media/folders` |

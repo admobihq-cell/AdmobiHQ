@@ -239,7 +239,7 @@ Ops `auth.ts` resolves identity two ways, in order:
 1. **Cookie session** (`auth()` from `@clerk/nextjs/server`) — same-origin calls from `apps/ops`.
 2. **Bearer JWT** (`Authorization: Bearer <token>`) — cross-origin calls from `apps/ops-mobile`, verified with `verifyToken(bearer, { secretKey: process.env.CLERK_SECRET_KEY })`.
 
-Customer and driver modules verify **Bearer tokens only** (those apps are always cross-origin). Helpers live in [apps/api/lib/api-utils.ts](../../apps/api/lib/api-utils.ts). [apps/api/lib/support/support.ts](../../apps/api/lib/support/support.ts) tries the customer secret, then the driver secret, when a support identity token might be a Clerk JWT. `apps/ops/lib/auth.ts` is a near-duplicate of the ops API version, minus the Bearer-token branch (ops is same-origin) and plus `resolveOpsOrgName()` for display in the ops shell footer.
+Customer and driver modules verify **Bearer tokens only** (those apps are always cross-origin). Helpers live in [apps/api/lib/api-utils.ts](../../apps/api/lib/api-utils.ts). [apps/api/lib/support/support.ts](../../apps/api/lib/support/support.ts) tries the customer secret, then the driver secret, when a support bearer might be a Clerk JWT rather than a per-case token. `apps/ops/lib/auth.ts` is a near-duplicate of the ops API version, minus the Bearer-token branch (ops is same-origin) and plus `resolveOpsOrgName()` for display in the ops shell footer.
 
 Edge middleware ([apps/api/middleware.ts](../../apps/api/middleware.ts)) deliberately does **not** call `auth.protect()` — Edge rejects valid Expo Bearer tokens, so every protected route enforces auth itself via `requireOpsUser()` / `requireOpsAdmin()` / `requireOpsPermission()` / `requireCustomerAccess()` / `requireDriverAccess()`.
 

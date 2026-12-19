@@ -6,7 +6,7 @@ import { timingSafeEqual } from "@/lib/api-utils"
 import { getCustomerAccess } from "@/lib/customer/customer-auth"
 import { getDriverAccess } from "@/lib/driver/driver-auth"
 import { prisma } from "@/lib/prisma"
-import { generateAccessToken, hashAccessToken } from "@/lib/support/support-token"
+import { hashAccessToken } from "@/lib/support/support-token"
 
 export function getBearerToken(req: Request): string | null {
   const header = req.headers.get("authorization")
@@ -253,43 +253,6 @@ export async function loadCaseForCaller(
   if (canReadAllOrgSupport && orgId != null && supportCase.org_id === orgId) return supportCase
 
   return null
-}
-
-/**
- * Mints an email-level identity token the first time this email opens a case.
- * Returns the raw token only when newly minted — an email that already has an
- * identity keeps its existing token, since minting a new one on every case
- * would silently invalidate any device that already stored the original.
- */
-export async function mintIdentityTokenIfAbsent(
-  email: string,
-  deviceId: string | null,
-): Promise<string | null> {
-  email = email.trim().toLowerCase()
-  const existing = await prisma.supportIdentity.findUnique({
-    where: { contact_email: email },
-  })
-  if (existing) return null
-
-  const token = generateAccessToken()
-  await prisma.supportIdentity.create({
-    data: {
-      contact_email: email,
-      anonymous_device_id: deviceId,
-      access_token_hash: hashAccessToken(token),
-    },
-  })
-  return token
-}
-
-export async function verifyIdentityToken(email: string, token: string): Promise<boolean> {
-  // New identities are minted lowercased (#169); rows minted before that keep
-  // the case the person typed, so check both spellings against the token hash.
-  const hash = hashAccessToken(token)
-  const identities = await prisma.supportIdentity.findMany({
-    where: { contact_email: { in: [...new Set([email, email.trim().toLowerCase()])] } },
-  })
-  return identities.some((identity) => timingSafeEqual(identity.access_token_hash, hash))
 }
 
 const toRelated = (c: SupportCase) =>

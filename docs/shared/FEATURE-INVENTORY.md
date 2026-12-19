@@ -272,7 +272,7 @@ Paystack handles collections (hosted checkout, M-Pesa and cards), refunds to the
 
 ### Support case identity system
 
-Anonymous, email-based access without requiring sign-in. A random 24-byte token is generated per case, only its SHA-256 hash is persisted (`apps/api/lib/support/support-token.ts`), and the raw token is returned once to the submitter. A separate `SupportIdentity` table mints one token per email address, so a user can look up all their cases without re-authenticating per case. The email-token path lists anonymous cases only (audit M1). Signed-in callers resolve identity through Clerk bearer tokens instead. Advertiser invitation tokens reuse the same generate-and-hash helpers (`lib/advertiser/advertiser-invite-token.ts`).
+Anonymous, email-based access without requiring sign-in. A random 24-byte token is generated per case, only its SHA-256 hash is persisted (`apps/api/lib/support/support-token.ts`), and the raw token is returned once to the submitter. Listing "my cases" goes by account: signed-in callers send their Clerk bearer token. The older per-email `SupportIdentity` token is retired (#169), because it went to whoever first used an email without proving they owned it. Advertiser invitation tokens reuse the same generate-and-hash helpers (`lib/advertiser/advertiser-invite-token.ts`).
 
 ### Audit trail — never blocks the write it's auditing
 

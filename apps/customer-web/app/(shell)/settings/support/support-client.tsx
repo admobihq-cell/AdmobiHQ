@@ -17,12 +17,7 @@ import { SETTINGS_SURFACE, SettingsCard } from "@/components/settings/settings-c
 import { CaseListSkeleton } from "@/components/skeletons/case-list-skeleton"
 import { SupportStatusBadge } from "@/components/support-status-badge"
 import { useCustomerSession } from "@/lib/auth/customer-session"
-import {
-  getStoredIdentity,
-  listMySupportCases,
-  listMySupportCasesForAccount,
-  type SupportCase,
-} from "@/lib/support-client"
+import { listMySupportCasesForAccount, type SupportCase } from "@/lib/support-client"
 import { CategoryIcon, getCategoryLabel } from "@/lib/support-categories"
 
 const SETTLED_STATUSES = new Set(["resolved", "closed"])
@@ -89,33 +84,24 @@ export function SupportClient() {
   const session = useCustomerSession()
   const { getToken } = useAuth()
 
-  // getStoredIdentity() guards its own localStorage access, so it's safe to
-  // call during render — memoized on session status so its result stays
-  // referentially stable across re-renders.
-  const hasIdentity = useMemo(
-    () => session.status === "anonymous" && Boolean(getStoredIdentity()),
-    [session.status],
-  )
+  // Support is behind sign-in, so cases are always listed by account (#169).
   const isAuthenticated = session.status === "authenticated"
 
   const casesQuery = useQuery({
-    queryKey: isAuthenticated ? ["customer-support-cases", "account"] : ["customer-support-cases"],
+    queryKey: ["customer-support-cases", "account"],
     queryFn: async () => {
-      if (isAuthenticated) {
-        const token = await getToken()
-        return token ? listMySupportCasesForAccount(token) : []
-      }
-      return listMySupportCases()
+      const token = await getToken()
+      return token ? listMySupportCasesForAccount(token) : []
     },
-    enabled: hasIdentity || isAuthenticated,
+    enabled: isAuthenticated,
   })
   const cases = useMemo(() => casesQuery.data ?? [], [casesQuery.data])
   // Keep showing the skeleton while the session is still resolving (before
-  // hasIdentity/isAuthenticated can even be known) so a first-time-this-tab
+  // isAuthenticated can even be known) so a first-time-this-tab
   // visitor doesn't flash the "no requests yet" empty state before the
   // query has a chance to run.
   const loadingCases =
-    session.status === "loading" || ((hasIdentity || isAuthenticated) && casesQuery.isLoading)
+    session.status === "loading" || (isAuthenticated && casesQuery.isLoading)
 
   // Newest activity first, and anything still in flight above anything settled
   // — the request you're waiting on is the one you came here for.

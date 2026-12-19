@@ -26,7 +26,6 @@ import { useDriverSession } from "@/lib/auth/driver-session"
 import {
   createSupportCase,
   getStoredIdentity,
-  listMySupportCases,
   listMySupportCasesForAccount,
 } from "@/lib/support-client"
 import { CategoryIcon, SUPPORT_CATEGORIES } from "@/lib/support-categories"
@@ -60,12 +59,10 @@ export function SupportClient({
 
   // getStoredIdentity() guards its own localStorage access for SSR/private
   // browsing, so it's safe to call during render — memoized on session
-  // status (and identityVersion, bumped after a first-time submission
-  // stores an identity) so it's not re-parsed on every render.
-  const [identityVersion, setIdentityVersion] = useState(0)
+  // status so it's not re-parsed on every render.
   const identity = useMemo(
     () => (session.status === "anonymous" ? getStoredIdentity() : null),
-    [session.status, identityVersion],
+    [session.status],
   )
 
   useEffect(() => {
@@ -74,28 +71,23 @@ export function SupportClient({
     setEmail(identity.email)
   }, [identity])
 
-  // Signed in: list by account, so cases from every device show and nothing
-  // depends on the email-level identity token (which anyone who first used
-  // that email can hold). The identity path is only for signed-out visitors.
+  // Support is behind sign-in, so cases are always listed by account (#169).
   const isAuthenticated = session.status === "authenticated"
   const casesQuery = useQuery({
-    queryKey: isAuthenticated ? ["driver-support-cases", "account"] : ["driver-support-cases"],
+    queryKey: ["driver-support-cases", "account"],
     queryFn: async () => {
-      if (isAuthenticated) {
-        const token = await getToken()
-        return token ? listMySupportCasesForAccount(token) : []
-      }
-      return listMySupportCases()
+      const token = await getToken()
+      return token ? listMySupportCasesForAccount(token) : []
     },
-    enabled: isAuthenticated || Boolean(identity),
+    enabled: isAuthenticated,
   })
   const cases = casesQuery.data ?? []
   // Keep showing the skeleton while the session is still resolving (before
-  // `identity` can even be known) so a first-time-this-tab visitor doesn't
+  // isAuthenticated can even be known) so a first-time-this-tab visitor doesn't
   // flash the "no requests yet" empty state before the query has a chance
   // to run.
   const loadingCases =
-    session.status === "loading" || ((isAuthenticated || Boolean(identity)) && casesQuery.isLoading)
+    session.status === "loading" || (isAuthenticated && casesQuery.isLoading)
 
   const createCaseMutation = useMutation({
     mutationFn: async (input: Parameters<typeof createSupportCase>[0]) =>
@@ -104,11 +96,6 @@ export function SupportClient({
       setSubject("")
       setMessage("")
       toast.success(`Request sent — case #${created.id}`)
-      // A first-time submitter has no `identity` yet, so casesQuery has been
-      // sitting disabled — createSupportCase persists the identity to
-      // localStorage as a side effect, so bump the version to re-derive
-      // `identity` and flip the query enabled, in addition to invalidating.
-      setIdentityVersion((v) => v + 1)
       void queryClient.invalidateQueries({ queryKey: ["driver-support-cases"] })
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Couldn't send your request."),

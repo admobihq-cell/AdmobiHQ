@@ -25,7 +25,8 @@ export type SupportMessage = {
   created_at: string
 }
 
-export type SupportIdentity = { name: string; email: string; token?: string }
+/** Remembered only to prefill the next request form. */
+export type SupportIdentity = { name: string; email: string }
 
 // Every localStorage access below is guarded: Safari private-browsing mode
 // (and full/blocked storage generally) throws synchronously on read or
@@ -66,14 +67,9 @@ export function getStoredIdentity(): SupportIdentity | null {
   }
 }
 
-// Merges rather than overwrites: a case created from a device that already
-// has a stored identity token won't get a fresh one from the API (see
-// mintIdentityTokenIfAbsent), so a naive overwrite here would wipe it out.
 function saveIdentity(identity: SupportIdentity) {
   try {
-    const existing = getStoredIdentity()
-    const merged: SupportIdentity = { ...identity, token: identity.token ?? existing?.token }
-    window.localStorage.setItem(IDENTITY_KEY, JSON.stringify(merged))
+    window.localStorage.setItem(IDENTITY_KEY, JSON.stringify(identity))
   } catch {
     // Same tradeoff as saveCaseToken above.
   }
@@ -91,7 +87,7 @@ export async function createSupportCase(input: {
   // The account token links the case to the signed-in driver, so it is listed
   // by listMySupportCasesForAccount on any device, not just this browser.
   const res = await publicApiFetch<{
-    data: SupportCase & { accessToken: string; identityToken?: string }
+    data: SupportCase & { accessToken: string }
   }>("/support", {
     method: "POST",
     headers: accountToken ? { Authorization: `Bearer ${accountToken}` } : undefined,
@@ -100,11 +96,7 @@ export async function createSupportCase(input: {
   if (!res.ok) throw new Error(res.message)
 
   saveCaseToken(res.data.data.id, res.data.data.accessToken)
-  saveIdentity({
-    name: input.contact_name,
-    email: input.contact_email,
-    token: res.data.data.identityToken,
-  })
+  saveIdentity({ name: input.contact_name, email: input.contact_email })
 
   return res.data.data
 }
@@ -142,18 +134,6 @@ export async function replyToSupportCase(
   })
   if (!res.ok) throw new Error(res.message)
   return res.data.data
-}
-
-export async function listMySupportCases(): Promise<SupportCase[]> {
-  const identity = getStoredIdentity()
-  if (!identity?.token) return []
-
-  const res = await publicApiFetch<{ items: SupportCase[] }>(
-    `/support?email=${encodeURIComponent(identity.email)}`,
-    { headers: { Authorization: `Bearer ${identity.token}` } },
-  )
-  if (!res.ok) return []
-  return res.data.items
 }
 
 export async function listMySupportCasesForAccount(token: string): Promise<SupportCase[]> {

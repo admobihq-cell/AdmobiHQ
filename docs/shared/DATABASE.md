@@ -45,7 +45,7 @@ Written by unauthenticated marketing forms (`apps/api` public routes), read by o
 |---|---|---|
 | `Customer` | `customers` | Dormant scaffold for real customer auth — nullable everywhere it's referenced today; not the primary customer identity (Clerk is) |
 | `SupportCase` | `support_cases` | A support ticket, opened by web/mobile/anonymous visitor, optionally tied to an `AdvertiserOrg` or a driver. `related_type`/`related_id`/`related_label` hold the campaign, payment, invoice or billing document the advertiser tagged |
-| `SupportIdentity` | `support_identities` | Email-level access token minted the first time an email opens a case, so a device can list all of that email's cases without a bare email query param |
+| `SupportIdentity` | `support_identities` | Retired (#169): the email-level token it held is no longer issued or accepted. Kept only so no migration is needed |
 | `SupportMessage` | `support_messages` | One message/reply in a case's thread; `internal_note` hides ops-only notes from the customer |
 
 ## Safety / SOS (driver)

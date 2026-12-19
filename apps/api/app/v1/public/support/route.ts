@@ -13,7 +13,7 @@ import { notifyOpsStaffAlert } from "@/lib/push/ops-alerts"
 import { prisma } from "@/lib/prisma"
 import { liveChannel, publishLive } from "@/lib/realtime"
 import { checkRateLimit, underRecipientEmailCap } from "@/lib/rate-limit"
-import { getBearerToken, mintIdentityTokenIfAbsent, resolveSupportAuthor, resolveSupportAuthorFromBearer, toPublicCase, verifyIdentityToken } from "@/lib/support/support"
+import { getBearerToken, resolveSupportAuthor, resolveSupportAuthorFromBearer, toPublicCase } from "@/lib/support/support"
 import { listSupportLinks } from "@/lib/support/related"
 import { generateAccessToken, hashAccessToken } from "@/lib/support/support-token"
 import { verifyTurnstile } from "@/lib/turnstile"
@@ -71,11 +71,6 @@ export async function POST(req: Request) {
     })
     await publishLive([liveChannel.ops], { topic: "support", id: supportCase.id })
 
-    const identityToken = await mintIdentityTokenIfAbsent(
-      data.contact_email,
-      data.anonymous_device_id ?? null,
-    )
-
     void notifyOpsStaffAlert({
       type: "support",
       entityId: supportCase.id,
@@ -123,7 +118,6 @@ export async function POST(req: Request) {
         data: {
           ...toPublicCase(supportCase),
           accessToken,
-          ...(identityToken ? { identityToken } : {}),
         },
       },
       { status: 201 },
@@ -135,9 +129,11 @@ export async function POST(req: Request) {
 }
 
 /**
- * "My cases" lookup, gated by the email-level identity token minted on first
- * case creation (see mintIdentityTokenIfAbsent) — email alone is guessable
- * and is no longer trusted on its own.
+ * "My cases" for a signed-in caller, listed by account. Every app puts support
+ * behind sign-in, so there is no anonymous list (#169): the old email-level
+ * identity token went to whoever first opened a case for an email, without
+ * proving they owned it. Builds that still send `?email=` get an empty list,
+ * not an error, so their support screen keeps working.
  */
 export async function GET(req: Request) {
   const limited = await checkRateLimit(req, "support-list", { limit: 20, windowSeconds: 60 })
@@ -146,45 +142,21 @@ export async function GET(req: Request) {
   const token = getBearerToken(req)
   if (!token) return jsonError("Unauthorized", 401)
 
-  const { searchParams } = new URL(req.url)
-  const email = searchParams.get("email")?.trim()
+  if (new URL(req.url).searchParams.has("email")) return NextResponse.json({ items: [] })
 
-  if (!email) {
-    // No email param: this is the new account-based path.
-    const { authenticated, customerId, driverClerkUserId, orgId, canReadAllOrgSupport } =
-      await resolveSupportAuthorFromBearer(token)
-    if (!authenticated) return jsonError("Unauthorized", 401)
-    if (!customerId && !driverClerkUserId) return NextResponse.json({ items: [] })
+  const { authenticated, customerId, driverClerkUserId, orgId, canReadAllOrgSupport } =
+    await resolveSupportAuthorFromBearer(token)
+  if (!authenticated) return jsonError("Unauthorized", 401)
+  if (!customerId && !driverClerkUserId) return NextResponse.json({ items: [] })
 
-    const cases = await prisma.supportCase.findMany({
-      where: driverClerkUserId
-        ? { driver_clerk_user_id: driverClerkUserId }
-        : canReadAllOrgSupport && orgId != null
-          ? { OR: [{ customer_id: customerId! }, { org_id: orgId }] }
-          : { customer_id: customerId! },
-      orderBy: { created_at: "desc" },
-      take: 50,
-    })
-    return NextResponse.json({ items: cases.map(toPublicCase) })
-  }
-
-  // Legacy path: email-level identity token, gated by the same
-  // mintIdentityTokenIfAbsent-issued token as before.
-  const verified = await verifyIdentityToken(email, token)
-  if (!verified) return jsonError("Unauthorized", 401)
-
-  // The identity token goes to whoever FIRST opened a case under this email,
-  // and the email is never verified — so it proves nothing about owning the
-  // address. Never let it reach a case tied to an account: those are listed by
-  // the account path above. ponytail: anonymous cases stay exposed to a
-  // pre-claimed token until the email path is retired or the token is sent by
-  // magic link instead of returned in the create response.
   const cases = await prisma.supportCase.findMany({
-    // Insensitive: cases created before emails were lowercased keep their original case.
-    where: { contact_email: { equals: email, mode: "insensitive" }, customer_id: null, driver_clerk_user_id: null },
+    where: driverClerkUserId
+      ? { driver_clerk_user_id: driverClerkUserId }
+      : canReadAllOrgSupport && orgId != null
+        ? { OR: [{ customer_id: customerId! }, { org_id: orgId }] }
+        : { customer_id: customerId! },
     orderBy: { created_at: "desc" },
     take: 50,
   })
-
   return NextResponse.json({ items: cases.map(toPublicCase) })
 }

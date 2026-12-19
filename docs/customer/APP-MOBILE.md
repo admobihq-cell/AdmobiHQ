@@ -50,7 +50,7 @@ MapLibre React Native requires a **development build** or **EAS preview APK** (n
 | Scheme | `admobihq-app` |
 | EAS slug | `admobihq-app` |
 
-`lib/auth/use-customer-session.ts` persists an `anonymousDeviceId` (via `getOrCreateDeviceId()`) for support-case identity tokens and push registration when the user has not signed in. `<AuthGate>` uses the Clerk session for route protection; the anonymous device id remains the fallback identity for public support and push-token rows.
+`lib/auth/use-customer-session.ts` persists an `anonymousDeviceId` (via `getOrCreateDeviceId()`), sent as `anonymous_device_id` on support cases and used for push-token rows. `<AuthGate>` keeps every screen, support included, behind sign-in, so support cases are listed by account.
 
 ### Team, roles, and invitations
 
