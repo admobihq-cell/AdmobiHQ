@@ -3,7 +3,8 @@
  *
  * Skips when the commit does not touch this app, shared packages, lockfiles,
  * or the ignore/icon scripts — so docs-only pushes do not invalidate ISR
- * on all five Fluid projects.
+ * on all five Fluid projects. Also skips preview builds of Dependabot branches:
+ * CI already builds them, and they burn the Hobby build-rate limit.
  *
  * Usage (from an app root directory, as Vercel runs it):
  *   node ../../scripts/vercel-ignore-build.mjs
@@ -36,6 +37,10 @@ export function shouldSkipBuild(changedFiles, appSlug) {
   })
 }
 
+export function isDependabotPreview(env) {
+  return env.VERCEL_ENV === "preview" && (env.VERCEL_GIT_COMMIT_REF ?? "").startsWith("dependabot/")
+}
+
 function gitChangedFiles(from, to) {
   try {
     return execSync(`git diff --name-only ${from} ${to}`, {
@@ -51,6 +56,8 @@ function gitChangedFiles(from, to) {
 }
 
 function main() {
+  if (isDependabotPreview(process.env)) process.exit(0)
+
   const appSlug = process.argv[2] || appSlugFromCwd()
   const from = process.env.VERCEL_GIT_PREVIOUS_SHA
   const to = process.env.VERCEL_GIT_COMMIT_SHA || "HEAD"
