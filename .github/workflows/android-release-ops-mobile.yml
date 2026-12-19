@@ -107,6 +107,17 @@ jobs:
           chmod +x ./gradlew
           ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
 
+      - name: Refuse a debug-signed APK
+        working-directory: apps/ops-mobile/android/app/build/outputs/apk/release
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          CERTS=$("$APKSIGNER" verify --print-certs app-release.apk)
+          echo "$CERTS"
+          if echo "$CERTS" | grep -q "CN=Android Debug"; then
+            echo "::error::app-release.apk is signed with the debug keystore"
+            exit 1
+          fi
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
