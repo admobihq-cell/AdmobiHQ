@@ -3,10 +3,11 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useAuth } from "@clerk/nextjs"
-import { useMutation } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   Bell,
   FileText,
+  History,
   Folder,
   IdCard,
   LifeBuoy,
@@ -22,6 +23,8 @@ import {
   DRIVER_EXPORT_SECTIONS,
   DRIVER_EXPORT_SECTION_INFO,
   exportFileName,
+  formatDateTime,
+  type DataExportHistoryItem,
   type DriverExportSection,
 } from "@workspace/ops-contracts"
 import {
@@ -41,6 +44,7 @@ import { Label } from "@workspace/ui/components/label"
 import { Separator } from "@workspace/ui/components/separator"
 
 import { SettingsToggleRow } from "@/components/settings/settings-toggle-row"
+import { fetchDataExportHistory } from "@/lib/driver-profile-client"
 import { isVerificationCancelled, saveBlob, useVerifiedPrivacyRequest } from "@/lib/privacy-request"
 import { webPublicUrl } from "@/lib/site-urls"
 
@@ -57,8 +61,16 @@ const SECTION_ICONS: Record<DriverExportSection, LucideIcon> = {
 
 const DELETION_REQUEST_HREF = "/settings/support?category=privacy&subject=Data%20deletion%20request"
 
+const HISTORY_QUERY_KEY = ["driver-data-export-history"]
+
 export function DataPrivacyView() {
-  const { isSignedIn } = useAuth()
+  const { isSignedIn, getToken } = useAuth()
+  const queryClient = useQueryClient()
+  const history = useQuery({
+    queryKey: HISTORY_QUERY_KEY,
+    queryFn: () => fetchDataExportHistory(getToken),
+    enabled: Boolean(isSignedIn),
+  })
   const privacyRequest = useVerifiedPrivacyRequest()
   const [confirmText, setConfirmText] = useState("")
   const [selected, setSelected] = useState<Set<DriverExportSection>>(() => new Set(DRIVER_EXPORT_SECTIONS))
@@ -73,6 +85,7 @@ export function DataPrivacyView() {
         await privacyRequest(`/v1/driver/privacy/export?sections=${chosen.join(",")}`),
         exportFileName("admobi data export", null, "pdf"),
       ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: HISTORY_QUERY_KEY }),
     onError: (error) => {
       if (!isVerificationCancelled(error)) toast.error(error instanceof Error ? error.message : "Couldn't prepare your data.")
     },
@@ -171,6 +184,8 @@ export function DataPrivacyView() {
             </div>
           </section>
 
+          <DownloadHistory items={history.data} isLoading={history.isLoading} isError={history.isError} />
+
           <section className="space-y-3">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Delete your data
@@ -245,5 +260,61 @@ export function DataPrivacyView() {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  )
+}
+
+/** Every past download of this account's data: when, by which account, and what was in it. */
+function DownloadHistory({
+  items,
+  isLoading,
+  isError,
+}: {
+  items: DataExportHistoryItem[] | undefined
+  isLoading: boolean
+  isError: boolean
+}) {
+  return (
+    <section className="space-y-3">
+      <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Download history</h3>
+      <Card className="overflow-hidden p-0 shadow-none">
+        <CardContent className="p-0">
+          {isLoading || isError || !items?.length ? (
+            <p className="flex items-center gap-3 px-4 py-4 text-sm text-muted-foreground">
+              <History className="size-4 shrink-0" aria-hidden />
+              {isLoading
+                ? "Loading your downloads…"
+                : isError
+                  ? "Couldn't load your download history. Refresh to try again."
+                  : "You haven't downloaded your data yet."}
+            </p>
+          ) : (
+            <ul>
+              {items.map((item, index) => (
+                <li key={item.id}>
+                  {index > 0 ? <Separator /> : null}
+                  <div className="flex flex-col gap-1 px-4 py-3 text-sm sm:flex-row sm:items-baseline sm:justify-between sm:gap-6">
+                    <div className="min-w-0">
+                      <p className="font-medium">
+                        <time dateTime={item.at}>{formatDateTime(item.at)}</time>
+                      </p>
+                      <p className="truncate text-muted-foreground">
+                        {item.sections.length ? item.sections.join(", ") : "All sections"}
+                      </p>
+                    </div>
+                    <p className="shrink-0 truncate text-muted-foreground">
+                      By {item.by ?? "you"}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+      <p className="text-xs text-muted-foreground">
+        Only you can download your data. If you don&apos;t recognise a download, change your sign-in
+        details and contact support straight away.
+      </p>
+    </section>
   )
 }
