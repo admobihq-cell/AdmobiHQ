@@ -1,6 +1,6 @@
 import { availableKes, lockOrg } from "@/lib/payments/funding"
 import { alertOpsFinance } from "@/lib/payments/money-notify"
-import { fromSubunit, paystackGet } from "@/lib/payments/paystack"
+import { fromSubunit, paystackGet, paystackPage } from "@/lib/payments/paystack"
 import { prisma } from "@/lib/prisma"
 
 type PaystackDispute = {
@@ -30,12 +30,36 @@ export async function handleDisputeEvent(event: string, data: Record<string, unk
     console.warn(`[disputes] ${event} without a dispute id`)
     return
   }
-  const dispute = await paystackGet<PaystackDispute>(`/dispute/${disputeId}`)
+  await applyDispute(await paystackGet<PaystackDispute>(`/dispute/${disputeId}`))
+}
+
+/**
+ * Nightly: every Paystack dispute of the last `days` days, so a webhook that never arrived
+ * (Paystack stops retrying after 72 h) still debits or credits. Returns how many changed the ledger.
+ * ponytail: first 100 only; page through `meta` if disputes ever run past that in a month.
+ */
+export async function reconcileDisputes(days = 30): Promise<{ applied: number }> {
+  const from = new Date(Date.now() - days * 86_400_000).toISOString()
+  const { data } = await paystackPage<PaystackDispute>(`/dispute?from=${encodeURIComponent(from)}&perPage=100`)
+  let applied = 0
+  for (const dispute of data) {
+    try {
+      if (await applyDispute(dispute)) applied += 1
+    } catch (error) {
+      console.error(`[disputes] reconcile dispute ${dispute.id} failed:`, error)
+    }
+  }
+  return { applied }
+}
+
+/** Debit on open, credit back if we won, each at most once. True when it wrote a ledger row. */
+async function applyDispute(dispute: PaystackDispute): Promise<boolean> {
+  const disputeId = dispute.id
   const paymentReference = dispute.transaction?.reference
   const payment = paymentReference ? await prisma.payment.findUnique({ where: { reference: paymentReference } }) : null
   if (!payment) {
     console.warn(`[disputes] dispute ${disputeId} is for a payment we don't have (${paymentReference ?? "no reference"})`)
-    return
+    return false
   }
 
   // A partial dispute names its amount; otherwise the whole payment is at stake. Never more than was paid.
@@ -91,4 +115,5 @@ export async function handleDisputeEvent(event: string, data: Record<string, unk
       email: true,
     })
   }
+  return outcome.debited || outcome.reversed
 }

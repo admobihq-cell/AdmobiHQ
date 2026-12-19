@@ -5,9 +5,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { testDatabaseUrl } from "@/lib/test-database-url"
 
 let dispute: Record<string, unknown> = {}
+let disputeList: Record<string, unknown>[] = []
 vi.mock("@/lib/payments/paystack", async () => ({
   ...(await vi.importActual<typeof import("@/lib/payments/paystack")>("@/lib/payments/paystack")),
   paystackGet: vi.fn(async () => dispute),
+  paystackPage: vi.fn(async () => ({ data: disputeList, meta: {} })),
 }))
 const alertOpsFinance = vi.fn()
 vi.mock("@/lib/payments/money-notify", () => ({
@@ -15,7 +17,7 @@ vi.mock("@/lib/payments/money-notify", () => ({
   notifyRefundUpdate: vi.fn(),
 }))
 
-import { handleDisputeEvent } from "./disputes"
+import { handleDisputeEvent, reconcileDisputes } from "./disputes"
 import { applyPaystackRefunds } from "./refunds"
 
 const databaseUrl = testDatabaseUrl()
@@ -81,6 +83,14 @@ describe.skipIf(!databaseUrl)("chargebacks", { timeout: 60_000 }, () => {
     dispute = { id: 502, status: "resolved", resolution: "merchant-accepted", transaction: { reference, amount: 2000000 } }
     await handleDisputeEvent("charge.dispute.resolve", { id: 502 })
     expect(await balance()).toBe(0)
+  })
+
+  it("the nightly run catches a chargeback whose webhook never arrived, once", async () => {
+    disputeList = [{ id: 504, status: "awaiting-merchant-feedback", refund_amount: 300000, transaction: { reference } }]
+    expect(await reconcileDisputes()).toEqual({ applied: 1 })
+    expect(await reconcileDisputes()).toEqual({ applied: 0 }) // already debited
+    expect(await balance()).toBe(-3000)
+    expect(alertOpsFinance).toHaveBeenCalledTimes(1)
   })
 
   it("ignores a dispute on a payment we don't have", async () => {
