@@ -10,7 +10,7 @@ import { FleetPartnerConfirmation } from "@/lib/email/templates/FleetPartnerConf
 import { AdminAlert } from "@/lib/email/templates/AdminAlert"
 import { notifyOpsStaffAlert } from "@/lib/push/ops-alerts"
 import { liveChannel, publishLive } from "@/lib/realtime"
-import { checkRateLimit } from "@/lib/rate-limit"
+import { checkRateLimit, underRecipientEmailCap } from "@/lib/rate-limit"
 import { verifyTurnstile } from "@/lib/turnstile"
 
 // Database: Neon PostgreSQL with Prisma ORM
@@ -109,11 +109,13 @@ export async function POST(req: Request) {
             .join(" · "),
         })
 
-        await sendEmail(
-          parsed.data.email,
-          "We've received your campaign brief",
-          campaignHtml
-        )
+        if (await underRecipientEmailCap(req, parsed.data.email)) {
+          await sendEmail(
+            parsed.data.email,
+            "We've received your campaign brief",
+            campaignHtml
+          )
+        }
 
         await sendAdminEmail(
           `New Campaign Submission: ${parsed.data.company}`,
@@ -196,11 +198,13 @@ export async function POST(req: Request) {
             .join(" · "),
         })
 
-        await sendEmail(
-          parsed.data.email,
-          "We've received your fleet partnership application",
-          fleetHtml
-        )
+        if (await underRecipientEmailCap(req, parsed.data.email)) {
+          await sendEmail(
+            parsed.data.email,
+            "We've received your fleet partnership application",
+            fleetHtml
+          )
+        }
 
         await sendAdminEmail(
           `New Fleet Partnership Application: ${parsed.data.fleetOrCompanyName}`,

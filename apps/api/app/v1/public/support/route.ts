@@ -12,7 +12,7 @@ import { sendAdminEmail, sendEmail } from "@/lib/email/send-email"
 import { notifyOpsStaffAlert } from "@/lib/push/ops-alerts"
 import { prisma } from "@/lib/prisma"
 import { liveChannel, publishLive } from "@/lib/realtime"
-import { checkRateLimit } from "@/lib/rate-limit"
+import { checkRateLimit, underRecipientEmailCap } from "@/lib/rate-limit"
 import { getBearerToken, mintIdentityTokenIfAbsent, resolveSupportAuthor, resolveSupportAuthorFromBearer, toPublicCase, verifyIdentityToken } from "@/lib/support/support"
 import { listSupportLinks } from "@/lib/support/related"
 import { generateAccessToken, hashAccessToken } from "@/lib/support/support-token"
@@ -105,7 +105,7 @@ export async function POST(req: Request) {
         additionalInfo: related ? `About: ${related.label}\n\n${data.message}` : data.message,
       })
 
-      if (verified) {
+      if (verified && (await underRecipientEmailCap(req, data.contact_email))) {
         await sendEmail(
           data.contact_email,
           `We've received your request — case #${supportCase.id}`,

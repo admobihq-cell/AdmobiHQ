@@ -347,6 +347,8 @@ All `/v1/public/*` routes (plus the support reply/list routes and `POST /v1/driv
 
 **Fails open** when `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` are unset — requests pass through unthrottled rather than erroring, so local dev and any environment missing those vars keeps working. Confirm they're set before relying on this in production.
 
+**Per-recipient email cap:** the confirmation emails from `leads` (campaign brief and fleet partner), `drivers` and `support` go out at most **5 times a day per recipient address** (`underRecipientEmailCap` in `lib/rate-limit.ts`, keyed on the lowercased email). Past the cap the submission is still saved and ops is still alerted; only the confirmation to the submitter is skipped. `media-kit` and `waitlist` send no email to the submitter. The web forms' hidden "website" field is only checked in the browser: a bot posting straight to the API never sees it, so the API doesn't check it.
+
 ## Bot check (Cloudflare Turnstile)
 
 The public routes that email a submitted address verify a Cloudflare Turnstile token, sent in the `X-Turnstile-Token` header (allowed by CORS), via `verifyTurnstile(req)` in `apps/api/lib/turnstile.ts`, right after the rate limit:

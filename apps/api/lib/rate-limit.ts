@@ -73,3 +73,18 @@ export async function checkRateLimit(
 
   return jsonError("Too many requests — please try again shortly.", 429)
 }
+
+/**
+ * Public forms email whatever address is submitted. Turnstile stops most bots,
+ * but this caps how often one inbox can be sent Admobi-branded confirmations
+ * (#198). A capped submission is still saved; only the email is skipped.
+ */
+export async function underRecipientEmailCap(req: Request, email: string): Promise<boolean> {
+  const limited = await checkRateLimit(req, "public-confirmation-email", {
+    limit: 5,
+    windowSeconds: 24 * 60 * 60,
+    identifier: email.trim().toLowerCase(),
+  })
+  if (limited) console.warn("[rate-limit] confirmation email skipped: daily cap reached for one recipient")
+  return !limited
+}

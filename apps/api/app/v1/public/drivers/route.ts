@@ -9,7 +9,7 @@ import { DriverConfirmation } from "@/lib/email/templates/DriverConfirmation"
 import { AdminAlert, reviewUrl } from "@/lib/email/templates/AdminAlert"
 import { notifyOpsStaffAlert } from "@/lib/push/ops-alerts"
 import { liveChannel, publishLive } from "@/lib/realtime"
-import { checkRateLimit } from "@/lib/rate-limit"
+import { checkRateLimit, underRecipientEmailCap } from "@/lib/rate-limit"
 import { verifyTurnstile } from "@/lib/turnstile"
 
 export async function POST(req: Request) {
@@ -106,7 +106,7 @@ export async function POST(req: Request) {
         reviewUrl: reviewUrl('/drivers'),
       })
 
-      if (parsed.data.email) {
+      if (parsed.data.email && (await underRecipientEmailCap(req, parsed.data.email))) {
         await sendEmail(
           parsed.data.email,
           "Welcome to Admobi - We'll review your application",
