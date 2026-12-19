@@ -339,7 +339,7 @@ export const statsRangeSchema = z.object({
 
 export const supportCaseCreateSchema = z.object({
   contact_name: z.string().trim().min(1),
-  contact_email: z.string().trim().email(),
+  contact_email: z.string().trim().toLowerCase().email(),
   contact_phone: z.string().trim().optional(),
   anonymous_device_id: z.string().trim().optional(),
   channel: z.enum(SUPPORT_CHANNELS),

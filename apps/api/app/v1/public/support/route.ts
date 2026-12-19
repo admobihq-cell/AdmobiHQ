@@ -180,7 +180,8 @@ export async function GET(req: Request) {
   // pre-claimed token until the email path is retired or the token is sent by
   // magic link instead of returned in the create response.
   const cases = await prisma.supportCase.findMany({
-    where: { contact_email: email, customer_id: null, driver_clerk_user_id: null },
+    // Insensitive: cases created before emails were lowercased keep their original case.
+    where: { contact_email: { equals: email, mode: "insensitive" }, customer_id: null, driver_clerk_user_id: null },
     orderBy: { created_at: "desc" },
     take: 50,
   })

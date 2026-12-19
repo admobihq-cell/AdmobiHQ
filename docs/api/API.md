@@ -16,7 +16,7 @@ There is **no admin dashboard** on this host — only an info page at `/` and JS
 
 ### Landing page route list
 
-The page at `/` (`apps/api/app/page.tsx`) lists every route, grouped by who may call it: Public, Ops console, Advertiser app, Driver app, System. It is prerendered at build time from `apps/api/lib/route-catalog.ts`, which reads the route files under `app/v1` for paths and methods, so the list cannot fall behind the code. Only the one-line note per route is hand-written, in the `NOTES` map in that file.
+The page at `/` (`apps/api/app/page.tsx`) lists every route, grouped by who may call it: Public, Ops console, Advertiser app, Driver app, System. It is prerendered at build time from `apps/api/lib/route-catalog.ts`, which reads the route files under `app/v1` for paths and methods, so the list cannot fall behind the code. Production (`VERCEL_ENV=production`) answers 404 instead; the catalogue shows on local, preview and staging. Only the one-line note per route is hand-written, in the `NOTES` map in that file.
 
 **When you add a route**, add its note to `NOTES`. `lib/route-catalog.test.ts` fails until you do. A route under a new first path segment also wants a title in `RESOURCE_LABELS`; without one it falls back to the title-cased segment.
 
@@ -359,6 +359,8 @@ The marketing site's shared `useLeadForm` hook gets the token from an invisible 
 `GET /v1/public/support` (list a customer's own cases) requires `Authorization: Bearer <identity-token>`, not just an `email` query param — email alone is guessable. The token is minted once per email, the first time that email opens a case (`POST /v1/public/support`), and returned as `identityToken` in that response only — an email that already has one doesn't get reissued (this would silently invalidate whatever device already stored the original). See `mintIdentityTokenIfAbsent` / `verifyIdentityToken` in `apps/api/lib/support/support.ts`, backed by the `support_identities` table (mirrors the existing per-case `access_token_hash` model).
 
 That token proves only that its holder was the **first** to open a case under the email — the email itself is never verified. So the email path lists **anonymous cases only** (`customer_id` and `driver_clerk_user_id` both null); anything opened by a signed-in customer or driver is reachable solely through the account path (`GET /v1/public/support` with a Clerk bearer and no `email` param). Every first-party app sends the account token on create and lists by account when signed in.
+
+Emails are case-insensitive here: `supportCaseCreateSchema` lowercases `contact_email`, identities are minted lowercased, and the email list matches case-insensitively. Identities minted before that keep their original case, so `verifyIdentityToken` checks both spellings. On the mobile apps, case tokens and the identity token are kept in `expo-secure-store` (moved from AsyncStorage on first read), because AsyncStorage is included in Android backups.
 
 **Known gap:** a customer who cleared local storage before ever opening a case has no way to recover access to old cases from a new device — that needs an email-verification/magic-link flow, not yet built.
 
