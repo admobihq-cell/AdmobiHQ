@@ -25,7 +25,7 @@
     "@sentry/nextjs": "^10.78.0",
     "@upstash/ratelimit": "^2.2.4",
     "@upstash/redis": "^1.41.1",
-    "@vercel/blob": "^2.9.0",
+    "@vercel/blob": "^3.0.0",
     "@vercel/functions": "^3.12.1",
     "@workspace/email": "*",
     "@workspace/ops-contracts": "*",
