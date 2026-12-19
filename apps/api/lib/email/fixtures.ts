@@ -18,6 +18,7 @@ import { DriverApplicationDecision } from "@/lib/email/templates/DriverApplicati
 import { DriverApplicationSubmitted } from "@/lib/email/templates/DriverApplicationSubmitted"
 import { DriverConfirmation } from "@/lib/email/templates/DriverConfirmation"
 import { FleetPartnerConfirmation } from "@/lib/email/templates/FleetPartnerConfirmation"
+import { MediaKitDelivery } from "@/lib/email/templates/MediaKitDelivery"
 import { OrgDeleted } from "@/lib/email/templates/OrgDeleted"
 import { MoneyUpdate } from "@/lib/email/templates/MoneyUpdate"
 import { OutreachMessage } from "@/lib/email/templates/OutreachMessage"
@@ -69,6 +70,7 @@ add("CampaignDecision.changes_requested", CampaignDecision, { name: "Amina", cam
 add("CampaignDecision.rejected", CampaignDecision, { name: "Amina", campaignName: "Kilimani Launch Week", campaignId: 42, decision: "rejected", reason: "Out of inventory for that window." }, decision)
 add("CampaignSubmitted", CampaignSubmitted, { name: "Amina", campaignName: "Kilimani Launch Week" }, { worst: { name: UNBROKEN } })
 add("CampaignConfirmation", CampaignConfirmation, { name: "Amina", company: "Sunrise Foods" }, { worst: { name: UNBROKEN } })
+add("MediaKitDelivery", MediaKitDelivery, { name: "Amina" }, { worst: { name: UNBROKEN } })
 
 // Driver
 add("DriverApplicationSubmitted", DriverApplicationSubmitted, { name: "Joseph" }, { worst: { name: UNBROKEN } })

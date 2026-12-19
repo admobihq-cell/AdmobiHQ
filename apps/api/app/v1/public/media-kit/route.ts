@@ -5,11 +5,21 @@ import { prisma } from "@/lib/prisma"
 import { mediaKitSchema } from "@/lib/validation/lead-schemas"
 import { notifyOpsStaffAlert } from "@/lib/push/ops-alerts"
 import { liveChannel, publishLive } from "@/lib/realtime"
-import { checkRateLimit } from "@/lib/rate-limit"
+import { checkRateLimit, underRecipientEmailCap } from "@/lib/rate-limit"
+import { verifyTurnstile } from "@/lib/turnstile"
+import { sendEmail } from "@/lib/email/send-email"
+import { renderTemplate } from "@/lib/email/render-template"
+import { MediaKitDelivery } from "@/lib/email/templates/MediaKitDelivery"
+import { renderMediaKitSpecPdf } from "@/lib/pdf/templates/media-kit-spec-pdf"
 
 export async function POST(req: Request) {
   const limited = await checkRateLimit(req, "media-kit", { limit: 5, windowSeconds: 60 })
   if (limited) return limited
+
+  // This route emails a PDF to whatever address is typed in, so it gets the same bot check as leads.
+  if (!(await verifyTurnstile(req))) {
+    return NextResponse.json({ error: "We couldn't verify this submission — please refresh the page and try again." }, { status: 403 })
+  }
 
   let body: unknown
   try {
@@ -54,6 +64,21 @@ export async function POST(req: Request) {
       entity_id: data.id,
       summary: `Created media kit #${data.id} (${data.email})`,
     })
+
+    // The request is saved; a mail or PDF failure must not fail the response.
+    try {
+      if (await underRecipientEmailCap(req, data.email)) {
+        const [html, pdf] = await Promise.all([
+          renderTemplate(MediaKitDelivery, { name: data.name }),
+          renderMediaKitSpecPdf(),
+        ])
+        await sendEmail(data.email, "Your Admobi media kit", html, {
+          attachments: [{ filename: "admobi-creative-specs.pdf", content: Buffer.from(pdf).toString("base64") }],
+        })
+      }
+    } catch (emailError) {
+      console.error("[Admobi API media-kit] Failed to email the kit:", emailError)
+    }
 
     return NextResponse.json({ success: true, data })
   } catch (error: unknown) {

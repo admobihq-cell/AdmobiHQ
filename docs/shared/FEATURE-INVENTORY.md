@@ -40,7 +40,7 @@ This distinction matters for anyone re-deriving engineering hours per app.
 | `/partner-fleet` | Fleet-partner recruitment + lead form |
 | `/product-demo` | Interactive in-browser phone-mockup demo |
 | `/start-campaign` | Campaign lead-capture form → `/v1/public/leads` (Turnstile-verified) |
-| `/media-kit` | Media kit request form → `/v1/public/media-kit` |
+| `/media-kit` | Media kit request form → `/v1/public/media-kit` (Turnstile-verified); emails the creative spec PDF |
 | `/pricing` | Pricing page with live campaign cost simulator |
 | `/blog`, `/blog/[slug]` | Blog index + post (Payload-backed, ISR `revalidate=86400` + on-demand tags) |
 | `/help`, `/help/[slug]`, `/help/faq` | Searchable knowledge base, article view, FAQ page (Payload-backed, same ISR) — see [HELP-CMS.md](../web/HELP-CMS.md) |
@@ -63,7 +63,7 @@ Collections (`apps/web/collections/`, Postgres schema `cms`): **BlogPosts**, **H
 | Resource | Routes | Notes |
 |---|---|---|
 | Health / misc | `health`, `me`, `stats`, `audit`, `flags`, `users` | `users` is admin-only (security audit M4) |
-| CRM | `leads`, `fleet`, `drivers`, `waitlist`, `media-kit` × (list, `[id]`, `bulk`) + `public/{leads,drivers,waitlist,media-kit}` | Full CRUD + public intake; leads/drivers intake verifies Cloudflare Turnstile |
+| CRM | `leads`, `fleet`, `drivers`, `waitlist`, `media-kit` × (list, `[id]`, `bulk`) + `public/{leads,drivers,waitlist,media-kit}` | Full CRUD + public intake; leads/drivers/media-kit intake verifies Cloudflare Turnstile |
 | Campaigns (ops) | `campaigns`, `[id]`, `[id]/review`, `[id]/creatives/[creativeId]/file` | Review queue: approve / request changes / reject / unapprove |
 | Campaigns (advertiser) | `customer/campaigns`, `[id]`, `[id]/submit`, `[id]/creatives(+[creativeId], +file)`, `[id]/proof-of-play`, `statement` | Org-scoped; `proof-of-play` and `statement` render PDFs |
 | Advertiser org (advertiser) | `customer/org`, `members(+[id])`, `roles(+[roleId])`, `invitations/[invitationId]`, `invitations/accept/[token]`, `invitations/decline/[token]`, `admin-requests(+[id])`, `transfer-ownership`, `leave`, `delete-organization`, `deletion-status`, `activity` | 15 routes, each permission-gated; invite/member routes rate-limited |

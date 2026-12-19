@@ -9,6 +9,7 @@ import { CampaignWrapUp } from "@/lib/email/templates/CampaignWrapUp"
 import { DriverPayout } from "@/lib/email/templates/DriverPayout"
 import { DriverWelcome } from "@/lib/email/templates/DriverWelcome"
 import { FlightEndingSoon } from "@/lib/email/templates/FlightEndingSoon"
+import { MediaKitDelivery } from "@/lib/email/templates/MediaKitDelivery"
 import { OrgDeleted } from "@/lib/email/templates/OrgDeleted"
 
 describe("new lifecycle emails", () => {
@@ -89,5 +90,12 @@ describe("new lifecycle emails", () => {
     expect(html).toContain("Sunrise Foods")
     expect(html).toContain("Amina")
     expect(html).toContain("no longer have access")
+  })
+
+  it("MediaKitDelivery greets by name and says the PDF is attached", async () => {
+    const html = await render(<MediaKitDelivery name="Amina" />)
+    expect(html).toContain("Amina")
+    expect(html).toContain("PDF")
+    expect(html).toContain("https://admobihq.com/start-campaign")
   })
 })

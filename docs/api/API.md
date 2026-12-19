@@ -31,7 +31,7 @@ The page at `/` (`apps/api/app/page.tsx`) lists every route, grouped by who may 
 | `POST /v1/public/leads` | None (CORS) | Campaign + fleet partner forms |
 | `POST /v1/public/drivers` | None | Driver enrollment |
 | `POST /v1/public/waitlist` | None | Waitlist signup |
-| `POST /v1/public/media-kit` | None | Media kit request |
+| `POST /v1/public/media-kit` | None (Turnstile) | Media kit request; emails the creative spec PDF |
 | `GET /v1/public/announcements` | None | Public announcement poll |
 | `POST /v1/public/push-tokens`, `/v1/public/driver-push-tokens` | None | Expo push-token registration |
 | `POST /v1/public/support`, `/v1/public/support/[id]/messages` | Identity token (see below) | Customer/driver support cases |
@@ -347,13 +347,15 @@ All `/v1/public/*` routes (plus the support reply/list routes and `POST /v1/driv
 
 **Fails open** when `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` are unset — requests pass through unthrottled rather than erroring, so local dev and any environment missing those vars keeps working. Confirm they're set before relying on this in production.
 
-**Per-recipient email cap:** the confirmation emails from `leads` (campaign brief and fleet partner), `drivers` and `support` go out at most **5 times a day per recipient address** (`underRecipientEmailCap` in `lib/rate-limit.ts`, keyed on the lowercased email). Past the cap the submission is still saved and ops is still alerted; only the confirmation to the submitter is skipped. `media-kit` and `waitlist` send no email to the submitter. The web forms' hidden "website" field is only checked in the browser: a bot posting straight to the API never sees it, so the API doesn't check it.
+**Per-recipient email cap:** the confirmation emails from `leads` (campaign brief and fleet partner), `drivers`, `support` and `media-kit` go out at most **5 times a day per recipient address** (`underRecipientEmailCap` in `lib/rate-limit.ts`, keyed on the lowercased email). Past the cap the submission is still saved and ops is still alerted; only the confirmation to the submitter is skipped. `waitlist` sends no email to the submitter. The web forms' hidden "website" field is only checked in the browser: a bot posting straight to the API never sees it, so the API doesn't check it.
+
+**Media kit delivery:** `POST /v1/public/media-kit` checks Turnstile like `leads`, saves the request, then emails `MediaKitDelivery` with `admobi-creative-specs.pdf` attached (`lib/pdf/templates/media-kit-spec-pdf.tsx`). The PDF's panel table and "what our upload checks enforce" list are read from `packages/ops-contracts/src/creative-specs.ts`, so they track the upload validator; the "what we recommend" section (RGB colour, H.264 video, legibility) is hand-written guidance the app does not check. A failed render or send is logged and the request still returns success.
 
 ## Bot check (Cloudflare Turnstile)
 
 The public routes that email a submitted address verify a Cloudflare Turnstile token, sent in the `X-Turnstile-Token` header (allowed by CORS), via `verifyTurnstile(req)` in `apps/api/lib/turnstile.ts`, right after the rate limit:
 
-- `POST /v1/public/leads` and `POST /v1/public/drivers` — **403** without a valid token. Only the marketing site calls these.
+- `POST /v1/public/leads`, `POST /v1/public/drivers` and `POST /v1/public/media-kit` — **403** without a valid token. Only the marketing site calls these.
 - `POST /v1/public/support` — the mobile apps can't run Turnstile, so an unverified case is still created (and still alerts ops), but **no confirmation email** goes to the submitted address.
 
 The marketing site's shared `useLeadForm` hook gets the token from an invisible widget (`apps/web/components/forms/turnstile.ts`) that only shows a checkbox when Cloudflare wants an interaction. Vercel BotID was ruled out: its client only attaches its header to same-origin requests, and the forms post cross-origin to `api.admobihq.com`.

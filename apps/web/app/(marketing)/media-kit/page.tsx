@@ -45,13 +45,12 @@ export default function MediaKitPage() {
           Media kit
         </h1>
         <p className="text-muted-foreground mt-4 leading-relaxed">
-          Specifications on taxi-top LED hardware and delivery bike enclosures, illustration-quality
-          reach narratives, codec and creative pixel guidance, plus story framing you can drop into RFIs
-          and agency briefs.
+          Specifications for taxi-top LED screens and delivery bike boxes: panel sizes, accepted file
+          formats, and colour, video and legibility guidance for artwork.
         </p>
         <p className="text-muted-foreground mt-3 text-sm leading-relaxed">
-          Once you submit your details below we email the kit. Attach a downloadable PDF alongside this
-          page when collateral is finalized.
+          Submit your details below and we email you the creative spec sheet as a PDF: panel sizes,
+          file formats and how to make artwork that reads on an LED screen.
         </p>
 
         {submitted ? (
@@ -60,7 +59,7 @@ export default function MediaKitPage() {
               title="The media kit is on its way"
               steps={[
                 { label: "Request received", when: "Just now" },
-                { label: "The kit lands in your inbox: specs, reach data, and creative guidance" },
+                { label: "The kit lands in your inbox: panel specs and creative guidance" },
                 { label: "Drop it into your next brief" },
               ]}
               onReset={handleReset}
