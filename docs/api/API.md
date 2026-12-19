@@ -43,7 +43,7 @@ The page at `/` (`apps/api/app/page.tsx`) lists every route, grouped by who may 
 | `/v1/team`, `/v1/roles` | Ops Clerk JWT (admin) | Staff invites + custom RBAC |
 | `GET/POST/PATCH /v1/support` | Ops Clerk JWT | Ops support console |
 | `GET /v1/notifications` | Ops Clerk JWT + `announcements` | Sent-broadcast history for the ops Announcements page (deleted rows included). Takes `page`, `pageSize`, `sortDir`, and `search` (title or body, case-insensitive) |
-| `POST /v1/notifications/broadcast` | Ops Clerk JWT **or** `CRON_SECRET` | Push announcement (optional `image_url`); personalizes `{{first_name}}` and `{{org_name}}` per recipient |
+| `POST /v1/notifications/broadcast` | Ops Clerk JWT **or** `RELEASE_BROADCAST_SECRET` | Push announcement (optional `image_url`); personalizes `{{first_name}}` and `{{org_name}}` per recipient |
 | `POST /v1/notifications/broadcast-image` | Ops Clerk JWT | Upload announcement image (Vercel Blob) |
 | `POST /v1/notifications/broadcast-orgs` | Ops Clerk JWT (`announcements`) | Message chosen advertiser organizations by `in_app`, `push` and `email`; `member_scope` is `owners_admins` or `everyone`; up to 500 orgs; stored with `audience = "orgs"` so it never reaches the public feed |
 | `POST /v1/notifications/broadcast-orgs/preview` | Ops Clerk JWT (`announcements`) | `{ people, organizations }` an org message would reach; sends nothing |
@@ -332,9 +332,10 @@ Some routes accept `Authorization: Bearer $CRON_SECRET` as an alternative to a l
 | `GET/POST /v1/push-receipts/check` | Vercel Cron (nightly, `apps/api/vercel.json`) |
 | `GET/POST /v1/cron/finance-daily` | Vercel Cron (nightly, `apps/api/vercel.json`) |
 | `GET/POST /v1/cron/privacy-retention` | Vercel Cron (weekly, `apps/api/vercel.json`) |
-| `POST /v1/notifications/broadcast` | `scripts/notify-app-update.mjs`, run after `eas update` publishes (see [MOBILE-BUILDS.md](../shared/MOBILE-BUILDS.md#ota-auto-notify)) |
 
 Comparison is constant-time (`timingSafeEqual` in `lib/api-utils.ts`) — do not swap back to `===` on a new route using this pattern. System-triggered broadcasts are attributed to `release-bot@admobihq.com` in the audit log (`actor_type: "system"`), distinguishing them from staff-sent announcements.
+
+`POST /v1/notifications/broadcast` does **not** accept `CRON_SECRET`. The release notifier (`scripts/notify-app-update.mjs`, run after `eas update`, see [MOBILE-BUILDS.md](../shared/MOBILE-BUILDS.md#ota-auto-notify)) sends `Authorization: Bearer $RELEASE_BROADCAST_SECRET` instead, and that secret can only send a `system` notice to `customer-mobile` with no image; anything else answers 403. So holding the cron secret no longer lets anyone push to every user.
 
 ## Rate limiting
 
@@ -391,6 +392,7 @@ Emails are case-insensitive here: `supportCaseCreateSchema` lowercases `contact_
 | `SENDER_EMAIL`, `ADMIN_EMAIL` | For emails | Form confirmation + alerts |
 | `REDIS_URL` | Optional | Bull **email queue** (not rate limiting) |
 | `CRON_SECRET` | For scheduled/system callers | See [Service-to-service auth](#service-to-service-auth) |
+| `RELEASE_BROADCAST_SECRET` | For the OTA release notifier | Only authorizes the customer-mobile "new update" push. See [Service-to-service auth](#service-to-service-auth) |
 | `PAYSTACK_SECRET_KEY` | For payments | Paystack secret key (`sk_test_…` in dev/preview, `sk_live_…` in prod). Signs webhooks and authorises every Paystack call; never sent to a client. Anything not starting `sk_test_`/`sk_live_` (e.g. the `REPLACE_ME` placeholder in Infisical) counts as unset: payments answer 503 and webhooks 401 |
 | `PAYSTACK_PUBLIC_KEY` | Not used yet | Kept for a future in-app Paystack SDK |
 | `PAYSTACK_CALLBACK_URL` | For payments | Customer-web return page, e.g. `https://app.admobihq.com/billing/payment-return` |

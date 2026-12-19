@@ -9,10 +9,10 @@ import { broadcastAnnouncement } from "@/lib/push/broadcast-announcement"
 
 export const maxDuration = 60
 
-/** Release scripts (e.g. the OTA-update notifier) send `Authorization: Bearer $CRON_SECRET`,
- * same as Vercel Cron — see push-receipts/check for the original use of this pattern. */
-function hasCronSecret(req: Request): boolean {
-  const secret = process.env.CRON_SECRET?.trim()
+/** The OTA-update notifier sends `Authorization: Bearer $RELEASE_BROADCAST_SECRET`.
+ * Its own secret, not CRON_SECRET, so holding the cron secret can't push to every user (#200). */
+function hasReleaseSecret(req: Request): boolean {
+  const secret = process.env.RELEASE_BROADCAST_SECRET?.trim()
   if (!secret) return false
   return timingSafeEqual(req.headers.get("authorization") ?? "", `Bearer ${secret}`)
 }
@@ -20,7 +20,7 @@ function hasCronSecret(req: Request): boolean {
 const SYSTEM_SENDER = { clerkUserId: "system", email: "release-bot@admobihq.com" }
 
 export async function POST(req: Request) {
-  const isSystemCaller = hasCronSecret(req)
+  const isSystemCaller = hasReleaseSecret(req)
 
   let access: Awaited<ReturnType<typeof requireOpsPermission>> | null = null
   if (!isSystemCaller) {
@@ -34,6 +34,16 @@ export async function POST(req: Request) {
 
   const parsed = await parseJsonBody(req, broadcastCreateSchema)
   if ("error" in parsed) return parsed.error
+
+  // The release secret may only send the plain "new update" notice to customer-mobile.
+  if (
+    isSystemCaller &&
+    (parsed.data.category !== "system" ||
+      parsed.data.image_url ||
+      parsed.data.target_apps.join() !== "customer-mobile")
+  ) {
+    return jsonError("The release secret can only send a system notice to customer-mobile", 403)
+  }
 
   try {
     const broadcast = await broadcastAnnouncement(
