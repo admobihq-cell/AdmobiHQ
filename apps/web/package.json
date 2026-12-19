@@ -71,7 +71,7 @@
     "payload:migrate:prod": "dotenv -e .env.production.local -- cross-env NODE_OPTIONS=--no-deprecation payload migrate"
   },
   "dependencies": {
-    "@hookform/resolvers": "^5.2.2",
+    "@hookform/resolvers": "^7.0.21",
     "@payload-bites/image-search": "^3.6.2",
     "@payloadcms/db-postgres": "3.96.0",
     "@payloadcms/next": "3.96.0",
