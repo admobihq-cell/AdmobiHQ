@@ -182,7 +182,7 @@ function PanelBox({
     <section
       aria-label={`${spec.label} creative`}
       className={cn(
-        "space-y-3 rounded-xl border p-4",
+        "space-y-3 rounded-lg border p-4",
         mine.length > 0 ? "border-border" : "border-dashed border-border bg-muted/20",
       )}
     >
@@ -347,7 +347,7 @@ export function CreativeUploadField({
       ))}
 
       {stray.length > 0 ? (
-        <section className="space-y-3 rounded-xl border border-destructive/40 p-4">
+        <section className="space-y-3 rounded-lg border border-destructive/40 p-4">
           <div className="space-y-0.5">
             <h3 className="text-sm font-semibold">Doesn&apos;t fit this campaign</h3>
             <p className="text-xs text-muted-foreground">

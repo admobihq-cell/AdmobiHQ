@@ -123,12 +123,12 @@ export function FundingStatement({
           {onTopUp || onRequestRefund ? (
             <div className="flex shrink-0 flex-wrap gap-2">
               {onRequestRefund ? (
-                <Button variant="outline" onClick={onRequestRefund}>
+                <Button data-tour-id="request-refund" variant="outline" onClick={onRequestRefund}>
                   Request refund
                 </Button>
               ) : null}
               {onTopUp ? (
-                <Button onClick={onTopUp}>
+                <Button data-tour-id="top-up" onClick={onTopUp}>
                   <PiggyBank data-icon="inline-start" />
                   Top up
                 </Button>
@@ -202,7 +202,7 @@ export function UpcomingChargesCard({ summary }: { summary: FinanceSummaryDto })
                 <li key={charge.campaignId}>
                   <Link
                     href={`/campaigns/${charge.campaignId}`}
-                    className="group flex items-center gap-3 rounded-xl border p-2.5 transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    className="group flex items-center gap-3 rounded-lg border p-2.5 transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                   >
                     <IconTile icon={Megaphone} className="size-10 bg-background" />
                     <span className="min-w-0 flex-1">

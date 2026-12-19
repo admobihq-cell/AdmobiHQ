@@ -20,7 +20,7 @@ export function ActivityTableSkeleton({ rows = 6 }: { rows?: number }) {
         <Skeleton className="h-8 w-24 rounded-lg" />
       </div>
 
-      <div className="overflow-hidden rounded-xl border bg-card shadow-none">
+      <div className="overflow-hidden rounded-lg border bg-card shadow-none">
         <Table>
           <TableHeader>
             <TableRow>

@@ -5,6 +5,7 @@ import {
   type ParsedSearch,
   type SearchGroup,
   type SearchHit,
+  orgDisplayName,
 } from "@workspace/ops-contracts"
 
 import { prisma } from "@/lib/prisma"
@@ -65,12 +66,12 @@ const GROUPS: GroupDef[] = [
       return exactFirst(
         q.numericId,
         (where, limit) =>
-          prisma.campaign.findMany({ where: { ...where }, orderBy: { updated_at: "desc" }, take: limit, select: { id: true, name: true, status: true, org: { select: { name: true } } } }),
+          prisma.campaign.findMany({ where: { ...where }, orderBy: { updated_at: "desc" }, take: limit, select: { id: true, name: true, status: true, org: { select: { name: true, deleted_at: true } } } }),
         [{ name: ci(q.text) }, { org: { name: ci(q.text) } }],
         (r) => ({
         id: `campaigns:${r.id}`,
         title: r.name,
-        subtitle: join(r.org?.name, formatLabel(r.status)),
+        subtitle: join(r.org ? orgDisplayName(r.org) : null, formatLabel(r.status)),
         href: `/campaigns/${r.id}`,
         badge: `#${r.id}`,
       }))
@@ -92,13 +93,13 @@ const GROUPS: GroupDef[] = [
         },
         orderBy: { created_at: "desc" },
         take: take + 1,
-        select: { id: true, number: true, kind: true, status: true, total_kes: true, org: { select: { name: true } } },
+        select: { id: true, number: true, kind: true, status: true, total_kes: true, org: { select: { name: true, deleted_at: true } } },
       })
       const exact = rows.find((r) => r.number === q.documentNumber)?.id ?? null
       return ranked(rows, exact, (r) => ({
         id: `documents:${r.id}`,
         title: r.number,
-        subtitle: join(r.org?.name, formatLabel(r.status), formatKes(Number(r.total_kes))),
+        subtitle: join(r.org ? orgDisplayName(r.org) : null, formatLabel(r.status), formatKes(Number(r.total_kes))),
         href: `/finances/documents/${r.id}`,
         badge: formatLabel(r.kind),
       }))
@@ -113,12 +114,12 @@ const GROUPS: GroupDef[] = [
         where: { number: ci(q.text) },
         orderBy: { issued_on: "desc" },
         take,
-        select: { id: true, number: true, status: true, total_kes: true, org: { select: { name: true } } },
+        select: { id: true, number: true, status: true, total_kes: true, org: { select: { name: true, deleted_at: true } } },
       })
       return rows.map((r) => ({
         id: `invoices:${r.id}`,
         title: r.number,
-        subtitle: join(r.org?.name, formatLabel(r.status), formatKes(Number(r.total_kes))),
+        subtitle: join(r.org ? orgDisplayName(r.org) : null, formatLabel(r.status), formatKes(Number(r.total_kes))),
         href: "/finances?tab=ledger",
       }))
     },
@@ -133,7 +134,7 @@ const GROUPS: GroupDef[] = [
         prisma.payment.findMany({
           where: { reference: ci(q.reference) },
           take,
-          select: { id: true, reference: true, status: true, amount_kes: true, org: { select: { name: true } } },
+          select: { id: true, reference: true, status: true, amount_kes: true, org: { select: { name: true, deleted_at: true } } },
         }),
         prisma.refund.findMany({
           where: { reference: ci(q.reference) },
@@ -145,7 +146,7 @@ const GROUPS: GroupDef[] = [
         ...payments.map((r) => ({
           id: `payments:payment-${r.id}`,
           title: r.reference,
-          subtitle: join("Payment", r.org.name, formatLabel(r.status), formatKes(Number(r.amount_kes))),
+          subtitle: join("Payment", orgDisplayName(r.org), formatLabel(r.status), formatKes(Number(r.amount_kes))),
           href: "/finances?tab=ledger",
         })),
         ...refunds.map((r) => ({

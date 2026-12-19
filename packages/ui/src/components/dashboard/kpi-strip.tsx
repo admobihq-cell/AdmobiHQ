@@ -55,7 +55,7 @@ export function KpiStrip({
               key={index}
               {...(item.href ? { href: item.href } : {})}
               className={cn(
-                "group @container flex flex-col gap-3 rounded-2xl bg-muted/60 p-4 transition-colors",
+                "group @container flex flex-col gap-3 rounded-lg bg-muted/60 p-4 transition-colors",
                 item.href &&
                   "hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
               )}
@@ -86,7 +86,7 @@ export function KpiStrip({
   }
 
   return (
-    <Card className={cn("gap-0 py-0 shadow-xs", className)}>
+    <Card data-tour-id="kpis" className={cn("gap-0 py-0 shadow-xs", className)}>
       {/* -m-px hides the outer border of the last row and column. */}
       <div className={cn("-mr-px -mb-px grid grid-cols-1", COLUMNS[cols])}>
         {items.map((item, index) => (

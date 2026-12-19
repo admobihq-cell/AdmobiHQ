@@ -41,7 +41,7 @@ export function FlightCalendarSkeleton() {
         </div>
       </div>
 
-      <div className="min-h-[34rem] overflow-hidden rounded-xl bg-card p-2 ring-1 ring-foreground/10 md:p-3">
+      <div className="min-h-[34rem] overflow-hidden rounded-lg bg-card p-2 ring-1 ring-foreground/10 md:p-3">
         <CalendarGridSkeleton className="h-full" />
       </div>
     </div>
@@ -64,7 +64,7 @@ export function CampaignCalendarSkeleton() {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-card px-4 py-3 ring-1 ring-foreground/10">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-card px-4 py-3 ring-1 ring-foreground/10">
         <div className="flex items-center gap-3">
           <Skeleton className="size-5 shrink-0 rounded" />
           <div className="space-y-1.5">
@@ -86,9 +86,9 @@ export function CampaignCalendarSkeleton() {
 
         <div className="flex flex-col gap-3">
           <Skeleton className="h-3 w-28" />
-          <Skeleton className="h-24 rounded-xl" />
-          <Skeleton className="h-24 rounded-xl" />
-          <Skeleton className="h-24 rounded-xl" />
+          <Skeleton className="h-24 rounded-lg" />
+          <Skeleton className="h-24 rounded-lg" />
+          <Skeleton className="h-24 rounded-lg" />
         </div>
       </div>
     </div>

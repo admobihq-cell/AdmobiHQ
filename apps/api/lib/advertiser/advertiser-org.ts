@@ -6,6 +6,9 @@ import {
   type AdvertiserOrgDto,
   type AdvertiserPermission,
   type AdvertiserRoleDto,
+  FORMER_LABEL,
+  formerName,
+  nairobiDay,
 } from "@workspace/ops-contracts"
 
 import { customerClerkClient, getCustomerEmail, getCustomerName } from "@/lib/customer/customer-clerk"
@@ -252,12 +255,17 @@ export async function toAdminRequestDtos(
  * Display names/emails for many Clerk user ids in one round trip. Returns an
  * empty map on failure rather than throwing — a Clerk hiccup should render a
  * roster without names, not a 500.
+ *
+ * A user Clerk no longer has (they deleted their account) comes back named
+ * "Former team member". With `orgId`, someone still in Clerk but no longer an
+ * active member of that org is shown as "Jane (former team member)".
  */
 export async function resolveCustomerIdentities(
   clerkUserIds: string[],
-): Promise<Map<string, { email: string | null; name: string | null }>> {
+  options: { orgId?: number } = {},
+): Promise<Map<string, { email: string | null; name: string | null; imageUrl: string | null }>> {
   const unique = [...new Set(clerkUserIds)]
-  const byId = new Map<string, { email: string | null; name: string | null }>()
+  const byId = new Map<string, { email: string | null; name: string | null; imageUrl: string | null }>()
   if (!unique.length) return byId
 
   for (let i = 0; i < unique.length; i += CLERK_USER_BATCH) {
@@ -272,10 +280,27 @@ export async function resolveCustomerIdentities(
         byId.set(user.id, {
           email: primary?.emailAddress ?? user.emailAddresses[0]?.emailAddress ?? null,
           name: user.firstName ?? user.username ?? null,
+          imageUrl: user.hasImage ? user.imageUrl : null,
         })
+      }
+      // Only a successful lookup can say a user is gone; a failed one stays blank.
+      for (const id of batch) {
+        if (!byId.has(id)) byId.set(id, { email: null, name: FORMER_LABEL.teamMember, imageUrl: null })
       }
     } catch (error) {
       console.error("[advertiser-org] failed to resolve customer identities:", error)
+    }
+  }
+
+  if (options.orgId != null) {
+    const active = await prisma.advertiserMember.findMany({
+      where: { org_id: options.orgId, clerk_user_id: { in: unique }, removed_at: null },
+      select: { clerk_user_id: true },
+    })
+    const activeIds = new Set(active.map((m) => m.clerk_user_id))
+    for (const [id, identity] of byId) {
+      if (activeIds.has(id) || identity.name === FORMER_LABEL.teamMember) continue
+      byId.set(id, { ...identity, name: formerName(identity.name ?? identity.email, "teamMember") })
     }
   }
   return byId
@@ -360,11 +385,10 @@ export async function findClerkUserIdByEmail(email: string): Promise<string | nu
 }
 
 /**
- * What leaving or deleting an org would strand. Campaigns and support cases are
- * detached (org_id = null) rather than deleted, and campaign reads are scoped
- * purely by org_id — so a detached campaign is unreachable by every advertiser
- * afterwards. Callers surface these counts before asking for confirmation.
- * Library files nobody uses are deleted outright; see detachAndDeleteOrg.
+ * What leaving or deleting an org would strand. Campaigns and support cases
+ * stay with the retired org (see retireOrg) rather than being deleted, and
+ * with no members left no advertiser can reach them afterwards. Callers surface these counts before asking for confirmation.
+ * Library files nobody uses are deleted outright; see retireOrg.
  */
 export async function getOrgDetachmentImpact(
   orgId: number,
@@ -375,6 +399,61 @@ export async function getOrgDetachmentImpact(
     prisma.mediaAsset.count({ where: { org_id: orgId } }),
   ])
   return { campaignCount, supportCaseCount, mediaAssetCount }
+}
+
+export type OrgDeletionBlockers = {
+  /** Campaigns in review or sent back for changes, or approved and not yet ended. */
+  activeCampaigns: number
+  /** Wallet ledger balance in KES (money paid in and not yet spent or refunded). */
+  walletBalanceKes: number
+  /** Refunds Paystack hasn't finished. */
+  pendingRefunds: number
+}
+
+/**
+ * What must be settled before an org can be deleted. A running campaign keeps
+ * spending, leftover money needs refunding, and an in-flight refund needs an
+ * owner to land with — none of that can be left to an org nobody can open.
+ */
+export async function getOrgDeletionBlockers(orgId: number, today: Date = new Date()): Promise<OrgDeletionBlockers & { blocked: boolean }> {
+  // Campaign dates are Nairobi days.
+  const startOfToday = new Date(nairobiDay(today))
+  const [activeCampaigns, [ledger], pendingRefunds] = await Promise.all([
+    prisma.campaign.count({
+      where: {
+        org_id: orgId,
+        OR: [
+          { status: { in: ["submitted", "changes_requested"] } },
+          { status: "approved", OR: [{ ends_on: null }, { ends_on: { gte: startOfToday } }] },
+        ],
+      },
+    }),
+    prisma.$queryRaw<{ balance: number | null }[]>`
+      SELECT COALESCE(SUM(amount_kes), 0)::float8 AS balance FROM wallet_transactions WHERE org_id = ${orgId}`,
+    prisma.refund.count({ where: { org_id: orgId, status: { in: ["pending", "processing", "needs_attention"] } } }),
+  ])
+  const walletBalanceKes = Math.round(Number(ledger?.balance ?? 0) * 100) / 100
+  return {
+    activeCampaigns,
+    walletBalanceKes,
+    pendingRefunds,
+    // Under 1 KES is rounding dust, not money anyone would claim.
+    blocked: activeCampaigns > 0 || walletBalanceKes >= 1 || pendingRefunds > 0,
+  }
+}
+
+/** The customer-facing reason deletion is refused, or null when it may go ahead. */
+export function orgDeletionBlockedMessage(b: OrgDeletionBlockers): string | null {
+  const reasons = [
+    b.activeCampaigns > 0
+      ? `${b.activeCampaigns} campaign${b.activeCampaigns === 1 ? " is" : "s are"} still in review or running — wait for ${b.activeCampaigns === 1 ? "it" : "them"} to end or cancel ${b.activeCampaigns === 1 ? "it" : "them"}`
+      : null,
+    b.walletBalanceKes >= 1
+      ? `your wallet still holds KES ${b.walletBalanceKes.toLocaleString("en-KE")} — request a refund from Billing first`
+      : null,
+    b.pendingRefunds > 0 ? "a refund is still being processed" : null,
+  ].filter(Boolean)
+  return reasons.length ? `This organization can't be deleted yet: ${reasons.join("; ")}.` : null
 }
 
 /** The auto-generated names lazy bootstrap gives an org when sign-up skipped
@@ -416,23 +495,55 @@ export async function isUntouchedSoloOrg(
   )
 }
 
-/** Detaches an org's retained rows and deletes it. Campaigns and support cases
- * survive for the ops record; members/invitations/custom roles cascade.
+/** Retires an org: the row stays as a tombstone (`deleted_at`) so campaigns,
+ * payments, invoices and support history keep showing "<name> (former
+ * advertiser)" in ops instead of a blank — and payments, which are tax records,
+ * can't lose their org anyway (ON DELETE RESTRICT). What identifies people goes:
+ * members, invitations, admin requests, custom roles and folders are deleted,
+ * and the billing email and KRA PIN are cleared. With no members left, nobody
+ * can reach the org's records from the advertiser app again.
  *
  * Library files split two ways. A file no campaign uses belongs to nobody once
  * the org is gone, so it is deleted, here and in storage. A file a campaign
- * still uses must stay, or the detached campaign would lose its creative — the
- * foreign key sets its org_id to null when the org row goes. */
-export async function detachAndDeleteOrg(orgId: number): Promise<void> {
+ * still uses stays, or the campaign would lose its creative. */
+export async function retireOrg(orgId: number): Promise<void> {
   const unused = await prisma.$transaction(async (tx) => {
     const unusedAssets = await tx.mediaAsset.findMany({
       where: { org_id: orgId, attachments: { none: {} } },
       select: { id: true, cloudinary_public_id: true, resource_type: true },
     })
     await tx.mediaAsset.deleteMany({ where: { id: { in: unusedAssets.map((a) => a.id) } } })
-    await tx.campaign.updateMany({ where: { org_id: orgId }, data: { org_id: null } })
-    await tx.supportCase.updateMany({ where: { org_id: orgId }, data: { org_id: null } })
-    await tx.advertiserOrg.delete({ where: { id: orgId } })
+    await tx.mediaAsset.updateMany({ where: { org_id: orgId }, data: { folder_id: null } })
+    await tx.mediaFolder.deleteMany({ where: { org_id: orgId } })
+    await tx.advertiserMember.deleteMany({ where: { org_id: orgId } })
+    await tx.advertiserInvitation.deleteMany({ where: { org_id: orgId } })
+    await tx.advertiserAdminRequest.deleteMany({ where: { org_id: orgId } })
+    await tx.advertiserRole.deleteMany({ where: { org_id: orgId } })
+    // An org with no history (most often the empty workspace every new
+    // advertiser gets, retired when they accept an invite) is removed outright
+    // instead of leaving a "former advertiser" row in ops with nothing behind it.
+    const [history, refunds] = await Promise.all([
+      tx.advertiserOrg.findUniqueOrThrow({
+        where: { id: orgId },
+        select: {
+          _count: {
+            select: {
+              campaigns: true, supportCases: true, mediaAssets: true, walletTransactions: true,
+              invoices: true, billingDocuments: true, payments: true,
+            },
+          },
+        },
+      }),
+      tx.refund.count({ where: { org_id: orgId } }),
+    ])
+    if (refunds === 0 && Object.values(history._count).every((n) => n === 0)) {
+      await tx.advertiserOrg.delete({ where: { id: orgId } })
+    } else {
+      await tx.advertiserOrg.update({
+        where: { id: orgId },
+        data: { deleted_at: new Date(), billing_email: null, tax_pin: null },
+      })
+    }
     return unusedAssets
   })
 

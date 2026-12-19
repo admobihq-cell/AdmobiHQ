@@ -150,7 +150,7 @@ export function CampaignBudgetEstimator({
 
   if (days === 0) {
     return (
-      <p className="rounded-xl border border-dashed bg-muted/20 px-4 py-6 text-sm text-muted-foreground">
+      <p className="rounded-lg border border-dashed bg-muted/20 px-4 py-6 text-sm text-muted-foreground">
         Pick your start and end dates above and we&apos;ll price the flight for you on the same
         rate card the pricing page quotes.
       </p>
@@ -159,7 +159,7 @@ export function CampaignBudgetEstimator({
 
   return (
     <div className="space-y-5">
-      <div className="rounded-xl border bg-card p-4 text-sm">
+      <div className="rounded-lg border bg-card p-4 text-sm">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <span className="text-muted-foreground">Priced from your brief</span>
           <span className="font-medium">
@@ -250,7 +250,7 @@ export function CampaignBudgetEstimator({
 
       <div
         aria-live="polite"
-        className="overflow-hidden rounded-xl border bg-background"
+        className="overflow-hidden rounded-lg border bg-background"
       >
         <div className="px-4 pt-4">
           <p className="font-mono text-[0.65rem] uppercase tracking-[0.2em] text-muted-foreground">

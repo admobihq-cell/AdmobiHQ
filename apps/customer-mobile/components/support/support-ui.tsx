@@ -3,6 +3,7 @@ import { Text, View } from "react-native"
 import {
   Car,
   Construct,
+  Ellipsis,
   HelpCircle,
   Megaphone,
   Wallet,
@@ -16,6 +17,7 @@ export const SUPPORT_CATEGORIES: { value: string; label: string; icon: AppIcon }
   { value: "campaign", label: "Campaign", icon: Megaphone },
   { value: "technical", label: "Technical", icon: Construct },
   { value: "driver", label: "Driver", icon: Car },
+  { value: "other", label: "Other", icon: Ellipsis },
 ]
 
 export const SUPPORT_STATUS_LABELS: Record<string, string> = {
@@ -44,6 +46,8 @@ export function CategoryIcon({
       return <Construct size={size} color={color} />
     case "driver":
       return <Car size={size} color={color} />
+    case "other":
+      return <Ellipsis size={size} color={color} />
     default:
       return <HelpCircle size={size} color={color} />
   }

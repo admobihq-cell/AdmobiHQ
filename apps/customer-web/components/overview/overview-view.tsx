@@ -247,7 +247,7 @@ export function OverviewView() {
         <div className="space-y-3">
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Upcoming flights</p>
           {upcoming.length === 0 ? (
-            <p className="rounded-xl border border-dashed bg-muted/20 px-6 py-10 text-center text-sm text-muted-foreground">
+            <p className="rounded-lg border border-dashed bg-muted/20 px-6 py-10 text-center text-sm text-muted-foreground">
               No flights are scheduled. Plan one on the calendar.
             </p>
           ) : (
@@ -278,7 +278,7 @@ export function OverviewView() {
           {notifications.isPending ? (
             <ActivityListSkeleton rows={4} />
           ) : recent.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed bg-muted/20 px-6 py-12 text-center">
+            <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed bg-muted/20 px-6 py-12 text-center">
               <p className="text-sm font-medium">Nothing has happened yet</p>
               <p className="max-w-sm text-sm text-muted-foreground">
                 Submit a campaign and every review decision, schedule change, and announcement lands here.

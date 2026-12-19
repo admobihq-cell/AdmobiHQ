@@ -8,10 +8,10 @@ import { toast } from "sonner"
 import type { AdvertiserAdminRequestDto } from "@workspace/ops-contracts"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
-import { Card, CardContent } from "@workspace/ui/components/card"
 import { Label } from "@workspace/ui/components/label"
 import { Textarea } from "@workspace/ui/components/textarea"
 
+import { SettingsCard } from "@/components/settings/settings-card"
 import { listAdminRequests, requestAdminAccess, reviewAdminRequest } from "@/lib/org-client"
 
 export const ADMIN_REQUESTS_KEY = ["customer-org-admin-requests"] as const
@@ -74,16 +74,11 @@ export function AdminRequestsCard({ canReview }: { canReview: boolean }) {
 
   if (!canReview) {
     return (
-      <Card>
-        <CardContent className="space-y-4 p-6">
-          <div>
-            <h2 className="text-lg font-medium">Need admin access?</h2>
-            <p className="text-sm text-muted-foreground">
-              Only an admin can change roles, billing, or the team. Ask one to promote you and say
-              why — they&apos;ll see your reason.
-            </p>
-          </div>
-
+      <SettingsCard
+        title="Need admin access?"
+        description="Only an admin can change roles, billing, or the team. Ask one to promote you and say why — they'll see your reason."
+        bodyClassName="space-y-4"
+      >
           {mine ? (
             <div className="rounded-lg border p-4 text-sm">
               <div className="flex items-center justify-between gap-3">
@@ -128,27 +123,23 @@ export function AdminRequestsCard({ canReview }: { canReview: boolean }) {
                 {r.reviewNote ? <p className="mt-2">{r.reviewNote}</p> : null}
               </div>
             ))}
-        </CardContent>
-      </Card>
+      </SettingsCard>
     )
   }
 
   if (!pending.length) return null
 
   return (
-    <Card>
-      <CardContent className="space-y-4 p-6">
-        <div>
-          <h2 className="text-lg font-medium">
-            Admin access requests
-            <Badge className="ml-2">{pending.length}</Badge>
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Approving makes them a full admin — they&apos;ll be able to manage the team, billing and
-            roles.
-          </p>
-        </div>
-
+    <SettingsCard
+      title={
+        <>
+          Admin access requests
+          <Badge>{pending.length}</Badge>
+        </>
+      }
+      description="Approving makes them a full admin — they'll be able to manage the team, billing and roles."
+      bodyClassName="space-y-4"
+    >
         {pending.map((request) => (
           <div key={request.id} className="space-y-3 rounded-lg border p-4">
             <div>
@@ -182,7 +173,6 @@ export function AdminRequestsCard({ canReview }: { canReview: boolean }) {
             </div>
           </div>
         ))}
-      </CardContent>
-    </Card>
+    </SettingsCard>
   )
 }

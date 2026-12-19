@@ -1,3 +1,4 @@
+import { orgDisplayName } from "@workspace/ops-contracts"
 /**
  * Every money notice (spec §6.1, IDs A1–A10, O2–O7, D1–D3) goes through here.
  * Callers invoke these only after a status UPDATE actually changed a row, and
@@ -117,9 +118,9 @@ export function notifyPaymentReceived(p: {
   // O1: every settled payment reaches the admins too. Separate from the payer
   // notices so a failed receipt email can't swallow it.
   const ops = safely("notifyPaymentReceived:ops", async () => {
-    const org = await prisma.advertiserOrg.findUnique({ where: { id: p.orgId }, select: { name: true } })
+    const org = await prisma.advertiserOrg.findUnique({ where: { id: p.orgId }, select: { name: true, deleted_at: true } })
     await alertOpsFinance({
-      title: `Payment received: ${kes(p.amountKes)} from ${org?.name ?? `org #${p.orgId}`}`,
+      title: `Payment received: ${kes(p.amountKes)} from ${org ? orgDisplayName(org) : `org #${p.orgId}`}`,
       body: `${channelLabel(p.channel)} payment for ${p.campaign?.name ?? "an account top-up"}. Invoice ${p.invoiceNumber}.`,
       email: true,
     })
@@ -288,9 +289,9 @@ export function notifyRefundUpdate(p: {
       body: `We couldn't complete your ${kes(p.amountKes)} refund yet. Our team will contact you.`,
       href: BILLING_HREF,
     })
-    const org = await prisma.advertiserOrg.findUnique({ where: { id: p.orgId }, select: { name: true } })
+    const org = await prisma.advertiserOrg.findUnique({ where: { id: p.orgId }, select: { name: true, deleted_at: true } })
     await alertOpsFinance({
-      title: `Refund needs attention: ${org?.name ?? `org #${p.orgId}`}`,
+      title: `Refund needs attention: ${org ? orgDisplayName(org) : `org #${p.orgId}`}`,
       body: `A ${kes(p.amountKes)} refund failed or needs attention in Paystack.`,
       email: true,
     })

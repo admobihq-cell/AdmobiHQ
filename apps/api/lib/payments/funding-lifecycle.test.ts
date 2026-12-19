@@ -23,6 +23,7 @@ vi.mock("@/lib/payments/money-notify", () => ({ notifyCreditReleased: (...a: unk
 
 import { PATCH as review } from "@/app/v1/campaigns/[id]/review/route"
 import { PATCH } from "@/app/v1/customer/campaigns/[id]/route"
+import { availableKes } from "@/lib/payments/funding"
 
 const patch = (id: number, body: object) =>
   PATCH(new Request("http://localhost", { method: "PATCH", body: JSON.stringify(body) }), {
@@ -85,6 +86,35 @@ describe.skipIf(!databaseUrl)("funding lifecycle", { timeout: 30_000 }, () => {
     const c = await campaign({ status: "approved", funded_at: new Date() })
     await decide(c.id, "rejected")
     expect(await fundedAt(c.id)).toBeNull()
+  })
+
+  it("a lapsed hold can't be revived by editing the dates back: the campaign must pay again", async () => {
+    // Org pays 50 000 and A holds it. Ops asks for changes, so A is funded *and* editable.
+    // Earlier tests leave holds on this org, so measure against a baseline.
+    const available = async () => (await prisma.$transaction((tx) => availableKes(tx, orgId))) - base
+    const base = await prisma.$transaction((tx) => availableKes(tx, orgId))
+    await prisma.walletTransaction.create({
+      data: { org_id: orgId, kind: "top_up", amount_kes: 50000, provider: "manual", description: tag, occurred_at: new Date() },
+    })
+    const c = await campaign({
+      status: "changes_requested",
+      funded_at: new Date(),
+      starts_on: new Date("2030-01-01T00:00:00Z"),
+      ends_on: new Date("2030-01-10T00:00:00Z"),
+    })
+    expect(await available()).toBe(0)
+
+    // Moving the flight into the past ends the hold: the 50 000 is free to spend or refund...
+    expect((await patch(c.id, { starts_on: "2020-01-01", ends_on: "2020-01-10" })).status).toBe(200)
+    expect(await available()).toBe(50000)
+    await prisma.walletTransaction.create({
+      data: { org_id: orgId, kind: "cash_refund", amount_kes: -50000, provider: "manual", description: tag, occurred_at: new Date() },
+    })
+
+    // ...so moving it back must not quietly re-hold money that has already left.
+    expect((await patch(c.id, { starts_on: "2030-01-01", ends_on: "2030-01-10" })).status).toBe(200)
+    expect(await fundedAt(c.id)).toBeNull()
+    expect(await available()).toBe(0)
   })
 
   it("rejecting an unfunded campaign sends no credit notice", async () => {

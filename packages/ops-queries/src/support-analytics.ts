@@ -1,4 +1,4 @@
-import { type SafetySummary, type SupportDashboardDto, resolveReportRange, type DailyPoint, type DateRangeKey } from "@workspace/ops-contracts"
+import { type SafetySummary, type SupportDashboardDto, resolveReportRange, type DailyPoint, type DateRangeKey, orgLabelSql } from "@workspace/ops-contracts"
 import { num, rowsOf, type Db } from "./db"
 
 
@@ -44,7 +44,7 @@ export async function querySupport(db: Db, range: DateRangeKey, includeSafety: b
       [w.start, w.end]
     ),
     rows<{ id: number; subject: string; category: string; priority: string; status: string; org_name: string | null; hours: number }>(
-      `SELECT s.id, s.subject, s.category, s.priority, s.status, o.name AS org_name,
+      `SELECT s.id, s.subject, s.category, s.priority, s.status, ${orgLabelSql("o")} AS org_name,
               (EXTRACT(EPOCH FROM (now() AT TIME ZONE 'UTC' - s.created_at)) / 3600)::float8 AS hours
        FROM support_cases s LEFT JOIN advertiser_orgs o ON o.id = s.org_id
        WHERE s.status IN ${SUPPORT_OPEN} ORDER BY s.created_at ASC LIMIT 20`,

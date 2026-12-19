@@ -1,0 +1,82 @@
+import { NextResponse } from "next/server"
+
+import { countOrgOwners } from "@/lib/advertiser/advertiser-org"
+import { auditFromCustomerUser } from "@/lib/audit"
+import { jsonError, requireCustomerIdentityAccess } from "@/lib/api-utils"
+import { invalidateAdvertiserAccessCache } from "@/lib/customer/customer-auth"
+import { customerClerkClient } from "@/lib/customer/customer-clerk"
+import { notifyPrivacyActivity } from "@/lib/privacy/notify"
+import { requireRecentVerification } from "@/lib/privacy/recent-verification"
+import { prisma } from "@/lib/prisma"
+import { checkRateLimit } from "@/lib/rate-limit"
+
+/**
+ * DELETE /v1/customer/privacy/account — the advertiser deletes their own
+ * account (DPA 2019 s.40 right to erasure).
+ *
+ * Replaces the client-side `user.delete()`, which only removed the Clerk user:
+ * the sole-owner guard lived in the UI alone and our own rows stayed behind.
+ * Here the guard is enforced server-side, the person's own rows go, and the
+ * Clerk user is deleted last so a failure part-way leaves them able to retry.
+ *
+ * Org records (campaigns, billing, support threads about the org) stay with the
+ * organization — they belong to the business, and billing is kept 5 years by law.
+ *
+ * Identity-only auth: a member who was already removed from their org must
+ * still be able to delete their account.
+ */
+export async function DELETE(req: Request) {
+  const auth = await requireCustomerIdentityAccess()
+  if (auth.error) return auth.error
+  const { userId } = auth.access
+
+  // A live session isn't enough for this: Clerk asks the user to confirm it's them first.
+  const unverified = await requireRecentVerification("customer")
+  if (unverified) return unverified
+
+  const limited = await checkRateLimit(req, "privacy-delete", { limit: 3, windowSeconds: 600, identifier: userId })
+  if (limited) return limited
+
+  const member = await prisma.advertiserMember.findUnique({ where: { clerk_user_id: userId } })
+  if (member && !member.removed_at && member.is_owner && (await countOrgOwners(member.org_id, member.id)) < 1) {
+    return jsonError(
+      "You're the only owner of this organization. Transfer ownership or delete the organization first.",
+      409,
+    )
+  }
+
+  await prisma.$transaction([
+    ...(member && !member.removed_at
+      ? [prisma.advertiserMember.update({ where: { id: member.id }, data: { removed_at: new Date(), is_owner: false } })]
+      : []),
+    prisma.customerPushToken.deleteMany({ where: { clerk_user_id: userId } }),
+    prisma.customerNotification.deleteMany({ where: { clerk_user_id: userId } }),
+    prisma.announcementDelivery.deleteMany({ where: { clerk_user_id: userId } }),
+    prisma.mediaAssetStar.deleteMany({ where: { clerk_user_id: userId } }),
+    prisma.advertiserAdminRequest.deleteMany({ where: { clerk_user_id: userId } }),
+    // The support side-table's link to this login. Cases stay with the org.
+    prisma.customer.updateMany({ where: { clerk_user_id: userId }, data: { clerk_user_id: null, name: null, phone: null } }),
+  ])
+  invalidateAdvertiserAccessCache(userId)
+
+  if (member && !member.removed_at) {
+    await auditFromCustomerUser(userId, {
+      action: "delete",
+      entity_type: "advertiser_member",
+      entity_id: member.id,
+      summary: "Deleted their account",
+    })
+  }
+
+  // Read before the Clerk user goes, for the confirmation email.
+  const user = await customerClerkClient.users.getUser(userId).catch(() => null)
+  try {
+    await customerClerkClient.users.deleteUser(userId)
+  } catch (error) {
+    console.error("[customer /v1/customer/privacy/account DELETE] Clerk delete failed:", error)
+    return jsonError("Your data was removed but the sign-in account couldn't be deleted. Please try again.", 502)
+  }
+
+  await notifyPrivacyActivity({ kind: "deletion", email: user?.primaryEmailAddress?.emailAddress, name: user?.firstName })
+  return NextResponse.json({ success: true })
+}

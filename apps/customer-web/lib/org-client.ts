@@ -218,6 +218,8 @@ export async function getOrgDeletionStatus(getToken: GetToken): Promise<{
   orgId?: number
   campaignCount: number
   supportCaseCount: number
+  /** Owners only: why the org can't be deleted yet (running campaigns, wallet money, refunds). */
+  orgDeletionBlockedReason?: string | null
 }> {
   const res = await authedFetch(getToken, "/v1/customer/org/deletion-status")
   return res.json()
@@ -228,10 +230,6 @@ export async function transferOrgOwnership(
   memberId: number,
 ): Promise<void> {
   await authedFetch(getToken, "/v1/customer/org/transfer-ownership", jsonInit("POST", { memberId }))
-}
-
-export async function deleteOrganization(getToken: GetToken): Promise<void> {
-  await authedFetch(getToken, "/v1/customer/org/delete-organization", { method: "POST" })
 }
 
 export async function leaveOrganization(getToken: GetToken): Promise<void> {

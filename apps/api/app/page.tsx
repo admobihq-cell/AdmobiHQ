@@ -1,3 +1,5 @@
+import { notFound } from "next/navigation"
+
 import { buildCatalog, type HttpMethod } from "@/lib/route-catalog"
 
 import { ApiLogo } from "../components/api-logo"
@@ -36,6 +38,9 @@ function RoutePath({ path }: { path: string }) {
 }
 
 export default function HomePage() {
+  // Every route enforces its own auth, but there's no reason to publish the map in production (#205).
+  if (process.env.VERCEL_ENV === "production") notFound()
+
   const catalog = buildCatalog()
   const total = catalog.reduce((sum, audience) => sum + audience.count, 0)
 

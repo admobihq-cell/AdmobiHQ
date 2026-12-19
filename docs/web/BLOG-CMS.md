@@ -101,7 +101,7 @@ npm run dev -w web
 npm run seed:blog -w web
 ```
 
-Creates or updates four sample posts (generated cover art each):
+Creates or updates the seven sample posts below (generated cover art each). It re-publishes all of them, so it overwrites any edits made to those slugs in `/admin`.
 
 | Slug | Topic |
 |------|--------|
@@ -109,6 +109,48 @@ Creates or updates four sample posts (generated cover art each):
 | `planning-nairobi-taxi-top-campaign-corridors` | Campaigns — corridor planning |
 | `gps-proof-of-play-outdoor-advertising-kenya` | Product — GPS proof-of-play |
 | `delivery-bike-ooh-lunch-hour-estates-nairobi` | OOH — delivery bike estates |
+| `cost-of-taxi-top-led-advertising-nairobi` | Insights — indicative pricing |
+| `sme-first-ooh-campaign-nairobi-guide` | Campaigns — first campaign for SMEs |
+| `how-admobi-driver-partner-network-works` | Company — driver/rider network |
+
+### Industry batch (competitor-informed, with photos)
+
+```bash
+npm run seed:blog:industry -w web
+```
+
+[`scripts/seed-blog-industry.ts`](../../apps/web/scripts/seed-blog-industry.ts) upserts only its own five slugs, so it is safe to re-run without touching the posts above. Each post gets a branded cover built from a Pexels photo plus inline Pexels photos (looked up by id at runtime via `API_KEY_PEXELS`; the photographer is credited in the Media caption). Inline images are Lexical `upload` nodes and source citations are `link` nodes. Competitor facts are cited from public reporting and dated; keep new claims sourced the same way.
+
+| Slug | Topic |
+|------|--------|
+| `what-nairobi-can-learn-from-new-york-taxi-top-advertising` | OOH — Firefly / Somo lessons |
+| `geo-fenced-moving-ads-how-location-based-switching-works` | Product — geo-zones and schedules |
+| `delivery-bike-ooh-from-dubai-to-johannesburg-and-lagos` | OOH — Flyby, Polygon, Levvy Box |
+| `programmatic-dooh-is-being-judged-like-digital-media` | Insights — US DOOH trends |
+| `measuring-foot-traffic-lift-from-moving-outdoor-ads` | Campaigns — measurement |
+
+### Covers and inline photos for existing posts
+
+```bash
+npm run refresh:blog-covers -w web   # topic-matched branded cover for all 12 posts
+npm run blog:inline-images -w web    # inline photos for the original seven posts
+```
+
+- [`scripts/refresh-blog-covers.ts`](../../apps/web/scripts/refresh-blog-covers.ts) rebuilds each post's cover from a Pexels photo as a ~100-350 KB JPEG. It writes only `featuredImage` (plus `_status: published`) and reuses an existing JPEG cover when the alt text matches. Don't run two copies at once: they race on the Media filename.
+- [`scripts/add-blog-inline-images.ts`](../../apps/web/scripts/add-blog-inline-images.ts) inserts photos after the paragraph following the 2nd and 4th H2. It skips posts that already contain an upload node, so it never stacks images.
+
+> Both seed scripts set `_status: "published"` explicitly. Payload's `draft: false` alone leaves new documents as drafts when the collection has versions enabled.
+
+### Image loading
+
+- **Keep covers small.** Cover art is generated as JPEG (quality 82). Multi-MB PNG covers made the first `next/image` optimization slow enough to fail, which showed as a blank image with alt text on the first visit.
+- [`ResilientImage`](../../apps/web/components/blog/resilient-image.tsx) wraps `next/image` for blog cards, the featured lead, the article hero and inline photos. A failed load is retried twice, then hidden so the muted placeholder shows instead of a broken-image icon.
+- Inline photos render through the `upload` converter in [`lexical-renderer.tsx`](../../apps/web/components/help/lexical-renderer.tsx): optimized, lazy, fixed 16:10 aspect (no layout shift), with the Media caption (photographer credit) underneath.
+- After a deploy, the first request to each image still pays the optimization cost. Warm the covers by opening `/blog` once, or request them with `curl -H "Accept: image/webp"`.
+
+### Article layout
+
+The "On this page" list on the right is `sticky` (top-28) and scrolls internally when long, so it stays visible while reading (desktop `lg` and up).
 
 ## Regenerate types
 

@@ -19,11 +19,11 @@ export default function DeliveryTrackLoading() {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_1.3fr]">
         <div className="space-y-6">
-          <Skeleton className="h-64 w-full rounded-xl" />
+          <Skeleton className="h-64 w-full rounded-lg" />
           <ChatThreadSkeleton />
         </div>
         <div className="space-y-6">
-          <Skeleton className="h-80 w-full rounded-xl" />
+          <Skeleton className="h-80 w-full rounded-lg" />
           <ActivityListSkeleton rows={6} leading="dot" />
         </div>
       </div>

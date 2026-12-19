@@ -548,10 +548,14 @@ describe.skipIf(!databaseUrl)("leave organization and accept-invitation conflict
       )
       expect(resolvedRes.status).toBe(200)
 
-      const detached = await prisma.campaign.findUnique({ where: { id: campaign.id } })
-      expect(detached?.org_id).toBeNull()
+      // The old org is retired, not removed: the campaign keeps it, so ops
+      // still sees "Carol's Organization (former advertiser)".
+      const kept = await prisma.campaign.findUnique({ where: { id: campaign.id } })
+      expect(kept?.org_id).toBe(soloOrg.id)
+      const retired = await prisma.advertiserOrg.findUnique({ where: { id: soloOrg.id } })
+      expect(retired?.deleted_at).not.toBeNull()
+      expect(await prisma.advertiserMember.count({ where: { org_id: soloOrg.id } })).toBe(0)
       await prisma.campaign.delete({ where: { id: campaign.id } })
-      orgIds.splice(orgIds.indexOf(soloOrg.id), 1)
     },
     30_000,
   )

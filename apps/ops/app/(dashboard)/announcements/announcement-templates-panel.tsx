@@ -193,7 +193,7 @@ export function AnnouncementTemplatesPanel() {
         </Button>
       </div>
 
-      <div className="overflow-hidden rounded-xl border bg-card shadow-none [&_[data-slot=table-container]]:overflow-hidden">
+      <div className="overflow-hidden rounded-lg border bg-card shadow-none [&_[data-slot=table-container]]:overflow-hidden">
         {templates.isPending ? (
           <div className="flex flex-col gap-2 p-4">
             <Skeleton className="h-8 w-full" />

@@ -35,6 +35,7 @@ Dark `.dark`: Charcoal-violet neutrals with brighter primary for contrast; accen
 - Buttons: [`@workspace/ui` Button](../packages/ui/src/components/button.tsx) — primary for main CTAs, outline/secondary for alternatives.
 - Inputs: shared `Input` + `Label` in UI package; rounded, bordered, focus ring using `--ring`.
 - Charts: every `ChartCard` that can say its point in one sentence passes `takeaway` (e.g. "Westlands brought the most impressions: 38% of the total"), shown above the plot. A missing takeaway means there was nothing honest to say, never a placeholder. KPI change pills read "vs last period" beside the percentage.
+- Empty states (dashboard kit): never a dashed box. `ChartCard` shows `EmptyPlot`: the message, an optional `emptyHint` saying what to do ("Try a wider date range."; leave it out when there's nothing to do), and a faint track-colour outline of the chart that will appear (`emptyShape`: columns, bars, line, ring). `LedgerCard` keeps its real column headers and puts the message in the body. `ActionQueue` empty is good news, so it reads as done with a check. A kanban column can say what its emptiness means (`KanbanColumn.empty`).
 - Chart marks (the shared kit in `packages/ui/src/components/charts`, constants in `shared.tsx` `MARK`):
   - **Bars and columns:** at most 24 px thick, with a 4 px rounded end and a square baseline, on a faint full-height `--chart-track`.
   - **Lines:** 2 px. Hovered points are 8 px dots with a 2 px surface ring.

@@ -7,6 +7,7 @@ import { jsonError, parseId, parseJsonBody, requireCustomerPermissionAccess } fr
 import { resolveCampaignAuthorName } from "@/lib/advertiser/advertiser-org"
 import { toCampaignDto, toDayIso } from "@/lib/campaigns/campaign-dto"
 import { CREATIVES_INCLUDE, EDITABLE_STATUSES, getOwnedCampaign } from "@/lib/campaigns/campaign-store"
+import { holdsFunds } from "@/lib/payments/funding"
 import { prisma } from "@/lib/prisma"
 
 type Params = { params: Promise<{ id: string }> }
@@ -63,10 +64,18 @@ export async function PATCH(req: Request, { params }: Params) {
     return jsonError("The flight can't end before it starts", 400)
   }
 
-  const updated = await prisma.campaign.update({
-    where: { id },
+  // A funded campaign whose flight has passed no longer holds its money: that
+  // credit may since have funded another campaign or been refunded. Editing it
+  // back to life must pay again, so it stops being funded (spec §5.4).
+  const lapsed = campaign.funded_at != null && !holdsFunds(campaign)
+
+  // Conditional on what was checked above: a submit or review landing at the
+  // same moment (status change, or funding that locks the budget) wins.
+  const { count } = await prisma.campaign.updateMany({
+    where: { id, org_id: auth.access.orgId, status: campaign.status, funded_at: campaign.funded_at },
     data: {
       ...rest,
+      ...(lapsed ? { funded_at: null } : {}),
       ...(starts_on !== undefined
         ? { starts_on: starts_on ? new Date(`${starts_on}T00:00:00Z`) : null }
         : {}),
@@ -74,8 +83,9 @@ export async function PATCH(req: Request, { params }: Params) {
         ? { ends_on: ends_on ? new Date(`${ends_on}T00:00:00Z`) : null }
         : {}),
     },
-    include: CREATIVES_INCLUDE,
   })
+  if (count === 0) return jsonError("The campaign changed while you were editing it. Refresh and try again.", 409)
+  const updated = await prisma.campaign.findUniqueOrThrow({ where: { id }, include: CREATIVES_INCLUDE })
 
   await auditFromCustomerUser(auth.access.userId, {
     action: "update",

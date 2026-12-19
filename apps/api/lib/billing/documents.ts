@@ -18,6 +18,7 @@ import {
   type BillingDocumentStatus,
   type BillingLine,
   type BillingPaymentMethod,
+  orgDisplayName,
 } from "@workspace/ops-contracts"
 
 import { ADMOBI_COMPANY } from "@/lib/billing/company"
@@ -32,7 +33,7 @@ import { prisma } from "@/lib/prisma"
  */
 
 const DOCUMENT_INCLUDE = {
-  org: { select: { name: true } },
+  org: { select: { name: true, deleted_at: true } },
   campaign: { select: { name: true } },
   payments: { orderBy: { paid_on: "asc" } },
 } satisfies Prisma.BillingDocumentInclude
@@ -132,7 +133,7 @@ export function toBillingDocumentDto(
     id: row.id,
     number: row.number,
     status,
-    orgName: row.org?.name ?? null,
+    orgName: row.org ? orgDisplayName(row.org) : null,
     campaignName: row.campaign?.name ?? null,
     paidKes,
     balanceKes: round2(Math.max(totalKes - paidKes, 0)),

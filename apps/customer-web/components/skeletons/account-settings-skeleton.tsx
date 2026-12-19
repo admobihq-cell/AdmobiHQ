@@ -11,16 +11,24 @@ export function AccountSettingsSkeleton() {
         <Skeleton className="h-4 w-full max-w-md" />
       </div>
 
-      <Card className="shadow-none">
-        <CardContent className="flex items-start justify-between gap-4 p-6">
-          <div className="flex items-center gap-4">
-            <Skeleton className="size-10 shrink-0 rounded-full" />
-            <div className="space-y-1.5">
-              <Skeleton className="h-3.5 w-32" />
-              <Skeleton className="h-3 w-40" />
+      <Card className="gap-0 py-0 shadow-none">
+        <CardContent className="p-0">
+          <div className="flex items-center gap-4 p-6">
+            <Skeleton className="size-16 shrink-0 rounded-full" />
+            <div className="flex-1 space-y-2">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-3.5 w-52" />
             </div>
+            <Skeleton className="h-8 w-24 rounded-lg" />
           </div>
-          <Skeleton className="h-8 w-16 rounded-lg" />
+          <div className="grid gap-4 border-t px-6 py-3 sm:grid-cols-3">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="space-y-1.5">
+                <Skeleton className="h-3 w-20" />
+                <Skeleton className="h-3.5 w-24" />
+              </div>
+            ))}
+          </div>
         </CardContent>
       </Card>
 

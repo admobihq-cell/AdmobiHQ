@@ -62,13 +62,31 @@ export function KpiStripSkeleton({
   cells,
   columns: columnsProp,
   className,
+  variant = "strip",
 }: {
   cells: number
   /** Match the real strip's `columns` when it is not the default for this many cells. */
   columns?: keyof typeof KPI_COLUMNS
   className?: string
+  /** Match KpiStrip's `variant`: `cards` is a soft tile per figure, with its icon square. */
+  variant?: "strip" | "cards"
 }) {
   const columns = columnsProp ?? (Math.min(5, Math.max(2, cells)) as keyof typeof KPI_COLUMNS)
+  if (variant === "cards") {
+    return (
+      <div className={cn("grid grid-cols-1 gap-3", KPI_COLUMNS[columns], className)}>
+        {Array.from({ length: cells }, (_, i) => (
+          <div key={i} className="flex flex-col gap-3 rounded-lg bg-muted/60 p-4">
+            <Skeleton className="size-9 rounded-xl" />
+            <div>
+              <Skeleton className="my-[3px] h-3.5 w-24" />
+              <Skeleton className="mt-2 h-7 w-16" />
+            </div>
+          </div>
+        ))}
+      </div>
+    )
+  }
   return (
     <Card className={cn("gap-0 py-0 shadow-xs", className)}>
       <div className={cn("-mr-px -mb-px grid grid-cols-1", KPI_COLUMNS[columns])}>

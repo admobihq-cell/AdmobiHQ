@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage"
+import * as SecureStore from "expo-secure-store"
 
 import { getJson, postJson } from "@/lib/api-client"
 
@@ -27,15 +28,27 @@ export type SupportMessage = {
 
 export type SupportIdentity = { name: string; email: string; token?: string }
 
+// Tokens live in SecureStore: AsyncStorage is included in Android backups (#203).
+// Installs from before that kept them in AsyncStorage, so the first read moves them over.
+async function readSecure(key: string): Promise<string | null> {
+  const value = await SecureStore.getItemAsync(key)
+  if (value != null) return value
+  const legacy = await AsyncStorage.getItem(key)
+  if (legacy == null) return null
+  await SecureStore.setItemAsync(key, legacy)
+  await AsyncStorage.removeItem(key)
+  return legacy
+}
+
 async function getCaseTokens(): Promise<Record<number, string>> {
-  const raw = await AsyncStorage.getItem(CASE_TOKENS_KEY)
+  const raw = await readSecure(CASE_TOKENS_KEY)
   return raw ? (JSON.parse(raw) as Record<number, string>) : {}
 }
 
 async function saveCaseToken(caseId: number, token: string) {
   const tokens = await getCaseTokens()
   tokens[caseId] = token
-  await AsyncStorage.setItem(CASE_TOKENS_KEY, JSON.stringify(tokens))
+  await SecureStore.setItemAsync(CASE_TOKENS_KEY, JSON.stringify(tokens))
 }
 
 export async function getStoredCaseToken(caseId: number): Promise<string | null> {
@@ -44,7 +57,7 @@ export async function getStoredCaseToken(caseId: number): Promise<string | null>
 }
 
 export async function getStoredIdentity(): Promise<SupportIdentity | null> {
-  const raw = await AsyncStorage.getItem(IDENTITY_KEY)
+  const raw = await readSecure(IDENTITY_KEY)
   return raw ? (JSON.parse(raw) as SupportIdentity) : null
 }
 
@@ -54,7 +67,7 @@ export async function getStoredIdentity(): Promise<SupportIdentity | null> {
 async function saveIdentity(identity: SupportIdentity) {
   const existing = await getStoredIdentity()
   const merged: SupportIdentity = { ...identity, token: identity.token ?? existing?.token }
-  await AsyncStorage.setItem(IDENTITY_KEY, JSON.stringify(merged))
+  await SecureStore.setItemAsync(IDENTITY_KEY, JSON.stringify(merged))
 }
 
 export async function createSupportCase(

@@ -183,16 +183,17 @@ Clerk proves identity only. Authorization lives in Postgres: `OpsRole` for staff
 
 ### Resend — transactional email
 
-`apps/api/lib/email/` — two send paths: `resend.ts` (SDK, React-rendered templates) and `send-email.ts` (raw `fetch` direct to the Resend API). **Twelve React templates:**
+`apps/api/lib/email/` — two send paths: `resend.ts` (SDK, React-rendered templates) and `send-email.ts` (raw `fetch` direct to the Resend API). Every template is built from the shared `@workspace/email` kit; see [EMAIL.md](./EMAIL.md) for the blocks, previews and how to add one. **Sent templates:**
 
-- admin alert
-- advertiser org invite
+- admin alert, safety incident alert
+- advertiser org invite, outreach message
+- billing document sent, payment receipt, money update
 - campaign confirmation, campaign submitted, campaign decision
-- driver application submitted, driver application decision
-- driver confirmation
+- driver application submitted, driver application decision, driver confirmation
 - fleet partner confirmation
-- safety incident alert
 - support case confirmation, support case reply
+
+**Built but not yet sent** (no trigger exists): advertiser and driver welcome, campaign live, campaign wrap-up, driver payout, flight ending soon, campaign feedback, advertiser re-engagement. See "Unwired emails" in EMAIL.md.
 
 Transactional mail sends from `mail.admobihq.com`, and marketing broadcasts from `news.admobihq.com`. Email is backend-only: no web or mobile app calls Resend directly.
 

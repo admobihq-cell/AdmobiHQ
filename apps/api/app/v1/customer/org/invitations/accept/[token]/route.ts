@@ -4,7 +4,9 @@ import type { AdvertiserInviteConflict } from "@workspace/ops-contracts"
 
 import { hashAdvertiserInviteToken } from "@/lib/advertiser/advertiser-invite-token"
 import {
-  detachAndDeleteOrg,
+  getOrgDeletionBlockers,
+  orgDeletionBlockedMessage,
+  retireOrg,
   getOrgDetachmentImpact,
   isUntouchedSoloOrg,
   resolveInviterLabel,
@@ -158,11 +160,14 @@ export async function POST(req: Request, { params }: Params) {
     const currentOrgName = currentOrg?.name ?? "your organization"
     const isSoloOrg = existing.is_owner && memberCount === 1
 
-    if (isSoloOrg && leaveSoleOrg) {
+    const blockedMessage = isSoloOrg && leaveSoleOrg ? orgDeletionBlockedMessage(await getOrgDeletionBlockers(existing.org_id)) : null
+    if (blockedMessage) {
+      return NextResponse.json({ error: blockedMessage, reason: "deletion_blocked" }, { status: 409 })
+    } else if (isSoloOrg && leaveSoleOrg) {
       // The caller confirmed this on the preview screen, and it is re-verified
       // here in the same request. Deleting someone's org is never something
       // the server decides on its own.
-      await detachAndDeleteOrg(existing.org_id)
+      await retireOrg(existing.org_id)
       invalidateAdvertiserAccessCache(auth.access.userId)
       existing = null
     } else if (isSoloOrg) {

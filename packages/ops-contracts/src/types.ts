@@ -1,3 +1,4 @@
+import type { StageColumn } from "./campaign-phase"
 import type { CampaignFlightPhase, DateRangeKey } from "./enums"
 import type { PaginationParams } from "./schemas"
 
@@ -271,6 +272,17 @@ export type CampaignListItemDto = {
   created_at: string
 }
 
+/** One card on the ops campaigns board: the list row plus who decided and whether it's paid. */
+export type CampaignBoardItemDto = CampaignListItemDto & {
+  reviewed_at: string | null
+  reviewed_by_email: string | null
+  review_reason: string | null
+  funded_at: string | null
+}
+
+/** Every stage but draft, each capped, with the true per-column total. */
+export type CampaignBoardDto = { columns: StageColumn<CampaignBoardItemDto>[] }
+
 /** Flattened row shape for the ops driver-applications list table — the
  * detail view fetches the full DriverProfileDto separately. */
 export type DriverApplicationListItemDto = {
@@ -399,7 +411,16 @@ export type AuditEventDto = {
   created_at: string
 }
 
+export type SupportLink = {
+  type: import("./enums").SupportLinkType
+  id: number
+  label: string
+  /** Shown in the picker only, never stored. */
+  hint?: string
+}
+
 export type SupportCaseDto = {
+  related?: Omit<SupportLink, "hint"> | null
   id: number
   customer_id: number | null
   subject: string

@@ -14,6 +14,7 @@ import { Card, CardContent } from "@workspace/ui/components/card"
 import { Textarea } from "@workspace/ui/components/textarea"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { SETTINGS_SURFACE, SettingsCard } from "@/components/settings/settings-card"
 import { ChatThreadSkeleton } from "@/components/skeletons/chat-thread-skeleton"
 import { SupportStatusBadge } from "@/components/support-status-badge"
 import { getSupportCase, replyToSupportCase, type SupportMessage } from "@/lib/support-client"
@@ -62,6 +63,7 @@ export function CaseThreadClient({ caseId }: { caseId: number }) {
   const status = caseQuery.data?.status ?? null
   const category = caseQuery.data?.category ?? null
   const createdAt = caseQuery.data?.created_at ?? null
+  const related = caseQuery.data?.related ?? null
   const contactName = caseQuery.data?.contact_name ?? "You"
   const messages: SupportMessage[] = caseQuery.data?.messages ?? []
   const settled = status != null && SETTLED_STATUSES.has(status)
@@ -94,7 +96,7 @@ export function CaseThreadClient({ caseId }: { caseId: number }) {
       {loading ? (
         <ChatThreadSkeleton />
       ) : notFound ? (
-        <div className="flex w-full max-w-2xl flex-col items-center gap-3 rounded-xl border border-dashed bg-muted/20 p-10 text-center">
+        <div className="flex w-full flex-col items-center gap-3 rounded-lg border border-dashed bg-muted/20 p-10 text-center">
           <SearchX className="size-6 text-muted-foreground" aria-hidden />
           <div className="space-y-1">
             <p className="text-sm font-medium">This request isn&apos;t available here</p>
@@ -108,28 +110,15 @@ export function CaseThreadClient({ caseId }: { caseId: number }) {
           </Button>
         </div>
       ) : (
-        <div className="flex w-full max-w-2xl flex-col gap-5">
-          <div className="flex flex-col gap-2">
-            <div className="flex items-start justify-between gap-3">
-              <h1 className="text-2xl font-semibold tracking-tight text-foreground">{subject}</h1>
-              {status ? <SupportStatusBadge status={status} /> : null}
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-              {category ? <CategoryIcon value={category} className="size-3.5" /> : null}
-              <span>{category ? getCategoryLabel(category) : ""}</span>
-              <span aria-hidden>·</span>
-              <span>#{caseId}</span>
-              {createdAt ? (
-                <>
-                  <span aria-hidden>·</span>
-                  <span>Opened {formatDate(createdAt)}</span>
-                </>
-              ) : null}
-            </div>
+        <div className="flex w-full flex-col gap-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{subject}</h1>
+            {status ? <SupportStatusBadge status={status} /> : null}
           </div>
 
-          <Card className="gap-0 py-0 shadow-none">
-            <CardContent className="flex flex-col p-4">
+          <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_18rem] xl:items-start">
+          <Card className={`gap-0 rounded-lg py-0 ${SETTINGS_SURFACE}`}>
+            <CardContent className="flex min-h-80 flex-col justify-end p-6">
               {messages.map((message, index) => {
                 const isCustomer = message.author_type === "customer"
                 const prev = messages[index - 1]
@@ -157,13 +146,13 @@ export function CaseThreadClient({ caseId }: { caseId: number }) {
                     </div>
                     <div
                       className={cn(
-                        "flex max-w-[78%] flex-col gap-1",
+                        "flex max-w-[min(78%,40rem)] flex-col gap-1",
                         isCustomer ? "items-end" : "items-start",
                       )}
                     >
                       <div
                         className={cn(
-                          "rounded-2xl px-3.5 py-2 text-sm leading-relaxed whitespace-pre-line",
+                          "rounded-lg px-3.5 py-2 text-sm leading-relaxed whitespace-pre-line",
                           isCustomer
                             ? "rounded-br-sm bg-primary text-primary-foreground"
                             : "rounded-bl-sm border bg-muted text-foreground",
@@ -182,7 +171,7 @@ export function CaseThreadClient({ caseId }: { caseId: number }) {
               })}
             </CardContent>
 
-            <div className="flex flex-col gap-3 border-t p-4">
+            <div className="flex flex-col gap-3 border-t bg-muted/60 p-4">
               {settled ? (
                 <p className="text-xs text-muted-foreground">
                   This request is {status}. Replying reopens it for the team.
@@ -209,6 +198,43 @@ export function CaseThreadClient({ caseId }: { caseId: number }) {
               </Button>
             </div>
           </Card>
+
+          <SettingsCard title="Details" bodyClassName="py-2">
+            <dl className="divide-y text-sm">
+              {[
+                [
+                  "Category",
+                  category ? (
+                    <span key="c" className="flex items-center gap-1.5">
+                      <CategoryIcon value={category} className="size-3.5 text-primary" />
+                      {getCategoryLabel(category)}
+                    </span>
+                  ) : null,
+                ],
+                ...(related
+                  ? [[
+                      "About",
+                      <Link
+                        key="r"
+                        href={related.type === "campaign" ? `/campaigns/${related.id}` : "/billing"}
+                        className="text-right text-primary hover:underline"
+                      >
+                        {related.label}
+                      </Link>,
+                    ]]
+                  : []),
+                ["Request", `#${caseId}`],
+                ["Opened", createdAt ? formatDate(createdAt) : null],
+                ["Messages", messages.length],
+              ].map(([label, value]) => (
+                <div key={String(label)} className="flex items-center justify-between gap-3 py-3">
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="font-medium">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </SettingsCard>
+          </div>
         </div>
       )}
     </div>

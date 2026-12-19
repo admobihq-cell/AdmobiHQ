@@ -316,7 +316,11 @@ model SupportCase {
   anonymous_device_id  String?
   access_token_hash    String         @unique
   channel              String // "web" | "customer-web" | "customer-mobile"
-  category             String         @default("general") // billing, campaign, technical, driver, general
+  category             String         @default("general") // billing, campaign, technical, driver, general, privacy, other
+  // What the case is about, when the advertiser tagged it. related_type: campaign, payment, invoice, billing_document
+  related_type         String?
+  related_id           Int?
+  related_label        String?
   subject              String
   status               String         @default("open") // open, pending, resolved, closed
   priority             String         @default("normal") // low, normal, high, urgent
@@ -502,6 +506,13 @@ model AdvertiserOrg {
   /// KRA PIN. Kenyan tax invoices are issued to a company PIN, not a person,
   /// so it belongs on the tenant even though Paystack invoicing isn't built yet.
   tax_pin       String?
+  /// Set when the organization is deleted. The row is kept as a tombstone so
+  /// campaigns, payments and support history keep a name ("Java House (former
+  /// advertiser)") — payments can't lose their org (ON DELETE RESTRICT) and are
+  /// tax records. Deletion clears billing_email/tax_pin and removes members,
+  /// invitations, custom roles and admin requests. An org with no history at
+  /// all is deleted instead. See retireOrg in apps/api/lib/advertiser.
+  deleted_at    DateTime?
   created_at    DateTime @default(now())
   updated_at    DateTime @updatedAt
 

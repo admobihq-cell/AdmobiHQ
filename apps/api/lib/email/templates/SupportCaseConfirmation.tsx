@@ -1,7 +1,7 @@
 import * as React from "react"
-import { Hr, Text } from "react-email"
+import { Section, Text } from "react-email"
 
-import { EmailLayout, emailStyles } from "@/lib/email/templates/shared/EmailLayout"
+import { DetailsCard, EmailLayout, emailStyles, Hero } from "@workspace/email"
 
 interface SupportCaseConfirmationProps {
   name: string
@@ -15,25 +15,27 @@ export const SupportCaseConfirmation = ({
   subject,
 }: SupportCaseConfirmationProps) => (
   <EmailLayout preview={`We received your support request — case #${caseId}`}>
-    <Text style={emailStyles.heading}>We&apos;ve got your request</Text>
+    <Hero headline="We've got your request" status={{ tone: "info", label: "Case open" }} />
 
-    <Text style={emailStyles.paragraph}>Hi {name},</Text>
+    <Section style={emailStyles.body}>
+      <Text style={emailStyles.paragraph}>Hi {name},</Text>
 
-    <Text style={emailStyles.paragraph}>
-      Thanks for reaching out. Your case is open and the Admobi team will
-      reply here as soon as they have an update.
-    </Text>
+      <Text style={emailStyles.paragraph}>
+        Thanks for reaching out. Your case is open and the Admobi team will
+        reply here as soon as they have an update.
+      </Text>
 
-    <Text style={emailStyles.label}>Case</Text>
-    <Text style={emailStyles.value}>#{caseId} — {subject}</Text>
+      <DetailsCard
+        rows={[
+          { label: "Case", value: `#${caseId}` },
+          { label: "Subject", value: subject },
+        ]}
+      />
 
-    <Hr style={emailStyles.divider} />
-
-    <Text style={emailStyles.paragraph}>
-      You can add more detail or check for a reply any time from the Admobi
-      app under Settings → Help &amp; contact.
-    </Text>
-
-    <Text style={emailStyles.meta}>© {new Date().getFullYear()} Admobi</Text>
+      <Text style={emailStyles.paragraph}>
+        You can add more detail or check for a reply any time from the Admobi
+        app under Settings → Help &amp; contact.
+      </Text>
+    </Section>
   </EmailLayout>
 )

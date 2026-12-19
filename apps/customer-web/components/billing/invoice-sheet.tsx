@@ -31,11 +31,11 @@ export function InvoiceSheet({
 
   return (
     <Sheet open={invoice !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
+      <SheetContent floating className="sm:max-w-lg">
         {invoice ? (
           <>
-            <SheetHeader>
-              <SheetTitle className="flex items-center gap-2">
+            <SheetHeader className="border-b px-5 pt-5 pb-4">
+              <SheetTitle className="flex flex-wrap items-center gap-2 pr-8">
                 Invoice {invoice.number}
                 <StatusPill tone={INVOICE_STATUS[invoice.status].tone}>
                   {INVOICE_STATUS[invoice.status].label}
@@ -47,7 +47,7 @@ export function InvoiceSheet({
               </SheetDescription>
             </SheetHeader>
 
-            <div className="grid gap-4 px-4 pb-4">
+            <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-5 py-5">
               <dl className="grid grid-cols-2 gap-3 rounded-md border bg-muted/20 p-3 text-sm">
                 <div>
                   <dt className="text-xs text-muted-foreground">Issued</dt>

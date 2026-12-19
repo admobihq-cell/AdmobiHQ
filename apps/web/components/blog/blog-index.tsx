@@ -1,4 +1,5 @@
 import { BlogCard } from "@/components/blog/blog-card"
+import { BlogFeatured } from "@/components/blog/blog-featured"
 import { Container } from "@/components/landing/container"
 import type { BlogPostListItem } from "@/lib/payload/types"
 
@@ -7,8 +8,9 @@ type BlogIndexProps = {
 }
 
 export function BlogIndex({ posts }: BlogIndexProps) {
-  const featured = posts.filter((post) => post.featured).slice(0, 3)
-  const rest = posts.filter((post) => !featured.some((item) => item.id === post.id))
+  // One lead article; any other featured posts fall through to the grid.
+  const featured = posts.find((post) => post.featured) ?? null
+  const rest = posts.filter((post) => post.id !== featured?.id)
 
   return (
     <div className="border-b border-border pb-14 sm:pb-20">
@@ -29,17 +31,10 @@ export function BlogIndex({ posts }: BlogIndexProps) {
         </Container>
       </section>
 
-      {featured.length > 0 ? (
-        <section className="border-border border-b py-14 sm:py-20">
+      {featured ? (
+        <section className="border-border border-b py-12 sm:py-16">
           <Container>
-            <h2 className="text-3xl font-semibold tracking-tight text-foreground sm:text-[2rem]">
-              Featured
-            </h2>
-            <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {featured.map((post) => (
-                <BlogCard key={post.id} post={post} />
-              ))}
-            </div>
+            <BlogFeatured post={featured} />
           </Container>
         </section>
       ) : null}
@@ -48,7 +43,7 @@ export function BlogIndex({ posts }: BlogIndexProps) {
         <section className="py-14 sm:py-20">
           <Container>
             <h2 className="text-3xl font-semibold tracking-tight text-foreground sm:text-[2rem]">
-              {featured.length > 0 ? "All articles" : "Articles"}
+              {featured ? "All articles" : "Articles"}
             </h2>
             <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {rest.map((post) => (

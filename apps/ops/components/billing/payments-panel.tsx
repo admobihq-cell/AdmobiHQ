@@ -10,7 +10,7 @@ export function PaymentsPanel({ doc }: { doc: BillingDocumentDto }) {
     { label: "Balance", value: formatKes(doc.balanceKes), emphasis: doc.balanceKes > 0 },
   ]
   return (
-    <section aria-labelledby="payments-heading" className="rounded-xl border bg-card p-4">
+    <section aria-labelledby="payments-heading" className="rounded-lg border bg-card p-4">
       <h2 id="payments-heading" className="mb-3 text-sm font-medium">
         Payments
       </h2>

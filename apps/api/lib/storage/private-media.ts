@@ -184,6 +184,30 @@ export async function destroyPrivateAsset(
 }
 
 /**
+ * Like destroyPrivateAsset, but tells the caller whether the file is really
+ * gone. For erasure (account deletion, the retention cron), where a row deleted
+ * over a surviving file leaves personal data nobody can find to delete. Never
+ * throws; "not found" counts as gone.
+ */
+export async function destroyPrivateAssetConfirmed(
+  publicId: string,
+  resourceType: PrivateResourceType,
+): Promise<boolean> {
+  try {
+    const res = (await cloudinary.uploader.destroy(publicId, {
+      type: "authenticated",
+      resource_type: resourceType,
+    })) as { result?: string }
+    if (res.result === "ok" || res.result === "not found") return true
+    console.error("[private-media] destroy not confirmed:", publicId, res.result)
+    return false
+  } catch (error) {
+    console.error("[private-media] destroy failed:", error)
+    return false
+  }
+}
+
+/**
  * Delivery transformation, picked per asset kind.
  *
  * Animated GIF is the special case: `fetch_format: "auto"` would let Cloudinary

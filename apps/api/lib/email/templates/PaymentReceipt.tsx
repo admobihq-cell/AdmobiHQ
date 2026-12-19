@@ -1,7 +1,14 @@
 import * as React from "react"
-import { Button, Hr, Section, Text } from "react-email"
+import { Section, Text } from "react-email"
 
-import { EmailLayout, emailStyles } from "@/lib/email/templates/shared/EmailLayout"
+import {
+  CTAButton,
+  DetailsCard,
+  EmailLayout,
+  emailStyles,
+  Hero,
+  ReceiptTable,
+} from "@workspace/email"
 
 interface PaymentReceiptProps {
   amountKes: number
@@ -27,39 +34,40 @@ export const PaymentReceipt = ({
   invoiceNumber,
   campaignName,
   paidAt,
-}: PaymentReceiptProps) => (
-  <EmailLayout preview={`Receipt: KES ${formatKes(amountKes)}`}>
-    <Text style={emailStyles.heading}>Payment received</Text>
+}: PaymentReceiptProps) => {
+  const amount = `KES ${formatKes(amountKes)}`
+  return (
+    <EmailLayout preview={`Receipt: ${amount}`}>
+      <Hero headline="Payment received" status={{ tone: "success", label: "Paid" }} />
 
-    <Text style={emailStyles.paragraph}>
-      Thanks — we received your payment. Keep this email as your receipt.
-    </Text>
+      <Section style={emailStyles.body}>
+        <Text style={emailStyles.paragraph}>
+          Thanks — we received your payment. Keep this email as your receipt.
+        </Text>
 
-    <Text style={emailStyles.label}>Amount</Text>
-    <Text style={emailStyles.value}>KES {formatKes(amountKes)}</Text>
+        <ReceiptTable
+          lines={[{ description: campaignName ?? "Account top-up", amount }]}
+          total={{ label: "Total paid", amount }}
+        />
 
-    <Text style={emailStyles.label}>For</Text>
-    <Text style={emailStyles.value}>{campaignName ?? "Account top-up"}</Text>
+        <DetailsCard
+          rows={[
+            { label: "Paid by", value: method },
+            { label: "Invoice", value: invoiceNumber },
+            {
+              label: "Date",
+              value: paidAt.toLocaleDateString("en-KE", {
+                timeZone: "Africa/Nairobi",
+                dateStyle: "medium",
+              }),
+            },
+          ]}
+        />
+      </Section>
 
-    <Text style={emailStyles.label}>Paid by</Text>
-    <Text style={emailStyles.value}>{method}</Text>
-
-    <Text style={emailStyles.label}>Invoice</Text>
-    <Text style={emailStyles.value}>{invoiceNumber}</Text>
-
-    <Text style={emailStyles.label}>Date</Text>
-    <Text style={emailStyles.value}>
-      {paidAt.toLocaleDateString("en-KE", { timeZone: "Africa/Nairobi", dateStyle: "medium" })}
-    </Text>
-
-    <Section style={emailStyles.buttonWrap}>
-      <Button style={emailStyles.button} href={billingInvoicesUrl()}>
-        View receipt
-      </Button>
-    </Section>
-
-    <Hr style={emailStyles.divider} />
-
-    <Text style={emailStyles.meta}>© {new Date().getFullYear()} Admobi</Text>
-  </EmailLayout>
-)
+      <Section style={emailStyles.cta}>
+        <CTAButton href={billingInvoicesUrl()}>View receipt</CTAButton>
+      </Section>
+    </EmailLayout>
+  )
+}

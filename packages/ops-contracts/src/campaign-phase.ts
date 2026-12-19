@@ -72,3 +72,93 @@ export function canWithdrawCampaign(
   if (campaign.status !== "approved") return false
   return campaign.starts_on == null || campaign.starts_on > nairobiToday
 }
+
+/** Board columns, in display order. Derived from status + flight phase, never stored. */
+export const CAMPAIGN_STAGES = [
+  "draft",
+  "in_review",
+  "needs_changes",
+  "scheduled",
+  "live",
+  "completed",
+  "closed",
+] as const
+export type CampaignStage = (typeof CAMPAIGN_STAGES)[number]
+
+export const CAMPAIGN_STAGE_LABELS: Record<CampaignStage, string> = {
+  draft: "Draft",
+  in_review: "In review",
+  needs_changes: "Needs changes",
+  scheduled: "Scheduled",
+  live: "Live",
+  completed: "Completed",
+  closed: "Closed",
+}
+
+/**
+ * Which board column a campaign sits in. `rejected` shares Needs changes with
+ * `changes_requested` because both are in EDITABLE_STATUSES (the advertiser can
+ * edit and resubmit). An approved campaign with no dates is agreed but has no
+ * flight yet, so it waits in Scheduled. An unknown status lands in Closed
+ * rather than vanishing from the board.
+ */
+export function campaignStage(status: string, flightPhase: CampaignFlightPhase): CampaignStage {
+  switch (status) {
+    case "draft":
+      return "draft"
+    case "submitted":
+      return "in_review"
+    case "changes_requested":
+    case "rejected":
+      return "needs_changes"
+    case "approved":
+      return flightPhase === "live" || flightPhase === "completed" ? flightPhase : "scheduled"
+    default:
+      return "closed"
+  }
+}
+
+export type StageColumn<T> = { stage: CampaignStage; total: number; items: T[] }
+
+/** Every stage, in order, keeping input order within a column. `total` is uncapped. */
+export function groupByStage<T>(
+  items: T[],
+  stageOf: (item: T) => CampaignStage,
+  cap = Infinity,
+): StageColumn<T>[] {
+  const columns = CAMPAIGN_STAGES.map((stage) => ({ stage, total: 0, items: [] as T[] }))
+  const byStage = new Map(columns.map((c) => [c.stage, c]))
+  for (const item of items) {
+    const column = byStage.get(stageOf(item))!
+    column.total++
+    if (column.items.length < cap) column.items.push(item)
+  }
+  return columns
+}
+
+const filled = (value: string | null) => !!value?.trim()
+
+/** How much of a draft brief is filled in: name, market, format, budget, dates, ≥1 creative. */
+/** The parts of a brief a draft can be missing, in the order the wizard asks for them. */
+export type BriefField = "name" | "market" | "format" | "budget" | "dates" | "creative"
+
+export function briefCompleteness(c: {
+  name: string
+  market: string | null
+  format: string
+  budget_kes: string | null
+  starts_on: string | null
+  ends_on: string | null
+  creative_count: number
+}): { filled: number; total: 6; missing: BriefField[] } {
+  const checks: [BriefField, boolean][] = [
+    ["name", filled(c.name)],
+    ["market", filled(c.market)],
+    ["format", filled(c.format)],
+    ["budget", filled(c.budget_kes)],
+    ["dates", filled(c.starts_on) && filled(c.ends_on)],
+    ["creative", c.creative_count >= 1],
+  ]
+  const missing = checks.filter(([, ok]) => !ok).map(([field]) => field)
+  return { filled: 6 - missing.length, total: 6, missing }
+}

@@ -1,7 +1,7 @@
 import * as React from "react"
-import { Button, Hr, Section, Text } from "react-email"
+import { Section, Text } from "react-email"
 
-import { EmailLayout, emailStyles } from "@/lib/email/templates/shared/EmailLayout"
+import { CTAButton, EmailLayout, emailStyles, Hero } from "@workspace/email"
 
 interface MoneyUpdateProps {
   title: string
@@ -13,20 +13,18 @@ interface MoneyUpdateProps {
  * drivers, and the body of ops finance alerts. */
 export const MoneyUpdate = ({ title, body, cta }: MoneyUpdateProps) => (
   <EmailLayout preview={title}>
-    <Text style={emailStyles.heading}>{title}</Text>
+    <Hero headline={title} tone="ink" />
 
-    <Text style={emailStyles.paragraph}>{body}</Text>
+    <Section style={emailStyles.body}>
+      <Text style={emailStyles.paragraph}>{body}</Text>
+    </Section>
 
     {cta ? (
-      <Section style={emailStyles.buttonWrap}>
-        <Button style={emailStyles.button} href={cta.href}>
-          {cta.label}
-        </Button>
+      <Section style={emailStyles.cta}>
+        <CTAButton href={cta.href}>{cta.label}</CTAButton>
       </Section>
-    ) : null}
-
-    <Hr style={emailStyles.divider} />
-
-    <Text style={emailStyles.meta}>© {new Date().getFullYear()} Admobi</Text>
+    ) : (
+      <Section style={{ height: "16px" }} />
+    )}
   </EmailLayout>
 )

@@ -475,7 +475,7 @@ export function EntityPage<T extends { id: number }>({
         </Button>
       </BulkBar>
 
-      <div className="overflow-hidden rounded-xl border bg-card shadow-none">
+      <div className="overflow-hidden rounded-lg border bg-card shadow-none">
         {loading ? (
           <EntityTableSkeleton columnCount={columns.length} rows={5} selectable />
         ) : fetchError ? (
@@ -553,7 +553,7 @@ export function EntityPage<T extends { id: number }>({
                 {statusBulkOptions?.length &&
                 "status" in viewing &&
                 viewing.status != null ? (
-                  <section className="flex flex-col gap-2 rounded-xl border bg-muted/30 p-3">
+                  <section className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-3">
                     <span className="text-xs font-medium text-muted-foreground">Status</span>
                     <div className="flex flex-wrap gap-1.5">
                       {statusBulkOptions.map((option) => (

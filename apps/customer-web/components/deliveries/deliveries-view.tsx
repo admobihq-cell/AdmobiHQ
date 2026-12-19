@@ -92,7 +92,7 @@ export function DeliveriesView() {
             </Card>
           </Link>
         ) : (
-          <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-muted/20 p-10 text-center">
+          <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed bg-muted/20 p-10 text-center">
             <MapPin className="size-5 text-muted-foreground" aria-hidden />
             <p className="text-sm font-medium">No active delivery</p>
             <p className="max-w-sm text-xs text-muted-foreground">
@@ -100,7 +100,7 @@ export function DeliveriesView() {
             </p>
           </div>
         )}
-        <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-muted/20 p-10 text-center">
+        <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed bg-muted/20 p-10 text-center">
           <PackageCheck className="size-5 text-muted-foreground" aria-hidden />
           <p className="text-sm font-medium">No delivery history yet</p>
           <p className="max-w-sm text-xs text-muted-foreground">

@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { CalendarDays, LayoutGrid, MapPin, Plus, Rows3, UserRound } from "lucide-react"
+import { CalendarDays, KanbanSquare, LayoutGrid, MapPin, Plus, Rows3, UserRound } from "lucide-react"
 import type { CampaignDto, ReportCampaignRowDto } from "@workspace/ops-contracts"
 
 import { CampaignStatusBadge } from "@/components/campaign-status-badge"
+import { CampaignBoard, CampaignStatStrip, campaignHref } from "@/components/campaigns/campaign-board"
 import {
   FORMAT_LABELS,
   flightLabel,
@@ -30,6 +31,8 @@ import {
 } from "@workspace/ui/components/table"
 import { cn } from "@workspace/ui/lib/utils"
 import { CardGridSkeleton } from "@/components/skeletons/card-grid-skeleton"
+import { KanbanBoardSkeleton } from "@workspace/ui/components/dashboard/kanban-board"
+import { KpiStripSkeleton } from "@workspace/ui/components/dashboard/dashboard-skeletons"
 import { useReportCampaigns } from "@/lib/use-analytics"
 import { useCampaigns } from "@/lib/use-campaigns"
 import { useOrg, useOrgPermissions } from "@/lib/use-org"
@@ -39,7 +42,7 @@ import { useOrg, useOrgPermissions } from "@/lib/use-org"
 const FILTERS = [
   { label: "All", match: () => true },
   { label: "Live", match: (c: CampaignDto) => c.flight_phase === "live" },
-  { label: "In queue", match: (c: CampaignDto) => c.status === "submitted" },
+  { label: "In review", match: (c: CampaignDto) => c.status === "submitted" },
   { label: "Scheduled", match: (c: CampaignDto) => c.flight_phase === "scheduled" },
   {
     label: "Needs changes",
@@ -131,24 +134,18 @@ function DeliveredValue({ report }: { report: ReportCampaignRowDto }) {
   )
 }
 
-function campaignHref(campaign: CampaignDto): string {
-  return campaign.status === "draft"
-    ? `/campaigns/new?id=${campaign.id}`
-    : `/campaigns/${campaign.id}`
-}
-
-type ViewMode = "cards" | "table"
+type ViewMode = "board" | "cards" | "table"
 
 const VIEW_MODE_KEY = "admobi.campaigns.view"
 
 /** Read after mount, not in the initializer — the server render has no
  * localStorage and a mismatched first paint would hydrate-error. */
 function useViewMode() {
-  const [mode, setMode] = useState<ViewMode>("cards")
+  const [mode, setMode] = useState<ViewMode>("board")
 
   useEffect(() => {
     const stored = window.localStorage.getItem(VIEW_MODE_KEY)
-    if (stored === "cards" || stored === "table") setMode(stored)
+    if (stored === "board" || stored === "cards" || stored === "table") setMode(stored)
   }, [])
 
   function changeMode(next: ViewMode) {
@@ -167,6 +164,7 @@ function ViewModeToggle({
   onChange: (mode: ViewMode) => void
 }) {
   const options = [
+    { value: "board" as const, label: "Board", icon: KanbanSquare },
     { value: "cards" as const, label: "Cards", icon: LayoutGrid },
     { value: "table" as const, label: "Table", icon: Rows3 },
   ]
@@ -204,7 +202,7 @@ function ViewModeToggle({
 
 function CampaignsTableSkeleton({ rows = 5 }: { rows?: number }) {
   return (
-    <div className="overflow-hidden rounded-xl border bg-card shadow-none">
+    <div className="overflow-hidden rounded-lg border bg-card shadow-none">
       <div className="divide-y">
         {Array.from({ length: rows }).map((_, i) => (
           <div key={i} className="flex items-center gap-4 px-4 py-3.5">
@@ -231,7 +229,7 @@ function CampaignsTable({
   reports: Map<number, ReportCampaignRowDto> | null
 }) {
   return (
-    <div className="overflow-hidden rounded-xl border bg-card shadow-none">
+    <div className="overflow-hidden rounded-lg border bg-card shadow-none">
       <Table>
         <TableHeader>
           <TableRow>
@@ -338,10 +336,22 @@ export function CampaignsView() {
     [canReport, reportQuery.data],
   )
 
+  const reportsState = !canReport
+    ? "off"
+    : reportQuery.isPending
+      ? "loading"
+      : reportQuery.isError
+        ? "error"
+        : "ready"
+
+  // The board's columns are its filter, so the chips (and any filter left set) apply only
+  // to Cards and Table.
+  const boardMode = viewMode === "board"
   const visible = useMemo(() => {
+    if (boardMode) return campaigns
     const active = FILTERS.find((f) => f.label === filter) ?? FILTERS[0]
     return campaigns.filter(active.match)
-  }, [campaigns, filter])
+  }, [campaigns, filter, boardMode])
 
   return (
     <div className="relative flex flex-1 flex-col gap-8 pb-20">
@@ -354,15 +364,31 @@ export function CampaignsView() {
             team before it goes live.
           </p>
         </div>
-        <Button variant="outline" asChild>
-          <Link href="/calendar">
-            <CalendarDays data-icon="inline-start" />
-            Calendar
-          </Link>
-        </Button>
+        <div data-tour-id="campaigns-actions" className="flex flex-wrap gap-2">
+          <ViewModeToggle mode={viewMode} onChange={setViewMode} />
+          <Button variant="outline" asChild>
+            <Link href="/calendar">
+              <CalendarDays data-icon="inline-start" />
+              Calendar
+            </Link>
+          </Button>
+          {/* On wider screens the action sits here, clear of the board; phones keep the floating button. */}
+          <Button asChild className="hidden md:inline-flex">
+            <Link href="/campaigns/new">
+              <Plus data-icon="inline-start" />
+              New campaign
+            </Link>
+          </Button>
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {campaignsQuery.isPending ? (
+        <KpiStripSkeleton variant="cards" cells={canReport ? 3 : 2} columns={canReport ? 3 : 2} />
+      ) : campaigns.length > 0 ? (
+        <CampaignStatStrip campaigns={campaigns} reports={reports} reportsState={reportsState} />
+      ) : null}
+
+      {boardMode ? null : (
         <div className="flex flex-wrap gap-2">
           {FILTERS.map((item) => {
             const active = filter === item.label
@@ -391,19 +417,20 @@ export function CampaignsView() {
             )
           })}
         </div>
-        <ViewModeToggle mode={viewMode} onChange={setViewMode} />
-      </div>
+      )}
 
       {campaignsQuery.isPending ? (
         // Same skeleton as campaigns/loading.tsx — the server render is
         // instant, so this is the wait people actually see.
-        viewMode === "table" ? (
+        viewMode === "board" ? (
+          <KanbanBoardSkeleton />
+        ) : viewMode === "table" ? (
           <CampaignsTableSkeleton rows={5} />
         ) : (
           <CardGridSkeleton count={4} />
         )
       ) : visible.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed bg-muted/20 px-6 py-16 text-center">
+        <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed bg-muted/20 px-6 py-16 text-center">
           <p className="text-sm font-medium">
             {campaigns.length === 0 ? "No campaigns yet" : `Nothing matches "${filter}"`}
           </p>
@@ -421,6 +448,12 @@ export function CampaignsView() {
             </Button>
           ) : null}
         </div>
+      ) : viewMode === "board" ? (
+        <CampaignBoard
+          campaigns={visible}
+          reports={reports}
+          showOwner={multiMember}
+        />
       ) : viewMode === "table" ? (
         <CampaignsTable campaigns={visible} showOwner={multiMember} reports={reports} />
       ) : (
@@ -506,7 +539,7 @@ export function CampaignsView() {
 
       <Button
         asChild
-        className="fixed bottom-6 right-6 z-10 gap-2 rounded-full px-5 shadow-lg md:bottom-8 md:right-8"
+        className="fixed bottom-6 right-6 z-10 gap-2 rounded-full px-5 shadow-lg md:hidden"
       >
         <Link href="/campaigns/new">
           <Plus className="size-4" />

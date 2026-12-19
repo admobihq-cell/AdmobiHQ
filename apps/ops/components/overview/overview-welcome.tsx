@@ -42,7 +42,7 @@ export async function OverviewWelcome({ range }: { range: DateRangeKey }) {
   const displayName = rawName.charAt(0).toUpperCase() + rawName.slice(1)
 
   return (
-    <section className="dark relative isolate overflow-hidden rounded-2xl border text-white shadow-lg shadow-black/10">
+    <section className="dark relative isolate overflow-hidden rounded-lg border text-white shadow-lg shadow-black/10">
       {/* Reused ops brand photo (also on the sign-in split screen). */}
       {/* eslint-disable-next-line @next/next/no-img-element -- local static hero asset */}
       <img
@@ -149,7 +149,7 @@ async function BannerPulse({ range }: { range: DateRangeKey }) {
                 >
                   <Link
                     href={a.href}
-                    className="group flex items-center gap-3 rounded-xl border border-white/15 bg-white/10 px-3 py-2 backdrop-blur-md transition-colors hover:border-white/30 hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none"
+                    className="group flex items-center gap-3 rounded-lg border border-white/15 bg-white/10 px-3 py-2 backdrop-blur-md transition-colors hover:border-white/30 hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none"
                   >
                     <span
                       className={cn(
@@ -194,7 +194,7 @@ function PulseSkeleton() {
       <div className="flex flex-col gap-1.5">
         <div className="mb-0.5 h-5 w-36 animate-pulse rounded bg-white/15" />
         {Array.from({ length: MAX_CHIPS }, (_, i) => (
-          <div key={i} className="h-[3.25rem] animate-pulse rounded-xl bg-white/10" />
+          <div key={i} className="h-[3.25rem] animate-pulse rounded-lg bg-white/10" />
         ))}
       </div>
     </div>
@@ -202,5 +202,5 @@ function PulseSkeleton() {
 }
 
 export function WelcomeSkeleton() {
-  return <div className="h-[19rem] animate-pulse rounded-2xl border bg-muted lg:h-[15rem]" />
+  return <div className="h-[19rem] animate-pulse rounded-lg border bg-muted lg:h-[15rem]" />
 }

@@ -50,6 +50,7 @@ const FORM_TILES: Record<OverviewForm, { label: string; icon: React.ReactNode; h
 }
 
 const NO_DATA = "Nothing was submitted in this period."
+const WIDEN = "Try a wider date range."
 
 export function OverviewDashboard({ data, error }: { data?: OverviewData; error?: string | null }) {
   if (!data) return <ApiErrorBanner message={error ?? "Could not load dashboard data."} />
@@ -59,7 +60,7 @@ export function OverviewDashboard({ data, error }: { data?: OverviewData; error?
   const breakdowns = submissions
     ? [
         submissions.byType.length > 1 ? (
-          <ChartCard key="type" title="By type" description="Submissions per form" isEmpty={submissions.byType.every((t) => t.value === 0)} emptyMessage={NO_DATA} table={{ columns: ["Form", "Submissions"], rows: submissions.byType.map((t) => [t.name, t.value]) }}>
+          <ChartCard key="type" title="By type" description="Submissions per form" isEmpty={submissions.byType.every((t) => t.value === 0)} emptyMessage={NO_DATA} emptyHint={WIDEN} emptyShape="ring" table={{ columns: ["Form", "Submissions"], rows: submissions.byType.map((t) => [t.name, t.value]) }}>
             <DonutChart
               data={submissions.byType.filter((t) => t.value > 0)}
               centerLabel={{ label: "Submissions", value: String(submissions.total) }}
@@ -67,12 +68,12 @@ export function OverviewDashboard({ data, error }: { data?: OverviewData; error?
           </ChartCard>
         ) : null,
         submissions.budgetMix ? (
-          <ChartCard key="budget" title="Campaign budget mix" description="Budget ranges chosen on the lead form" isEmpty={submissions.budgetMix.length === 0} emptyMessage={NO_DATA} table={{ columns: ["Budget", "Leads"], rows: submissions.budgetMix.map((t) => [t.name, t.value]) }}>
+          <ChartCard key="budget" title="Campaign budget mix" description="Budget ranges chosen on the lead form" isEmpty={submissions.budgetMix.length === 0} emptyMessage={NO_DATA} emptyHint={WIDEN} emptyShape="bars" table={{ columns: ["Budget", "Leads"], rows: submissions.budgetMix.map((t) => [t.name, t.value]) }}>
             <RankBars data={submissions.budgetMix} />
           </ChartCard>
         ) : null,
         submissions.driversByCity ? (
-          <ChartCard key="city" title="Drivers by city" description="Driver sign-ups in the period" isEmpty={submissions.driversByCity.length === 0} emptyMessage={NO_DATA} table={{ columns: ["City", "Drivers"], rows: submissions.driversByCity.map((t) => [t.name, t.value]) }}>
+          <ChartCard key="city" title="Drivers by city" description="Driver sign-ups in the period" isEmpty={submissions.driversByCity.length === 0} emptyMessage={NO_DATA} emptyHint={WIDEN} emptyShape="ring" table={{ columns: ["City", "Drivers"], rows: submissions.driversByCity.map((t) => [t.name, t.value]) }}>
             <DonutChart half data={foldOther([...submissions.driversByCity].sort((a, b) => b.value - a.value), 5)} />
           </ChartCard>
         ) : null,
@@ -103,6 +104,8 @@ export function OverviewDashboard({ data, error }: { data?: OverviewData; error?
             description="All public forms, per day"
             isEmpty={timeline.every((p) => p.count === 0)}
             emptyMessage={NO_DATA}
+            emptyHint={WIDEN}
+            emptyShape="line"
             table={{ columns: ["Day", "Submissions"], rows: timeline.map((p) => [p.day, p.count]) }}
           >
             <TrendChart data={timeline} series={[{ key: "count", label: "Submissions" }]} />

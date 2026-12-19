@@ -55,9 +55,11 @@ export function BottomSheetPicker({
     },
     modalSheet: {
       backgroundColor: c.surface,
-      borderTopLeftRadius: radius.lg,
-      borderTopRightRadius: radius.lg,
-      paddingBottom: insets.bottom + spacing.md,
+      borderRadius: radius.lg,
+      marginHorizontal: spacing.md,
+      marginBottom: insets.bottom + spacing.md,
+      paddingBottom: spacing.md,
+      overflow: "hidden" as const,
       maxHeight: "70%" as const,
     },
     modalTitle: {

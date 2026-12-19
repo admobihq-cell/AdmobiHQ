@@ -1,0 +1,8 @@
+# Changes here need a review from a code owner once branch protection on
+# master has "Require review from Code Owners" turned on (#204).
+
+# CI and release workflows (they hold the Android signing keystores).
+/.github/ @admobihq-cell
+
+# API auth: token verification for all three Clerk instances.
+/apps/api/lib/**/*auth* @admobihq-cell

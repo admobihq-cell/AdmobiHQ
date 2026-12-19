@@ -59,6 +59,8 @@ export const DRIVER_PROFILE_STATUSES = [
   "approved",
   "rejected",
   "changes_requested",
+  /** Account deleted by the driver; a name + KRA PIN stub kept for payout tax records. */
+  "deleted",
 ] as const
 export type DriverProfileStatus = (typeof DRIVER_PROFILE_STATUSES)[number]
 
@@ -284,6 +286,8 @@ export const AUDIT_ACTIONS = [
   "bulk_delete",
   "bulk_status",
   "broadcast",
+  /** A personal data export (privacy download). */
+  "export",
 ] as const
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]
 
@@ -414,8 +418,14 @@ export const SUPPORT_CATEGORIES = [
   "campaign",
   "technical",
   "driver",
+  "privacy",
+  "other",
 ] as const
 export type SupportCategory = (typeof SUPPORT_CATEGORIES)[number]
+
+/** What a support case can be tagged with. */
+export const SUPPORT_LINK_TYPES = ["campaign", "payment", "invoice", "billing_document"] as const
+export type SupportLinkType = (typeof SUPPORT_LINK_TYPES)[number]
 
 export const SUPPORT_STATUSES = ["open", "pending", "resolved", "closed"] as const
 export type SupportStatus = (typeof SUPPORT_STATUSES)[number]

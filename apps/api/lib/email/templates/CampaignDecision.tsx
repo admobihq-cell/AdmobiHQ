@@ -1,7 +1,17 @@
 import * as React from "react"
-import { Button, Hr, Section, Text } from "react-email"
+import { Section, Text } from "react-email"
 
-import { EmailLayout, emailStyles } from "@/lib/email/templates/shared/EmailLayout"
+import {
+  Callout,
+  CTAButton,
+  DetailsCard,
+  EmailLayout,
+  emailStyles,
+  Hero,
+  Timeline,
+  type StatusTone,
+} from "@workspace/email"
+
 import { campaignUrl } from "@/lib/email/templates/CampaignSubmitted"
 
 export type CampaignDecisionKind = "approved" | "rejected" | "changes_requested"
@@ -18,7 +28,15 @@ interface CampaignDecisionProps {
 
 const COPY: Record<
   CampaignDecisionKind,
-  { preview: string; heading: string; body: string; reasonLabel: string; cta: string }
+  {
+    preview: string
+    heading: string
+    body: string
+    reasonLabel: string
+    cta: string
+    status: { tone: StatusTone; label: string }
+    calloutTone: "note" | "warning"
+  }
 > = {
   approved: {
     preview: "Your Admobi campaign was approved",
@@ -26,6 +44,8 @@ const COPY: Record<
     body: "Good news — your campaign has been approved and is booked for its flight window. You'll see it move to live in the app when the first day arrives.",
     reasonLabel: "Notes from the team",
     cta: "View campaign",
+    status: { tone: "success", label: "Approved" },
+    calloutTone: "note",
   },
   rejected: {
     preview: "Your Admobi campaign needs attention",
@@ -33,6 +53,8 @@ const COPY: Record<
     body: "We've reviewed your campaign and can't approve it as submitted. See the reason below — you can edit and resubmit whenever you're ready.",
     reasonLabel: "Why it wasn't approved",
     cta: "Edit and resubmit",
+    status: { tone: "danger", label: "Not approved" },
+    calloutTone: "warning",
   },
   changes_requested: {
     preview: "Your Admobi campaign needs a few changes",
@@ -40,6 +62,8 @@ const COPY: Record<
     body: "We've reviewed your campaign and need a few changes before we can approve it. See what to update below.",
     reasonLabel: "What needs to change",
     cta: "Edit and resubmit",
+    status: { tone: "warning", label: "Changes needed" },
+    calloutTone: "warning",
   },
 }
 
@@ -54,33 +78,34 @@ export const CampaignDecision = ({
 
   return (
     <EmailLayout preview={copy.preview}>
-      <Text style={emailStyles.heading}>{copy.heading}</Text>
+      <Hero headline={copy.heading} status={copy.status} />
 
-      <Text style={emailStyles.paragraph}>Hi {name},</Text>
+      <Section style={emailStyles.body}>
+        <Text style={emailStyles.paragraph}>Hi {name},</Text>
+        <Text style={emailStyles.paragraph}>{copy.body}</Text>
 
-      <Text style={emailStyles.paragraph}>
-        {copy.body}
-      </Text>
+        {decision === "approved" ? (
+          <Timeline
+            steps={[
+              { label: "Approved", state: "done" },
+              { label: "Booked for its flight window", state: "done" },
+              { label: "Goes live on the first day", state: "upcoming" },
+            ]}
+          />
+        ) : null}
 
-      <Text style={emailStyles.label}>Campaign</Text>
-      <Text style={emailStyles.value}>{campaignName}</Text>
+        <DetailsCard rows={[{ label: "Campaign", value: campaignName }]} />
 
-      {reason ? (
-        <>
-          <Text style={emailStyles.label}>{copy.reasonLabel}</Text>
-          <Text style={emailStyles.value}>{reason}</Text>
-        </>
-      ) : null}
-
-      <Section style={emailStyles.buttonWrap}>
-        <Button style={emailStyles.button} href={campaignUrl(campaignId)}>
-          {copy.cta}
-        </Button>
+        {reason ? (
+          <Callout tone={copy.calloutTone} title={copy.reasonLabel}>
+            {reason}
+          </Callout>
+        ) : null}
       </Section>
 
-      <Hr style={emailStyles.divider} />
-
-      <Text style={emailStyles.meta}>© {new Date().getFullYear()} Admobi</Text>
+      <Section style={{ padding: "0 24px 24px" }}>
+        <CTAButton href={campaignUrl(campaignId)}>{copy.cta}</CTAButton>
+      </Section>
     </EmailLayout>
   )
 }

@@ -45,7 +45,7 @@ export function EntityPageChrome({
         </Button>
       </div>
 
-      <div className="overflow-hidden rounded-xl border bg-card shadow-none">
+      <div className="overflow-hidden rounded-lg border bg-card shadow-none">
         <Table>
           <TableHeader>
             <TableRow>

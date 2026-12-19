@@ -107,6 +107,17 @@ jobs:
           chmod +x ./gradlew
           ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
 
+      - name: Refuse a debug-signed APK
+        working-directory: apps/customer-mobile/android/app/build/outputs/apk/release
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          CERTS=$("$APKSIGNER" verify --print-certs app-release.apk)
+          echo "$CERTS"
+          if echo "$CERTS" | grep -q "CN=Android Debug"; then
+            echo "::error::app-release.apk is signed with the debug keystore"
+            exit 1
+          fi
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
@@ -137,7 +148,7 @@ jobs:
         run: mv dist/app-release.apk dist/admobihq-customer-${{ steps.short-sha.outputs.value }}.apk
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: customer-apk-${{ steps.short-sha.outputs.value }}
           name: "Customer App APK - ${{ steps.short-sha.outputs.value }}"

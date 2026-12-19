@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 
 import { jsonError } from "@/lib/api-utils"
 import { paystackSecretKey, verifyWebhookSignature } from "@/lib/payments/paystack"
+import { handleDisputeEvent } from "@/lib/payments/disputes"
 import { handleTransferEvent } from "@/lib/payments/payouts"
 import { handleRefundEvent } from "@/lib/payments/refunds"
 import { settlePayment } from "@/lib/payments/settle-payment"
@@ -42,6 +43,10 @@ export async function POST(req: Request) {
       default:
         if (payload.event?.startsWith("refund.")) {
           await handleRefundEvent(payload.event, (payload.data ?? {}) as Parameters<typeof handleRefundEvent>[1])
+          return NextResponse.json({ ok: true })
+        }
+        if (payload.event?.startsWith("charge.dispute.")) {
+          await handleDisputeEvent(payload.event, payload.data ?? {})
           return NextResponse.json({ ok: true })
         }
         if (payload.event?.startsWith("transfer.")) {

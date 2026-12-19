@@ -23,8 +23,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@workspace/ui/components/alert-dialog"
+import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
-import { Card, CardContent } from "@workspace/ui/components/card"
 import { Checkbox } from "@workspace/ui/components/checkbox"
 import {
   Dialog,
@@ -52,6 +52,7 @@ import {
   TooltipTrigger,
 } from "@workspace/ui/components/tooltip"
 
+import { SettingsCard } from "@/components/settings/settings-card"
 import {
   createOrgRole,
   deleteOrgRole,
@@ -244,158 +245,153 @@ export function RolesSettingsView() {
 
   if (rolesQuery.isError) {
     return (
-      <Card className="shadow-none">
-        <CardContent className="space-y-2 p-6">
-          <h3 className="text-base font-medium">Roles</h3>
-          <p className="text-sm text-muted-foreground">
-            Only organization admins can edit roles. Ask an admin if you need a permission change.
-          </p>
-        </CardContent>
-      </Card>
+      <SettingsCard
+        title="Roles"
+        description="Only organization admins can edit roles. Ask an admin if you need a permission change."
+      />
     )
   }
 
   if (roles === null) {
     return (
       <div className="space-y-3">
-        <Skeleton className="h-8 w-40" />
-        <Skeleton className="h-64 w-full rounded-xl" />
+        <Skeleton className="h-20 w-full rounded-lg" />
+        <Skeleton className="h-96 w-full rounded-lg" />
       </div>
     )
   }
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Permission matrix
+    <div>
+      <SettingsCard
+        title={
+          <>
+            Roles & permissions
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-7 text-muted-foreground hover:text-foreground"
+                  onClick={() => setGuideOpen(true)}
+                  aria-label="Explain seeded roles"
+                >
+                  <CircleHelp className="size-4" aria-hidden />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top">What do these roles mean?</TooltipContent>
+            </Tooltip>
+          </>
+        }
+        description="Tick what each role can do, then save the column."
+        bodyClassName="overflow-x-auto p-0"
+        action={
+          <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+            <Plus aria-hidden />
+            Add role
+          </Button>
+        }
+        footer={
+          <p className="mr-auto text-xs text-muted-foreground">
+            The owner always has every permission. Saving a starter role creates a customized copy
+            for this organization only — other advertisers keep the shared defaults.
           </p>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="size-7 text-muted-foreground hover:text-foreground"
-                onClick={() => setGuideOpen(true)}
-                aria-label="Explain seeded roles"
-              >
-                <CircleHelp className="size-4" aria-hidden />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top">What do these roles mean?</TooltipContent>
-          </Tooltip>
-        </div>
-        <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
-          <Plus aria-hidden />
-          Add role
-        </Button>
-      </div>
-
-      <Card className="overflow-hidden p-0 shadow-none">
-        <CardContent className="overflow-x-auto p-0">
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead className="sticky left-0 z-10 min-w-44 bg-card">Permission</TableHead>
-                <TableHead className="min-w-28 text-center">Owner</TableHead>
-                {roles.map((role) => {
-                  const edit = edits[role.id]
-                  const dirty = edit ? isDirty(edit, role) : false
-                  return (
-                    <TableHead key={role.id} className="min-w-36 py-3 align-top">
-                      <div className="space-y-1.5">
-                        <div className="flex items-center gap-1">
-                          <EditableRoleName
-                            value={edit?.name ?? role.name}
-                            onChange={(name) => setRoleName(role.id, name)}
-                          />
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-7 shrink-0 text-muted-foreground/70 hover:bg-destructive/10 hover:text-destructive disabled:opacity-30"
-                            disabled={
-                              role.isStarter ||
-                              role.memberCount > 0 ||
-                              deleteMutation.isPending
-                            }
-                            onClick={() => setDeleteTarget(role)}
-                            title={
-                              role.isStarter
-                                ? "Starter templates can't be deleted — save edits to customize for this org"
-                                : role.memberCount > 0
-                                  ? "Reassign members before deleting"
-                                  : "Delete role"
-                            }
-                          >
-                            <Trash2 className="size-3.5" aria-hidden />
-                            <span className="sr-only">Delete role</span>
-                          </Button>
-                        </div>
-                        {role.isStarter ? (
-                          <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                            Starter
-                          </p>
-                        ) : null}
-                        {dirty ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            className="w-full"
-                            disabled={
-                              saveMutation.isPending || !edit?.name.trim()
-                            }
-                            loading={
-                              saveMutation.isPending &&
-                              saveMutation.variables?.id === role.id
-                            }
-                            loadingText="Saving…"
-                            onClick={() => saveMutation.mutate(role)}
-                          >
-                            Save
-                          </Button>
-                        ) : null}
+        }
+      >
+        <Table>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="sticky left-0 z-10 min-w-44 bg-card pl-6">Permission</TableHead>
+              <TableHead className="min-w-28 text-center">Owner</TableHead>
+              {roles.map((role) => {
+                const edit = edits[role.id]
+                const dirty = edit ? isDirty(edit, role) : false
+                return (
+                  <TableHead key={role.id} className="min-w-36 py-3 align-top">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-1">
+                        <EditableRoleName
+                          value={edit?.name ?? role.name}
+                          onChange={(name) => setRoleName(role.id, name)}
+                        />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-7 shrink-0 text-muted-foreground/70 hover:bg-destructive/10 hover:text-destructive disabled:opacity-30"
+                          disabled={
+                            role.isStarter ||
+                            role.memberCount > 0 ||
+                            deleteMutation.isPending
+                          }
+                          onClick={() => setDeleteTarget(role)}
+                          title={
+                            role.isStarter
+                              ? "Starter templates can't be deleted — save edits to customize for this org"
+                              : role.memberCount > 0
+                                ? "Reassign members before deleting"
+                                : "Delete role"
+                          }
+                        >
+                          <Trash2 className="size-3.5" aria-hidden />
+                          <span className="sr-only">Delete role</span>
+                        </Button>
                       </div>
-                    </TableHead>
-                  )
-                })}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {ADVERTISER_PERMISSIONS.map((permission) => (
-                <TableRow key={permission}>
-                  <TableCell className="sticky left-0 z-10 bg-card font-medium">
-                    {PERMISSION_LABELS[permission]}
-                  </TableCell>
-                  <TableCell className="text-center">
-                    <Check
-                      className="mx-auto size-4 text-muted-foreground"
-                      aria-label="Always included for the owner"
+                      {role.isStarter ? (
+                        <Badge variant="secondary">Starter</Badge>
+                      ) : null}
+                      {dirty ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="w-full"
+                          disabled={
+                            saveMutation.isPending || !edit?.name.trim()
+                          }
+                          loading={
+                            saveMutation.isPending &&
+                            saveMutation.variables?.id === role.id
+                          }
+                          loadingText="Saving…"
+                          onClick={() => saveMutation.mutate(role)}
+                        >
+                          Save
+                        </Button>
+                      ) : null}
+                    </div>
+                  </TableHead>
+                )
+              })}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {ADVERTISER_PERMISSIONS.map((permission) => (
+              <TableRow key={permission}>
+                <TableCell className="sticky left-0 z-10 bg-card pl-6 font-medium">
+                  {PERMISSION_LABELS[permission]}
+                </TableCell>
+                <TableCell className="text-center">
+                  <Check
+                    className="mx-auto size-4 text-muted-foreground"
+                    aria-label="Always included for the owner"
+                  />
+                </TableCell>
+                {roles.map((role) => (
+                  <TableCell key={role.id} className="text-center">
+                    <Checkbox
+                      checked={edits[role.id]?.permissions.includes(permission) ?? false}
+                      onCheckedChange={(checked) =>
+                        togglePermission(role.id, permission, checked === true)
+                      }
                     />
                   </TableCell>
-                  {roles.map((role) => (
-                    <TableCell key={role.id} className="text-center">
-                      <Checkbox
-                        checked={edits[role.id]?.permissions.includes(permission) ?? false}
-                        onCheckedChange={(checked) =>
-                          togglePermission(role.id, permission, checked === true)
-                        }
-                      />
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-
-      <p className="text-xs text-muted-foreground">
-        The owner always has every permission. Saving a starter role creates a customized copy for
-        this organization only — other advertisers keep the shared defaults.
-      </p>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </SettingsCard>
 
       <Dialog open={guideOpen} onOpenChange={setGuideOpen}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">

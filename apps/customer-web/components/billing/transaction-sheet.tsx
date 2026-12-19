@@ -35,14 +35,14 @@ export function TransactionSheet({
 }) {
   return (
     <Sheet open={transaction !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="w-full sm:max-w-md">
+      <SheetContent floating>
         {transaction ? (
           <>
-            <SheetHeader>
-              <SheetTitle>{KIND_LABELS[transaction.kind]}</SheetTitle>
+            <SheetHeader className="border-b px-5 pt-5 pb-4">
+              <SheetTitle className="pr-8">{KIND_LABELS[transaction.kind]}</SheetTitle>
               <SheetDescription>{formatDate(transaction.occurredAt)}</SheetDescription>
             </SheetHeader>
-            <dl className="px-4">
+            <dl className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
               <Row label="Amount">
                 <span className="tabular-nums">{signedKes(transaction.amountKes, formatKes)}</span>
               </Row>

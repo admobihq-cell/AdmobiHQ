@@ -11,6 +11,9 @@ import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent } from "@workspace/ui/components/card"
 import { Separator } from "@workspace/ui/components/separator"
 
+import { DELETION_REQUEST_HREF } from "@/components/settings/data-privacy-view"
+import { IdentityPanel } from "@/components/settings/identity-panel"
+import { SETTINGS_SURFACE, SettingsCard } from "@/components/settings/settings-card"
 import { CaseListSkeleton } from "@/components/skeletons/case-list-skeleton"
 import { SupportStatusBadge } from "@/components/support-status-badge"
 import { useCustomerSession } from "@/lib/auth/customer-session"
@@ -28,9 +31,9 @@ function CaseRow({ item }: { item: SupportCase }) {
   return (
     <Link
       href={`/settings/support/${item.id}`}
-      className="flex items-center gap-3 p-4 text-sm transition-colors hover:bg-accent"
+      className="flex items-center gap-4 px-5 py-4 text-sm transition-colors hover:bg-accent"
     >
-      <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary">
+      <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10">
         <CategoryIcon value={item.category} className="size-4 text-primary" />
       </div>
       <div className="min-w-0 flex-1">
@@ -68,7 +71,7 @@ function CaseGroup({
         <span className="text-xs tabular-nums text-muted-foreground">{cases.length}</span>
         {hint ? <span className="text-xs text-muted-foreground">· {hint}</span> : null}
       </div>
-      <Card className="shadow-none">
+      <Card className={`rounded-lg py-0 ${SETTINGS_SURFACE}`}>
         <CardContent className="p-0">
           {cases.map((item, index) => (
             <div key={item.id}>
@@ -125,27 +128,25 @@ export function SupportClient() {
   }, [cases])
 
   return (
-    <div className="relative flex flex-1 flex-col gap-8 pb-20">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-2">
-          <h1 className="text-3xl font-semibold tracking-tight">Help &amp; contact</h1>
-          <p className="max-w-2xl text-sm text-muted-foreground">
-            Reach the Admobi team about billing, campaigns, or anything else — we usually reply
-            within one business day.
-          </p>
-        </div>
-        <Button asChild className="w-fit">
-          <Link href="/settings/support/new">
-            <Plus data-icon="inline-start" />
-            New request
-          </Link>
-        </Button>
-      </div>
+    <div className="relative flex flex-1 flex-col gap-6 pb-20">
+      <IdentityPanel
+        title={<h1>Help &amp; contact</h1>}
+        subtitle="Billing, campaigns or anything else. We usually reply within one business day."
+        action={
+          <Button asChild>
+            <Link href="/settings/support/new">
+              <Plus data-icon="inline-start" />
+              New request
+            </Link>
+          </Button>
+        }
+      />
 
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
       {loadingCases ? (
         <CaseListSkeleton rows={3} />
       ) : cases.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-muted/20 p-10 text-center">
+        <div className={`flex flex-col items-center justify-center gap-2 rounded-lg bg-card px-6 py-16 text-center ${SETTINGS_SURFACE}`}>
           <Inbox className="size-5 text-muted-foreground" aria-hidden />
           <p className="text-sm font-medium">No requests yet</p>
           <p className="max-w-sm text-xs text-muted-foreground">
@@ -166,6 +167,20 @@ export function SupportClient() {
           ) : null}
         </div>
       )}
+
+      <SettingsCard
+        title="Your data"
+        description="Download a copy of what we hold about you, or ask us to delete it. We'll confirm by email once it's done."
+        bodyClassName="flex flex-col gap-2"
+      >
+        <Button asChild variant="outline">
+          <Link href="/settings/data">Download your data</Link>
+        </Button>
+        <Button asChild variant="outline">
+          <Link href={DELETION_REQUEST_HREF}>Request data deletion</Link>
+        </Button>
+      </SettingsCard>
+      </div>
     </div>
   )
 }

@@ -20,7 +20,8 @@ export async function GET() {
 
   const client = await clerkClient()
   const [members, invitations, candidates] = await Promise.all([
-    client.organizations.getOrganizationMembershipList({ organizationId }),
+    // Clerk returns 10 per page by default; the team is far below 100.
+    client.organizations.getOrganizationMembershipList({ organizationId, limit: 100 }),
     client.organizations.getOrganizationInvitationList({
       organizationId,
       status: ["pending"],

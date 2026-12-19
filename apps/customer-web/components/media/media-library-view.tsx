@@ -77,7 +77,7 @@ export function MediaLibraryView() {
           </p>
         </div>
         {canWrite ? (
-          <div className="flex items-center gap-2">
+          <div data-tour-id="media-actions" className="flex items-center gap-2">
             <input
               ref={inputRef}
               type="file"

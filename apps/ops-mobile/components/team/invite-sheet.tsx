@@ -61,10 +61,10 @@ export function InviteSheet({
     },
     sheet: {
       backgroundColor: c.surface,
-      borderTopLeftRadius: radius.lg,
-      borderTopRightRadius: radius.lg,
+      borderRadius: radius.lg,
+      marginHorizontal: spacing.md,
+      marginBottom: insets.bottom + spacing.md,
       padding: spacing.lg,
-      paddingBottom: insets.bottom + spacing.lg,
     },
     title: {
       ...typography.headline,

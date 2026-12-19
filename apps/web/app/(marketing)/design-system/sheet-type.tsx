@@ -31,7 +31,7 @@ export function SheetType() {
       <div className="flex flex-col gap-10">
         <Block label="Families">
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-xl border border-border p-5">
+            <div className="rounded-lg border border-border p-5">
               <p className="font-sans text-3xl text-foreground">Aa Bb Cc</p>
               <p className="mt-2 font-sans text-sm text-muted-foreground">
                 Nairobi moves at street level.
@@ -40,7 +40,7 @@ export function SheetType() {
                 <Spec name="--font-sans" value="Geist" />
               </div>
             </div>
-            <div className="rounded-xl border border-border p-5">
+            <div className="rounded-lg border border-border p-5">
               <p className="font-mono text-3xl text-foreground">Aa Bb Cc</p>
               <p className="mt-2 font-mono text-sm text-muted-foreground">
                 --primary: oklch(0.48 0.14 43)
@@ -53,7 +53,7 @@ export function SheetType() {
         </Block>
 
         <Block label="Weight">
-          <div className="divide-y divide-border rounded-xl border border-border">
+          <div className="divide-y divide-border rounded-lg border border-border">
             {WEIGHTS.map((w) => (
               <div key={w.cls} className="flex items-center justify-between gap-4 px-4 py-3">
                 <p className={`${w.cls} text-lg text-foreground`}>{w.label} — taxi-top LED</p>
@@ -64,7 +64,7 @@ export function SheetType() {
         </Block>
 
         <Block label="Scale">
-          <div className="divide-y divide-border rounded-xl border border-border">
+          <div className="divide-y divide-border rounded-lg border border-border">
             {SCALE.map((s) => (
               <div
                 key={s.cls}

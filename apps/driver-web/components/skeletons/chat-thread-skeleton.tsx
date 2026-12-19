@@ -12,10 +12,10 @@ export function ChatThreadSkeleton() {
         <Skeleton className="h-3 w-40" />
       </div>
 
-      <div className="flex flex-col gap-3 rounded-xl border bg-card p-4">
-        <Skeleton className="ml-auto h-10 w-2/3 rounded-2xl rounded-br-sm" />
-        <Skeleton className="h-10 w-3/4 rounded-2xl rounded-bl-sm" />
-        <Skeleton className="ml-auto h-10 w-1/2 rounded-2xl rounded-br-sm" />
+      <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
+        <Skeleton className="ml-auto h-10 w-2/3 rounded-lg rounded-br-sm" />
+        <Skeleton className="h-10 w-3/4 rounded-lg rounded-bl-sm" />
+        <Skeleton className="ml-auto h-10 w-1/2 rounded-lg rounded-br-sm" />
       </div>
 
       <div className="flex flex-col gap-2">

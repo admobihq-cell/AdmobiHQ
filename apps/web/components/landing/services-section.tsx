@@ -158,7 +158,7 @@ export function ServicesSection() {
             >
               <Link
                 href={service.href}
-                className="group relative block aspect-[3/4] h-full overflow-hidden rounded-2xl bg-muted outline-offset-4 lg:aspect-auto"
+                className="group relative block aspect-[3/4] h-full overflow-hidden rounded-lg bg-muted outline-offset-4 lg:aspect-auto"
               >
                 {service.art}
                 <span

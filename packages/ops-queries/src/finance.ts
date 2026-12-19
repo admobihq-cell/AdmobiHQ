@@ -22,6 +22,9 @@ import {
   type SpendCategory,
   type ToolCostsDto,
   type WalletTransactionKind,
+  driverLabelSql,
+  FORMER_DRIVER,
+  orgLabelSql,
 } from "@workspace/ops-contracts"
 import { monthlyUsd, USD_KES } from "@workspace/ops-contracts/integration-costs"
 import { num, rowsOf, type Db } from "./db"
@@ -208,7 +211,7 @@ export async function queryFinanceLedger(db: Db, range: DateRangeKey): Promise<F
       kind: WalletTransactionKind; spend_category: string | null; amount_kes: number
       reference: string | null; description: string; provider: string
     }>(
-      `SELECT t.id, t.occurred_at, t.org_id, o.name AS org_name, c.name AS campaign_name, t.kind, t.spend_category,
+      `SELECT t.id, t.occurred_at, t.org_id, ${orgLabelSql("o")} AS org_name, c.name AS campaign_name, t.kind, t.spend_category,
               t.amount_kes::float8 AS amount_kes, t.reference, t.description, t.provider
        FROM wallet_transactions t
        LEFT JOIN advertiser_orgs o ON o.id = t.org_id
@@ -275,7 +278,7 @@ export async function queryFinanceWallets(db: Db): Promise<WalletRowDto[]> {
        WHERE c.status = 'approved' AND c.org_id IS NOT NULL AND c.starts_on IS NOT NULL AND c.ends_on >= $1::date
        GROUP BY c.org_id
      )
-     SELECT o.id AS org_id, o.name AS org_name,
+     SELECT o.id AS org_id, ${orgLabelSql("o")} AS org_name,
             COALESCE(SUM(t.amount_kes), 0)::float8 AS balance,
             COALESCE(MAX(k.left_kes), 0)::float8 AS committed,
             to_char(MAX(${DAY}) FILTER (WHERE t.kind = 'top_up'), 'YYYY-MM-DD') AS last_top_up,
@@ -284,7 +287,7 @@ export async function queryFinanceWallets(db: Db): Promise<WalletRowDto[]> {
      FROM advertiser_orgs o
      JOIN wallet_transactions t ON t.org_id = o.id
      LEFT JOIN committed k ON k.org_id = o.id
-     GROUP BY o.id, o.name
+     GROUP BY o.id, o.name, o.deleted_at
      ORDER BY o.name`,
     [today]
   )
@@ -342,7 +345,7 @@ export async function queryFinancePayouts(db: Db, range: DateRangeKey): Promise<
       paid_at: Date | null; mpesa_ref: string | null; provider: string; method: string | null; destination: string | null
       failure_reason: string | null
     }>(
-      `SELECT p.id, p.driver_profile_id, COALESCE(dp.full_name, d.name) AS driver_name, p.amount_kes::float8 AS amount, p.status,
+      `SELECT p.id, p.driver_profile_id, COALESCE(${driverLabelSql("dp")}, d.name) AS driver_name, p.amount_kes::float8 AS amount, p.status,
               to_char(p.period_month, 'YYYY-MM') AS period, p.paid_at, p.mpesa_ref, p.provider, dp.payout_method AS method,
               CASE dp.payout_method WHEN 'mpesa' THEN dp.payout_mpesa_msisdn WHEN 'bank' THEN dp.payout_bank_account END AS destination,
               p.failure_reason
@@ -365,7 +368,7 @@ export async function queryFinancePayouts(db: Db, range: DateRangeKey): Promise<
     rows: list.map((r) => ({
       id: r.id,
       driverProfileId: r.driver_profile_id,
-      driverName: r.driver_name ?? "Removed driver",
+      driverName: r.driver_name ?? FORMER_DRIVER,
       amountKes: roundKes(num(r.amount)),
       status: r.status,
       periodMonth: r.period,
@@ -390,20 +393,20 @@ export async function queryPaymentsNeedingAttention(db: Db): Promise<AttentionIt
   const list = await rows<{ kind: AttentionItemDto["kind"]; label: string; detail: string; amount: number; at: Date }>(
     `SELECT * FROM (
        SELECT 'amount_mismatch' AS kind, 'Payment amount mismatch' AS label,
-              p.reference || ' · ' || COALESCE(o.name, 'org #' || p.org_id) AS detail, p.amount_kes::float8 AS amount, p.updated_at AS at
+              p.reference || ' · ' || COALESCE(${orgLabelSql("o")}, 'org #' || p.org_id) AS detail, p.amount_kes::float8 AS amount, p.updated_at AS at
        FROM payments p LEFT JOIN advertiser_orgs o ON o.id = p.org_id WHERE p.status = 'amount_mismatch'
        UNION ALL
        SELECT 'stale_payment', 'Payment still pending',
-              p.reference || ' · ' || COALESCE(o.name, 'org #' || p.org_id), p.amount_kes::float8, p.created_at
+              p.reference || ' · ' || COALESCE(${orgLabelSql("o")}, 'org #' || p.org_id), p.amount_kes::float8, p.created_at
        FROM payments p LEFT JOIN advertiser_orgs o ON o.id = p.org_id
        WHERE p.status = 'initiated' AND p.created_at < now() - interval '1 hour'
        UNION ALL
        SELECT 'refund', CASE r.status WHEN 'failed' THEN 'Refund failed' ELSE 'Refund needs attention' END,
-              r.reference || ' · ' || COALESCE(o.name, 'org #' || r.org_id), r.amount_kes::float8, r.updated_at
+              r.reference || ' · ' || COALESCE(${orgLabelSql("o")}, 'org #' || r.org_id), r.amount_kes::float8, r.updated_at
        FROM refunds r LEFT JOIN advertiser_orgs o ON o.id = r.org_id WHERE r.status IN ('failed', 'needs_attention')
        UNION ALL
        SELECT 'payout', CASE p.status WHEN 'reversed' THEN 'Payout reversed' ELSE 'Payout failed' END,
-              COALESCE(dp.full_name, d.name, 'Driver') || COALESCE(' · ' || p.failure_reason, ''), p.amount_kes::float8, p.updated_at
+              COALESCE(${driverLabelSql("dp")}, d.name, 'Driver') || COALESCE(' · ' || p.failure_reason, ''), p.amount_kes::float8, p.updated_at
        FROM payouts p LEFT JOIN driver_profiles dp ON dp.id = p.driver_profile_id LEFT JOIN drivers d ON d.id = p.driver_id
        WHERE p.status IN ('failed', 'reversed')
      ) x ORDER BY at DESC LIMIT 50`,
@@ -426,7 +429,7 @@ export async function queryPaymentsNeedingAttention(db: Db): Promise<AttentionIt
 export async function queryRecordOptions(db: Db): Promise<RecordOptionsDto> {
   const rows = rowsOf(db)
   const [orgs, campaigns] = await Promise.all([
-    rows<{ id: number; name: string }>(`SELECT id, name FROM advertiser_orgs ORDER BY name`, []),
+    rows<{ id: number; name: string }>(`SELECT id, name FROM advertiser_orgs WHERE deleted_at IS NULL ORDER BY name`, []),
     rows<{ id: number; name: string; org_id: number }>(
       `SELECT id, name, org_id FROM campaigns
        WHERE org_id IS NOT NULL AND status NOT IN ('draft', 'cancelled') ORDER BY created_at DESC LIMIT 1000`,

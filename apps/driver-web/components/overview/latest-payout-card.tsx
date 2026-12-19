@@ -86,7 +86,7 @@ export function LatestPayoutCard({
 
   if (isError && !data) {
     return (
-      <DashboardCard title="Latest payout" description="The newest month Admobi saved for you" action={action} className={className}>
+      <DashboardCard tourId="latest-payout" title="Latest payout" description="The newest month Admobi saved for you" action={action} className={className}>
         <div aria-live="polite" className="space-y-3">
           <p className="text-sm text-muted-foreground">
             Your payouts didn&apos;t load. Your money is safe; this is a connection problem.
@@ -101,7 +101,7 @@ export function LatestPayoutCard({
 
   if (!data) {
     return (
-      <DashboardCard title="Latest payout" description="The newest month Admobi saved for you" className={className}>
+      <DashboardCard tourId="latest-payout" title="Latest payout" description="The newest month Admobi saved for you" className={className}>
         <div className="space-y-3" aria-busy="true" aria-label="Loading your latest payout">
           <Skeleton className="h-4 w-24" />
           <Skeleton className="h-9 w-40" />
@@ -116,7 +116,7 @@ export function LatestPayoutCard({
 
   if (focus.kind === "none") {
     return (
-      <DashboardCard title="Latest payout" description="The newest month Admobi saved for you" action={action} className={className}>
+      <DashboardCard tourId="latest-payout" title="Latest payout" description="The newest month Admobi saved for you" action={action} className={className}>
         <p className="text-2xl font-semibold tracking-tight">No payouts yet</p>
         <p className="text-sm text-muted-foreground">
           Admobi pays you monthly, straight to {to}. Your first payout shows here as soon as it&apos;s saved.
@@ -130,6 +130,7 @@ export function LatestPayoutCard({
 
   return (
     <DashboardCard
+      tourId="latest-payout"
       title="Latest payout"
       description={`For ${monthName(payout.periodMonth)}`}
       action={action}

@@ -28,6 +28,7 @@ import {
   SAFETY_INCIDENT_TYPES,
   SAFETY_SEVERITIES,
   SUPPORT_CATEGORIES,
+  SUPPORT_LINK_TYPES,
   SUPPORT_CHANNELS,
   SUPPORT_PRIORITIES,
   SUPPORT_STATUSES,
@@ -338,13 +339,14 @@ export const statsRangeSchema = z.object({
 
 export const supportCaseCreateSchema = z.object({
   contact_name: z.string().trim().min(1),
-  contact_email: z.string().trim().email(),
+  contact_email: z.string().trim().toLowerCase().email(),
   contact_phone: z.string().trim().optional(),
   anonymous_device_id: z.string().trim().optional(),
   channel: z.enum(SUPPORT_CHANNELS),
   category: z.enum(SUPPORT_CATEGORIES).default("general"),
   subject: z.string().trim().min(1).max(200),
   message: z.string().trim().min(1).max(5000),
+  related: z.object({ type: z.enum(SUPPORT_LINK_TYPES), id: z.number().int().positive() }).optional(),
 })
 
 export const supportMessageCreateSchema = z.object({

@@ -1,3 +1,4 @@
+import { orgDisplayName } from "@workspace/ops-contracts"
 import { prisma } from "@/lib/prisma"
 
 /** Prefer the org row; fall back to null (never Clerk metadata on the read path). */
@@ -5,10 +6,9 @@ export async function getOrgNameForOrgId(orgId: number | null | undefined): Prom
   if (orgId == null) return null
   const org = await prisma.advertiserOrg.findUnique({
     where: { id: orgId },
-    select: { name: true },
+    select: { name: true, deleted_at: true },
   })
-  const name = org?.name?.trim()
-  return name ? name : null
+  return org ? orgDisplayName(org) : null
 }
 
 export async function getOrgNameForClerkUser(clerkUserId: string): Promise<string | null> {

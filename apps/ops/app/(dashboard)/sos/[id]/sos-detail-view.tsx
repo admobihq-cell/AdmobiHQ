@@ -234,7 +234,7 @@ export function SosDetailView({ incidentId }: { incidentId: number }) {
 
       <div
         className={cn(
-          "rounded-xl border px-4 py-3 text-sm",
+          "rounded-lg border px-4 py-3 text-sm",
           incident.acknowledged_at
             ? "border-border bg-muted/40 text-muted-foreground"
             : "border-destructive/40 bg-destructive/10 font-medium text-destructive",

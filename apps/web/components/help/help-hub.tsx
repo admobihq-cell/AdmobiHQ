@@ -107,7 +107,7 @@ export function HelpHub({ categories, articles }: HelpHubProps) {
     <>
       <section className="pt-8 sm:pt-12">
         <Container>
-          <div className="bg-primary text-primary-foreground selection:bg-primary-foreground selection:text-primary rounded-3xl">
+          <div className="bg-primary text-primary-foreground selection:bg-primary-foreground selection:text-primary rounded-lg">
             <div className="px-5 pt-8 pb-7 sm:px-8 sm:pt-12 sm:pb-9">
               <h1 className="max-w-3xl text-4xl leading-[1.05] font-semibold tracking-tight text-balance sm:text-5xl lg:text-[3.5rem]">
                 What do you need help with?
@@ -124,7 +124,7 @@ export function HelpHub({ categories, articles }: HelpHubProps) {
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   placeholder="Search campaigns, payouts, roles…"
-                  className="bg-background text-foreground placeholder:text-muted-foreground caret-primary focus-visible:ring-primary-foreground/60 h-16 w-full rounded-2xl pr-16 pl-14 text-base outline-none focus-visible:ring-4 sm:text-lg"
+                  className="bg-background text-foreground placeholder:text-muted-foreground caret-primary focus-visible:ring-primary-foreground/60 h-16 w-full rounded-lg pr-16 pl-14 text-base outline-none focus-visible:ring-4 sm:text-lg"
                 />
                 <kbd
                   aria-hidden

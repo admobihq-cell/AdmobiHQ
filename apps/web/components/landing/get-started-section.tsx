@@ -70,7 +70,7 @@ export function GetStartedSection() {
         </h2>
 
         <div className="mt-10 grid gap-4 lg:grid-cols-2">
-          <div className="relative isolate flex min-h-[19rem] flex-col overflow-hidden rounded-2xl bg-primary p-8 text-primary-foreground sm:p-10 lg:min-h-[22rem] lg:p-12">
+          <div className="relative isolate flex min-h-[19rem] flex-col overflow-hidden rounded-lg bg-primary p-8 text-primary-foreground sm:p-10 lg:min-h-[22rem] lg:p-12">
             <FlowLinesPattern
               maskImage="radial-gradient(ellipse 70% 90% at 100% 0%, black, transparent 70%)"
               colorClassName="text-primary-foreground/40"
@@ -92,7 +92,7 @@ export function GetStartedSection() {
             </Button>
           </div>
 
-          <div className="relative isolate flex min-h-[19rem] flex-col overflow-hidden rounded-2xl bg-foreground p-8 text-background sm:p-10 lg:min-h-[22rem] lg:p-12">
+          <div className="relative isolate flex min-h-[19rem] flex-col overflow-hidden rounded-lg bg-foreground p-8 text-background sm:p-10 lg:min-h-[22rem] lg:p-12">
             <ChevronPattern
               maskImage="radial-gradient(ellipse 70% 90% at 100% 0%, black, transparent 70%)"
               colorClassName="text-background/50"
@@ -117,7 +117,7 @@ export function GetStartedSection() {
 
         {/* Third row of the same card system: one quiet panel for everyone who isn't an
             advertiser or a fleet, split on the line between the two cards above. */}
-        <div className="mt-4 grid overflow-hidden rounded-2xl bg-muted lg:grid-cols-2">
+        <div className="mt-4 grid overflow-hidden rounded-lg bg-muted lg:grid-cols-2">
           <div className="flex flex-col p-8 sm:p-10 lg:px-12">
             <h3 className="text-xl font-semibold tracking-tight text-foreground">
               Driving your own taxi?
@@ -186,7 +186,7 @@ export function GetStartedSection() {
                     >
                       <SelectValue placeholder="I am a…" />
                     </SelectTrigger>
-                    <SelectContent position="popper" className="rounded-xl p-1">
+                    <SelectContent position="popper" className="rounded-lg p-1">
                       <SelectItem value="advertiser">Advertiser</SelectItem>
                       <SelectItem value="driver">Driver</SelectItem>
                       <SelectItem value="fleet">Fleet operator</SelectItem>

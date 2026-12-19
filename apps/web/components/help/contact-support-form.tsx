@@ -211,7 +211,7 @@ export function ContactSupportForm() {
             </form>
 
             <aside className="space-y-6 lg:pt-1">
-              <div className="space-y-4 rounded-2xl border border-border bg-card p-6">
+              <div className="space-y-4 rounded-lg border border-border bg-card p-6">
                 <h2 className="text-sm font-semibold text-foreground">What to expect</h2>
                 <ul className="space-y-4">
                   <li className="flex gap-3">

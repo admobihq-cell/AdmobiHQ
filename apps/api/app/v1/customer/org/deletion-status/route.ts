@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 
-import { countOrgOwners, getOrgDetachmentImpact } from "@/lib/advertiser/advertiser-org"
+import { countOrgOwners, getOrgDeletionBlockers, getOrgDetachmentImpact, orgDeletionBlockedMessage } from "@/lib/advertiser/advertiser-org"
 import { requireCustomerAccess } from "@/lib/api-utils"
 import { prisma } from "@/lib/prisma"
 
@@ -34,7 +34,10 @@ export async function GET() {
 
   const otherOwners = await countOrgOwners(member.org_id, member.id)
   const isSoleOwner = otherOwners < 1
+  // Only owners can delete the org, so only they need to know what blocks it.
+  const blockers = await getOrgDeletionBlockers(member.org_id)
   return NextResponse.json({
+    orgDeletionBlockedReason: orgDeletionBlockedMessage(blockers),
     canDeleteAccount: !isSoleOwner,
     isSoleOwner,
     orgId: member.org_id,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { appSlugFromCwd, shouldSkipBuild } from "./vercel-ignore-build.mjs"
+import { appSlugFromCwd, isDependabotPreview, shouldSkipBuild } from "./vercel-ignore-build.mjs"
 
 test("docs-only commits skip every app", () => {
   const files = ["docs/shared/DEPLOYMENT.md", "README.md", "CLAUDE.md"]
@@ -32,4 +32,12 @@ test("empty diff does not skip (safer to build)", () => {
 
 test("appSlugFromCwd uses the last path segment", () => {
   assert.equal(appSlugFromCwd("/repo/apps/customer-web"), "customer-web")
+})
+
+test("dependabot branches skip preview builds only", () => {
+  const ref = "dependabot/npm_and_yarn/sonner-2.0.8"
+  assert.equal(isDependabotPreview({ VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: ref }), true)
+  assert.equal(isDependabotPreview({ VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: ref }), false)
+  assert.equal(isDependabotPreview({ VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "feat/x" }), false)
+  assert.equal(isDependabotPreview({}), false)
 })

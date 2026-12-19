@@ -55,7 +55,7 @@ function LiveToastCard({ id, input }: { id: string | number; input: LiveToastInp
   return (
     <div
       role={input.sticky ? "alert" : "status"}
-      className="group relative flex w-[min(360px,calc(100vw-2rem))] gap-3 overflow-hidden rounded-xl border border-border/70 bg-popover p-3 pr-9 text-popover-foreground shadow-lg">
+      className="group relative flex w-[min(360px,calc(100vw-2rem))] gap-3 overflow-hidden rounded-lg border border-border/70 bg-popover p-3 pr-9 text-popover-foreground shadow-lg">
       <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", style.tile)}>
         <Icon className="size-4.5" aria-hidden />
       </span>

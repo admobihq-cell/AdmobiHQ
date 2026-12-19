@@ -17,6 +17,7 @@ export async function GET() {
   // Teams need to see who drafted what; one batched Clerk lookup for the page.
   const authors = await resolveCustomerIdentities(
     campaigns.map((c) => c.clerk_user_id).filter((v): v is string => !!v),
+    { orgId: auth.access.orgId },
   )
   return NextResponse.json(
     campaigns.map((campaign) => {

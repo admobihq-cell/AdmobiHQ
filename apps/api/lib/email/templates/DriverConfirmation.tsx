@@ -1,7 +1,14 @@
 import * as React from "react"
-import { Button, Hr, Section, Text } from "react-email"
+import { Section, Text } from "react-email"
 
-import { EmailLayout, EmailList, emailStyles } from "@/lib/email/templates/shared/EmailLayout"
+import {
+  BulletList,
+  Callout,
+  CTAButton,
+  EmailLayout,
+  emailStyles,
+  Hero,
+} from "@workspace/email"
 
 interface DriverConfirmationProps {
   name: string
@@ -10,39 +17,36 @@ interface DriverConfirmationProps {
 
 export const DriverConfirmation = ({ name, city }: DriverConfirmationProps) => (
   <EmailLayout preview="Your Admobi driver application is under review">
-    <Text style={emailStyles.heading}>Driver application received</Text>
+    <Hero headline="Driver application received" status={{ tone: "info", label: "Received" }} />
 
-    <Text style={emailStyles.paragraph}>Hi {name},</Text>
+    <Section style={emailStyles.body}>
+      <Text style={emailStyles.paragraph}>Hi {name},</Text>
 
-    <Text style={emailStyles.paragraph}>
-      Your application for the Admobi driver programme in <strong>{city}</strong>{" "}
-      is in review. We will reach out in 3 to 7 working days with your status
-      and the next onboarding steps.
-    </Text>
+      <Text style={emailStyles.paragraph}>
+        Your application for the Admobi driver programme in <strong>{city}</strong>{" "}
+        is in review. We will reach out in 3 to 7 working days with your status
+        and the next onboarding steps.
+      </Text>
 
-    <Text style={emailStyles.label}>In that follow-up</Text>
-    <EmailList
-      items={[
-        "Application outcome and any documents we still need",
-        "Vehicle and insurance requirements for your city",
-        "How earnings are calculated and paid",
-        "A direct line to driver support",
-      ]}
-    />
+      <Callout tone="note" title="In that follow-up">
+        <BulletList
+          items={[
+            "Application outcome and any documents we still need",
+            "Vehicle and insurance requirements for your city",
+            "How earnings are calculated and paid",
+            "A direct line to driver support",
+          ]}
+        />
+      </Callout>
 
-    <Section style={emailStyles.buttonWrap}>
-      <Button style={emailStyles.button} href="https://admobihq.com/drivers">
-        Driver programme details
-      </Button>
+      <Text style={emailStyles.paragraph}>
+        Keep this email for reference. If your contact details change before we
+        reach you, reply here with the update.
+      </Text>
     </Section>
 
-    <Hr style={emailStyles.divider} />
-
-    <Text style={emailStyles.paragraph}>
-      Keep this email for reference. If your contact details change before we
-      reach you, reply here with the update.
-    </Text>
-
-    <Text style={emailStyles.meta}>© {new Date().getFullYear()} Admobi</Text>
+    <Section style={emailStyles.cta}>
+      <CTAButton href="https://admobihq.com/drivers">Driver programme details</CTAButton>
+    </Section>
   </EmailLayout>
 )

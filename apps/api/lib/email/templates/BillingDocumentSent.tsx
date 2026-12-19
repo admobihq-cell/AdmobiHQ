@@ -1,8 +1,9 @@
 import * as React from "react"
-import { Button, Hr, Section, Text } from "react-email"
+import { Section, Text } from "react-email"
+
+import { CTAButton, DetailsCard, EmailLayout, emailStyles, Hero } from "@workspace/email"
 
 import { billingInvoicesUrl, formatKes } from "@/lib/email/templates/PaymentReceipt"
-import { EmailLayout, emailStyles } from "@/lib/email/templates/shared/EmailLayout"
 
 interface BillingDocumentSentProps {
   kind: "quote" | "invoice"
@@ -27,42 +28,39 @@ export const BillingDocumentSent = ({
   hasAccount,
 }: BillingDocumentSentProps) => {
   const noun = kind === "quote" ? "quotation" : "invoice"
+  const rows = [
+    { label: kind === "quote" ? "Quoted total" : "Amount due", value: `KES ${formatKes(totalKes)}` },
+    { label: kind === "quote" ? "Valid until" : "Due by", value: dueLabel },
+    ...(campaignName ? [{ label: "Campaign", value: campaignName }] : []),
+  ]
   return (
-    <EmailLayout preview={`${kind === "quote" ? "Quotation" : "Invoice"} ${number}: KES ${formatKes(totalKes)}`}>
-      <Text style={emailStyles.heading}>
-        {kind === "quote" ? "Your quotation from Admobi" : "Your invoice from Admobi"}
-      </Text>
+    <EmailLayout
+      preview={`${kind === "quote" ? "Quotation" : "Invoice"} ${number}: KES ${formatKes(totalKes)}`}
+    >
+      <Hero
+        headline={kind === "quote" ? "Your quotation from Admobi" : "Your invoice from Admobi"}
+        status={{ tone: "info", label: kind === "quote" ? "Quotation" : "Invoice" }}
+      />
 
-      <Text style={emailStyles.paragraph}>
-        Hello {customerName}, please find {noun} {number} attached as a PDF.
-      </Text>
+      <Section style={emailStyles.body}>
+        <Text style={emailStyles.paragraph}>
+          Hello {customerName}, please find {noun} {number} attached as a PDF.
+        </Text>
 
-      <Text style={emailStyles.label}>{kind === "quote" ? "Quoted total" : "Amount due"}</Text>
-      <Text style={emailStyles.value}>KES {formatKes(totalKes)}</Text>
+        <DetailsCard rows={rows} />
 
-      <Text style={emailStyles.label}>{kind === "quote" ? "Valid until" : "Due by"}</Text>
-      <Text style={emailStyles.value}>{dueLabel}</Text>
-
-      {campaignName ? (
-        <>
-          <Text style={emailStyles.label}>Campaign</Text>
-          <Text style={emailStyles.value}>{campaignName}</Text>
-        </>
-      ) : null}
+        <Text style={emailStyles.meta}>
+          Questions about this {noun}? Reply to your account manager.
+        </Text>
+      </Section>
 
       {hasAccount ? (
-        <Section style={emailStyles.buttonWrap}>
-          <Button style={emailStyles.button} href={billingInvoicesUrl()}>
-            View in Billing
-          </Button>
+        <Section style={{ ...emailStyles.cta, paddingTop: "16px" }}>
+          <CTAButton href={billingInvoicesUrl()}>View in Billing</CTAButton>
         </Section>
-      ) : null}
-
-      <Hr style={emailStyles.divider} />
-
-      <Text style={emailStyles.meta}>
-        Questions about this {noun}? Reply to your account manager. © {new Date().getFullYear()} Admobi
-      </Text>
+      ) : (
+        <Section style={{ height: "16px" }} />
+      )}
     </EmailLayout>
   )
 }

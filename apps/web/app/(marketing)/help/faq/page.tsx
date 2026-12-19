@@ -90,7 +90,7 @@ export default async function HelpFaqPage() {
                     <li key={audience.value}>
                       <a
                         href={`#${audience.value}`}
-                        className={`border-border text-foreground hover:border-foreground/40 lg:hover:bg-muted/70 flex min-h-11 items-center justify-between gap-3 rounded-full border px-4 text-sm font-medium transition-colors lg:rounded-xl lg:border-0 lg:px-3 ${LINK_FOCUS}`}
+                        className={`border-border text-foreground hover:border-foreground/40 lg:hover:bg-muted/70 flex min-h-11 items-center justify-between gap-3 rounded-full border px-4 text-sm font-medium transition-colors lg:rounded-lg lg:border-0 lg:px-3 ${LINK_FOCUS}`}
                       >
                         {audience.label}
                         <span className="text-muted-foreground tabular-nums">{audience.count}</span>

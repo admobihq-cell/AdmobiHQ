@@ -60,7 +60,15 @@ export async function checkRateLimit(
   const limiter = getLimiter(bucket, limit, windowSeconds)
   if (!limiter) return null
 
-  const { success } = await limiter.limit(identifier ?? getClientIp(req))
+  let success: boolean
+  try {
+    ;({ success } = await limiter.limit(identifier ?? getClientIp(req)))
+  } catch (error) {
+    // ponytail: fails open. An Upstash outage must not 500 every limited route
+    // (forms, invites, support); auth still guards the sensitive ones.
+    console.error(`[rate-limit] ${bucket} check failed, allowing the request:`, error)
+    return null
+  }
   if (success) return null
 
   return jsonError("Too many requests — please try again shortly.", 429)

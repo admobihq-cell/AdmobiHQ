@@ -174,7 +174,7 @@ function PeekCard({
   return (
     <li
       className={cn(
-        "relative flex gap-3 rounded-xl bg-card p-3 shadow-xs ring-1 ring-border/60 transition-shadow hover:ring-border has-[[data-card-open]:focus-visible]:ring-2 has-[[data-card-open]:focus-visible]:ring-ring/60",
+        "relative flex gap-3 rounded-lg bg-card p-3 shadow-xs ring-1 ring-border/60 transition-shadow hover:ring-border has-[[data-card-open]:focus-visible]:ring-2 has-[[data-card-open]:focus-visible]:ring-ring/60",
       )}
     >
       {item.imageUrl ? (
@@ -194,7 +194,7 @@ function PeekCard({
             data-card-open
             onClick={onOpen}
             className={cn(
-              "min-w-0 text-left text-sm leading-snug outline-none after:absolute after:inset-0 after:rounded-xl",
+              "min-w-0 text-left text-sm leading-snug outline-none after:absolute after:inset-0 after:rounded-lg",
               isUnread ? "font-medium text-foreground" : "text-foreground/80",
             )}
           >

@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { formatCompact, formatKes } from "@workspace/ops-contracts"
 
 import { Button } from "@workspace/ui/components/button"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@workspace/ui/components/dialog"
 
 import { ChartCard } from "@workspace/ui/components/charts/chart-card"
 import { SegmentGauge } from "@workspace/ui/components/charts/segment-gauge"
@@ -59,6 +60,72 @@ function RetryButton({ id }: { id: number }) {
   )
 }
 
+/** Sends one saved (pending) payout. Same balance check as the run dialog; the API adds the fee check. */
+function DisburseButton({ row }: { row: PayoutRowDto }) {
+  const client = useOpsClient()
+  const router = useRouter()
+  const [balance, setBalance] = useState<{ kes: number | null } | null>(null)
+  const [pending, startTransition] = useTransition()
+  const short = balance?.kes != null && balance.kes < row.amountKes
+
+  function open() {
+    startTransition(async () => {
+      const b = await client.finance.paystackBalance().catch(() => null)
+      setBalance({ kes: b?.balanceKes ?? null })
+    })
+  }
+
+  function send() {
+    startTransition(async () => {
+      try {
+        const result = await client.payouts.disburse([row.id])
+        if (result.skipped.length) toast.warning(result.skipped[0]!.reason)
+        else toast.success(`Sent ${formatKes(row.amountKes)} to ${row.driverName}`)
+        setBalance(null)
+        await refreshFinance()
+        router.refresh()
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Could not send the payout")
+      }
+    })
+  }
+
+  return (
+    <>
+      <Button size="sm" loading={pending && !balance} onClick={open}>
+        Disburse
+      </Button>
+      <Dialog open={balance !== null} onOpenChange={(next) => !next && !pending && setBalance(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Send {formatKes(row.amountKes)} to {row.driverName}?</DialogTitle>
+            <DialogDescription>
+              {monthLabel(row.periodMonth)} payout to {row.method === "mpesa" ? "M-Pesa" : "bank"} {row.destinationMasked ?? ""}. Money leaves the
+              Paystack balance as soon as you confirm. Paystack&rsquo;s transfer fee is charged on top.
+            </DialogDescription>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Paystack transfer balance: {balance?.kes == null ? "unavailable" : formatKes(balance.kes)}
+          </p>
+          {short || balance?.kes == null ? (
+            <p role="alert" className="text-sm text-destructive">
+              {short ? "The Paystack transfer balance doesn’t cover this payout. Top it up first." : "Couldn’t read the Paystack balance, so sending is paused."}
+            </p>
+          ) : null}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBalance(null)} disabled={pending}>
+              Cancel
+            </Button>
+            <Button onClick={send} loading={pending} loadingText="Sending…" disabled={short || balance?.kes == null}>
+              Send {formatKes(row.amountKes)}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}
+
 const COLUMNS: LedgerColumn<PayoutRowDto>[] = [
   { key: "driver", header: "Driver", className: "min-w-40", render: (p) => <span className="font-medium">{p.driverName}</span> },
   { key: "period", header: "Month", render: (p) => monthLabel(p.periodMonth) },
@@ -94,7 +161,12 @@ const COLUMNS: LedgerColumn<PayoutRowDto>[] = [
 const RETRY_COLUMN: LedgerColumn<PayoutRowDto> = {
   key: "retry",
   header: "",
-  render: (p) => (p.status === "failed" && p.provider === "paystack" ? <RetryButton id={p.id} /> : null),
+  render: (p) =>
+    p.status === "failed" && p.provider === "paystack" ? (
+      <RetryButton id={p.id} />
+    ) : p.status === "pending" && p.driverProfileId && p.method ? (
+      <DisburseButton row={p} />
+    ) : null,
 }
 
 /** Driver payouts: how much has settled, what is stuck, and who is owed. */

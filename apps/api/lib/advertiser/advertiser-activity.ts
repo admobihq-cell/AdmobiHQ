@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client"
 import type { AdvertiserActivityItemDto } from "@workspace/ops-contracts"
 
-import { getCustomerEmail, getCustomerName } from "@/lib/customer/customer-clerk"
+import { resolveCustomerIdentities } from "@/lib/advertiser/advertiser-org"
 import { prisma } from "@/lib/prisma"
 
 type AllowTriple = { actor_type: string; action: string; entity_type: string }
@@ -117,7 +117,7 @@ function baseLabel(action: string, entityType: string): string {
   }
 }
 
-export async function toAdvertiserActivityItem(row: {
+type ActivityRow = {
   id: number
   actor_type: string
   actor_user_id: string | null
@@ -125,7 +125,26 @@ export async function toAdvertiserActivityItem(row: {
   entity_type: string
   entity_id: string | null
   created_at: Date
-}): Promise<AdvertiserActivityItemDto> {
+}
+
+/**
+ * Activity rows for one org's feed. Actors are resolved in one batched Clerk
+ * call; anyone who deleted their account or left the org is labelled
+ * "Former team member" / "Jane (former team member)".
+ */
+export async function toAdvertiserActivityItems(rows: ActivityRow[], orgId: number): Promise<AdvertiserActivityItemDto[]> {
+  const identities = await resolveCustomerIdentities(
+    // Ops actors are never looked up: advertisers only see "Admobi review team".
+    rows.filter((r) => r.actor_type !== "ops_user").map((r) => r.actor_user_id).filter((v): v is string => !!v),
+    { orgId },
+  )
+  return Promise.all(rows.map((row) => toAdvertiserActivityItem(row, identities)))
+}
+
+async function toAdvertiserActivityItem(
+  row: ActivityRow,
+  identities: Awaited<ReturnType<typeof resolveCustomerIdentities>>,
+): Promise<AdvertiserActivityItemDto> {
   let label = baseLabel(row.action, row.entity_type)
   let detail: string | null = null
 
@@ -152,7 +171,7 @@ export async function toAdvertiserActivityItem(row: {
         select: { name: true, status: true },
       })
       if (campaign?.name) {
-        if (row.action === "update" && campaign.status === "in_review") {
+        if (row.action === "update" && campaign.status === "submitted") {
           label = `Campaign "${campaign.name}" submitted`
         } else {
           label = `${baseLabel(row.action, row.entity_type).replace("Campaign", `Campaign "${campaign.name}"`)}`
@@ -165,11 +184,8 @@ export async function toAdvertiserActivityItem(row: {
   if (row.actor_type === "ops_user") {
     actorLabel = "Admobi review team"
   } else if (row.actor_user_id) {
-    const [name, email] = await Promise.all([
-      getCustomerName(row.actor_user_id),
-      getCustomerEmail(row.actor_user_id),
-    ])
-    actorLabel = name ?? email ?? "Teammate"
+    const identity = identities.get(row.actor_user_id)
+    actorLabel = identity?.name ?? identity?.email ?? "Teammate"
   }
 
   return {

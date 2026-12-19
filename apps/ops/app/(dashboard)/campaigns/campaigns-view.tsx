@@ -20,6 +20,7 @@ import { useDebouncedValue } from "@/lib/use-debounced-value"
 import { useRowSelection } from "@/lib/use-row-selection"
 import { useOpsClient } from "@/lib/ops-client"
 import { CAMPAIGNS_PAGE } from "@/lib/entity-pages"
+import { CampaignsBoard, OpsCampaignsModeToggle, useOpsCampaignsMode } from "./campaigns-board"
 
 const STATUS_FILTERS = [
   "submitted",
@@ -162,6 +163,7 @@ export function CampaignsView({
 }) {
   const client = useOpsClient()
   const queryClient = useQueryClient()
+  const [mode, setMode] = useOpsCampaignsMode()
   const [status, setStatus] = useState("")
   const [search, setSearch] = useState("")
   const debouncedSearch = useDebouncedValue(search.trim())
@@ -210,8 +212,23 @@ export function CampaignsView({
 
   return (
     <div className="flex flex-1 flex-col gap-6">
-      <PageHero title={CAMPAIGNS_PAGE.title} description={CAMPAIGNS_PAGE.description} />
+      <PageHero
+        title={CAMPAIGNS_PAGE.title}
+        description={CAMPAIGNS_PAGE.description}
+        actions={<OpsCampaignsModeToggle mode={mode} onChange={setMode} />}
+      />
 
+      {mode === "board" ? (
+        <CampaignsBoard
+          onViewAll={(next) => {
+            setStatus(next)
+            setSearch("")
+            setPage(1)
+            setMode("table")
+          }}
+        />
+      ) : (
+        <>
       <TableToolbar
         search={{
           value: search,
@@ -255,7 +272,7 @@ export function CampaignsView({
         />
       </BulkBar>
 
-      <div className="overflow-hidden rounded-xl border bg-card shadow-none">
+      <div className="overflow-hidden rounded-lg border bg-card shadow-none">
         {data.items.length === 0 ? (
           <div className="py-10 text-center text-muted-foreground">
             {loading ? "Loading…" : "No campaigns found."}
@@ -283,6 +300,8 @@ export function CampaignsView({
           }}
         />
       ) : null}
+        </>
+      )}
     </div>
   )
 }

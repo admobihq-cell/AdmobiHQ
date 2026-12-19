@@ -1,3 +1,4 @@
+import { orgDisplayName } from "@workspace/ops-contracts"
 import type {
   AdmobiMatch,
   PaystackDisputeDto,
@@ -56,7 +57,7 @@ async function paymentsByReference(references: string[]) {
   const payments = references.length
     ? await prisma.payment.findMany({
         where: { reference: { in: references } },
-        select: { reference: true, status: true, org_id: true, org: { select: { name: true } } },
+        select: { reference: true, status: true, org_id: true, org: { select: { name: true, deleted_at: true } } },
       })
     : []
   return new Map(payments.map((p) => [p.reference, p]))
@@ -103,7 +104,7 @@ async function transactions(q: PaystackListQuery): Promise<PaystackPageDto<Payst
       gatewayResponse: str(t.gateway_response),
       match: admobiMatch(status, mine),
       orgId: mine?.org_id ?? null,
-      orgName: mine?.org?.name ?? null,
+      orgName: mine?.org ? orgDisplayName(mine.org) : null,
     }
   })
   return pageOf(rows, meta, q)
@@ -175,7 +176,7 @@ async function refunds(q: PaystackListQuery): Promise<PaystackPageDto<PaystackRe
       createdAt: str(r.createdAt) ?? str(r.created_at),
       recorded: recorded.has(String(r.id)),
       orgId: mine?.org_id ?? null,
-      orgName: mine?.org?.name ?? null,
+      orgName: mine?.org ? orgDisplayName(mine.org) : null,
     }
   })
   return pageOf(rows, meta, q)

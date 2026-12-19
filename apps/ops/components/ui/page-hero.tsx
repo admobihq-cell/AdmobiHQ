@@ -37,7 +37,7 @@ export function PageHero({
     return (
       <section
         className={cn(
-          "relative overflow-hidden rounded-xl border bg-card shadow-none",
+          "relative overflow-hidden rounded-lg border bg-card shadow-none",
           className,
         )}
       >

@@ -1,4 +1,4 @@
-import { Activity, Bell, Compass, Users, UserCircle, type LucideIcon } from "lucide-react"
+import { Activity, Bell, Compass, Database, Users, UserCircle, type LucideIcon } from "lucide-react"
 
 import type { AdvertiserPermission } from "@workspace/ops-contracts"
 
@@ -36,6 +36,12 @@ export const settingsNavItems: SettingsNavItem[] = [
     label: "Notifications",
     icon: Bell,
     description: "Campaign alerts and digests",
+  },
+  {
+    href: "/settings/data",
+    label: "Your data",
+    icon: Database,
+    description: "Download your data and privacy choices",
   },
   {
     href: "/settings/tour",

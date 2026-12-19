@@ -82,7 +82,7 @@ export function CaseThreadClient({ caseId }: { caseId: number }) {
       {loading ? (
         <ChatThreadSkeleton />
       ) : notFound ? (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border p-10 text-center">
+        <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border p-10 text-center">
           <SearchX className="size-5 text-muted-foreground" aria-hidden />
           <p className="text-sm text-muted-foreground">
             This request isn&apos;t available on this device.
@@ -109,7 +109,7 @@ export function CaseThreadClient({ caseId }: { caseId: number }) {
             </div>
           </div>
 
-          <div className="flex flex-col rounded-xl border bg-card p-4">
+          <div className="flex flex-col rounded-lg border bg-card p-4">
             {messages.map((message, index) => {
               const isDriver = message.author_type === "customer"
               const prev = messages[index - 1]
@@ -143,7 +143,7 @@ export function CaseThreadClient({ caseId }: { caseId: number }) {
                   >
                     <div
                       className={cn(
-                        "rounded-2xl px-3.5 py-2 text-sm leading-relaxed shadow-sm",
+                        "rounded-lg px-3.5 py-2 text-sm leading-relaxed shadow-sm",
                         isDriver
                           ? "rounded-br-sm bg-primary text-primary-foreground"
                           : "rounded-bl-sm border bg-muted text-foreground",

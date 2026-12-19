@@ -185,7 +185,7 @@ export function FlightCalendar({
 
       <div
         className={cn(
-          "flight-calendar relative overflow-hidden rounded-xl bg-card p-2 ring-1 ring-foreground/10 md:p-3",
+          "flight-calendar relative overflow-hidden rounded-lg bg-card p-2 ring-1 ring-foreground/10 md:p-3",
           !ready && "min-h-[34rem]",
         )}
       >

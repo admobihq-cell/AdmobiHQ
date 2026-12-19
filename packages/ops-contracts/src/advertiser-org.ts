@@ -185,7 +185,20 @@ export type OpsAdvertiserOrgListItemDto = {
   name: string
   memberCount: number
   campaignCount: number
+  /** Approved and not yet past their end date. */
+  liveCampaignCount: number
   createdAt: string
+  /** Latest campaign or wallet movement; null for an org that has done nothing yet. */
+  lastActivityAt: string | null
+  /** Net wallet ledger balance, KES. */
+  walletBalanceKes: number
+  billingEmail: string | null
+  hasTaxPin: boolean
+  /** Set once the org was deleted (retired); billing details are cleared then, so don't flag them. */
+  deletedAt: string | null
+  ownerName: string | null
+  /** The owner's Clerk profile photo, only when they uploaded one. */
+  ownerImageUrl: string | null
 }
 
 export type OpsAdvertiserOrgCampaignSummaryDto = {

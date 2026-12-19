@@ -132,7 +132,7 @@ const pillLinkClass =
 const pillFrameClass = "rounded-full border-[1.5px] border-foreground/85"
 
 const panelClass =
-  "border-border bg-background animate-in fade-in-0 slide-in-from-top-1 motion-reduce:animate-none absolute left-0 top-full z-50 mt-3 rounded-xl border p-2 shadow-lg duration-150 ease-out"
+  "border-border bg-background animate-in fade-in-0 slide-in-from-top-1 motion-reduce:animate-none absolute left-0 top-full z-50 mt-3 rounded-lg border p-2 shadow-lg duration-150 ease-out"
 
 /** True when the current page lives under this nav item (the "/" overview card never counts). */
 function isInSection(item: NavItem, pathname: string) {

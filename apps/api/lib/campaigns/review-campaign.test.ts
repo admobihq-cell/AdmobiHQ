@@ -6,7 +6,8 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     campaign: {
       findUnique: vi.fn(async () => ({ id: 9, status: "submitted" })),
-      update: vi.fn(async () => ({ id: 9, name: "Launch", org_id: null, status: "approved" })),
+      updateMany: vi.fn(async () => ({ count: 1 })),
+      findUniqueOrThrow: vi.fn(async () => ({ id: 9, name: "Launch", org_id: null, status: "approved" })),
     },
   },
 }))
@@ -32,5 +33,12 @@ describe("reviewCampaign", () => {
     vi.spyOn(console, "error").mockImplementation(() => {})
     await reviewCampaign({ userId: "ops1", email: "a@b.co" } as OpsAccess, 9, { decision: "approved" })
     expect(publishLive).toHaveBeenCalledWith(["ops"], { topic: "campaign", id: 9, actor: "ops1" })
+  })
+
+  it("refuses when the campaign changed underneath (e.g. withdrawn mid-review)", async () => {
+    const { prisma } = await import("@/lib/prisma")
+    vi.mocked(prisma.campaign.updateMany).mockResolvedValueOnce({ count: 0 })
+    const outcome = await reviewCampaign({ userId: "ops1", email: "a@b.co" } as OpsAccess, 9, { decision: "approved" })
+    expect(outcome).toMatchObject({ ok: false, status: 409 })
   })
 })

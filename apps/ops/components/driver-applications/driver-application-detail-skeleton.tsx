@@ -2,7 +2,7 @@ import { Skeleton } from "@workspace/ui/components/skeleton"
 
 function CardShell({ children, flush = true }: { children: React.ReactNode; flush?: boolean }) {
   return (
-    <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
+    <div className="overflow-hidden rounded-lg bg-card ring-1 ring-foreground/10">
       <div className="px-4 py-4">
         <Skeleton className="h-4 w-24" />
       </div>
@@ -39,7 +39,7 @@ export function DriverApplicationDetailSkeleton() {
         <Skeleton className="h-5 w-20 rounded-4xl" />
       </div>
 
-      <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+      <div className="rounded-lg bg-card p-4 ring-1 ring-foreground/10">
         <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="flex items-start gap-3">

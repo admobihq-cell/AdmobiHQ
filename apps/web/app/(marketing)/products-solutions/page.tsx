@@ -340,7 +340,7 @@ export default function ProductsSolutionsPage() {
             </div>
 
             <div className="lg:col-span-7 lg:pt-3">
-              <figure className="overflow-hidden rounded-2xl border border-border bg-card shadow-[0_28px_60px_-34px_oklch(0.26_0.024_262/0.4)] lg:sticky lg:top-24">
+              <figure className="overflow-hidden rounded-lg border border-border bg-card shadow-[0_28px_60px_-34px_oklch(0.26_0.024_262/0.4)] lg:sticky lg:top-24">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-b border-border px-5 py-4 sm:px-7">
                   <p className="font-semibold text-foreground">Your campaign, Westlands</p>
                   <p className="text-sm text-muted-foreground">Proof of play, today</p>
@@ -410,7 +410,7 @@ export default function ProductsSolutionsPage() {
             </div>
 
             <figure className="lg:order-1 lg:col-span-7">
-              <div className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+              <div className="rounded-lg border border-border bg-card p-5 sm:p-6">
                 <p className="font-semibold text-foreground">Example brief</p>
                 <dl className="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
                   {[
@@ -487,7 +487,7 @@ export default function ProductsSolutionsPage() {
 
       <section className="pb-16 sm:pb-24">
         <Container>
-          <div className="rounded-3xl bg-primary px-6 py-12 text-primary-foreground sm:px-12 sm:py-16">
+          <div className="rounded-lg bg-primary px-6 py-12 text-primary-foreground sm:px-12 sm:py-16">
             <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
               <div className="max-w-xl">
                 <h2 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">

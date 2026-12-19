@@ -72,8 +72,8 @@ export function AnnouncementPreview({
         ) : null}
       </div>
 
-      <div className="rounded-2xl bg-muted/70 p-3">
-        <div className="overflow-hidden rounded-xl bg-background shadow-[0_1px_2px_oklch(0_0_0/0.06),0_4px_12px_-4px_oklch(0_0_0/0.08)]">
+      <div className="rounded-lg bg-muted/70 p-3">
+        <div className="overflow-hidden rounded-lg bg-background shadow-[0_1px_2px_oklch(0_0_0/0.06),0_4px_12px_-4px_oklch(0_0_0/0.08)]">
           <div className="flex gap-2.5 p-3">
             {/* eslint-disable-next-line @next/next/no-img-element -- static brand mark */}
             <img src="/brand/logo-mark.png" alt="" className="size-8 shrink-0 rounded-lg border object-contain p-1" />

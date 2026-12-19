@@ -20,6 +20,7 @@ export function DashboardCard({
   children,
   className,
   contentClassName,
+  tourId,
 }: {
   title: React.ReactNode
   description: React.ReactNode
@@ -28,9 +29,11 @@ export function DashboardCard({
   children: React.ReactNode
   className?: string
   contentClassName?: string
+  /** Anchor for a product-tour step (`data-tour-id`). */
+  tourId?: string
 }) {
   return (
-    <Card className={cn("shadow-xs transition-shadow duration-200 hover:shadow-sm", className)}>
+    <Card data-tour-id={tourId} className={cn("shadow-xs transition-shadow duration-200 hover:shadow-sm", className)}>
       <CardHeader>
         <CardTitle>{title}</CardTitle>
         <CardDescription>{description}</CardDescription>

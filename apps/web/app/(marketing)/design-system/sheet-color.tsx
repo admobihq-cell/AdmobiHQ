@@ -43,7 +43,7 @@ const CHART: ColorToken[] = [
 
 function Swatch({ token, tall = true }: { token: ColorToken; tall?: boolean }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-border">
+    <div className="overflow-hidden rounded-lg border border-border">
       <div
         className={tall ? "flex h-20 items-end p-3" : "flex h-10 items-center p-3"}
         style={{ background: `var(${token.var})` }}

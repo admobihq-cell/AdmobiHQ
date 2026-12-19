@@ -1,8 +1,9 @@
 "use client"
 
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { useUser } from "@clerk/nextjs"
+import { useCallback } from "react"
 
 import { Logo } from "@workspace/ui/brand/logo"
 import {
@@ -29,9 +30,9 @@ import {
 } from "@workspace/ui/components/sidebar"
 import { Separator } from "@workspace/ui/components/separator"
 import { ThemeToggle } from "@workspace/ui/components/theme-toggle"
-import { TourProvider } from "@workspace/ui/components/tour-provider"
+import { navMatch, TourProvider } from "@workspace/ui/components/tour-provider"
 
-import { navItemForPath, visibleNavItems } from "@/lib/navigation"
+import { driverNavItems, navItemForPath, visibleNavItems } from "@/lib/navigation"
 import { driverTourChapters } from "@/lib/tour-chapters"
 import { BottomTabs } from "@/components/shell/bottom-tabs"
 import { NavUser } from "@/components/shell/nav-user"
@@ -77,12 +78,26 @@ export function AppShell({
   const currentNavHref = navItemForPath(pathname).href
   const navItems = visibleNavItems(new Set(enabledFlags))
   const { user } = useUser()
+  const router = useRouter()
+  const canOpenPage = useCallback(
+    (href: string) => {
+      const flag = navMatch(driverNavItems, href)?.flag
+      return !flag || enabledFlags.includes(flag)
+    },
+    [enabledFlags],
+  )
 
   return (
     <TourProvider
       app="driver"
-      userId={user?.id ?? null}
+      account={user ?? null}
+      navigate={router.push}
+      canOpen={canOpenPage}
       chapters={driverTourChapters}
+      // The tour walks the gated pages, which only show real content once the
+      // driver is approved. And it starts from the dashboard only, so it never
+      // pulls a driver off a page they opened directly, like SOS.
+      autoStartReady={profileStatus === "approved" && pathname === "/"}
     >
       <SidebarProvider className="print:[&_[data-slot=sidebar]]:hidden">
         <Sidebar variant="inset" collapsible="icon">
