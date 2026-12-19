@@ -121,6 +121,10 @@ Prisma config must live at **`apps/web/prisma.config.ts`** (not `prisma/prisma.c
 
 Open `/admin` to sign in, `/help` to preview public pages.
 
+### CMS user roles
+
+`Users` (`apps/web/collections/Users.ts`) has a `role` of **admin** or **editor**. Only admins can create or delete CMS users and change anyone's role. Editors edit content and their own account only. The first account on an empty CMS is made an admin automatically, and migration `20261219_120000_users_role` made every account that existed before it an admin, so review the list in `/admin/collections/users` and demote anyone who doesn't need user management. CMS accounts are separate from Clerk: offboarding someone in Clerk doesn't remove their CMS login, so delete it here too.
+
 If you need Turbopack for unrelated work, `npm run dev:turbo -w web` may work after `serverExternalPackages` in `next.config.mjs`, but Webpack dev is the supported path with Payload.
 
 ## Production rollout

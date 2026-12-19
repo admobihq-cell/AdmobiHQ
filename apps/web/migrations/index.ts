@@ -3,6 +3,7 @@ import * as migration_20260601_170426 from './20260601_170426';
 import * as migration_20261003_120000_help_category_kind from './20261003_120000_help_category_kind';
 import * as migration_20261005_120000_users_reset_password_requested_at from './20261005_120000_users_reset_password_requested_at';
 import * as migration_20261005_130000_media_object_key from './20261005_130000_media_object_key';
+import * as migration_20261219_120000_users_role from './20261219_120000_users_role';
 
 export const migrations = [
   {
@@ -29,5 +30,10 @@ export const migrations = [
     up: migration_20261005_130000_media_object_key.up,
     down: migration_20261005_130000_media_object_key.down,
     name: '20261005_130000_media_object_key',
+  },
+  {
+    up: migration_20261219_120000_users_role.up,
+    down: migration_20261219_120000_users_role.down,
+    name: '20261219_120000_users_role',
   },
 ];
