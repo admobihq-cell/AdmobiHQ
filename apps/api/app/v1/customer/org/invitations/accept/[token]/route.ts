@@ -45,7 +45,11 @@ async function invitationRoleName(roleId: number | null): Promise<string | null>
 }
 
 function invitationGateError(invitation: Awaited<ReturnType<typeof loadInvitation>>) {
-  if (!invitation || invitation.revoked_at) return jsonError("Invitation not found", 404)
+  if (!invitation || invitation.revoked_at) {
+    // A run of these is someone guessing invitation tokens (#202).
+    console.warn("[authz] invitation token not found")
+    return jsonError("Invitation not found", 404)
+  }
   if (invitation.accepted_at) return jsonError("Invitation already accepted", 409)
   if (invitation.declined_at) return jsonError("Invitation was declined", 409)
   if (invitation.expires_at.getTime() <= Date.now()) {

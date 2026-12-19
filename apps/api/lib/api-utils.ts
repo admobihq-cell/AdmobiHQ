@@ -26,12 +26,14 @@ export function jsonError(message: string, status: number, issues?: unknown) {
   return NextResponse.json({ error: message, issues }, { status })
 }
 
-/** 403s are worth a log line: an authenticated caller asking for something
- * their role does not allow is the signal for probing or a broken role. 401s
- * are not logged — expired tokens produce them constantly. Vercel attaches
- * the request path to each log line, so the route needs no extra plumbing. */
+/** Denied requests get a log line with a fixed tag so a log alert can watch
+ * for spikes (#202): 403 is a caller asking for what their role doesn't allow,
+ * 401 a missing or bad token. Expired tokens make a steady trickle of 401s,
+ * so alert on a spike, not on any 401. Vercel attaches the request path and
+ * client IP to each log line, so the route needs no extra plumbing. */
 function logDenied(response: Response): Response {
   if (response.status === 403) console.warn("[authz] 403 forbidden")
+  if (response.status === 401) console.warn("[authz] 401 unauthenticated")
   return response
 }
 
@@ -46,7 +48,7 @@ export async function requireOpsAccess(): Promise<
     return { access }
   } catch (e) {
     if (e instanceof Response) return { error: logDenied(e) as NextResponse }
-    return { error: jsonError("Unauthorized", 401) }
+    return { error: logDenied(jsonError("Unauthorized", 401)) as NextResponse }
   }
 }
 
@@ -60,7 +62,7 @@ export async function requireOpsAdminAccess(): Promise<
     return { access }
   } catch (e) {
     if (e instanceof Response) return { error: logDenied(e) as NextResponse }
-    return { error: jsonError("Unauthorized", 401) }
+    return { error: logDenied(jsonError("Unauthorized", 401)) as NextResponse }
   }
 }
 
@@ -76,7 +78,7 @@ export async function requireOpsPermissionAccess(
     return { access }
   } catch (e) {
     if (e instanceof Response) return { error: logDenied(e) as NextResponse }
-    return { error: jsonError("Unauthorized", 401) }
+    return { error: logDenied(jsonError("Unauthorized", 401)) as NextResponse }
   }
 }
 
@@ -91,7 +93,7 @@ export async function requireDriverAccess(): Promise<
     return { access }
   } catch (e) {
     if (e instanceof Response) return { error: logDenied(e) as NextResponse }
-    return { error: jsonError("Unauthorized", 401) }
+    return { error: logDenied(jsonError("Unauthorized", 401)) as NextResponse }
   }
 }
 
@@ -106,7 +108,7 @@ export async function requireCustomerAccess(): Promise<
     return { access }
   } catch (e) {
     if (e instanceof Response) return { error: logDenied(e) as NextResponse }
-    return { error: jsonError("Unauthorized", 401) }
+    return { error: logDenied(jsonError("Unauthorized", 401)) as NextResponse }
   }
 }
 
@@ -124,7 +126,7 @@ export async function requireCustomerPermissionAccess(
     return { access }
   } catch (e) {
     if (e instanceof Response) return { error: logDenied(e) as NextResponse }
-    return { error: jsonError("Unauthorized", 401) }
+    return { error: logDenied(jsonError("Unauthorized", 401)) as NextResponse }
   }
 }
 
@@ -138,7 +140,7 @@ export async function requireCustomerIdentityAccess(): Promise<
     return { access }
   } catch (e) {
     if (e instanceof Response) return { error: logDenied(e) as NextResponse }
-    return { error: jsonError("Unauthorized", 401) }
+    return { error: logDenied(jsonError("Unauthorized", 401)) as NextResponse }
   }
 }
 

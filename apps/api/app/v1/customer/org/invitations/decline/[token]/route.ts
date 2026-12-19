@@ -34,7 +34,11 @@ export async function POST(req: Request, { params }: Params) {
   const invitation = await prisma.advertiserInvitation.findUnique({
     where: { token_hash: hashAdvertiserInviteToken(rawToken) },
   })
-  if (!invitation || invitation.revoked_at) return jsonError("Invitation not found", 404)
+  if (!invitation || invitation.revoked_at) {
+    // A run of these is someone guessing invitation tokens (#202).
+    console.warn("[authz] invitation token not found")
+    return jsonError("Invitation not found", 404)
+  }
   if (invitation.accepted_at) return jsonError("Invitation already accepted", 409)
   if (invitation.declined_at) return NextResponse.json({ success: true })
 

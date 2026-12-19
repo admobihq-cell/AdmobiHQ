@@ -71,6 +71,7 @@ export async function checkRateLimit(
   }
   if (success) return null
 
+  console.warn(`[authz] 429 rate-limited ${bucket}`)
   return jsonError("Too many requests — please try again shortly.", 429)
 }
 

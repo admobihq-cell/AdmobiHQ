@@ -163,7 +163,7 @@ Every app sends, via `headers()` in its `next.config.mjs`:
 ## 11. Logging, audit & monitoring
 
 - **Audit trail.** Every mutation — ops, advertiser, driver and public form submissions — writes an `audit_events` row with actor, app, entity, action and org ([lib/audit.ts](../../apps/api/lib/audit.ts)). Audit writes never throw, so logging can't break a request. Ops reads it under Activity; advertisers see an allowlisted slice.
-- **Authorization denials.** Every `403` from the shared guards logs `[authz] 403 forbidden`; Vercel attaches the request path, so log drains and alerts can key on it.
+- **Authorization denials.** The shared guards log `[authz] 403 forbidden` and `[authz] 401 unauthenticated`, `checkRateLimit` logs `[authz] 429 rate-limited <bucket>`, and the advertiser invitation accept/decline routes log `[authz] invitation token not found`. Vercel attaches the request path and IP, so a log alert can key on `[authz]`. Expired tokens make a steady trickle of 401s, so alert on spikes, not single lines.
 - **Errors** go to Sentry for every app (server, edge, browser, React Native), with `sendDefaultPii` off. Marketing session replays (2%) mask text by default.
 - **Ops alerts.** New leads, support cases and SOS incidents push to ops staff devices and email the admin inbox.
 

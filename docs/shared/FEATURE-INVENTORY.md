@@ -256,7 +256,7 @@ A daily cron (`apps/api/vercel.json`, `0 3 * * *`) hits `/v1/push-receipts/check
 
 ### Sentry — error tracking + performance monitoring
 
-Shared via `packages/sentry-config` (`@sentry/nextjs` for web, api, ops, customer-web, driver-web; `@sentry/react-native` for all three Expo apps — the current native SDK, not the deprecated `sentry-expo`). Authorization failures log `[authz] 403 forbidden` from the guard wrappers.
+Shared via `packages/sentry-config` (`@sentry/nextjs` for web, api, ops, customer-web, driver-web; `@sentry/react-native` for all three Expo apps — the current native SDK, not the deprecated `sentry-expo`). Authorization failures log `[authz] 403 forbidden` / `[authz] 401 unauthenticated` from the guard wrappers, plus `[authz] 429 rate-limited` and `[authz] invitation token not found`.
 
 ### Paystack — integrated
 
@@ -464,7 +464,7 @@ Distinct from §2 (which catalogs *third-party services*), this section catalogs
 | **Stale-deploy recovery** | customer-web reloads once per tab when a deploy rotates the chunks an open tab references | `apps/customer-web/lib/stale-deploy-reload.ts` — see [APP.md](../customer/APP.md) |
 | **Health checks** | Liveness endpoint per backend surface, used in deploy smoke tests | `apps/api/app/v1/health/route.ts`, `/api/health` on customer-web/driver-web |
 | **Scheduled jobs** | One production cron (Vercel Cron, daily) reconciling push delivery receipts | `apps/api/vercel.json` |
-| **Observability** | Sentry on all 8 apps via one shared config package; `[authz] 403` logging from guard wrappers | `packages/sentry-config/` |
+| **Observability** | Sentry on all 8 apps via one shared config package; `[authz]` 401/403/429 logging from guard wrappers and the rate limiter | `packages/sentry-config/` |
 | **Centralized secrets management** | Infisical, 3 environments (dev/staging/prod) × 8 apps, pulled to `.env.local` per app | `docs/shared/DEPLOYMENT.md` §Infisical environments |
 | **CI gating + supply chain** | Every PR runs install → `prisma generate` → typecheck → lint → build → unit tests → Playwright e2e; third-party actions SHA-pinned; Dependabot | `.github/workflows/pr.yml`, `.github/workflows/master.yml` |
 | **Schema discipline** | One Neon instance split into `public` / `cms` / `n8n` schemas | `docs/shared/DATA-LAYER.md` |
