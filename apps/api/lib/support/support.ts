@@ -265,6 +265,7 @@ export async function mintIdentityTokenIfAbsent(
   email: string,
   deviceId: string | null,
 ): Promise<string | null> {
+  email = email.trim().toLowerCase()
   const existing = await prisma.supportIdentity.findUnique({
     where: { contact_email: email },
   })
@@ -282,11 +283,13 @@ export async function mintIdentityTokenIfAbsent(
 }
 
 export async function verifyIdentityToken(email: string, token: string): Promise<boolean> {
-  const identity = await prisma.supportIdentity.findUnique({
-    where: { contact_email: email },
+  // New identities are minted lowercased (#169); rows minted before that keep
+  // the case the person typed, so check both spellings against the token hash.
+  const hash = hashAccessToken(token)
+  const identities = await prisma.supportIdentity.findMany({
+    where: { contact_email: { in: [...new Set([email, email.trim().toLowerCase()])] } },
   })
-  if (!identity) return false
-  return timingSafeEqual(identity.access_token_hash, hashAccessToken(token))
+  return identities.some((identity) => timingSafeEqual(identity.access_token_hash, hash))
 }
 
 const toRelated = (c: SupportCase) =>

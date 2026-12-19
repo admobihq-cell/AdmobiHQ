@@ -18,7 +18,7 @@ What protects the platform, layer by layer, and where each control lives in the 
 
 - **One backend boundary.** All business data flows through `apps/api`. The frontends (`ops`, `customer-web`, `driver-web`, three Expo apps) are UI only; their middleware redirects signed-out users for UX, but **the API is authoritative** for every read and write.
 - **Four actor types**, each with its own identity source: ops staff, advertisers (customers), drivers, and anonymous public visitors. CMS editors are a fifth, separate identity (Payload users).
-- **Default deny.** A route with no guard is public. Every public route lives under `/v1/public/*` or `/v1/health` and is rate-limited; everything else under `/v1/*` calls a `require*Access()` guard as its first statement.
+- **Default deny.** A route with no guard is public. Every public route lives under `/v1/public/*` or `/v1/health` and is rate-limited; everything else under `/v1/*` calls a `require*Access()` guard as its first statement. A static test enforces this across every route handler — [lib/security/route-guard-coverage.test.ts](../../apps/api/lib/security/route-guard-coverage.test.ts); a new auth wrapper or a route authenticated by something other than a Clerk guard (HMAC, cron secret, single-use token) must be registered there.
 
 ---
 
@@ -96,7 +96,7 @@ Uploads are validated server-side for MIME type against a fixed allowlist and ma
 ## 6. Input handling
 
 - **Every request body is parsed with Zod** (`parseJsonBody`, shared schemas in [packages/ops-contracts](../../packages/ops-contracts/src/schemas.ts)). Schemas are explicit field lists, so a body cannot mass-assign `status`, `org_id` or ownership fields.
-- **No raw SQL in the API.** All queries go through Prisma; sortable columns are allowlisted before reaching `orderBy`.
+- **Raw SQL is parameterized and tenant-scoped.** Most queries go through Prisma's query builder; the analytics, billing and payments ledgers use `$queryRaw`/`$executeRaw` **tagged templates**, where every interpolated value (`${orgId}`, filters, `LIMIT`) is bound as a parameter, not concatenated — so values can't inject. The only `Prisma.raw` fragments are the ledger sort order, chosen from a fixed `SORTS` allowlist the route validates against `TRANSACTION_SORTS` before use ([finance-queries.ts](../../apps/api/lib/analytics/finance-queries.ts)), and `GROUP BY`/alias indices built from loop counters. Every raw query's `org_id`/`campaign` filter comes from the verified token (`listTransactions(orgId, …)`, `getReport*(scope)`), never from a request parameter. Sortable columns elsewhere are allowlisted before reaching `orderBy`.
 - **Output encoding.** React escapes all rendered text; React 19 blocks `javascript:` URLs; email templates are React Email components. JSON-LD blocks escape `<` so CMS text can't close the `<script>` tag ([components/seo/json-ld.tsx](../../apps/web/components/seo/json-ld.tsx)).
 - **Redirects.** Post-sign-in `?redirect_url=` values pass through `safeRedirectPath()` ([packages/ops-contracts/src/safe-redirect.ts](../../packages/ops-contracts/src/safe-redirect.ts)), which only allows same-origin paths — `//host`, `/\host` and control characters fall back to `/`.
 

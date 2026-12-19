@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto"
 
+import { disputePrefix } from "@/lib/payments/disputes"
 import { availableKes, lockOrg } from "@/lib/payments/funding"
 import { alertOpsFinance, notifyRefundUpdate } from "@/lib/payments/money-notify"
 import { createRefund, fromSubunit, listRefunds, PaystackError, verifyTransaction, type PaystackRefund } from "@/lib/payments/paystack"
@@ -228,6 +229,12 @@ export async function applyPaystackRefunds(payment: PaymentForSync, items: Payst
         })
         if (unmatched > 0) {
           console.warn(`[refunds] not importing Paystack refund ${item.id}: ${payment.reference} has an unmatched refund of ours`)
+          return null
+        }
+        // A chargeback on this payment already took the disputed amount off the balance, and an
+        // accepted dispute is paid back to the payer as a refund. Importing it would debit twice.
+        if (await tx.walletTransaction.findFirst({ where: { reference: { startsWith: disputePrefix(payment.reference) } } })) {
+          console.warn(`[refunds] not importing Paystack refund ${item.id}: ${payment.reference} has a chargeback already debited`)
           return null
         }
         const ledger = await tx.walletTransaction.create({

@@ -247,6 +247,7 @@ const NOTES: Record<string, string> = {
   "/v1/customer/support-links": "Records a support request can be tagged with",
   "/v1/customer/org/deletion-status": "Whether the caller can delete their account, and what blocks deleting the org",
   "/v1/customer/privacy/export": "Download your personal data as a PDF (identity re-check)",
+  "/v1/customer/privacy/exports": "When you downloaded your personal data, and what was in it",
   "/v1/customer/privacy/account": "Delete your own account (identity re-check)",
   "/v1/customer/notifications": "Notification inbox",
   "/v1/customer/notifications/[id]": "Mark one notification read or unread",
@@ -278,6 +279,7 @@ const NOTES: Record<string, string> = {
   "/v1/driver/mobile-announcements": "Announcement inbox on mobile",
   "/v1/driver/mobile-announcements/read": "Mark all announcements read",
   "/v1/driver/privacy/export": "Download your personal data as a PDF (identity re-check)",
+  "/v1/driver/privacy/exports": "When you downloaded your personal data, and what was in it",
   "/v1/driver/privacy/account": "Delete your driver account (identity re-check)",
 
   // System

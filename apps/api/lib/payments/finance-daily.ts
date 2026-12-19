@@ -1,3 +1,4 @@
+import { reconcileDisputes } from "@/lib/payments/disputes"
 import { unspentBudgetKes } from "@/lib/payments/funding"
 import { alertOpsFinance, notifyCreditReleased } from "@/lib/payments/money-notify"
 import { nairobiYesterday, writeDailySpend } from "@/lib/payments/daily-spend"
@@ -91,6 +92,11 @@ export async function runFinanceDaily(today: Date = new Date()) {
     console.error("[finance-daily] refund reconcile failed:", error)
     return { imported: 0 }
   })
+  // Chargebacks whose webhook never arrived (Paystack stops retrying after 72 h).
+  const disputes = await reconcileDisputes().catch((error) => {
+    console.error("[finance-daily] dispute reconcile failed:", error)
+    return { applied: 0 }
+  })
   const digest = await sendFinanceDigest()
-  return { payments, spend, credit, transfers, refunds, digest }
+  return { payments, spend, credit, transfers, refunds, disputes, digest }
 }

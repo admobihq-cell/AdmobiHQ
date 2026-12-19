@@ -223,6 +223,20 @@ const SORTS = {
 export type TransactionSort = keyof typeof SORTS
 export const TRANSACTION_SORTS = Object.keys(SORTS) as TransactionSort[]
 
+/**
+ * The ORDER BY fragment for a requested sort. Defense in depth for the raw-SQL
+ * interpolation below: this returns one of the four fixed SORT values and
+ * nothing else — an unknown, missing, or prototype key (`__proto__`,
+ * `toString`) falls back to the default instead of reaching `Prisma.raw`. The
+ * route already rejects bad sorts with a 400; this guarantees safety even if a
+ * future caller forgets to. `.includes` over own-keys only, never `in`.
+ */
+export function resolveTransactionSortSql(sort: string | undefined): string {
+  return sort && (TRANSACTION_SORTS as string[]).includes(sort)
+    ? SORTS[sort as TransactionSort]
+    : SORTS.date_desc
+}
+
 export type TransactionQuery = {
   range?: { start: string; end: string }
   kind?: WalletTransactionKind
@@ -279,7 +293,7 @@ export async function listTransactions(
       WHERE t.org_id = ${orgId}
     ), filtered AS (SELECT * FROM ledger WHERE ${where})`
 
-  const order = Prisma.raw(SORTS[query.sort ?? "date_desc"])
+  const order = Prisma.raw(resolveTransactionSortSql(query.sort))
   const paging = options.all ? Prisma.empty : Prisma.sql`LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`
 
   const [rows, [summary]] = await Promise.all([

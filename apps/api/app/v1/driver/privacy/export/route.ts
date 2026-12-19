@@ -50,10 +50,12 @@ export async function GET(req: Request) {
         app: "api",
         actor_type: "driver_user",
         actor_user_id: userId,
+        actor_email: user.primaryEmailAddress?.emailAddress ?? null,
         action: "export",
         entity_type: "driver_profile",
         entity_id: userId,
         summary: `Downloaded their personal data (${titles.join(", ")})`,
+        metadata: { sections: titles },
       }),
       notifyPrivacyActivity({ kind: "export", email: user.primaryEmailAddress?.emailAddress, name: user.firstName, sections: titles }),
     ])

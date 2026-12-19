@@ -71,6 +71,7 @@ export async function GET(req: Request) {
         entity_type: "advertiser_member",
         entity_id: userId,
         summary: `Downloaded their personal data (${titles.join(", ")})`,
+        metadata: { sections: titles },
       }),
       notifyPrivacyActivity({ kind: "export", email: user.primaryEmailAddress?.emailAddress, name: user.firstName, sections: titles }),
     ])

@@ -235,6 +235,17 @@ export const DRIVER_EXPORT_SECTIONS = [
 ] as const
 export type DriverExportSection = (typeof DRIVER_EXPORT_SECTIONS)[number]
 
+/** One past personal-data download, newest first in `GET /v1/{customer,driver}/privacy/exports`. */
+export type DataExportHistoryItem = {
+  id: number
+  /** ISO timestamp of the download. */
+  at: string
+  /** Email of the account that downloaded it; null on early rows that didn't record one. */
+  by: string | null
+  /** Section titles that went into the PDF. */
+  sections: string[]
+}
+
 export type ExportSectionInfo = {
   label: string
   description: string

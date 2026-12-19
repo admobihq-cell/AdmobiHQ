@@ -1,4 +1,5 @@
 import type {
+  DataExportHistoryItem,
   DriverDocumentDto,
   DriverDocumentType,
   DriverProfileDto,
@@ -49,6 +50,12 @@ export async function fetchPayoutBanks(getToken: GetToken): Promise<{ name: stri
 /** The signed-in driver's own payouts and totals. */
 export async function fetchDriverPayouts(getToken: GetToken): Promise<DriverPayoutsDto> {
   const res = await authedFetch(getToken, "/v1/driver/payouts")
+  return res.json()
+}
+
+/** The signed-in driver's own past data downloads, newest first. */
+export async function fetchDataExportHistory(getToken: GetToken): Promise<DataExportHistoryItem[]> {
+  const res = await authedFetch(getToken, "/v1/driver/privacy/exports")
   return res.json()
 }
 
