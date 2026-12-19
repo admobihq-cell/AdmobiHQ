@@ -29,6 +29,7 @@
     "@vercel/functions": "^3.12.1",
     "@workspace/email": "*",
     "@workspace/ops-contracts": "*",
+    "@workspace/ops-queries": "*",
     "@workspace/sentry-config": "^0.0.0",
     "antd": "^6.7.4",
     "cloudinary": "^2.11.0",

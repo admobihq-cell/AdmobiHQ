@@ -3,7 +3,7 @@
  * which imports the database pool and must never end up in a browser bundle.
  */
 
-import { FORMER_LABEL } from "@workspace/ops-contracts"
+import { FORMER_LABEL } from "./former"
 
 /** "Former advertiser" and "No campaign" keep a ledger row visible when its owner is gone. */
 export const DELETED_ORG = FORMER_LABEL.advertiser
