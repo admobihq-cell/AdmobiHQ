@@ -96,6 +96,7 @@ App Router. Marketing pages live in a route group that **is** the marketing shel
   - `/start-campaign` — campaign brief form. Like the partner-fleet and driver forms, its dropdowns use `FormSelect` (`components/forms/form-select.tsx`, the `@workspace/ui` `Select` wired to react-hook-form), not a native `<select>`, whose OS-drawn option list was unreadable in dark mode
   - `/pricing` — pricing + campaign cost simulators (taxi-top and bike). **Get this confirmed** (`components/pricing/confirm-estimate.tsx`) links to `/start-campaign` with the estimate in the query string (`lib/estimate-handoff.ts`): the form preselects the format, maps days to a duration and the total to a budget band, and puts a one-line breakdown in the brief, so the lead reaching ops carries the quote. A secondary link sends the same breakdown to the Admobi WhatsApp number
   - `/blog`, `/blog/[slug]` — blog (Payload CMS, ISR)
+  - `/case-studies`, `/case-studies/[slug]` — case studies (Payload CMS, ISR). Linked from the header and footer only once a story is published; see [CASE-STUDIES.md](./CASE-STUDIES.md)
   - `/help`, `/help/[slug]`, `/help/contact` — help center (Payload CMS, ISR)
   - `/privacy`, `/terms` — legal
   - `/design-system` — internal token/component reference (noindex)
@@ -104,7 +105,7 @@ App Router. Marketing pages live in a route group that **is** the marketing shel
   - `/admin` — content admin UI
   - `/api/*` — Payload REST handlers only (CMS content)
 
-Help and blog content are defined in [`apps/web/collections/`](../../apps/web/collections) and fetched via [`lib/payload/`](../../apps/web/lib/payload). **Prisma** owns leads, drivers, and fleet data; **Payload** is CMS-only. Business form POST handlers live in [`apps/api`](../../apps/api) — see [API.md](../api/API.md) and [DATA-LAYER.md](./DATA-LAYER.md).
+Help, blog and case study content are defined in [`apps/web/collections/`](../../apps/web/collections) and fetched via [`lib/payload/`](../../apps/web/lib/payload). **Prisma** owns leads, drivers, and fleet data; **Payload** is CMS-only. Business form POST handlers live in [`apps/api`](../../apps/api) — see [API.md](../api/API.md) and [DATA-LAYER.md](./DATA-LAYER.md).
 
 Every page is either fully static (SSR/SSG) or a client component for forms. Help, blog, and the marketing layout use ISR (`export const revalidate = 86400` — a numeric literal; Next.js cannot statically analyze an imported constant). Cache TTLs in query helpers use `MARKETING_REVALIDATE_SECONDS` in [`lib/seo/isr.ts`](../../apps/web/lib/seo/isr.ts). CMS publish hooks call `revalidateTag` / `revalidatePath` so live pages update without waiting for the 24h fallback. Form API routes are server-rendered on demand.
 
