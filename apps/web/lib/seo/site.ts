@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 export const SITE_URL = "https://admobihq.com"
 export const SITE_NAME = "Admobi"
 export const BLOG_PATH = "/blog"
+export const CASE_STUDIES_PATH = "/case-studies"
 export const DEFAULT_OG_IMAGE_PATH = "/opengraph-image"
 /** Absolute URL for og:image and twitter:image crawlers. */
 export const DEFAULT_OG_IMAGE = `${SITE_URL}${DEFAULT_OG_IMAGE_PATH}`
@@ -73,6 +74,21 @@ export function blogPageMetadata({
     openGraph: {
       ...base.openGraph,
       siteName: `${SITE_NAME} Blog`,
+      type: slug ? "article" : "website",
+    },
+  }
+}
+
+/** Case studies route metadata: the index, or one story when `slug` is given. */
+export function caseStudiesPageMetadata({ title, description, slug }: BlogPageMetadataInput): Metadata {
+  const path = slug ? `${CASE_STUDIES_PATH}/${slug}` : CASE_STUDIES_PATH
+  const base = pageMetadata({ title, description, path })
+
+  return {
+    ...base,
+    openGraph: {
+      ...base.openGraph,
+      siteName: `${SITE_NAME} Case studies`,
       type: slug ? "article" : "website",
     },
   }
