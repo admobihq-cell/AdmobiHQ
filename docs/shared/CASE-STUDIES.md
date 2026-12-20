@@ -38,4 +38,5 @@ Copy them from the client's **proof-of-play report**, the PDF they download from
 
 - Collection: `apps/web/collections/CaseStudies.ts`. Display and validation rules: `apps/web/lib/case-studies/display.ts` (tested).
 - Pages: `apps/web/app/(marketing)/case-studies/`. Queries: `lib/payload/case-study-queries.ts`. Publishing revalidates the pages and the layout (`lib/payload/revalidate-case-studies.ts`).
+- Sample stories for local testing: `npm run seed:case-studies:dev` (from `apps/web`) adds four made-up stories (named, anonymous, delivery bike, long-text stress test) with `dev-sample-` slugs; `-- --remove` deletes them. The script refuses to run against the production database (the host in `.env.production.local`, pooled or direct) or in a production environment (`lib/dev-only-database.ts`, tested). Seeding from the script doesn't refresh an already-running dev server; restart it.
 - Schema: migration `apps/web/migrations/20261220_120000_case_studies.ts`. Payload runs with `push: false`, so run `npm run payload:migrate:prod` (from `apps/web`) **before** deploying code that uses the collection.
