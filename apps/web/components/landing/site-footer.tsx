@@ -2,7 +2,7 @@ import Link from "next/link"
 
 import { LastUpdated } from "@/components/seo/last-updated"
 
-import { BLOG_PATH } from "@/lib/seo/site"
+import { BLOG_PATH, CASE_STUDIES_PATH } from "@/lib/seo/site"
 
 import { Container } from "./container"
 import { FooterVideo } from "./footer-video"
@@ -69,8 +69,16 @@ function FooterHeading({ children }: { children: string }) {
   )
 }
 
-export function SiteFooter() {
+export function SiteFooter({ showCaseStudies = false }: { showCaseStudies?: boolean }) {
   const year = new Date().getFullYear()
+  // Case studies leads Resources, but only once a story is published.
+  const visibleColumns = showCaseStudies
+    ? columns.map((column) =>
+        column.id === "resources"
+          ? { ...column, links: [{ href: CASE_STUDIES_PATH, label: "Case studies" }, ...column.links] }
+          : column,
+      )
+    : columns
 
   return (
     // Page-coloured band: insets the footer on three sides, and -mt-px paints over the last
@@ -102,7 +110,7 @@ export function SiteFooter() {
             </div>
 
             <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:gap-x-8 sm:gap-y-10 md:grid-cols-3 md:gap-8 xl:grid-cols-5">
-              {columns.map(({ id, heading, links }) => (
+              {visibleColumns.map(({ id, heading, links }) => (
                 <nav key={id} aria-label={heading} className="min-w-0 space-y-4">
                   <FooterHeading>{heading}</FooterHeading>
                   <ul className="flex flex-col gap-2">

@@ -12,6 +12,7 @@ import { JsonLd } from "@/components/seo/json-ld"
 import { ThemeProvider } from "@/components/theme-provider"
 import { isPayloadConfigured } from "@/lib/payload/help-queries"
 import { getCachedRecentBlogPosts } from "@/lib/payload/blog-queries"
+import { getCachedHasCaseStudies } from "@/lib/payload/case-study-queries"
 import { websiteJsonLd } from "@/lib/seo/schema"
 import {
   DEFAULT_OG_IMAGE,
@@ -102,6 +103,13 @@ export default async function MarketingLayout({
         return []
       })
     : []
+  const showCaseStudies = isPayloadConfigured()
+    ? await getCachedHasCaseStudies().catch((error) => {
+        console.error("[site-header] Failed to check for case studies:", error)
+        noStore()
+        return false
+      })
+    : false
 
   return (
     <html
@@ -123,9 +131,9 @@ export default async function MarketingLayout({
         {/* Server-side check: VERCEL_ENV isn't inlined into client bundles. */}
         {process.env.VERCEL_ENV === "production" && <Clarity />}
         <ThemeProvider>
-          <SiteHeader recentPosts={recentPosts} />
+          <SiteHeader recentPosts={recentPosts} showCaseStudies={showCaseStudies} />
           <main>{children}</main>
-          <SiteFooter />
+          <SiteFooter showCaseStudies={showCaseStudies} />
           <WhatsappFab />
         </ThemeProvider>
         <Analytics />

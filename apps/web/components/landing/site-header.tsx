@@ -22,7 +22,7 @@ import {
 import { Button } from "@workspace/ui/components/button"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { getMediaAlt, getMediaImageSrc } from "@/lib/payload/media-url"
-import { BLOG_PATH } from "@/lib/seo/site"
+import { BLOG_PATH, CASE_STUDIES_PATH } from "@/lib/seo/site"
 import type { BlogPostListItem } from "@/lib/payload/types"
 
 import { Container } from "./container"
@@ -119,6 +119,11 @@ const navItems: NavItem[] = [
     ],
   },
 ]
+
+/** Case studies sits just before Blog, and only once a story is published. */
+const navItemsWithCaseStudies: NavItem[] = navItems.flatMap((item): NavItem[] =>
+  item.kind === "blog" ? [{ kind: "link", href: CASE_STUDIES_PATH, label: "Case studies" }, item] : [item],
+)
 
 /** Mobile menu rows. */
 const linkClass =
@@ -511,9 +516,12 @@ function MobileNavItem({
 
 export function SiteHeader({
   recentPosts = [],
+  showCaseStudies = false,
 }: {
   recentPosts?: BlogPostListItem[]
+  showCaseStudies?: boolean
 }) {
+  const items = showCaseStudies ? navItemsWithCaseStudies : navItems
   const [open, setOpen] = useState(false)
   const closeMobile = () => setOpen(false)
   const pathname = usePathname() ?? "/"
@@ -553,7 +561,7 @@ export function SiteHeader({
           className={`hidden items-center gap-0.5 justify-self-start p-1 xl:flex ${pillFrameClass}`}
           onMouseLeave={closeSoon}
         >
-          {navItems.map((item) => (
+          {items.map((item) => (
             <DesktopNavItem
               key={item.href}
               item={item}
@@ -615,7 +623,7 @@ export function SiteHeader({
         >
           <Container className="flex flex-col gap-4 py-4">
             <nav aria-label="Mobile primary" className="flex flex-col gap-2">
-              {navItems.map((item) => (
+              {items.map((item) => (
                 <MobileNavItem
                   key={item.href}
                   item={item}

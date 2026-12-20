@@ -2,6 +2,7 @@ import {
   enhanceRobotsTxt,
 } from "./lib/seo/robots-content-signals.js"
 import { fetchBlogSitemapPaths } from "./lib/payload/fetch-blog-sitemap-paths.js"
+import { fetchCaseStudySitemapPaths } from "./lib/payload/fetch-case-study-sitemap-paths.js"
 import { fetchHelpSitemapPaths } from "./lib/payload/fetch-help-sitemap-paths.js"
 
 const LEGAL_PATHS = new Set(["/privacy", "/terms"])
@@ -40,11 +41,12 @@ export default {
       priority: path === "/pricing" ? 0.8 : 0.6,
       lastmod: now,
     }))
-    const [helpPaths, blogPaths] = await Promise.all([
+    const [helpPaths, blogPaths, caseStudyPaths] = await Promise.all([
       fetchHelpSitemapPaths(),
       fetchBlogSitemapPaths(),
+      fetchCaseStudySitemapPaths(),
     ])
-    return [...aiSeoPaths, ...helpPaths, ...blogPaths]
+    return [...aiSeoPaths, ...helpPaths, ...blogPaths, ...caseStudyPaths]
   },
   transform: async (config, path) => {
     const priority = LEGAL_PATHS.has(path) ? 0.5 : 0.8
