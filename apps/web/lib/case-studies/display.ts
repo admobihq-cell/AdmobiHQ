@@ -50,7 +50,9 @@ function nairobiDay(iso: string): number {
 }
 
 export function validateFlightEnd(end: string | null | undefined, start: string | null | undefined): true | string {
-  if (!end || !start) return true
+  // A custom validate replaces Payload's built-in one, required check included.
+  if (!end) return "Add the flight end date."
+  if (!start) return true
   return nairobiDay(end) < nairobiDay(start) ? "Flight end can't be before flight start." : true
 }
 

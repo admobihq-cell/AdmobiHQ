@@ -35,6 +35,11 @@ describe("validateFlightEnd", () => {
     expect(validateFlightEnd("2026-11-01", "2026-11-04")).toBe("Flight end can't be before flight start.")
     expect(validateFlightEnd("2026-11-04", "2026-11-04")).toBe(true)
   })
+
+  it("still requires the end date: a custom validate replaces Payload's required check", () => {
+    expect(validateFlightEnd(null, "2026-11-04")).toBe("Add the flight end date.")
+    expect(validateFlightEnd(undefined, undefined)).toBe("Add the flight end date.")
+  })
 })
 
 describe("bandTiles", () => {
