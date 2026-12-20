@@ -200,7 +200,7 @@ export function DataPrivacyView() {
   )
 }
 
-/** Every past download of this account's data: when, by which account, and what was in it. */
+/** The last 5 downloads of this account's data: when, by which account, and what was in it. */
 function DownloadHistory({
   items,
   isLoading,
@@ -216,8 +216,10 @@ function DownloadHistory({
       <Card className="overflow-hidden p-0 shadow-none">
         <CardContent className="p-0">
           {isLoading || isError || !items?.length ? (
-            <p className="flex items-center gap-3 px-4 py-4 text-sm text-muted-foreground">
-              <History className="size-4 shrink-0" aria-hidden />
+            <p className="flex items-center gap-4 px-4 py-3 text-sm text-muted-foreground">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary">
+                <History className="size-4" aria-hidden />
+              </span>
               {isLoading
                 ? "Loading your downloads…"
                 : isError
@@ -229,18 +231,28 @@ function DownloadHistory({
               {items.map((item, index) => (
                 <li key={item.id}>
                   {index > 0 ? <Separator /> : null}
-                  <div className="flex flex-col gap-1 px-4 py-3 text-sm sm:flex-row sm:items-baseline sm:justify-between sm:gap-6">
-                    <div className="min-w-0">
-                      <p className="font-medium">
-                        <time dateTime={item.at}>{formatDateTime(item.at)}</time>
+                  <div className="flex items-start gap-4 px-4 py-3">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary">
+                      <FileText className="size-4 text-primary" aria-hidden />
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                        <p className="text-sm font-medium">
+                          <time dateTime={item.at}>{formatDateTime(item.at)}</time>
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {item.sections.length
+                            ? `${item.sections.length} section${item.sections.length === 1 ? "" : "s"}`
+                            : "All sections"}
+                        </p>
+                      </div>
+                      <p className="truncate text-xs text-muted-foreground" title={item.by ?? undefined}>
+                        By {item.by ?? "you"}
                       </p>
-                      <p className="truncate text-muted-foreground">
-                        {item.sections.length ? item.sections.join(", ") : "All sections"}
-                      </p>
+                      {item.sections.length ? (
+                        <p className="text-xs text-muted-foreground">{item.sections.join(" · ")}</p>
+                      ) : null}
                     </div>
-                    <p className="shrink-0 truncate text-muted-foreground">
-                      By {item.by ?? "you"}
-                    </p>
                   </div>
                 </li>
               ))}

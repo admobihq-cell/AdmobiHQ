@@ -2,7 +2,7 @@ import type { DataExportHistoryItem } from "@workspace/ops-contracts"
 
 import { prisma } from "@/lib/prisma"
 
-const HISTORY_LIMIT = 50
+const HISTORY_LIMIT = 5
 
 /**
  * The caller's own past data downloads, read from the `export` audit rows the export
