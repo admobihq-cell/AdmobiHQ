@@ -72,6 +72,7 @@ export interface Config {
     'help-categories': HelpCategory;
     'help-articles': HelpArticle;
     'blog-posts': BlogPost;
+    'case-studies': CaseStudy;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -84,6 +85,7 @@ export interface Config {
     'help-categories': HelpCategoriesSelect<false> | HelpCategoriesSelect<true>;
     'help-articles': HelpArticlesSelect<false> | HelpArticlesSelect<true>;
     'blog-posts': BlogPostsSelect<false> | BlogPostsSelect<true>;
+    'case-studies': CaseStudiesSelect<false> | CaseStudiesSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -289,6 +291,105 @@ export interface BlogPost {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "case-studies".
+ */
+export interface CaseStudy {
+  id: number;
+  title: string;
+  slug: string;
+  /**
+   * Two lines shown on the case studies list.
+   */
+  summary: string;
+  /**
+   * Leave blank to keep the client anonymous.
+   */
+  brandName?: string | null;
+  logo?: (number | null) | Media;
+  /**
+   * Always shown. e.g. "Furniture retail", or "A Nairobi bank" when anonymous.
+   */
+  clientDescriptor: string;
+  industry: 'retail' | 'fmcg' | 'finance' | 'telecom' | 'beauty' | 'events' | 'government_ngo' | 'other';
+  coverImage: number | Media;
+  gallery?:
+    | {
+        image: number | Media;
+        id?: string | null;
+      }[]
+    | null;
+  flightStart: string;
+  flightEnd: string;
+  format: 'taxi_top' | 'delivery_bike' | 'both';
+  vehicles?: number | null;
+  /**
+   * e.g. "Nairobi, Mombasa"
+   */
+  markets: string;
+  playsCounted: number;
+  screenHours?: number | null;
+  /**
+   * Fill in all three, or leave all three blank.
+   */
+  impressions?: {
+    low?: number | null;
+    likely?: number | null;
+    high?: number | null;
+  };
+  zones?:
+    | {
+        zone: string;
+        plays: number;
+        id?: string | null;
+      }[]
+    | null;
+  statsSource: string;
+  statsCheckedOn: string;
+  brief: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  };
+  whatWeRan: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  };
+  quote?: {
+    text?: string | null;
+    name?: string | null;
+    role?: string | null;
+  };
+  howWeMeasured: string;
+  publishedAt: string;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -330,6 +431,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'blog-posts';
         value: number | BlogPost;
+      } | null)
+    | ({
+        relationTo: 'case-studies';
+        value: number | CaseStudy;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -498,6 +603,65 @@ export interface BlogPostsSelect<T extends boolean = true> {
   topic?: T;
   body?: T;
   featured?: T;
+  seoTitle?: T;
+  seoDescription?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "case-studies_select".
+ */
+export interface CaseStudiesSelect<T extends boolean = true> {
+  title?: T;
+  slug?: T;
+  summary?: T;
+  brandName?: T;
+  logo?: T;
+  clientDescriptor?: T;
+  industry?: T;
+  coverImage?: T;
+  gallery?:
+    | T
+    | {
+        image?: T;
+        id?: T;
+      };
+  flightStart?: T;
+  flightEnd?: T;
+  format?: T;
+  vehicles?: T;
+  markets?: T;
+  playsCounted?: T;
+  screenHours?: T;
+  impressions?:
+    | T
+    | {
+        low?: T;
+        likely?: T;
+        high?: T;
+      };
+  zones?:
+    | T
+    | {
+        zone?: T;
+        plays?: T;
+        id?: T;
+      };
+  statsSource?: T;
+  statsCheckedOn?: T;
+  brief?: T;
+  whatWeRan?: T;
+  quote?:
+    | T
+    | {
+        text?: T;
+        name?: T;
+        role?: T;
+      };
+  howWeMeasured?: T;
+  publishedAt?: T;
   seoTitle?: T;
   seoDescription?: T;
   updatedAt?: T;

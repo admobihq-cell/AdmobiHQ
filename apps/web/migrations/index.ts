@@ -4,6 +4,7 @@ import * as migration_20261003_120000_help_category_kind from './20261003_120000
 import * as migration_20261005_120000_users_reset_password_requested_at from './20261005_120000_users_reset_password_requested_at';
 import * as migration_20261005_130000_media_object_key from './20261005_130000_media_object_key';
 import * as migration_20261219_120000_users_role from './20261219_120000_users_role';
+import * as migration_20261220_120000_case_studies from './20261220_120000_case_studies';
 
 export const migrations = [
   {
@@ -35,5 +36,10 @@ export const migrations = [
     up: migration_20261219_120000_users_role.up,
     down: migration_20261219_120000_users_role.down,
     name: '20261219_120000_users_role',
+  },
+  {
+    up: migration_20261220_120000_case_studies.up,
+    down: migration_20261220_120000_case_studies.down,
+    name: '20261220_120000_case_studies',
   },
 ];

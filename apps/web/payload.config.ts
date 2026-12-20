@@ -15,6 +15,7 @@ import { patchVercelBlobClientImport } from "@/lib/payload/patch-vercel-blob-cli
 import { resolvePayloadDatabaseUrlForConfig } from "@/lib/resolve-database-url"
 
 import { BlogPosts } from "./collections/BlogPosts"
+import { CaseStudies } from "./collections/CaseStudies"
 import { HelpArticles } from "./collections/HelpArticles"
 import { HelpCategories } from "./collections/HelpCategories"
 import { Media } from "./collections/Media"
@@ -43,7 +44,7 @@ export default buildConfig({
       baseDir: path.resolve(dirname),
     },
   },
-  collections: [Users, Media, HelpCategories, HelpArticles, BlogPosts],
+  collections: [Users, Media, HelpCategories, HelpArticles, BlogPosts, CaseStudies],
   editor: lexicalEditor({
     features: ({ defaultFeatures }) => [...defaultFeatures, EXPERIMENTAL_TableFeature()],
   }),
