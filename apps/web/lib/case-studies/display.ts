@@ -56,8 +56,12 @@ export function validateFlightEnd(end: string | null | undefined, start: string 
   return nairobiDay(end) < nairobiDay(start) ? "Flight end can't be before flight start." : true
 }
 
+export function flightDays(start: string, end: string): number {
+  return nairobiDay(end) - nairobiDay(start) + 1
+}
+
 export function flightWeeksLabel(start: string, end: string): string {
-  const days = nairobiDay(end) - nairobiDay(start) + 1
+  const days = flightDays(start, end)
   if (days < 7) return `${days} day${days === 1 ? "" : "s"}`
   const weeks = Math.round(days / 7)
   return `${weeks} week${weeks === 1 ? "" : "s"}`
@@ -99,7 +103,19 @@ export function bandTiles(s: CaseStudyStats): StatTile[] {
   return [playsTile(s), impressionsTile(s) ?? hoursTile(s), placeTile(s)].filter((t): t is StatTile => t !== null)
 }
 
-/** The story page: every number that's set, plays first, place last. */
-export function storyTiles(s: CaseStudyStats): StatTile[] {
-  return [playsTile(s), impressionsTile(s), hoursTile(s), placeTile(s)].filter((t): t is StatTile => t !== null)
+/** "1.2M" for estimates in the hundreds of thousands and up; smaller figures stay whole. */
+export function compactCount(n: number): string {
+  if (n < 100_000) return count(n)
+  return new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n)
+}
+
+export type ZoneShare = { zone: string; plays: number; share: number; percent: string }
+
+/** Each zone's share of all zone plays, for the route line on the story page. */
+export function zoneShares(zones: { zone: string; plays: number }[]): ZoneShare[] {
+  const total = zones.reduce((sum, z) => sum + z.plays, 0)
+  return zones.map(({ zone, plays }) => {
+    const share = total > 0 ? plays / total : 0
+    return { zone, plays, share, percent: `${Math.round(share * 100)}%` }
+  })
 }
