@@ -305,7 +305,7 @@ const POSTS: Post[] = [
     topic: "insights",
     publishedAt: "2026-12-09T08:00:00.000Z",
     authorRole: "Campaign operations",
-    seoTitle: "Programmatic DOOH trends and what Kenyan advertisers should expect | Admobi Blog",
+    seoTitle: "Programmatic DOOH trends for Kenyan advertisers | Admobi Blog",
     seoDescription:
       "US OOH hit $9.46B in 2025 and programmatic DOOH is benchmarked against digital media. What that means for measurement and proof in Kenya.",
     cover: {

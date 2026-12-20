@@ -168,7 +168,7 @@ export default function DriversClient() {
                 Driver program · Kenya cities
               </p>
               <h1 className="text-4xl leading-[1.05] font-semibold tracking-tight text-balance sm:text-[2.75rem]">
-                Earn more on every ride
+                Earn more on every ride with car advertising
               </h1>
               <p className="max-w-[58ch] text-lg leading-relaxed text-background/82 sm:text-xl">
                 Carry an Admobi screen on your taxi or bike and get paid

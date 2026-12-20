@@ -1,5 +1,5 @@
 /** Sitewide freshness signal for marketing pages and schema dateModified. */
-export const SEO_LAST_UPDATED = "2026-06-01"
+export const SEO_LAST_UPDATED = "2026-12-20"
 
 export function formatLastUpdatedLabel(isoDate: string = SEO_LAST_UPDATED): string {
   const date = new Date(`${isoDate}T12:00:00Z`)

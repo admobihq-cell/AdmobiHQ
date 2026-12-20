@@ -15,7 +15,7 @@ export function CaseStudiesIndex({ studies }: { studies: CaseStudyDoc[] }) {
               Case studies
             </p>
             <h1 className="text-balance text-4xl font-semibold leading-[1.05] tracking-tight sm:text-[2.75rem]">
-              Every play, on the record.
+              Taxi-top advertising case studies, every play on the record.
             </h1>
             <p className="max-w-[58ch] text-lg leading-relaxed text-background/82">
               Real campaigns, counted from the vehicles. Estimates are labelled as estimates.

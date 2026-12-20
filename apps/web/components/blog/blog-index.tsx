@@ -21,7 +21,7 @@ export function BlogIndex({ posts }: BlogIndexProps) {
               Blog
             </p>
             <h1 className="text-balance text-4xl font-semibold leading-[1.05] tracking-tight sm:text-[2.75rem]">
-              Stories from Kenya&apos;s moving media network
+              Outdoor advertising stories from Kenya&apos;s moving media network
             </h1>
             <p className="text-background/82 max-w-[58ch] text-lg leading-relaxed">
               Campaign playbooks, OOH insights, and product updates from the Admobi team, with

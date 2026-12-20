@@ -3,11 +3,31 @@ import { describe, expect, it } from "vitest"
 import {
   BASE_BIKE_SIDE_DAY_KES,
   BASE_PRICE_PER_PLAY_KES,
+  calculateBikeSimulatorPrice,
   calculateCampaignEstimate,
+  calculateSimulatorPrice,
   flightDaysBetween,
   marketZoneIds,
+  MIN_PLAYS_PER_DAY,
   zoneForMarket,
 } from "./pricing"
+
+// The blog post /blog/cost-of-taxi-top-led-advertising-nairobi quotes these
+// exact figures. If one fails, update the post (scripts/seed-blog.ts + Payload).
+describe("published blog prices", () => {
+  const taxi = (screens: number, slotSeconds: number, zoneMultiplier: number, days: number) =>
+    calculateSimulatorPrice({ screens, slotSeconds, zoneMultiplier, playsPerDay: MIN_PLAYS_PER_DAY, days }).total
+  const bike = (bikes: number, days: number) =>
+    calculateBikeSimulatorPrice({ bikes, sides: 1, zoneMultiplier: 1, days }).total
+
+  it("matches the quoted examples", () => {
+    expect(taxi(1, 10, 1, 1)).toBe(160)
+    expect(taxi(10, 10, 1, 7)).toBe(10_080)
+    expect(Math.round(taxi(20, 15, 1.5, 28))).toBe(157_248)
+    expect(bike(1, 1)).toBe(1_400)
+    expect(bike(10, 7)).toBe(88_200)
+  })
+})
 
 /** The wizard's market list, duplicated here on purpose: if someone adds a
  * market to the wizard without pricing it, this test is what says so. */

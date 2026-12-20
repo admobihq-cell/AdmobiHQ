@@ -4,9 +4,9 @@ import { homepageGraphJsonLd } from "@/lib/seo/schema"
 import { pageMetadata } from "@/lib/seo/site"
 
 export const metadata = pageMetadata({
-  title: "Taxi-top LED advertising in Nairobi | Admobi",
+  title: "Taxi-top LED & car advertising in Nairobi | Admobi",
   description:
-    "Geotargeted LED taxi-top advertising in Kenyan cities. Launch campaigns with geo and schedule control, from one-day bursts to sustained books.",
+    "Geotargeted LED taxi-top advertising in Kenyan cities: digital outdoor advertising on cars, booked by area and hour, from one-day bursts to sustained campaigns.",
   path: "/",
 })
 

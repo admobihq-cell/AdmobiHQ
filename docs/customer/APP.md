@@ -79,6 +79,14 @@ What is left is what the wizard genuinely can't know: screens, slot length,
 plays per day, bikes, sides. The apply button writes the estimate into the
 budget field.
 
+Plays per day can't go below `MIN_PLAYS_PER_DAY` (20, in
+`@workspace/ops-contracts/pricing`). The web wizard, the Expo app (whose
+steps start at 20) and the marketing `/pricing` simulator all read it, so the
+smallest taxi-top booking anywhere is one screen for one day at 20 plays:
+KES 160 at the base rate. The cost blog post quotes that figure and a few
+worked examples; `pricing.test.ts` ("published blog prices") pins them, so a
+rate change that breaks the post fails the test.
+
 The calendar's "Active campaign budget" counts approved campaigns whose flight
 is `live` or `scheduled`, matching `isActive()` in
 `apps/api/lib/campaigns/campaign-statement.ts` so the figure on screen equals the one in

@@ -53,10 +53,23 @@ function textNode(text: string) {
   }
 }
 
-function paragraph(text: string) {
+/** Internal link (same tab), same node shape as scripts/seed-blog-industry.ts. */
+function linkNode(text: string, url: string) {
+  return {
+    type: "link",
+    children: [textNode(text)],
+    direction: "ltr",
+    format: "",
+    indent: 0,
+    version: 3,
+    fields: { linkType: "custom", newTab: false, url },
+  }
+}
+
+function paragraph(...parts: Array<string | { text: string; href: string }>) {
   return {
     type: "paragraph",
-    children: [textNode(text)],
+    children: parts.map((p) => (typeof p === "string" ? textNode(p) : linkNode(p.text, p.href))),
     direction: "ltr",
     format: "",
     indent: 0,
@@ -96,7 +109,7 @@ function richText(
 const SEED_POSTS: SeedPost[] = [
   {
     slug: "traditional-ooh-vs-moving-led-taxi-tops-kenya",
-    title: "Traditional advertising vs moving LED taxi tops in Kenya",
+    title: "Billboards, radio and print vs moving LED taxi tops in Kenya",
     excerpt:
       "How static billboards, broadcast, and print compare to geo-targeted taxi-top LED and delivery bike OOH in Nairobi, mobility, proof, and minimum flights.",
     topic: "ooh",
@@ -104,7 +117,7 @@ const SEED_POSTS: SeedPost[] = [
     publishedAt: "2026-06-01T09:00:00.000Z",
     authorName: "Admobi editorial",
     authorRole: "OOH & campaigns",
-    seoTitle: "Traditional OOH vs moving LED taxi tops in Kenya | Admobi Blog",
+    seoTitle: "Billboard vs taxi-top LED advertising in Kenya | Admobi Blog",
     seoDescription:
       "Compare static billboards, radio, print, and social with geo-targeted taxi-top LED and delivery bike OOH in Nairobi, targeting, proof-of-play, and flight length.",
     cover: {
@@ -157,10 +170,14 @@ const SEED_POSTS: SeedPost[] = [
       ),
       heading("How to run a short taxi-top test in Nairobi", "h2"),
       paragraph(
-        "Share your corridors, dates, and creative format (video or static per the media kit). Admobi confirms inventory, runs creative QA, schedules plays by time window, and delivers GPS proof-of-play summaries after the flight. Indicative taxi-top day bursts start from KES 85,000 for a single corridor where inventory allows, final pricing is confirmed per brief.",
+        "Share your corridors, dates, and creative format (video or static per the media kit). Admobi confirms inventory, runs creative QA, schedules plays by time window, and delivers GPS proof-of-play summaries after the flight. Taxi-top pricing starts at KES 160 for one screen showing your 10-second ad 20 times in a day, final pricing is confirmed per brief.",
       ),
       paragraph(
-        "Ready to compare a moving LED flight against your current OOH line-up? Start a campaign brief and we will model corridors against your goals.",
+        "Ready to compare a moving LED flight against your current OOH line-up? Check ",
+        { text: "taxi-top advertising rates", href: "/pricing" },
+        ", then ",
+        { text: "start a campaign brief", href: "/start-campaign" },
+        " and we will model corridors against your goals.",
       ),
     ),
   },
@@ -216,7 +233,11 @@ const SEED_POSTS: SeedPost[] = [
         "Company and contact; campaign objective; corridors in priority order; flight dates and daily time windows (EAT); creative format (static or video); landing URL or promo code if applicable; billing entity and PO requirements; any brand or category restrictions we should know about.",
       ),
       paragraph(
-        "Ready to model a corridor plan? Use the start-campaign flow on admobihq.com or request the media kit for specs and indicative rates.",
+        "Ready to model a corridor plan? Price it in the ",
+        { text: "campaign cost simulator", href: "/pricing" },
+        ", then use the ",
+        { text: "start-campaign flow", href: "/start-campaign" },
+        " or request the media kit for specs.",
       ),
     ),
   },
@@ -230,7 +251,7 @@ const SEED_POSTS: SeedPost[] = [
     publishedAt: "2026-06-12T10:00:00.000Z",
     authorName: "Admobi editorial",
     authorRole: "Product & operations",
-    seoTitle: "GPS proof-of-play for OOH in Kenya | Admobi Blog",
+    seoTitle: "GPS proof-of-play for outdoor advertising in Kenya | Admobi Blog",
     seoDescription:
       "How GPS-verified proof-of-play works for taxi-top LED and delivery bike OOH, what advertisers, agencies, and finance teams receive after a flight.",
     cover: {
@@ -279,7 +300,7 @@ const SEED_POSTS: SeedPost[] = [
     publishedAt: "2026-06-15T07:30:00.000Z",
     authorName: "Admobi editorial",
     authorRole: "OOH & campaigns",
-    seoTitle: "Delivery bike OOH for Nairobi estates | Admobi Blog",
+    seoTitle: "Delivery bike advertising for Nairobi estates | Admobi Blog",
     seoDescription:
       "LED delivery bike enclosures for estate and lunch-hour OOH in Nairobi, audiences, booking rhythm, and how they pair with taxi-top campaigns.",
     cover: {
@@ -325,9 +346,9 @@ const SEED_POSTS: SeedPost[] = [
     publishedAt: "2026-06-19T09:00:00.000Z",
     authorName: "Admobi editorial",
     authorRole: "Campaign operations",
-    seoTitle: "Taxi-top LED advertising cost in Nairobi | Admobi Blog",
+    seoTitle: "Taxi-top advertising cost and rates in Nairobi | Admobi Blog",
     seoDescription:
-      "Indicative pricing for taxi-top and delivery bike LED advertising in Nairobi: day bursts, weekly corridor books, and sustained flights, plus what changes a quote.",
+      "Indicative rates for taxi-top and delivery bike LED advertising in Nairobi: day bursts, weekly corridor books, and sustained flights, plus what changes a quote.",
     cover: {
       alt: "Illustrated cover: The cost of taxi-top LED advertising in Nairobi",
       badge: "INSIGHTS",
@@ -341,34 +362,36 @@ const SEED_POSTS: SeedPost[] = [
       ),
       heading("Indicative starting prices", "h2"),
       paragraph(
-        "Taxi-top day burst: from KES 85,000 for a single Nairobi corridor, one day where inventory allows, includes creative QA and a GPS proof-of-play summary. Taxi-top weekly corridor book: from KES 420,000 for seven days across one or two corridors, with scheduled plays by time window and corridor-level reporting. Taxi-top sustained book: from KES 1,350,000 for 28 days across multiple corridors, with pacing across peak and off-peak windows and procurement-ready proof-of-play exports.",
+        "Taxi-top screens are priced per play: KES 8 each time your 10-second ad shows on one screen in a Community zone. The smallest booking is KES 160, one screen for one day at 20 plays. For that you get 200 seconds of screen time spread across the day, a creative check before the first play, and a GPS proof-of-play log showing where and when each of the 20 plays ran. At the same settings, 10 screens for a week comes to KES 10,080 (10 to 49 screens get 10% off every play), and 20 screens for 28 days in Premium zones with a 15-second ad comes to KES 157,248.",
       ),
       paragraph(
-        "Delivery bike weekly flight: from KES 180,000 for seven days across estate and last-mile clusters, same creative gates as taxi-top units. Delivery bike sustained book: from KES 620,000 for 28 days across multiple estate corridors, with lunch-hour and e-commerce peak targeting and optional combined reporting alongside a taxi-top line.",
+        "Delivery bike enclosures are priced per side, per day, because a booked side carries only your ad for the whole flight: KES 1,400 per side per day in Community zones. The smallest bike booking is KES 1,400 for one side of one bike for one day, and 10 bikes with one side each for a week comes to KES 88,200 after the 10% volume discount.",
       ),
       paragraph(
-        "These are starting-from figures, not a rate card. Final pricing is confirmed per brief, corridor, and inventory availability, and can move with volume or exclusivity requests.",
+        "Every figure here comes from the same rates as our pricing simulator: a 15-second ad costs 1.3 times a 10-second one (30 seconds 1.8 times, 60 seconds 2.5 times), Premium zones cost 1.5 times the base and Elite corridors 2 times, and you get 10% off from 10 screens and 20% off from 50. They are indicative: final pricing is confirmed per brief, corridor, and inventory availability.",
       ),
       heading("What moves a quote up or down", "h2"),
       paragraph(
-        "Corridor count and competitiveness: high-demand arterials like Mombasa Road or Waiyaki Way during peak windows carry different inventory pressure than a single off-peak corridor. Flight length: day bursts test cheaper per unit but cost more per day than a sustained 28-day book, which amortises setup and QA. Exclusivity: locking a category or corridor to your brand only adjusts the base rate. Creative complexity: video assets that need extra QA passes or multiple swap windows during the flight add coordination time versus a single static loop.",
+        "Corridor count and competitiveness: high-demand arterials like Mombasa Road or Waiyaki Way during peak windows carry different inventory pressure than a single off-peak corridor. Flight length: every day is priced the same, so cost grows in step with the number of days, and a longer flight buys more plays and more proof rather than a cheaper day. Exclusivity: locking a category or corridor to your brand only adjusts the base rate. Creative complexity: video assets that need extra QA passes or multiple swap windows during the flight add coordination time versus a single static loop.",
       ),
       heading("Taxi-top vs delivery bike budgets", "h2"),
       paragraph(
-        "Taxi-top corridors suit brand fame and commute-wide reach; delivery bike flights are priced lower per week because they target tighter estate and dispatch clusters rather than an arterial. Brands chasing both commute visibility and estate-level depth often split budget across a taxi-top corridor book and a parallel bike flight rather than over-extending one format across every use case.",
+        "Taxi-top corridors suit brand fame and commute-wide reach; a delivery bike side costs more per day than a 20-play taxi-top screen because it shows only your ad all day, and it targets tighter estate and dispatch clusters rather than an arterial. Brands chasing both commute visibility and estate-level depth often split budget across a taxi-top corridor book and a parallel bike flight rather than over-extending one format across every use case.",
       ),
       heading("How to size a first test", "h2"),
       paragraph(
-        "If budget is the main unknown, start with a single-corridor taxi-top day burst or a one-week bike flight in your priority estate cluster. Both are small enough to validate creative and corridor choice before committing to a monthly book, and both come with the same GPS proof-of-play reporting as larger flights.",
+        "If budget is the main unknown, start with one taxi-top screen for a day from KES 160, or a one-week bike flight in your priority estate cluster. Both are small enough to validate creative and corridor choice before committing to a monthly book, and both come with the same GPS proof-of-play reporting as larger flights.",
       ),
       paragraph(
-        "Ready for a firm number? Request the media kit and a brief-based quote, indicative pricing above is a planning tool, not a booking price.",
+        "Ready for a firm number? Run your plan through the ",
+        { text: "taxi-top advertising rates simulator", href: "/pricing" },
+        ", then request a brief-based quote. Indicative pricing above is a planning tool, not a booking price.",
       ),
     ),
   },
   {
     slug: "sme-first-ooh-campaign-nairobi-guide",
-    title: "A small business guide to your first OOH campaign in Nairobi",
+    title: "A small business guide to your first outdoor advertising campaign in Nairobi",
     excerpt:
       "Moving LED advertising is not just for national brands. How SMEs can test taxi-top or delivery bike OOH on a small budget before scaling.",
     topic: "campaigns",
@@ -376,7 +399,7 @@ const SEED_POSTS: SeedPost[] = [
     publishedAt: "2026-06-22T08:00:00.000Z",
     authorName: "Admobi editorial",
     authorRole: "Campaign operations",
-    seoTitle: "SME guide to taxi-top OOH advertising in Nairobi | Admobi Blog",
+    seoTitle: "SME guide to outdoor advertising in Nairobi | Admobi Blog",
     seoDescription:
       "How small and medium businesses in Nairobi can test taxi-top or delivery bike LED advertising on a small budget, from single-corridor bursts to scaling up.",
     cover: {
@@ -415,7 +438,11 @@ const SEED_POSTS: SeedPost[] = [
         "If a single-corridor burst performs, the natural next step is a weekly corridor book or a recurring monthly slot around paydays and peak shopping periods, not necessarily more corridors at once. Small businesses that scale OOH successfully usually deepen frequency on a proven route before widening geography.",
       ),
       paragraph(
-        "Thinking about a first test flight? Start with one corridor, one message, and a modest budget, submit a brief and we will confirm what is achievable at your price point.",
+        "Thinking about a first test flight? Start with one corridor, one message, and a modest budget. ",
+        { text: "Estimate the cost on our pricing page", href: "/pricing" },
+        ", then ",
+        { text: "submit a brief", href: "/start-campaign" },
+        " and we will confirm what is achievable at your price point.",
       ),
     ),
   },

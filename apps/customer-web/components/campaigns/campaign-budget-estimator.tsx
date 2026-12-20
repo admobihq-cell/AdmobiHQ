@@ -7,6 +7,7 @@ import {
   flightDaysBetween,
   formatKes,
   formatKesPrecise,
+  MIN_PLAYS_PER_DAY,
   slotLengthOptions,
   bikeSidesOptions,
   marketRateNote,
@@ -39,7 +40,7 @@ const SCREENS_MIN = 1
 const SCREENS_MAX = 500
 const BIKES_MIN = 1
 const BIKES_MAX = 500
-const PLAYS_MIN = 1
+const PLAYS_MIN = MIN_PLAYS_PER_DAY
 const PLAYS_MAX = 120
 
 function ReceiptRow({ label, value, strong }: { label: string; value: string; strong?: boolean }) {

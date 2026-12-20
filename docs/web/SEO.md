@@ -41,19 +41,21 @@ Pattern for primary conversion pages: `{Descriptive phrase} | {keyword phrase} |
 
 | Route | Title | Description |
 |---|---|---|
-| `/` (home) | Taxi-top LED advertising in Nairobi \| Admobi | Geotargeted LED taxi-top advertising in Kenyan cities. Launch campaigns with geo and schedule control, from one-day bursts to sustained books. |
-| `/pricing` | Taxi-top OOH pricing & campaign simulator \| Admobi Kenya | Admobi prices taxi-top LED by the play: screens, slot length, zone, and volume. Simulate your campaign cost live, or compare Zone select, All-screens, and Enterprise plans. |
-| `/products-solutions` | Digital OOH products \| taxi tops & delivery bikes \| Admobi Kenya | Run geo-targeted taxi-top LED and delivery bike advertising in Nairobi. Geo-aware scheduling, proof-of-play, and flexible flights from one day. Admobi Kenya. |
-| `/drivers` | Driver sign-up \| earn with taxi-top screens \| Admobi Kenya | Join Admobi as a taxi or delivery driver in Nairobi, Mombasa, or Kisumu. Free LED screen install, monthly M-Pesa payouts from verified screen hours. |
+| `/` (home) | Taxi-top LED & car advertising in Nairobi \| Admobi | Geotargeted LED taxi-top advertising in Kenyan cities: digital outdoor advertising on cars, booked by area and hour, from one-day bursts to sustained campaigns. |
+| `/pricing` | Taxi-top advertising rates & cost simulator \| Admobi Kenya | Taxi-top LED advertising rates in Nairobi, priced by the play: screens, slot length, zone, and volume. Simulate your campaign cost live, or compare Zone select, All-screens, and Enterprise plans. |
+| `/products-solutions` | Digital outdoor advertising \| taxi tops & bikes \| Admobi Kenya | Run geo-targeted taxi-top LED and delivery bike advertising in Nairobi. Geo-aware scheduling, proof-of-play, and flexible flights from one day. Admobi Kenya. |
+| `/drivers` | Driver sign-up \| earn from car advertising \| Admobi Kenya | Join Admobi as a taxi or delivery driver in Nairobi, Mombasa, or Kisumu. Free LED screen install, monthly M-Pesa payouts from verified screen hours. |
 | `/partner-fleet` | Partner your fleet \| taxi & delivery bike OOH \| Admobi Kenya | Monetize taxis and delivery bikes with Admobi LED screens in Kenya. We install hardware, sell media, and share revenue with fleet partners in Nairobi and rollout cities. |
-| `/blog` | Blog \| taxi-top OOH insights & campaigns \| Admobi Kenya | Articles on digital out-of-home, taxi-top LED campaigns, and Admobi product updates from Nairobi and Kenya. |
+| `/blog` | Blog \| taxi-top & outdoor advertising insights \| Admobi Kenya | Articles on digital out-of-home, taxi-top LED campaigns, and Admobi product updates from Nairobi and Kenya. |
 | `/help` | Help center \| taxi-top OOH guides & FAQs \| Admobi Kenya | Guides for advertisers, drivers, and fleet partners on Admobi taxi-top LED and delivery bike OOH in Nairobi and Kenya. |
 | `/product-demo` | Try the Admobi app \| interactive product demo \| Admobi Kenya | — |
 | `/help/contact` | Contact support \| Admobi Kenya | — |
 | `/privacy` | Privacy policy | (no keyword targeting — not meant to rank) |
 | `/terms` | Terms of use | (no keyword targeting — not meant to rank) |
 
-**Recurring target phrases** across titles/descriptions/FAQ content: *taxi-top LED advertising, taxi-top OOH, digital OOH (Kenya), delivery bike advertising / enclosures, Nairobi, Kenya, geo-targeted, proof-of-play, campaign simulator.*
+**Recurring target phrases** across titles/descriptions/FAQ content: *taxi-top LED advertising, taxi-top OOH, digital OOH (Kenya), digital outdoor advertising, car advertising, taxi-top advertising rates, delivery bike advertising / enclosures, Nairobi, Kenya, geo-targeted, proof-of-play, campaign simulator.*
+
+The 2026-12-20 additions (*outdoor advertising, car advertising, advertising rates/cost*) came from a Semrush keyword-gap run against Firefly, Carvertise and Wrapify, plus a read of Alliance Media's Kenya page. Semrush has no Kenya database, so the volumes behind them are US estimates: "car with advertising" 3.6K/mo (KD 19), "car advertising" 1.9K, "ooh advertising" 5.4K, "outdoor advertising companies" 1.6K, "billboard advertising cost" 1.6K. Alliance Media's Kenya page leans on "outdoor advertising in Kenya" and "billboard advertising rates". At the time admobihq.com ranked for almost nothing in Semrush. Competitor names stay out of page copy ([AI-SEO-PHASE2.md](./AI-SEO-PHASE2.md)). H1s carrying these phrases: home hero line 2, `/pricing`, `/drivers`, `/blog`, `/case-studies`.
 
 These match the monitoring query set tracked monthly in `AI-SEO-MONITORING.md`: "taxi top advertising Nairobi", "taxi top advertising Kenya", "digital OOH Kenya", "geo targeted outdoor advertising Kenya", "Admobi", "AdmobiHQ", "delivery bike advertising Nairobi", "taxi top advertising cost Nairobi".
 

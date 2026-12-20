@@ -13,6 +13,9 @@ export const BASE_PRICE_PER_PLAY_KES = 8
 
 export const REFERENCE_SLOT_SECONDS = 10
 
+/** Smallest taxi-top booking: 20 plays a day per screen, so 1 screen for 1 day = KES 160 at the base rate. Every estimator (marketing simulator, web and mobile wizards) floors plays/day here. */
+export const MIN_PLAYS_PER_DAY = 20
+
 export type SlotLengthOption = {
   seconds: number
   label: string

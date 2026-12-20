@@ -11,6 +11,7 @@ import {
   calculateSimulatorPrice,
   formatKes,
   formatKesPrecise,
+  MIN_PLAYS_PER_DAY,
   slotLengthOptions,
   zoneTiers,
 } from "@/lib/seo/pricing-data"
@@ -38,7 +39,7 @@ const zoneChoices: readonly { id: ZoneChoiceId; name: string; multiplier: number
 
 const SCREENS_MIN = 1
 const SCREENS_MAX = 500
-const PLAYS_MIN = 1
+const PLAYS_MIN = MIN_PLAYS_PER_DAY
 const PLAYS_MAX = 120
 const DAYS_MIN = 1
 const DAYS_MAX = 90

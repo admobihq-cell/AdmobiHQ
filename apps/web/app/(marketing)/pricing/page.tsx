@@ -14,9 +14,9 @@ import { PRICING_DISCLAIMER } from "@/lib/seo/pricing-data"
 import { pageMetadata } from "@/lib/seo/site"
 
 export const metadata = pageMetadata({
-  title: "Taxi-top OOH pricing & campaign simulator | Admobi Kenya",
+  title: "Taxi-top advertising rates & cost simulator | Admobi Kenya",
   description:
-    "Admobi prices taxi-top LED by the play: screens, slot length, zone, and volume. Simulate your campaign cost live, or compare Zone select, All-screens, and Enterprise plans.",
+    "Taxi-top LED advertising rates in Nairobi, priced by the play: screens, slot length, zone, and volume. Simulate your campaign cost live, or compare Zone select, All-screens, and Enterprise plans.",
   path: "/pricing",
 })
 
@@ -25,8 +25,8 @@ export default function PricingPage() {
     <>
       <MarketingPageJsonLd
         path="/pricing"
-        name="Taxi-top OOH pricing & campaign simulator | Admobi Kenya"
-        description="Admobi prices taxi-top LED by the play: screens, slot length, zone, and volume. Simulate your campaign cost live."
+        name="Taxi-top advertising rates & cost simulator | Admobi Kenya"
+        description="Taxi-top LED advertising rates in Nairobi, priced by the play: screens, slot length, zone, and volume. Simulate your campaign cost live."
         breadcrumbs={[
           { name: "Home", path: "/" },
           { name: "Pricing", path: "/pricing" },
@@ -45,7 +45,7 @@ export default function PricingPage() {
                   Spot/play pricing · Nairobi
                 </p>
                 <h1 className="text-4xl leading-[1.05] font-semibold tracking-tight text-balance sm:text-[2.75rem]">
-                  Price your campaign the way we price the network.
+                  Taxi-top advertising rates in Nairobi, priced per play.
                 </h1>
                 <p className="max-w-[58ch] text-lg leading-relaxed text-background/82 sm:text-xl">
                   Screens, slot length, zone, and volume multiply into one rate
@@ -158,6 +158,23 @@ export default function PricingPage() {
 
         <section className="py-14 sm:py-20">
           <Container>
+            <p className="max-w-[65ch] text-base leading-relaxed text-muted-foreground">
+              Planning a budget? Read{" "}
+              <Link
+                href="/blog/cost-of-taxi-top-led-advertising-nairobi"
+                className="text-foreground underline underline-offset-[3px]"
+              >
+                how much taxi-top LED advertising costs in Nairobi
+              </Link>
+              , or how it compares with{" "}
+              <Link
+                href="/blog/traditional-ooh-vs-moving-led-taxi-tops-kenya"
+                className="text-foreground underline underline-offset-[3px]"
+              >
+                billboards, radio and print
+              </Link>
+              .
+            </p>
             <p className="mt-14 max-w-[65ch] text-sm leading-relaxed text-muted-foreground">
               {PRICING_DISCLAIMER}
             </p>

@@ -7,6 +7,7 @@ import {
   flightDaysBetween,
   formatKes,
   formatKesPrecise,
+  MIN_PLAYS_PER_DAY,
   slotLengthOptions,
   marketRateNote,
   zoneForMarket,
@@ -30,7 +31,7 @@ import { radius, spacing, typography, useThemedStyles } from "@/lib/theme"
 
 const SCREEN_STEPS = [5, 10, 20, 50, 100] as const
 const BIKE_STEPS = [5, 10, 20, 50, 100] as const
-const PLAYS_STEPS = [10, 20, 40, 60] as const
+const PLAYS_STEPS = [MIN_PLAYS_PER_DAY, 40, 60, 120] as const
 
 function OptionRow<T>({
   label,

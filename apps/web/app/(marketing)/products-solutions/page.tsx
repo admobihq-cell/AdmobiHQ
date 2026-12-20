@@ -24,7 +24,7 @@ import { pageMetadata } from "@/lib/seo/site"
 import { BikeSides, CreativeExample, TargetingScreens, TaxiLoop } from "./screens"
 
 export const metadata = pageMetadata({
-  title: "Digital OOH products | taxi tops & delivery bikes | Admobi Kenya",
+  title: "Digital outdoor advertising | taxi tops & bikes | Admobi Kenya",
   description:
     "Run geo-targeted taxi-top LED and delivery bike advertising in Nairobi. Geo-aware scheduling, proof-of-play, and flexible flights from one day. Admobi Kenya.",
   path: "/products-solutions",
@@ -82,7 +82,7 @@ export default function ProductsSolutionsPage() {
     <>
       <MarketingPageJsonLd
         path="/products-solutions"
-        name="Digital OOH products | taxi tops & delivery bikes | Admobi Kenya"
+        name="Digital outdoor advertising | taxi tops & bikes | Admobi Kenya"
         description="Run geo-targeted taxi-top LED and delivery bike advertising in Nairobi with proof-of-play and flexible flights."
         breadcrumbs={[
           { name: "Home", path: "/" },

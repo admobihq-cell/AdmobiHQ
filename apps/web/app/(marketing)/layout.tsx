@@ -43,9 +43,9 @@ const fontMono = Geist_Mono({
 // Literal required — Next cannot statically analyze imported revalidate values.
 export const revalidate = 86400
 
-const HOME_TITLE = "Taxi-top LED advertising in Nairobi | Admobi"
+const HOME_TITLE = "Taxi-top LED & car advertising in Nairobi | Admobi"
 const HOME_DESCRIPTION =
-  "Geotargeted LED taxi-top advertising in Kenyan cities. Launch campaigns with geo and schedule control, from one-day bursts to sustained books."
+  "Geotargeted LED taxi-top advertising in Kenyan cities: digital outdoor advertising on cars, booked by area and hour, from one-day bursts to sustained campaigns."
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
