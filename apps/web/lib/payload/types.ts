@@ -46,3 +46,9 @@ export type BlogPostListItem = {
 export type BlogPostDoc = import("@/payload-types").BlogPost & {
   featuredImage: import("@/payload-types").Media | null
 }
+
+export type CaseStudyDoc = Omit<import("@/payload-types").CaseStudy, "logo" | "coverImage" | "gallery"> & {
+  logo: import("@/payload-types").Media | null
+  coverImage: import("@/payload-types").Media
+  gallery: { id?: string | null; image: import("@/payload-types").Media }[]
+}
