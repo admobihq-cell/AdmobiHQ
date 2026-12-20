@@ -2,16 +2,6 @@
 
 export type Impressions = { low?: number | null; likely?: number | null; high?: number | null } | null | undefined
 
-export type CaseStudyStats = {
-  playsCounted: number
-  screenHours?: number | null
-  impressions?: Impressions
-  zones?: { zone: string; plays: number }[] | null
-  markets: string
-}
-
-export type StatTile = { value: string; label: string; badge?: "counted" | "estimated"; range?: string }
-
 export const FORMAT_LABELS: Record<"taxi_top" | "delivery_bike" | "both", string> = {
   taxi_top: "Taxi-top LED",
   delivery_bike: "Delivery bike",
@@ -60,13 +50,6 @@ export function flightDays(start: string, end: string): number {
   return nairobiDay(end) - nairobiDay(start) + 1
 }
 
-export function flightWeeksLabel(start: string, end: string): string {
-  const days = flightDays(start, end)
-  if (days < 7) return `${days} day${days === 1 ? "" : "s"}`
-  const weeks = Math.round(days / 7)
-  return `${weeks} week${weeks === 1 ? "" : "s"}`
-}
-
 export function formatCheckedOn(iso: string): string {
   return new Date(iso).toLocaleDateString("en-GB", {
     day: "numeric",
@@ -74,33 +57,6 @@ export function formatCheckedOn(iso: string): string {
     year: "numeric",
     timeZone: "Africa/Nairobi",
   })
-}
-
-export function clientLine(brandName: string | null | undefined, descriptor: string): string {
-  return brandName?.trim() ? `${brandName.trim()} · ${descriptor}` : descriptor
-}
-
-const playsTile = (s: CaseStudyStats): StatTile => ({ value: count(s.playsCounted), label: "plays", badge: "counted" })
-
-function impressionsTile(s: CaseStudyStats): StatTile | null {
-  if (!hasImpressions(s.impressions)) return null
-  const { low, likely, high } = s.impressions
-  return { value: count(likely), label: "impressions", badge: "estimated", range: `${count(low)} to ${count(high)}` }
-}
-
-const hoursTile = (s: CaseStudyStats): StatTile | null =>
-  isSet(s.screenHours) ? { value: count(s.screenHours), label: "hours on screen", badge: "counted" } : null
-
-function placeTile(s: CaseStudyStats): StatTile {
-  const zones = s.zones?.length ?? 0
-  return zones
-    ? { value: count(zones), label: zones === 1 ? "zone covered" : "zones covered" }
-    : { value: s.markets, label: "markets" }
-}
-
-/** The index band: plays; then impressions, else hours; then zones, else markets. */
-export function bandTiles(s: CaseStudyStats): StatTile[] {
-  return [playsTile(s), impressionsTile(s) ?? hoursTile(s), placeTile(s)].filter((t): t is StatTile => t !== null)
 }
 
 /** "1.2M" for estimates in the hundreds of thousands and up; smaller figures stay whole. */

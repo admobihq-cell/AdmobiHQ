@@ -27,7 +27,7 @@ export function CaseStudiesIndex({ studies }: { studies: CaseStudyDoc[] }) {
       <section className="py-12 sm:py-16">
         <Container>
           {studies.length > 0 ? (
-            <div className="space-y-6">
+            <div className="space-y-12">
               {studies.map((study) => (
                 <CaseStudyBand key={study.id} study={study} />
               ))}

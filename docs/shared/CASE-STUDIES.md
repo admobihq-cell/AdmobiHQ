@@ -22,7 +22,7 @@ Copy them from the client's **proof-of-play report**, the PDF they download from
 | Plays (counted) | **counted** | The plays total in the report |
 | Hours on screen (counted) | **counted** | Optional |
 | Impressions low / likely / high | **estimated**, with the range | The report's impressions estimate. Fill in all three or none; the CMS won't save just one or two |
-| Plays by zone | The "Where it played" route line (each stretch is that zone's share) and "zones covered" on the list | Optional |
+| Plays by zone | The "Where it played" route line (each stretch is that zone's share). Not shown on the list | Optional |
 | Source of the numbers / Numbers checked on | "Source: … · checked 12 Dec 2026" under the numbers | Required. Use the date you copied them |
 
 **Counted vs estimated:** plays and hours are counted from the vehicles' play records. Impressions are modelled from traffic data, so they are always labelled as an estimate and shown with a range. Never put an estimate in a counted field.
