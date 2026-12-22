@@ -5,9 +5,6 @@
 
 [build.environment]
   NODE_OPTIONS = "--max-old-space-size=4096"
-  # Install devDependencies even if NODE_ENV=production is set in the Netlify UI:
-  # postinstall (patch-package) and the build (tailwind, prisma, typescript) need them.
-  NPM_FLAGS = "--include=dev"
 
 [[plugins]]
   package = "@netlify/plugin-nextjs"
