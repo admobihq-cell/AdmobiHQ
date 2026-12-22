@@ -33,7 +33,10 @@ const blobToken = process.env.BLOB_READ_WRITE_TOKEN?.trim()
 function resolvePayloadSecret(): string {
   const secret = process.env.PAYLOAD_SECRET?.trim()
   if (secret) return secret
-  if (process.env.VERCEL) throw new Error("PAYLOAD_SECRET must be set on every Vercel deployment")
+  // NETLIFY covers its builds; its functions run on Lambda, where only the AWS var is set.
+  if (process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    throw new Error("PAYLOAD_SECRET must be set on every deployment")
+  }
   return "dev-only-change-me"
 }
 

@@ -40,7 +40,7 @@ What protects the platform, layer by layer, and where each control lives in the 
 
 ### Payload CMS (marketing site)
 
-Separate email + password accounts for content editors at `admobihq.com/admin`. Payload locks an account after repeated failed logins, and first-user registration is closed (`/api/users/init` → `initialized: true`). The JWT signing secret `PAYLOAD_SECRET` is **required on every Vercel deployment** — [payload.config.ts](../../apps/web/payload.config.ts) throws rather than fall back to a known development value.
+Separate email + password accounts for content editors at `admobihq.com/admin`. Payload locks an account after repeated failed logins, and first-user registration is closed (`/api/users/init` → `initialized: true`). The JWT signing secret `PAYLOAD_SECRET` is **required on every Vercel or Netlify deployment** — [payload.config.ts](../../apps/web/payload.config.ts) throws rather than fall back to a known development value.
 
 ---
 
