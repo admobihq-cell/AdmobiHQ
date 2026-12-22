@@ -1,7 +1,8 @@
 [build]
-  base = "apps/web"
-  command = "npm run build"
-  publish = ".next"
+  # No base: npm install inside apps/web skips the root devDependencies, but still
+  # runs the root postinstall (patch-package), which then fails.
+  command = "npm run build -w web"
+  publish = "apps/web/.next"
 
 [build.environment]
   NODE_OPTIONS = "--max-old-space-size=4096"
