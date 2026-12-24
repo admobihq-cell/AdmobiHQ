@@ -2,7 +2,7 @@
 
 import { useAuth } from "@clerk/nextjs"
 
-import { useState } from "react"
+import { useState, useSyncExternalStore } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { AlertCircle, CheckCircle2, ChevronDown, Clock, ShieldQuestion, X } from "lucide-react"
 
@@ -61,12 +61,19 @@ const STATUS_COPY: Record<
 
 const EDITABLE_STATUSES = new Set(["draft", "changes_requested", "rejected"])
 
+const onHashChange = (notify: () => void) => {
+  window.addEventListener("hashchange", notify)
+  return () => window.removeEventListener("hashchange", notify)
+}
+
 export function DriverVerificationSection() {
   const { getToken } = useAuth()
   const queryClient = useQueryClient()
   const [stepperOpen, setStepperOpen] = useState(false)
   // "Change payout details" links elsewhere open straight onto the details.
-  const [showInfo, setShowInfo] = useState(() => typeof window !== "undefined" && window.location.hash === "#payout")
+  const linkedToPayout = useSyncExternalStore(onHashChange, () => window.location.hash === "#payout", () => false)
+  const [infoToggled, setShowInfo] = useState<boolean | null>(null)
+  const showInfo = infoToggled ?? linkedToPayout
 
   const profileQuery = useQuery({
     queryKey: ["driver-profile"],
@@ -123,7 +130,7 @@ export function DriverVerificationSection() {
             <div className="border-t pt-4">
               <button
                 type="button"
-                onClick={() => setShowInfo((v) => !v)}
+                onClick={() => setShowInfo(!showInfo)}
                 className="flex w-full items-center justify-between text-sm font-medium text-foreground"
               >
                 View your submitted information

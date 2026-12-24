@@ -17,9 +17,9 @@ const DOCUMENT_LABELS: Record<string, string> = {
   payout_proof: "Payout proof",
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, id, children }: { title: string; id?: string; children: React.ReactNode }) {
   return (
-    <div className="space-y-3">
+    <div id={id} className="scroll-mt-20 space-y-3">
       <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         {title}
       </p>
@@ -106,6 +106,10 @@ export function SubmittedInfoView({
   getToken: GetToken
 }) {
   const [changingPayout, setChangingPayout] = useState(false)
+  // The browser looks for #payout before the profile has loaded, so go there now.
+  useEffect(() => {
+    if (window.location.hash === "#payout") document.getElementById("payout")?.scrollIntoView()
+  }, [])
   return (
     <div className="space-y-6">
       <Section title="Personal information">
@@ -118,7 +122,7 @@ export function SubmittedInfoView({
         </div>
       </Section>
 
-      <Section title="Payout details">
+      <Section title="Payout details" id="payout">
         {changingPayout ? (
           <ChangePayoutForm profile={profile} getToken={getToken} onDone={() => setChangingPayout(false)} />
         ) : (

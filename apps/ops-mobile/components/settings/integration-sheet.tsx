@@ -83,6 +83,7 @@ export function IntegrationSheet({
   const set = <K extends keyof Form>(key: K) => (value: Form[K]) => setForm((f) => ({ ...f, [key]: value }))
   const done = async () => {
     await queryClient.invalidateQueries({ queryKey: integrationsKey })
+    setConfirmDelete(false)
     onClose()
   }
 

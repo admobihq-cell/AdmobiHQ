@@ -188,7 +188,7 @@ Driver SOS incidents are owner-scoped on every route, location pings are admitte
 
 Controls that are planned or configured outside the codebase. Track progress here.
 
-- **MFA for ops staff** — enforce in the ops Clerk instance (dashboard setting).
+- **MFA for ops staff** — enforce in the ops Clerk instance (dashboard setting). **Do the phone app first:** no phone app's sign-in asks for a second factor, so turning it on locks out anyone who has one. On 2026-12-24 no second factor was enabled in the ops, advertiser or driver instance, in development or production. The same goes for the advertiser and driver instances.
 - **Server-verified bot protection on public forms** (Vercel BotID or Turnstile) in addition to rate limits.
 - **Payload editor roles** and SSO for the CMS; restrict who can create CMS users.
 - **Dedicated secret for release broadcasts**, separate from `CRON_SECRET`.

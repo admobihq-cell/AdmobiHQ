@@ -134,4 +134,8 @@ Everything under "Left to do in ops" and "Left to build in the driver app" is bu
 
 Looked at in the browser preview: the screens above, plus driver onboarding, a legal document, support list, Reports footer and the payout `error`, `reversed` and `bank` states. Signed-out routing in ops was checked without the preview bypass.
 
-Still not looked at: the driver support thread, sign-in code step and delete-account sheet; the identity sheet's code and second-factor steps against real Clerk; the ops web billing, announcements and payouts pages; driver-web's payout form. Nothing here has run on a phone. "Before release" above still applies.
+Still not looked at: the driver support thread, sign-in code step and delete-account sheet; the identity sheet's code and second-factor steps against real Clerk; the ops web billing, announcements and payouts pages. driver-web's payout form was rendered with stubbed answers (both methods, a refused save, the `#payout` link), but not signed in or with Clerk's dialog. Nothing here has run on a phone. "Before release" above still applies.
+
+No Clerk instance has a second factor enabled (checked 2026-12-24, development and production), and no phone app's sign-in handles one. Add that before turning it on: see `docs/shared/SECURITY.md` §14.
+
+`npm run dev` fails in `apps/driver-web`: the `dotenv` 18 package ships its own `dotenv` command, which hides the one from `dotenv-cli`. Not fixed. `npx next dev --port 3004 --webpack` works.
