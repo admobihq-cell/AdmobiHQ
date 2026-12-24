@@ -1,4 +1,5 @@
-import { Linking, Text } from "react-native"
+import { Linking } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 
 import { PRIVACY_URL, TERMS_URL } from "@/lib/legal-urls"
 import { typography } from "@/lib/theme/tokens"

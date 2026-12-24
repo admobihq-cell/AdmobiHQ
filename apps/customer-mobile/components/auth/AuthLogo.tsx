@@ -1,4 +1,5 @@
-import { Image, StyleSheet, Text, View } from "react-native"
+import { Image, StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 
 import { spacing } from "@/lib/theme/tokens"
 import { useThemedStyles } from "@/lib/theme"

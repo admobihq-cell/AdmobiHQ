@@ -1,4 +1,5 @@
-import { Image, Pressable, Text, View } from "react-native"
+import { Image, Pressable, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 
 import {
   formatRelativeTime,

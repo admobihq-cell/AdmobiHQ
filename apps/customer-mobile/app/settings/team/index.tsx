@@ -1,15 +1,8 @@
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useRouter } from "expo-router"
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from "react-native"
+import { ActivityIndicator, Alert, Pressable, ScrollView, View } from "react-native"
+import { Text, TextInput } from "@workspace/mobile-ui"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import * as WebBrowser from "expo-web-browser"
 
@@ -367,7 +360,7 @@ export default function TeamSettingsScreen() {
             <Text style={styles.hint}>
               Create roles and choose exactly what each one can do.
             </Text>
-            <Pressable style={styles.button} onPress={() => router.push("/settings/roles")}>
+            <Pressable style={styles.button} onPress={() => router.push("/settings/team/roles")}>
               <Text style={styles.buttonText}>Manage roles</Text>
             </Pressable>
           </View>

@@ -36,7 +36,7 @@ import { MEDIA_QUERY_KEY } from "@/lib/media-client"
  * than in each screen.
  */
 
-const LIST_KEY = ["customer-campaigns"] as const
+export const CAMPAIGNS_QUERY_KEY = ["customer-campaigns"] as const
 const detailKey = (id: number) => ["customer-campaign", id] as const
 
 /** The submit route answers 400 with `issues.missingFields` /
@@ -58,7 +58,7 @@ export function formatCampaignError(error: unknown): string {
 export function useCampaigns() {
   const getToken = useTokenGetter()
   return useQuery({
-    queryKey: LIST_KEY,
+    queryKey: CAMPAIGNS_QUERY_KEY,
     queryFn: () => listCampaigns(getToken),
   })
 }
@@ -77,7 +77,7 @@ export function useCampaign(id: number | null) {
 function useInvalidate() {
   const queryClient = useQueryClient()
   return (id?: number) => {
-    void queryClient.invalidateQueries({ queryKey: LIST_KEY })
+    void queryClient.invalidateQueries({ queryKey: CAMPAIGNS_QUERY_KEY })
     // Submitting holds budget and withdrawing frees it; creatives change a file's "used in".
     void queryClient.invalidateQueries({ queryKey: ANALYTICS_QUERY_KEY })
     void queryClient.invalidateQueries({ queryKey: MEDIA_QUERY_KEY })

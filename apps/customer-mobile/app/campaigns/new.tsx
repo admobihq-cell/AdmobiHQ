@@ -1,5 +1,6 @@
 import { Link, Stack, useLocalSearchParams } from "expo-router"
-import { Text, View } from "react-native"
+import { View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 
 import { SkeletonCampaignCards } from "@/components/app/skeleton"
 import { CampaignWizard } from "@/components/campaigns/campaign-wizard"

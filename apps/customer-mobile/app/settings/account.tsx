@@ -2,7 +2,8 @@ import { useAuth, useUser } from "@clerk/clerk-expo"
 import { Stack, useRouter } from "expo-router"
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Alert, Pressable, ScrollView, Text, TextInput, View } from "react-native"
+import { Alert, Pressable, ScrollView, View } from "react-native"
+import { Text, TextInput } from "@workspace/mobile-ui"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import {

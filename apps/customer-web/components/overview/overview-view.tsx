@@ -11,6 +11,7 @@ import {
   type ReportRange,
 } from "@workspace/ops-contracts"
 
+import { buildAttentionItems } from "@workspace/ops-contracts/attention"
 import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent } from "@workspace/ui/components/card"
 import { DashboardCard } from "@workspace/ui/components/dashboard/dashboard-card"
@@ -21,7 +22,7 @@ import { ActiveCampaignsSkeleton, OverviewChartSkeleton, OverviewKpiSkeleton } f
 import { MoneyBreakdown } from "@/components/billing/billing-panels"
 import { ActiveCampaigns } from "@/components/overview/active-campaigns"
 import { Greeting } from "@/components/overview/greeting"
-import { NeedsAttentionCard, buildAttentionItems } from "@/components/overview/needs-attention-card"
+import { NeedsAttentionCard } from "@/components/overview/needs-attention-card"
 import { SpendDeliveryCard, type TrendSource } from "@/components/overview/spend-delivery-card"
 import { percentOrDash, rangeText } from "@workspace/ops-contracts/report-format"
 import { ActivityListSkeleton } from "@/components/skeletons/activity-list-skeleton"

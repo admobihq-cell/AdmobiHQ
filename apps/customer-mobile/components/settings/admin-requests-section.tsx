@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Alert, Pressable, Text, TextInput, View } from "react-native"
+import { Alert, Pressable, View } from "react-native"
+import { Text, TextInput } from "@workspace/mobile-ui"
 
 import type { AdvertiserAdminRequestDto } from "@workspace/ops-contracts"
 

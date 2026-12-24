@@ -1,4 +1,5 @@
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native"
+import { Platform, Pressable, StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 
 import { useTheme } from "@/lib/theme/provider"
 import { type ThemeOption } from "@/lib/theme/palettes"

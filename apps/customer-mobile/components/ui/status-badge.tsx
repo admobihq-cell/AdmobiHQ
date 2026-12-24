@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from "react-native"
+import { StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import type { CampaignFlightPhase } from "@workspace/ops-contracts"
 
 import { typography, useThemeColors } from "@/lib/theme"

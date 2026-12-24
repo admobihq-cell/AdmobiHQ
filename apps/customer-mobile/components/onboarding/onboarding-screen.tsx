@@ -4,7 +4,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   View,
   useWindowDimensions,
   type ImageSourcePropType,
@@ -12,6 +11,7 @@ import {
   type NativeSyntheticEvent,
   type TextStyle,
 } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import Animated, {
   Extrapolation,

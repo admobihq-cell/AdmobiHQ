@@ -1,7 +1,8 @@
 import { useUser } from "@clerk/clerk-expo"
 import { useMemo, useState } from "react"
 import { useRouter } from "expo-router"
-import { Alert, ScrollView, StyleSheet, Text, View } from "react-native"
+import { Alert, ScrollView, StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import * as Updates from "expo-updates"
 
@@ -212,7 +213,7 @@ export default function SettingsScreen() {
             icon={Wallet}
             label="Wallet & billing"
             description="Balance, top-ups, and invoices"
-            onPress={() => router.push("/settings/billing")}
+            onPress={() => router.push("/billing")}
           />
         </View>
       </View>

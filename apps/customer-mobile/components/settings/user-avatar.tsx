@@ -1,4 +1,5 @@
-import { Image, Text, View } from "react-native"
+import { Image, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 
 import { Person } from "@/components/icons"
 import { useThemeColors, useThemedStyles } from "@/lib/theme"

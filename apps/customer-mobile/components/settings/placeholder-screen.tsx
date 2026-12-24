@@ -1,4 +1,5 @@
-import { Pressable, ScrollView, Text, View } from "react-native"
+import { Pressable, ScrollView, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { radius, spacing, typography, useThemedStyles } from "@/lib/theme"

@@ -1,98 +1,31 @@
-import { Platform } from "react-native"
+import { DISPLAY } from "@workspace/mobile-ui"
 
 export const spacing = {
   xs: 4,
   sm: 8,
-  md: 16,
-  lg: 16,
+  md: 14,
+  lg: 20,
   xl: 32,
 } as const
 
 export const radius = {
-  sm: 4,
+  sm: 6,
   md: 8,
-  lg: 10,
+  lg: 12,
   xl: 14,
   full: 999,
 } as const
 
-export const fonts = {
-  regular: Platform.select({
-    ios: "System",
-    android: "Roboto",
-    default: "System",
-  }),
-  medium: Platform.select({
-    ios: "System",
-    android: "Roboto",
-    default: "System",
-  }),
-  semibold: Platform.select({
-    ios: "System",
-    android: "Roboto",
-    default: "System",
-  }),
-  bold: Platform.select({
-    ios: "System",
-    android: "Roboto",
-    default: "System",
-  }),
-} as const
-
+/** Schibsted Grotesk for titles, Instrument Sans (the default) for everything else. */
 export const typography = {
-  largeTitle: {
-    fontSize: 32,
-    fontWeight: "700" as const,
-    letterSpacing: -0.5,
-    fontFamily: fonts.bold,
-  },
-  title: {
-    fontSize: 22,
-    fontWeight: "700" as const,
-    letterSpacing: -0.3,
-    fontFamily: fonts.bold,
-  },
-  headline: {
-    fontSize: 17,
-    fontWeight: "600" as const,
-    fontFamily: fonts.semibold,
-  },
-  section: {
-    fontSize: 15,
-    fontWeight: "600" as const,
-    fontFamily: fonts.semibold,
-  },
-  body: {
-    fontSize: 15,
-    lineHeight: 22,
-    fontFamily: fonts.regular,
-  },
-  bodySm: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontFamily: fonts.regular,
-  },
-  caption: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontFamily: fonts.regular,
-  },
-  label: {
-    fontSize: 13,
-    fontWeight: "500" as const,
-    fontFamily: fonts.medium,
-  },
-  eyebrow: {
-    fontSize: 11,
-    fontWeight: "600" as const,
-    letterSpacing: 0.8,
-    textTransform: "uppercase" as const,
-    fontFamily: fonts.semibold,
-  },
-  display: {
-    fontSize: 28,
-    fontWeight: "700" as const,
-    letterSpacing: -0.4,
-    fontFamily: fonts.bold,
-  },
+  largeTitle: { fontSize: 32, fontWeight: "800" as const, letterSpacing: -0.6, fontFamily: DISPLAY },
+  title: { fontSize: 26, fontWeight: "800" as const, letterSpacing: -0.5, fontFamily: DISPLAY },
+  headline: { fontSize: 17, fontWeight: "700" as const, fontFamily: DISPLAY },
+  section: { fontSize: 15, fontWeight: "600" as const },
+  body: { fontSize: 15, lineHeight: 22 },
+  bodySm: { fontSize: 14, lineHeight: 20 },
+  caption: { fontSize: 13, lineHeight: 18 },
+  label: { fontSize: 14, fontWeight: "600" as const },
+  eyebrow: { fontSize: 13, fontWeight: "600" as const },
+  display: { fontSize: 30, fontWeight: "800" as const, letterSpacing: -0.6, fontFamily: DISPLAY },
 } as const

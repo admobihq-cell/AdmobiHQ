@@ -1,5 +1,6 @@
 import { Link, Stack } from "expo-router"
-import { Pressable, Text, View } from "react-native"
+import { Pressable, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import Svg, { Circle, Path } from "react-native-svg"
 
 import {

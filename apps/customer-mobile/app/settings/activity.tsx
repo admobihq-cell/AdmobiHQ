@@ -1,11 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query"
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  Text,
-  View,
-} from "react-native"
+import { ActivityIndicator, FlatList, Pressable, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { useTokenGetter } from "@/lib/auth/use-token-getter"

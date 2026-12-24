@@ -29,6 +29,7 @@
     "./allowed-email": "./src/allowed-email.ts",
     "./format": "./src/format.ts",
     "./form-fields": "./src/form-fields.ts",
+    "./attention": "./src/attention.ts",
     "./billing-format": "./src/billing-format.ts",
     "./campaign-flight": "./src/campaign-flight.ts",
     "./customer-paths": "./src/customer-paths.ts",

@@ -1,7 +1,8 @@
 import { useSignUp, useSSO } from "@clerk/clerk-expo"
 import { Link } from "expo-router"
 import { useState } from "react"
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native"
+import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import Animated, { FadeInDown } from "react-native-reanimated"
 import { SafeAreaView } from "react-native-safe-area-context"
 

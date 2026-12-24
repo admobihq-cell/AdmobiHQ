@@ -23,11 +23,29 @@ Metro for this app listens on **port 8082** (ops **8081**, driver **8083**) so `
 
 ---
 
+## Navigation and look
+
+Four tabs: **Home**, **Campaigns**, **Wallet**, **Account** (`app/(tabs)`). Everything else is a
+screen pushed over them from the root stack: `/campaigns/[id]`, `/campaigns/new`, `/calendar`,
+`/map`, `/notifications` and `/settings/*`. `/settings/billing` redirects to `/billing`, so old
+links keep working.
+
+Colours, type, buttons, cards, headers and the tab bar come from `@workspace/mobile-ui`
+(`packages/mobile-ui`), shared by the three phone apps. Terracotta is kept for money; the
+primary button is ink. Pill labels, the Draft → In review → Approved → Live line and the
+second line of a campaign come from `lib/campaign-view.ts`.
+
+**Design preview.** `EXPO_PUBLIC_DESIGN_PREVIEW=1 npx expo start --web` skips sign-in in
+development builds only (`lib/env.ts`), so screens can be looked at in a browser with a stubbed
+API. It has no effect in a release build.
+
+---
+
 ## Map
 
-The **Map** tab uses MapLibre React Native (`@maplibre/maplibre-react-native`) with the same Nairobi corridor / coverage / proof-of-play fixtures as the web customer map (`@workspace/geo`).
+The **Map** screen, opened from Campaigns, uses MapLibre React Native (`@maplibre/maplibre-react-native`) with the same Nairobi corridor / coverage / proof-of-play fixtures as the web customer map (`@workspace/geo`).
 
-MapLibre React Native requires a **development build** or **EAS preview APK** (not Expo Go) for the native map. In Expo Go the Map tab uses a **WebView** MapLibre GL fallback with the same demo layers.
+MapLibre React Native requires a **development build** or **EAS preview APK** (not Expo Go) for the native map. In Expo Go the Map screen uses a **WebView** MapLibre GL fallback with the same demo layers.
 
 ---
 
@@ -58,10 +76,10 @@ Parity with customer-web, minus the billing-details form:
 
 | Screen | Notes |
 |--------|-------|
-| `app/(tabs)/settings/team.tsx` | Org rename, invite, member roles, transfer ownership, remove, invitations (resend / revoke, declined shown with **Ask again**), and admin access requests (approving grants the "Admin" role — an org can have several) |
-| `app/(tabs)/settings/roles.tsx` | Create, edit and delete org roles; editing a shared starter clones it for the org. Owner-only |
-| `app/(tabs)/settings/activity.tsx` | Org activity feed. Hidden from Settings without `activity:read` |
-| `app/(tabs)/settings/account.tsx` | Leave organization, or delete it when you're the owner (with the detached-campaign count in the confirm copy) |
+| `app/settings/team/index.tsx` | Org rename, invite, member roles, transfer ownership, remove, invitations (resend / revoke, declined shown with **Ask again**), and admin access requests (approving grants the "Admin" role — an org can have several) |
+| `app/settings/team/roles.tsx` | Create, edit and delete org roles; editing a shared starter clones it for the org. Owner-only |
+| `app/settings/activity.tsx` | Org activity feed. Hidden from Settings without `activity:read` |
+| `app/settings/account.tsx` | Leave organization, or delete it when you're the owner (with the detached-campaign count in the confirm copy) |
 | `app/invitations/[token].tsx` | Review an invitation, then Accept or Decline — never auto-accepts |
 
 Capability comes from [lib/use-org.ts](../../apps/customer-mobile/lib/use-org.ts) (`useOrg` / `useOrgPermissions`) and the shared `orgCan()` helper — the same contract customer-web uses. The campaign wizard hides *Submit for review* without `campaigns:submit`.
@@ -70,24 +88,24 @@ Capability comes from [lib/use-org.ts](../../apps/customer-mobile/lib/use-org.ts
 
 ---
 
-## Overview tab
+## Home tab
 
-`app/(tabs)/index.tsx` mirrors customer-web's `OverviewView` deliberately, so
-the two surfaces can't disagree about what "live" or "committed" means:
+`app/(tabs)/index.tsx`, top to bottom:
 
-- **Live now / In review / Needs you / Committed budget** are derived from
-  `/v1/customer/campaigns` via `useCampaigns()`. Committed counts approved
-  campaigns only — a draft's budget is a guess until ops agrees to run it.
-- **Recent activity** is the merged inbox (`useCustomerInbox()`), tappable
-  through to whatever the notification names, marking the row read on the way.
-- No impressions, delivery-rate or spend tiles. Nothing serves those yet, and
-  an invented number on a dashboard is worse than a missing one.
-- Pull-to-refresh refetches both feeds.
+- **Wallet band** — available balance and what's held for campaigns, with View wallet, Top up,
+  New campaign and Calendar. Actions the viewer's role can't use are left out.
+- **Needs attention** — anything our team sent back, then the shared rules in
+  `@workspace/ops-contracts/attention` (short or low funds, delivery behind plan), the same
+  function customer-web's Overview calls.
+- **Campaigns** — up to three: live, then in review, then scheduled.
+- **Last 30 days** — spent (`billing:read`), estimated impressions and delivery (`reports:read`).
+- **Recent activity** — the merged inbox (`useCustomerInbox()`); opening a row marks it read.
 
-The **wallet hero** shows the org's real available balance from
-`/v1/customer/finance/summary` through `useWallet()` (`lib/wallet.ts`), the
-same query the Wallet screen uses; without `billing:read` it shows a dash. Its
-"N campaigns live" line is counted off the campaign feed.
+An organisation with no campaigns sees a three-step introduction instead of the lists.
+Pull-to-refresh refetches everything the viewer may read.
+
+The balance comes from `/v1/customer/finance/summary`; without `billing:read` it shows a dash
+and no request is made.
 
 **Wallet** (`/settings/billing`) is API-backed: available balance, committed
 ("held for campaigns"), a **Where your money is** list (the same all-time
@@ -117,9 +135,9 @@ unspent budget to the available balance. Details in [APP.md](APP.md).
 
 API-backed against `/v1/customer/campaigns` (same contracts as customer-web):
 
-- **List / detail / calendar** — real data; status badges include derived flight phase (`scheduled` / `live` / `completed`).
+- **List / detail / calendar** — real data; pills include derived flight phase (`scheduled` / `live` / `completed`). The list filters by All, Live, In review, Needs you, Scheduled, Drafts and Completed. The detail shows delivery against plan for people with `reports:read`. Moving or planning a flight on the calendar needs `campaigns:write`.
 - **Create / edit** — full-screen four-step wizard at `/campaigns/new` (resume with `id` param). Creative picker uses `expo-image-picker` for images **and** video; formats are PNG/JPG/GIF/MP4 only (from `CREATIVE_SPECS` in `@workspace/ops-contracts`). No toast library — inline banners (`ApiErrorBanner` pattern).
-- **Review banner** — shows ops `review_reason` verbatim when status is `changes_requested` or `rejected`.
+- **From our team** — shows ops `review_reason` verbatim when status is `changes_requested` or `rejected`.
 - **Multi-select brief** — Markets and Objectives are toggle chips (several can be on), stored as `", "`-joined lists with the first as primary; same contract as web, see `docs/customer/APP.md`.
 - **Wizard header + creative sections** — the step header (a labelled bar per step and "Step N of 4 · name") is rendered *above* the `ScrollView`, so it stays pinned while a long step scrolls. The creative step mirrors web: one section per panel (taxi top 3:1, bike box 1:1) with its own add button, checked against that panel's spec (`checkCreativeDimensions`), grouped by `creativesForPanel`; unfitting files get a "Doesn't fit this campaign" section. *Skip to review* is allowed without art; *Submit for review* is disabled until `missingPanels` is empty. Thumbnails use `resizeMode="contain"` so a 3:1 banner isn't cropped.
 - **Budget estimator** — the wizard's budget step prices the flight with

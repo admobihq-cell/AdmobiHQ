@@ -1,12 +1,21 @@
 import type { ReactNode } from "react"
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View, useWindowDimensions } from "react-native"
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  View,
+  useWindowDimensions,
+} from "react-native"
 import Animated, { FadeIn, SlideInDown, useReducedMotion } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { Icon, IconButton, type IconName } from "./controls"
 import { Text } from "./text"
 import { useUi } from "./theme"
-import { EDGE, radii, type } from "./tokens"
+import { EDGE, GAP, radii, type } from "./tokens"
 
 /** A tab's own title, with its round-the-corner actions on the right. */
 export function TabHeader({ title, children }: { title: string; children?: ReactNode }) {
@@ -60,6 +69,53 @@ export function StackHeader({
         {title ?? ""}
       </Text>
       {children}
+    </View>
+  )
+}
+
+/** Fixed header, scrolling body, optional pinned footer: the shape of almost every screen. */
+export function Screen({
+  header,
+  footer,
+  children,
+  refreshing = false,
+  onRefresh,
+  flush = false,
+}: {
+  header?: ReactNode
+  footer?: ReactNode
+  children: ReactNode
+  refreshing?: boolean
+  onRefresh?: () => void
+  /** Drops the side padding, for a body that opens with a full-width band. */
+  flush?: boolean
+}) {
+  const ui = useUi()
+  const insets = useSafeAreaInsets()
+  return (
+    <View style={{ flex: 1, backgroundColor: ui.ground }}>
+      {header}
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{
+            paddingHorizontal: flush ? 0 : EDGE,
+            paddingTop: flush ? 0 : 4,
+            paddingBottom: 24 + (footer ? 0 : insets.bottom),
+            gap: GAP,
+          }}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            onRefresh ? (
+              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={ui.muted} colors={[ui.ink]} />
+            ) : undefined
+          }
+        >
+          {children}
+        </ScrollView>
+      </KeyboardAvoidingView>
+      {footer ? <FooterBar>{footer}</FooterBar> : null}
     </View>
   )
 }

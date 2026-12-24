@@ -1,3 +1,4 @@
+import { UiProvider } from "@workspace/mobile-ui"
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import {
   createContext,
@@ -58,7 +59,6 @@ function isTypingTarget(target: EventTarget | null) {
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const systemScheme = useSystemColorScheme()
   const [theme, setThemeState] = useState<ThemeOption>("system")
-  const [ready, setReady] = useState(false)
 
   const resolvedTheme = resolveTheme(theme, systemScheme)
   const colors = useMemo(
@@ -71,7 +71,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     void AsyncStorage.getItem(THEME_STORAGE_KEY).then((stored) => {
       if (cancelled) return
       setThemeState(parseStoredTheme(stored))
-      setReady(true)
     })
     return () => {
       cancelled = true
@@ -94,12 +93,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     root.classList.add(resolvedTheme)
     root.style.colorScheme = resolvedTheme
     root.style.backgroundColor =
-      resolvedTheme === "dark" ? "#1E1D24" : "#FAF9F7"
+      colors.bg
     if (document.body) {
       document.body.style.backgroundColor =
-        resolvedTheme === "dark" ? "#1E1D24" : "#FAF9F7"
+        colors.bg
     }
-  }, [resolvedTheme])
+  }, [resolvedTheme, colors])
 
   useEffect(() => {
     if (Platform.OS !== "web" || typeof window === "undefined") return
@@ -127,23 +126,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [theme, resolvedTheme, colors, setTheme, toggleTheme],
   )
 
-  if (!ready) {
-    return (
-      <ThemeContext.Provider
-        value={{
-          theme: "system",
-          resolvedTheme: resolveTheme("system", systemScheme),
-          colors: getColorsForTheme(resolveTheme("system", systemScheme)),
-          setTheme,
-          toggleTheme,
-        }}
-      >
-        {children}
-      </ThemeContext.Provider>
-    )
-  }
-
-  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
+  return (
+    <ThemeContext.Provider value={value}>
+      <UiProvider mode={resolvedTheme}>{children}</UiProvider>
+    </ThemeContext.Provider>
+  )
 }
 
 export function useTheme() {
@@ -176,12 +163,6 @@ export function useNavigationTheme() {
         headerShadowVisible: false,
         contentStyle: { backgroundColor: colors.bg },
       },
-      tabBarStyle: {
-        backgroundColor: colors.surface,
-        borderTopColor: colors.border,
-      },
-      tabBarActiveTintColor: colors.primary,
-      tabBarInactiveTintColor: colors.mutedForeground,
     }),
     [colors, resolvedTheme],
   )

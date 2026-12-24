@@ -2,7 +2,8 @@ import { useState } from "react"
 import { useAuth } from "@clerk/clerk-expo"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useLocalSearchParams, useRouter } from "expo-router"
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native"
+import { ActivityIndicator, Pressable, ScrollView, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 
 import type { AdvertiserInvitationPreviewDto } from "@workspace/ops-contracts"
 

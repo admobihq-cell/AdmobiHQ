@@ -1,13 +1,6 @@
 import { useState } from "react"
-import {
-  Image,
-  Pressable,
-  Text,
-  TextInput,
-  View,
-  type ImageSourcePropType,
-  type TextInputProps,
-} from "react-native"
+import { Image, Pressable, View, type ImageSourcePropType, type TextInputProps } from "react-native"
+import { Text, TextInput } from "@workspace/mobile-ui"
 import Animated, {
   useAnimatedStyle,
   useSharedValue,

@@ -49,9 +49,15 @@ export function shortDate(day: string): string {
 /** An ISO timestamp as "12 Dec", in Nairobi. */
 export const shortTimestamp = (iso: string) => shortDate(nairobiDay(new Date(iso)))
 
+/** "10 – 23 Nov", "28 Nov – 4 Dec", "28 Dec – 4 Jan 2027". */
 export function flightRange(startsOn: string | null, endsOn: string | null): string {
   if (!startsOn || !endsOn) return "Dates not set"
-  return `${shortDate(startsOn)} – ${shortDate(endsOn)}`
+  if (startsOn === endsOn) return shortDate(startsOn)
+  const end = shortDate(endsOn)
+  if (startsOn.slice(0, 7) === endsOn.slice(0, 7)) return `${Number(startsOn.slice(8))} – ${end}`
+  // Within one year the end date already says which year it is.
+  const start = startsOn.slice(0, 4) === endsOn.slice(0, 4) ? shortDate(startsOn).replace(/ \d{4}$/, "") : shortDate(startsOn)
+  return `${start} – ${end}`
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`

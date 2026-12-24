@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native"
+import { Pressable, RefreshControl, SectionList, StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { useRouter } from "expo-router"
 
 import { SkeletonListRows } from "@/components/app/skeleton"

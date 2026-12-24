@@ -1,6 +1,7 @@
 import { Stack } from "expo-router"
 import { useEffect, useRef, useState } from "react"
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
+import { Pressable, ScrollView, StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { Bell, Gift, Megaphone, Send, Warning, type AppIcon } from "@/components/icons"

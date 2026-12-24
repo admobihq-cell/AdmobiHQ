@@ -11,6 +11,8 @@ import {
   isNotificationsSupported,
 } from "@/lib/notifications-core"
 import { registerCustomerPushToken } from "@/lib/push-registration"
+import { ANALYTICS_QUERY_KEY } from "@/lib/analytics-client"
+import { CAMPAIGNS_QUERY_KEY } from "@/lib/use-campaigns"
 import { CAMPAIGN_NOTIFICATIONS_KEY } from "@/lib/use-customer-inbox"
 
 /**
@@ -62,6 +64,9 @@ export function usePushRegistration() {
     return addPushReceivedListener(() => {
       void queryClient.invalidateQueries({ queryKey: CAMPAIGN_NOTIFICATIONS_KEY })
       void queryClient.invalidateQueries({ queryKey: ["live-announcements"] })
+      // Most pushes are about a campaign decision or a payment, so refresh what they changed.
+      void queryClient.invalidateQueries({ queryKey: CAMPAIGNS_QUERY_KEY })
+      void queryClient.invalidateQueries({ queryKey: ANALYTICS_QUERY_KEY })
     })
   }, [pushSupported, queryClient])
 }

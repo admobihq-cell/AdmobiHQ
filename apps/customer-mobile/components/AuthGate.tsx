@@ -5,6 +5,7 @@ import Animated, { FadeIn } from "react-native-reanimated"
 
 import { AuthHandoff } from "@/components/AuthHandoff"
 import { BrandedSplashScreen } from "@/components/BrandedSplashScreen"
+import { DESIGN_PREVIEW } from "@/lib/env"
 import { claimQueryCache } from "@/lib/query-client"
 import { useThemeColors } from "@/lib/theme"
 
@@ -23,7 +24,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   }, [isLoaded, userId])
 
   useEffect(() => {
-    if (!isLoaded) return
+    if (!isLoaded || DESIGN_PREVIEW) return
 
     if (!isSignedIn && !inAuthScreen) {
       router.replace("/sign-in")
@@ -34,6 +35,8 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
       router.replace("/(tabs)")
     }
   }, [isLoaded, isSignedIn, inAuthScreen, router])
+
+  if (DESIGN_PREVIEW) return <>{children}</>
 
   if (!isLoaded) {
     return <BrandedSplashScreen />

@@ -1,0 +1,219 @@
+import { useMemo, useState } from "react"
+import { useRouter } from "expo-router"
+import { Pressable, ScrollView, View } from "react-native"
+import {
+  Button,
+  Card,
+  Chip,
+  EDGE,
+  EmptyState,
+  IconButton,
+  LoadError,
+  Pill,
+  ProgressBar,
+  Screen,
+  TabHeader,
+  Text,
+  toneColors,
+  type,
+  useUi,
+} from "@workspace/mobile-ui"
+import type { CampaignDto, ReportCampaignRowDto } from "@workspace/ops-contracts"
+import { flightOf } from "@workspace/ops-contracts/campaign-flight"
+import { HEALTH_LABEL, HEALTH_TONE, percentOrDash } from "@workspace/ops-contracts/report-format"
+
+import { SkeletonCampaignCards } from "@/components/app/skeleton"
+import { budgetOf, campaignMoment, campaignPill, campaignPlace, plainKes, sentBack, uiTone } from "@/lib/campaign-view"
+import { useReportCampaigns } from "@/lib/use-analytics"
+import { formatCampaignError, useCampaigns } from "@/lib/use-campaigns"
+import { useOrgPermissions } from "@/lib/use-org"
+
+/** Filters follow what an advertiser asks ("what's running?", "what's waiting on me?"), as on the web. */
+const FILTERS: { label: string; match: (c: CampaignDto) => boolean }[] = [
+  { label: "All", match: () => true },
+  { label: "Live", match: (c) => c.flight_phase === "live" },
+  { label: "In review", match: (c) => c.status === "submitted" },
+  { label: "Needs you", match: sentBack },
+  { label: "Scheduled", match: (c) => c.flight_phase === "scheduled" },
+  { label: "Drafts", match: (c) => c.status === "draft" },
+  { label: "Completed", match: (c) => c.flight_phase === "completed" },
+]
+
+function CampaignCard({
+  campaign: c,
+  report,
+  showOwner,
+  onPress,
+}: {
+  campaign: CampaignDto
+  report: ReportCampaignRowDto | undefined
+  showOwner: boolean
+  onPress: () => void
+}) {
+  const ui = useUi()
+  const pill = campaignPill(c)
+  const budget = budgetOf(c)
+  const flight = flightOf(c.starts_on, c.ends_on)
+  const running = c.flight_phase === "live" && flight.kind === "running" ? flight : null
+  const delivery = report && report.playsScheduled > 0 ? report : null
+  const acting = sentBack(c) || c.status === "draft"
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${c.name}, ${pill.label}, ${campaignMoment(c)}`}
+      style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+    >
+      <Card style={{ gap: 12 }}>
+        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={{ fontSize: 17, lineHeight: 22, fontWeight: "700" }}>{c.name}</Text>
+            <Text style={{ ...type.meta, color: ui.muted }}>{campaignPlace(c)}</Text>
+            {showOwner && c.created_by_name ? (
+              <Text style={{ ...type.meta, color: ui.muted }}>By {c.created_by_name}</Text>
+            ) : null}
+          </View>
+          <Pill {...pill} />
+        </View>
+        {sentBack(c) && c.review_reason ? (
+          <Text style={{ ...type.label, fontWeight: "400", color: ui.onBadSoft }} numberOfLines={2}>
+            {c.review_reason}
+          </Text>
+        ) : null}
+        <View style={{ gap: 8 }}>
+          {running ? <ProgressBar fraction={running.fraction} /> : null}
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+            <Text
+              style={{
+                ...(acting ? type.label : type.meta),
+                flexShrink: 1,
+                color: sentBack(c) ? toneColors(ui, "bad").fg : acting ? ui.text : ui.muted,
+              }}
+            >
+              {campaignMoment(c)}
+            </Text>
+            {budget === null ? null : (
+              <Text style={{ ...type.amount, fontSize: 15, flexShrink: 0 }}>KES {plainKes(budget)}</Text>
+            )}
+          </View>
+          {delivery ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Text style={{ ...type.meta, color: ui.muted }}>Delivered {percentOrDash(delivery.deliveryRate)}</Text>
+              {c.flight_phase === "live" && delivery.health.level !== "on_track" ? (
+                <Pill label={HEALTH_LABEL[delivery.health.level]} tone={uiTone(HEALTH_TONE[delivery.health.level])} />
+              ) : null}
+            </View>
+          ) : null}
+        </View>
+      </Card>
+    </Pressable>
+  )
+}
+
+export default function CampaignsScreen() {
+  const router = useRouter()
+  const { org, can } = useOrgPermissions()
+  const [filter, setFilter] = useState("All")
+
+  const query = useCampaigns()
+  const canReport = can("reports:read")
+  const canCreate = can("campaigns:write")
+  const reportQuery = useReportCampaigns({ range: "all" }, {}, { enabled: canReport })
+  const reports = useMemo(() => new Map((reportQuery.data?.items ?? []).map((r) => [r.id, r])), [reportQuery.data])
+
+  const campaigns = query.data ?? []
+  const active = FILTERS.find((f) => f.label === filter) ?? FILTERS[0]!
+  const visible = campaigns.filter(active.match)
+  const newCampaign = () => router.push("/campaigns/new")
+
+  return (
+    <View style={{ flex: 1 }}>
+      <Screen
+        refreshing={query.isRefetching}
+        onRefresh={() => {
+          void query.refetch()
+          if (canReport) void reportQuery.refetch()
+        }}
+        header={
+          <TabHeader title="Campaigns">
+            {can("media:read") ? <IconButton icon="image" label="Media library" onPress={() => router.push("/media")} /> : null}
+            <IconButton icon="map" label="See campaigns on the map" onPress={() => router.push("/map")} />
+            <IconButton icon="calendar" label="Calendar" onPress={() => router.push("/calendar")} />
+          </TabHeader>
+        }
+      >
+        {campaigns.length > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ marginHorizontal: -EDGE, flexGrow: 0 }}
+            contentContainerStyle={{ paddingHorizontal: EDGE, gap: 8 }}
+          >
+            {FILTERS.map((f) => {
+              const count = campaigns.filter(f.match).length
+              if (count === 0 && f.label !== "All" && f.label !== filter) return null
+              return (
+                <Chip
+                  key={f.label}
+                  label={`${f.label} ${count}`}
+                  selected={filter === f.label}
+                  tone={f.label === "Needs you" ? "bad" : "neutral"}
+                  onPress={() => setFilter(f.label)}
+                />
+              )
+            })}
+          </ScrollView>
+        ) : null}
+
+        {query.error ? <LoadError message={formatCampaignError(query.error)} onRetry={() => void query.refetch()} /> : null}
+
+        {query.isPending ? (
+          <SkeletonCampaignCards count={4} />
+        ) : query.isError && !query.data ? null : visible.length === 0 ? (
+          <Card>
+            {campaigns.length === 0 ? (
+              <EmptyState
+                icon="volume-2"
+                title="No campaigns yet"
+                detail="Tell us what you're promoting, add your artwork and set a budget. Our team reviews it before it runs."
+                action={canCreate ? { label: "New campaign", onPress: newCampaign } : undefined}
+              />
+            ) : (
+              <EmptyState icon="filter" title={`Nothing under ${filter}`} action={{ label: "Show all", onPress: () => setFilter("All") }} />
+            )}
+          </Card>
+        ) : (
+          visible.map((c) => (
+            <CampaignCard
+              key={c.id}
+              campaign={c}
+              report={reports.get(c.id)}
+              showOwner={(org?.memberCount ?? 1) > 1}
+              onPress={() => router.push(`/campaigns/${c.id}`)}
+            />
+          ))
+        )}
+        {/* Room for the button that floats over the end of the list. */}
+        <View style={{ height: 56 }} />
+      </Screen>
+
+      {canCreate && campaigns.length > 0 ? (
+        <Button
+          label="New campaign"
+          icon="plus"
+          onPress={newCampaign}
+          style={{
+            position: "absolute",
+            right: EDGE,
+            bottom: 20,
+            shadowColor: "#1C1A17",
+            shadowOpacity: 0.22,
+            shadowRadius: 12,
+            shadowOffset: { width: 0, height: 4 },
+            elevation: 5,
+          }}
+        />
+      ) : null}
+    </View>
+  )
+}

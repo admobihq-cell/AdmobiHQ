@@ -1,4 +1,5 @@
-import { Pressable, Text } from "react-native"
+import { Pressable } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated"
 import Svg, { Path } from "react-native-svg"
 

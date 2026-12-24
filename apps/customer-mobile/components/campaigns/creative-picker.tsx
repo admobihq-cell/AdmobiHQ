@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
-import { ActivityIndicator, Image, Pressable, Text, View } from "react-native"
+import { ActivityIndicator, Image, Pressable, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import * as ImagePicker from "expo-image-picker"
 import {
   CREATIVE_FORMATS_LABEL,

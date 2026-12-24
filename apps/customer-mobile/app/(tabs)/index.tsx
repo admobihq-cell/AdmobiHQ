@@ -1,323 +1,375 @@
 import { useUser } from "@clerk/clerk-expo"
-import { useMemo } from "react"
-import { useRouter } from "expo-router"
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
-import type { CampaignDto } from "@workspace/ops-contracts"
+import { useRouter, type Href } from "expo-router"
+import { Pressable, View } from "react-native"
+import {
+  BigAmount,
+  Button,
+  Card,
+  CardHeader,
+  EDGE,
+  GAP,
+  Icon,
+  IconButton,
+  LoadError,
+  MoneyBand,
+  Notice,
+  Row,
+  Screen,
+  Text,
+  radii,
+  toneColors,
+  type,
+  useUi,
+  type IconName,
+} from "@workspace/mobile-ui"
+import { formatCompact, formatKes, type CampaignDto } from "@workspace/ops-contracts"
+import { buildAttentionItems } from "@workspace/ops-contracts/attention"
+import { percentOrDash } from "@workspace/ops-contracts/report-format"
 
-import { SkeletonListRows, SkeletonStatCards } from "@/components/app/skeleton"
-import { Campaigns, Map, Radio, Time, TrendingUp, Warning } from "@/components/icons"
-import { ApiErrorBanner } from "@/components/ui/api-error-banner"
-import { StatCard } from "@/components/ui/stat-card"
-import { WalletPreviewCard } from "@/components/wallet/wallet-preview-card"
+import { LightStatusBar } from "@/components/app/light-status-bar"
+import { SkeletonListRows } from "@/components/app/skeleton"
+import { budgetOf, campaignMoment, campaignPill, plainKes, sentBack, uiTone } from "@/lib/campaign-view"
 import { formatRelativeTime } from "@/lib/notifications-data"
-import { spacing, typography, useThemeColors } from "@/lib/theme"
+import { useFinanceSummary, useReportOverview } from "@/lib/use-analytics"
 import { formatCampaignError, useCampaigns } from "@/lib/use-campaigns"
 import { useCustomerInbox } from "@/lib/use-customer-inbox"
+import { useOrgPermissions } from "@/lib/use-org"
 
-function getGreeting(): string {
+const RANGE = { range: "30d" }
+
+function greeting(): string {
   const hour = new Date().getHours()
-  if (hour < 12) return "Good morning"
-  if (hour < 18) return "Good afternoon"
-  return "Good evening"
+  return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"
 }
 
-/**
- * Every number here is derived from the two feeds this app already has —
- * `/v1/customer/campaigns` and the merged inbox. Mirrors customer-web's
- * `OverviewView` deliberately, so the two surfaces can't disagree about what
- * "live" or "committed" means. Impressions, delivery rate and spend are absent
- * on purpose: nothing serves them yet, and an invented number on a dashboard
- * is worse than a missing one.
- */
-const NEEDS_YOU = new Set(["draft", "rejected", "changes_requested"])
-
-function summarize(campaigns: CampaignDto[]) {
-  const live = campaigns.filter((c) => c.flight_phase === "live").length
-  const scheduled = campaigns.filter((c) => c.flight_phase === "scheduled").length
-  const inReview = campaigns.filter((c) => c.status === "submitted").length
-  const needsYou = campaigns.filter((c) => NEEDS_YOU.has(c.status)).length
-  // Only approved flights count as committed — a draft's budget is a guess
-  // until our team agrees to run it.
-  const approved = campaigns.filter((c) => c.status === "approved")
-  const committed = approved.reduce((total, c) => total + Number(c.budget_kes ?? 0), 0)
-
-  return { live, scheduled, inReview, needsYou, committed, approved: approved.length }
+function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((word) => word[0] ?? "")
+    .join("")
+    .toUpperCase()
 }
 
-function plural(count: number, one: string, many = `${one}s`): string {
-  return `${count} ${count === 1 ? one : many}`
+/** What's worth seeing first: running, then waiting on review, then coming up. */
+const HOME_ORDER = ["live", "submitted", "scheduled"] as const
+const homeRank = (c: CampaignDto) =>
+  HOME_ORDER.indexOf((c.status === "submitted" ? "submitted" : c.flight_phase) as (typeof HOME_ORDER)[number])
+
+const CAMPAIGN_ICON: Record<string, IconName> = { live: "activity", submitted: "clock", scheduled: "calendar" }
+
+function BandAction({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+  const ui = useUi()
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={({ pressed }) => ({ flex: 1, alignItems: "center", gap: 8, opacity: pressed ? 0.8 : 1 })}
+    >
+      <View
+        style={{
+          width: 56,
+          height: 56,
+          borderRadius: radii.button,
+          backgroundColor: "rgba(255, 255, 255, 0.16)",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Icon name={icon} size={22} color={ui.onMoney} />
+      </View>
+      <Text style={{ ...type.meta, fontWeight: "600", color: ui.onMoney, textAlign: "center" }}>{label}</Text>
+    </Pressable>
+  )
 }
 
-export default function OverviewScreen() {
-  const colors = useThemeColors()
-  const insets = useSafeAreaInsets()
+function FirstVisit({ onStart }: { onStart?: () => void }) {
+  const ui = useUi()
+  const steps = [
+    ["Tell us what you're promoting", "Where, which areas, what goal"],
+    ["Add your artwork", "Image or video, we'll check it fits"],
+    ["Set a budget, send it to us", "We review it, then it goes live"],
+  ]
+  return (
+    <View style={{ gap: GAP, paddingTop: 6 }}>
+      <View style={{ gap: 6 }}>
+        <Text style={type.heading} accessibilityRole="header">
+          Put your brand on the road
+        </Text>
+        <Text style={{ ...type.body, color: ui.muted }}>Your artwork plays on taxi tops and delivery bikes across Nairobi.</Text>
+      </View>
+      <Card flush style={{ paddingVertical: 8 }}>
+        {steps.map(([title, detail], i) => (
+          <Row
+            key={title}
+            title={title!}
+            detail={detail}
+            tile={
+              <View
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 16,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: i === 0 ? ui.ink : ui.fill,
+                }}
+              >
+                <Text style={{ ...type.label, fontWeight: "700", color: i === 0 ? ui.onInk : ui.text }}>{i + 1}</Text>
+              </View>
+            }
+          />
+        ))}
+      </Card>
+      {onStart ? <Button label="Start your first campaign" onPress={onStart} /> : null}
+    </View>
+  )
+}
+
+export default function HomeScreen() {
+  const ui = useUi()
   const router = useRouter()
   const { user } = useUser()
+  const { org, can } = useOrgPermissions()
+  const canBilling = can("billing:read")
+  const canReports = can("reports:read")
+  const canCreate = can("campaigns:write")
 
   const campaignsQuery = useCampaigns()
   const inbox = useCustomerInbox()
+  const finance = useFinanceSummary(RANGE, { enabled: canBilling })
+  const report = useReportOverview(RANGE, {}, { enabled: canReports })
 
-  const campaigns = useMemo(() => campaignsQuery.data ?? [], [campaignsQuery.data])
-  const stats = useMemo(() => summarize(campaigns), [campaigns])
-  const recent = useMemo(() => inbox.items.slice(0, 5), [inbox.items])
+  const campaigns = campaignsQuery.data ?? []
+  const firstVisit = campaignsQuery.isSuccess && campaigns.length === 0
+  const live = campaigns.filter((c) => c.flight_phase === "live").length
+  const inReview = campaigns.filter((c) => c.status === "submitted").length
+  const shown = campaigns
+    .filter((c) => homeRank(c) >= 0)
+    .sort((a, b) => homeRank(a) - homeRank(b))
+    .slice(0, 3)
 
-  const styles = useMemo(
-    () =>
-      StyleSheet.create({
-        scroll: { flex: 1 },
-        content: { gap: spacing.lg, paddingHorizontal: spacing.lg },
-        hero: { gap: spacing.sm },
-        heroEyebrow: {
-          ...typography.caption,
-          color: colors.primary,
-          textTransform: "uppercase",
-          letterSpacing: 0.8,
-          fontWeight: "700",
-        },
-        heroTitle: {
-          ...typography.title,
-          color: colors.text,
-        },
-        heroBody: {
-          ...typography.body,
-          color: colors.mutedForeground,
-        },
-        sectionLabel: {
-          ...typography.caption,
-          color: colors.mutedForeground,
-          textTransform: "uppercase",
-          letterSpacing: 0.8,
-          fontWeight: "700",
-          marginLeft: spacing.xs,
-        },
-        statsGrid: {
-          flexDirection: "row",
-          flexWrap: "wrap",
-          gap: spacing.sm,
-        },
-        section: { gap: spacing.sm },
-        actions: {
-          flexDirection: "row",
-          gap: spacing.sm,
-        },
-        action: {
-          flex: 1,
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: spacing.sm,
-          paddingVertical: spacing.md,
-          borderRadius: 14,
-          borderWidth: 1,
-          borderColor: colors.border,
-          backgroundColor: colors.surface,
-        },
-        actionPressed: {
-          opacity: 0.75,
-        },
-        actionLabel: {
-          ...typography.section,
-          color: colors.text,
-        },
-        group: {
-          borderRadius: 14,
-          borderWidth: 1,
-          borderColor: colors.border,
-          backgroundColor: colors.surface,
-          overflow: "hidden",
-        },
-        activityRow: {
-          flexDirection: "row",
-          alignItems: "flex-start",
-          gap: spacing.md,
-          padding: spacing.md,
-        },
-        activityDot: {
-          width: 10,
-          height: 10,
-          borderRadius: 5,
-          backgroundColor: colors.primary,
-          marginTop: 5,
-        },
-        activityDotRead: {
-          backgroundColor: colors.border,
-        },
-        activityCopy: {
-          flex: 1,
-          gap: 2,
-        },
-        activityTitle: {
-          ...typography.section,
-          color: colors.text,
-        },
-        activityDetail: {
-          ...typography.caption,
-          color: colors.mutedForeground,
-          lineHeight: 18,
-        },
-        activityTime: {
-          ...typography.caption,
-          color: colors.mutedForeground,
-          fontWeight: "600",
-        },
-        divider: {
-          height: StyleSheet.hairlineWidth,
-          backgroundColor: colors.border,
-          marginLeft: spacing.md + 10 + spacing.md,
-        },
-        empty: {
-          alignItems: "center",
-          gap: spacing.xs,
-          paddingHorizontal: spacing.lg,
-          paddingVertical: spacing.xl,
-        },
-        emptyTitle: {
-          ...typography.section,
-          color: colors.text,
-        },
-        emptyBody: {
-          ...typography.caption,
-          color: colors.mutedForeground,
-          textAlign: "center",
-          lineHeight: 18,
-        },
-      }),
-    [colors],
-  )
+  // Funding and delivery come from the shared rules; anything our team sent back is always here
+  // too, because the report rows only cover campaigns that ran.
+  const attention = buildAttentionItems({
+    finance: canBilling ? finance.data : undefined,
+    rows: canReports ? report.data?.ledger.rows : undefined,
+    campaigns,
+  }).filter((item) => !campaigns.some((c) => sentBack(c) && item.href === `/campaigns/${c.id}`))
+  const returned = campaigns.filter(sentBack)
+
+  const f = finance.data
+  const available = f ? (f.availableKes ?? 0) : null
+  const held = f?.committedKes ?? 0
+  const walletLine = !canBilling
+    ? "Ask your account owner for billing access"
+    : finance.isError
+      ? "We couldn't load your balance"
+      : !f
+        ? "Loading your balance"
+        : held > 0
+          ? `${formatKes(held)} held for campaigns`
+          : f.hasLedgerRows
+            ? "Nothing held for campaigns"
+            : "Add money when you're ready to run a campaign"
+
+  const go = (href: string) => router.push(href as Href)
+  const refresh = () => {
+    void campaignsQuery.refetch()
+    void inbox.refetch()
+    if (canBilling) void finance.refetch()
+    if (canReports) void report.refetch()
+  }
+
+  const name = org?.name ?? user?.firstName ?? "Admobi"
+  const recent = inbox.items.slice(0, 4)
+  const r = report.data
+  const figures = [
+    ...(canBilling && f ? [{ label: "Spent", value: formatKes(f.spentKes.current) }] : []),
+    ...(canReports && r
+      ? [
+          { label: "Est. impressions", value: r.impressions ? formatCompact(r.impressions.current) : "—" },
+          { label: "Delivered", value: percentOrDash(r.deliveryRate?.current) },
+        ]
+      : []),
+  ]
 
   return (
-    <ScrollView
-      style={[styles.scroll, { backgroundColor: colors.bg }]}
-      contentContainerStyle={[
-        styles.content,
-        { paddingTop: spacing.lg, paddingBottom: insets.bottom + spacing.lg },
-      ]}
-      showsVerticalScrollIndicator={false}
-      refreshControl={
-        <RefreshControl
-          refreshing={campaignsQuery.isRefetching}
-          onRefresh={() => {
-            void campaignsQuery.refetch()
-            void inbox.refetch()
-          }}
-          tintColor={colors.primary}
-          colors={[colors.primary]}
-        />
-      }
-    >
-      <View style={styles.hero}>
-        <Text style={styles.heroEyebrow}>
-          {user?.firstName ? `${getGreeting()}, ${user.firstName}` : getGreeting()}
-        </Text>
-        <Text style={styles.heroTitle}>Your campaigns at a glance</Text>
-        <Text style={styles.heroBody}>
-          What&apos;s in market right now, what&apos;s with our review team, and what&apos;s
-          waiting on you.
-        </Text>
-      </View>
-
-      <WalletPreviewCard />
-
-      {campaignsQuery.error ? (
-        <ApiErrorBanner
-          message={formatCampaignError(campaignsQuery.error)}
-          onRetry={() => void campaignsQuery.refetch()}
-        />
-      ) : null}
-
-      {campaignsQuery.isPending ? (
-        <SkeletonStatCards count={4} />
-      ) : (
-        <View style={styles.statsGrid}>
-          <StatCard
-            icon={Radio}
-            label="Live now"
-            value={String(stats.live)}
-            hint={stats.scheduled > 0 ? `${plural(stats.scheduled, "flight")} scheduled` : undefined}
-          />
-          <StatCard
-            icon={Time}
-            label="In review"
-            value={String(stats.inReview)}
-            hint={stats.inReview > 0 ? "With our team" : undefined}
-          />
-          <StatCard
-            icon={Warning}
-            label="Needs you"
-            value={String(stats.needsYou)}
-            hint={stats.needsYou > 0 ? "Drafts and change requests" : undefined}
-          />
-          <StatCard
-            icon={TrendingUp}
-            label="Committed budget"
-            value={`KES ${stats.committed.toLocaleString("en-KE", { maximumFractionDigits: 0 })}`}
-            hint={
-              stats.approved > 0 ? `Across ${plural(stats.approved, "approved flight")}` : undefined
-            }
+    <Screen flush refreshing={campaignsQuery.isRefetching} onRefresh={refresh}>
+      <LightStatusBar />
+      <MoneyBand>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <View
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: radii.tile,
+              backgroundColor: "#FAF9F7",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Text style={{ ...type.amount, fontWeight: "800", color: "#1C1A17" }}>{initials(name)}</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ ...type.meta, color: ui.onMoneyMuted }}>{firstVisit ? "Welcome" : greeting()}</Text>
+            <Text style={{ ...type.card, fontSize: 19, lineHeight: 24, color: ui.onMoney }} numberOfLines={1}>
+              {name}
+            </Text>
+          </View>
+          <IconButton icon="search" label="Search" tone="onMoney" onPress={() => go("/search")} />
+          <IconButton
+            icon="bell"
+            label="Notifications"
+            tone="onMoney"
+            badge={inbox.unreadCount}
+            onPress={() => go("/notifications")}
           />
         </View>
-      )}
 
-      <View style={styles.section}>
-        <Text style={styles.sectionLabel}>Quick actions</Text>
-        <View style={styles.actions}>
-          <Pressable
-            style={({ pressed }) => [styles.action, pressed && styles.actionPressed]}
-            onPress={() => router.push("/campaigns")}
-          >
-            <Campaigns color={colors.primary} size={22} />
-            <Text style={styles.actionLabel}>View campaigns</Text>
-          </Pressable>
-          <Pressable
-            style={({ pressed }) => [styles.action, pressed && styles.actionPressed]}
-            onPress={() => router.push("/map")}
-          >
-            <Map color={colors.primary} size={22} />
-            <Text style={styles.actionLabel}>Open map</Text>
-          </Pressable>
+        <View style={{ alignItems: "center", gap: 8 }}>
+          <Text style={{ ...type.label, color: ui.onMoneyMuted }}>Wallet · available now</Text>
+          <BigAmount value={canBilling ? available : null} onMoney />
+          <Text style={{ ...type.body, color: ui.onMoney, textAlign: "center" }}>{walletLine}</Text>
+          {finance.isError ? (
+            <Button kind="onMoneySoft" size="medium" label="Try again" onPress={() => void finance.refetch()} />
+          ) : firstVisit && can("billing:write") ? (
+            <Button kind="onMoney" size="medium" label="Top up wallet" onPress={() => go("/billing?topup=")} />
+          ) : canBilling ? (
+            <Button kind="onMoneySoft" size="medium" label="View wallet" onPress={() => go("/billing")} />
+          ) : null}
         </View>
-      </View>
 
-      <View style={styles.section}>
-        <Text style={styles.sectionLabel}>Recent activity</Text>
-        <View style={styles.group}>
-          {inbox.loading ? (
-            <SkeletonListRows count={3} />
-          ) : recent.length === 0 ? (
-            <View style={styles.empty}>
-              <Text style={styles.emptyTitle}>Nothing has happened yet</Text>
-              <Text style={styles.emptyBody}>
-                Submit a campaign and every review decision, schedule change, and announcement
-                lands here.
+        {firstVisit ? null : (
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {can("billing:write") ? <BandAction icon="arrow-up" label="Top up" onPress={() => go("/billing?topup=")} /> : null}
+            {canCreate ? <BandAction icon="plus" label="New campaign" onPress={() => go("/campaigns/new")} /> : null}
+            <BandAction icon="calendar" label="Calendar" onPress={() => go("/calendar")} />
+          </View>
+        )}
+      </MoneyBand>
+
+      <View style={{ paddingHorizontal: EDGE, gap: GAP }}>
+        {campaignsQuery.error ? (
+          <LoadError message={formatCampaignError(campaignsQuery.error)} onRetry={() => void campaignsQuery.refetch()} />
+        ) : null}
+
+        {returned.map((c) => (
+          <Notice
+            key={c.id}
+            title={c.status === "rejected" ? `${c.name} wasn't approved` : `${c.name} needs changes`}
+            detail="Our team left you a note"
+            onPress={() => go(`/campaigns/${c.id}`)}
+          />
+        ))}
+        {attention.slice(0, 3).map((item) => (
+          <Notice
+            key={item.href + item.title}
+            tone={uiTone(item.tag.tone)}
+            icon={item.href === "/billing" ? "credit-card" : "alert-circle"}
+            title={item.title}
+            detail={item.meta}
+            onPress={() => go(item.href === "/billing" && can("billing:write") ? "/billing?topup=" : item.href)}
+          />
+        ))}
+
+        {firstVisit ? (
+          <FirstVisit onStart={canCreate ? () => go("/campaigns/new") : undefined} />
+        ) : campaignsQuery.isError && !campaignsQuery.data ? null : (
+          <Card flush>
+            <CardHeader title="Campaigns" detail={campaignsQuery.isSuccess ? `${live} live · ${inReview} in review` : undefined} />
+            {campaignsQuery.isPending ? (
+              <SkeletonListRows count={2} />
+            ) : shown.length === 0 ? (
+              <Text style={{ ...type.body, color: ui.muted, paddingHorizontal: 14, paddingVertical: 12 }}>
+                Nothing is running or in review right now.
               </Text>
+            ) : (
+              shown.map((c) => {
+                const pill = campaignPill(c)
+                const budget = budgetOf(c)
+                return (
+                  <Row
+                    key={c.id}
+                    icon={CAMPAIGN_ICON[HOME_ORDER[homeRank(c)]!]}
+                    tone={pill.tone}
+                    title={c.name}
+                    detail={`${pill.label} · ${campaignMoment(c).split(" · ").pop()}`}
+                    detailTone={pill.tone}
+                    value={budget === null ? undefined : plainKes(budget)}
+                    onPress={() => go(`/campaigns/${c.id}`)}
+                  />
+                )
+              })
+            )}
+            <Pressable
+              onPress={() => go("/campaigns")}
+              accessibilityRole="button"
+              style={({ pressed }) => ({
+                minHeight: 48,
+                alignItems: "center",
+                justifyContent: "center",
+                borderTopWidth: 1,
+                borderTopColor: ui.hairline,
+                backgroundColor: pressed ? ui.hairline : undefined,
+              })}
+            >
+              <Text style={type.row}>See all campaigns</Text>
+            </Pressable>
+          </Card>
+        )}
+
+        {figures.length > 0 && !firstVisit ? (
+          <Card flush>
+            <CardHeader
+              title="Last 30 days"
+              action={canReports ? { label: "Reports", onPress: () => go("/reports") } : undefined}
+            />
+            <View style={{ flexDirection: "row", paddingHorizontal: 14, paddingBottom: 14, paddingTop: 4, gap: 12 }}>
+              {figures.map((figure) => (
+                <View key={figure.label} style={{ flex: 1, gap: 2 }}>
+                  <Text style={{ ...type.meta, color: ui.muted }}>{figure.label}</Text>
+                  <Text style={type.amount}>{figure.value}</Text>
+                </View>
+              ))}
             </View>
-          ) : (
-            recent.map((item, index) => (
-              <View key={item.id}>
-                {index > 0 ? <View style={styles.divider} /> : null}
-                <Pressable
-                  style={({ pressed }) => [styles.activityRow, pressed && styles.actionPressed]}
-                  disabled={!item.href}
+          </Card>
+        ) : null}
+
+        {inbox.loading || recent.length > 0 ? (
+          <Card flush>
+            <CardHeader title="Recent activity" action={{ label: "See all", onPress: () => go("/notifications") }} />
+            {inbox.loading ? (
+              <SkeletonListRows count={2} />
+            ) : (
+              recent.map((item) => (
+                <Row
+                  key={item.id}
+                  title={item.title}
+                  tile={
+                    <View
+                      accessibilityLabel={item.read ? undefined : "New"}
+                      style={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: 4,
+                        backgroundColor: item.read ? ui.track : toneColors(ui, "money").solid,
+                      }}
+                    />
+                  }
+                  trailing={
+                    <Text style={{ ...type.meta, color: ui.muted }}>{formatRelativeTime(item.createdAt)}</Text>
+                  }
                   onPress={() => {
                     void inbox.markRead(item)
-                    if (item.href) router.push(item.href as never)
+                    go(item.href ?? "/notifications")
                   }}
-                >
-                  <View style={[styles.activityDot, item.read && styles.activityDotRead]} />
-                  <View style={styles.activityCopy}>
-                    <Text style={styles.activityTitle}>{item.title}</Text>
-                    <Text style={styles.activityDetail} numberOfLines={2}>
-                      {item.body}
-                    </Text>
-                  </View>
-                  <Text style={styles.activityTime}>{formatRelativeTime(item.createdAt)}</Text>
-                </Pressable>
-              </View>
-            ))
-          )}
-        </View>
+                />
+              ))
+            )}
+          </Card>
+        ) : null}
       </View>
-    </ScrollView>
+    </Screen>
   )
 }
