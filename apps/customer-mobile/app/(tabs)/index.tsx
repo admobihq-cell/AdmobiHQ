@@ -1,6 +1,8 @@
+import { useScrollToTop } from "@react-navigation/native"
 import { useUser } from "@clerk/clerk-expo"
 import { useRouter, type Href } from "expo-router"
-import { Pressable, View } from "react-native"
+import { useRef } from "react"
+import { Pressable, type ScrollView, View } from "react-native"
 import {
   BigAmount,
   Button,
@@ -129,6 +131,8 @@ function FirstVisit({ onStart }: { onStart?: () => void }) {
 export default function HomeScreen() {
   const ui = useUi()
   const router = useRouter()
+  const scrollRef = useRef<ScrollView>(null)
+  useScrollToTop(scrollRef)
   const { user } = useUser()
   const { org, can } = useOrgPermissions()
   const canBilling = can("billing:read")
@@ -195,7 +199,7 @@ export default function HomeScreen() {
   ]
 
   return (
-    <Screen flush refreshing={campaignsQuery.isRefetching} onRefresh={refresh}>
+    <Screen scrollRef={scrollRef} flush refreshing={campaignsQuery.isRefetching} onRefresh={refresh}>
       <LightStatusBar />
       <MoneyBand>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>

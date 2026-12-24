@@ -172,7 +172,7 @@ Driver sign-up deliberately does not ask for this; drivers sign up as individual
 ### Customer (`apps/customer-web`, `apps/customer-mobile`) and Driver (`apps/driver-web`, `apps/driver-mobile`)
 
 - Customer web has an extra step: `/auth/login` renders `<AuthRolePicker>` (advertiser vs. "I'm a driver," pure navigation — [auth-role-picker.tsx](../../apps/customer-web/components/auth/auth-role-picker.tsx)) before landing on `/auth/login/advertiser/[[...rest]]`. Driver web skips the picker and goes straight to `<DriverSignIn>`.
-- Mobile mirrors web 1:1: dedicated `app/sign-in.tsx` / `app/sign-up.tsx` screens, Google SSO closed out via `WebBrowser.maybeCompleteAuthSession()`, and an `<AuthGate>` component that redirects unauthenticated users to `/sign-in` and signed-in users away from the auth screens to `/(tabs)`.
+- Mobile: driver has `app/sign-in.tsx` / `app/sign-up.tsx`, mirroring web. The advertiser app has one entry, `app/sign-in/index.tsx` (Google or email; `/sign-up` shows the same screen), and `app/sign-in/email.tsx`, which signs in with a code or creates the account when Clerk answers `form_identifier_not_found`. Both close Google SSO out via `WebBrowser.maybeCompleteAuthSession()`, and an `<AuthGate>` component redirects unauthenticated users to `/sign-in` and signed-in users away from the auth screens to `/(tabs)`.
 - Route protection on web is custom middleware, not the SDK default, because these apps' Clerk keys aren't the env-var names `clerkMiddleware()` expects by default (see §4):
 
   ```ts

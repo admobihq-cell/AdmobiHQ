@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react"
+import { useScrollToTop } from "@react-navigation/native"
+import { useMemo, useRef, useState } from "react"
 import { useRouter } from "expo-router"
 import { Pressable, ScrollView, View } from "react-native"
 import {
@@ -112,6 +113,8 @@ function CampaignCard({
 
 export default function CampaignsScreen() {
   const router = useRouter()
+  const scrollRef = useRef<ScrollView>(null)
+  useScrollToTop(scrollRef)
   const { org, can } = useOrgPermissions()
   const [filter, setFilter] = useState("All")
 
@@ -129,6 +132,7 @@ export default function CampaignsScreen() {
   return (
     <View style={{ flex: 1 }}>
       <Screen
+        scrollRef={scrollRef}
         refreshing={query.isRefetching}
         onRefresh={() => {
           void query.refetch()

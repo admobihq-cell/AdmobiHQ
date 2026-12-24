@@ -35,6 +35,22 @@ Colours, type, buttons, cards, headers and the tab bar come from `@workspace/mob
 primary button is ink. Pill labels, the Draft → In review → Approved → Live line and the
 second line of a campaign come from `lib/campaign-view.ts`.
 
+**Going back.** Every pushed screen uses the native stack, so the iPhone edge swipe and Android's
+back work without extra code. Three places need more, and follow these rules:
+
+- A screen that keeps steps in its own state (campaign wizard, email sign-in) uses
+  `usePreventRemove`, so a swipe goes back one step. Leaving the wizard's first step saves the draft.
+- Sheets (`Sheet` in mobile-ui) close with Android's back or by dragging the handle or title down.
+- Tapping the tab you're on scrolls it to the top (`useScrollToTop` with `Screen`'s `scrollRef`).
+
+`@react-navigation/native` is a direct dependency at **the same range Expo Router uses**. A newer
+range installs a second copy, and hooks from it can't see the app's navigator.
+
+**Signing in.** `/sign-in` offers two choices, Google or email; `/sign-up` is the same screen. Email
+opens `/sign-in/email`: an address with an account gets a code, a new one is asked for a name and an
+optional company first, as on the web. While Google is in progress the app shows "Signing you in with
+Google" until Home is ready, and closing Google returns to the two choices without an error.
+
 **Design preview.** `EXPO_PUBLIC_DESIGN_PREVIEW=1 npx expo start --web` skips sign-in in
 development builds only (`lib/env.ts`), so screens can be looked at in a browser with a stubbed
 API. It has no effect in a release build.
@@ -107,21 +123,26 @@ Pull-to-refresh refetches everything the viewer may read.
 The balance comes from `/v1/customer/finance/summary`; without `billing:read` it shows a dash
 and no request is made.
 
-**Wallet** (`/settings/billing`) is API-backed: available balance, committed
-("held for campaigns"), a **Where your money is** list (the same all-time
-breakdown as web billing: paid in, refunded to you, spent, adjustments, balance,
-held, available), spend by campaign over 30 days and the latest ledger rows
-(90 days). **Top up** (`billing:write`) opens Paystack hosted checkout in
-the in-app browser (`expo-web-browser`); when the browser closes the app polls
-`GET /v1/customer/payments/:reference` every 3 s for up to 2 minutes. The old
-on-device balance and auto-reload are gone (saved cards are out of scope).
-Refund requests are made from Finance & Billing on the web.
+**Wallet** (`/billing`) shows the available balance and what's held for campaigns, how long the
+balance lasts at the last 30 days' spend, spend by campaign and by type over a chosen range, the
+latest transactions, **Where your money is** (the same all-time breakdown as web billing), planned
+spend, and money in and out by month. Three lists open over it: `/wallet/transactions` (search,
+type, dates, sort), `/wallet/invoices` (receipts, plus quotes and invoices from the account manager,
+as PDFs) and `/wallet/statements`. Web links still work: `/billing?tab=invoices` opens that list and
+`/billing?topup=5000` opens the top-up sheet. **Request a refund** (`billing:write`) opens a support
+case, as on the web. Amount rules, suggested amounts and labels are shared with the web in
+`@workspace/ops-contracts/wallet`.
 
-**Pay at submission.** If submitting a campaign returns `402` with `dueKes`, the
-wizard asks to "Pay KES {due} and submit", opens checkout the same way, and on
-success the server has already funded and submitted the campaign. When the
-balance is below zero, `dueKes` includes what the account owes and the confirm
-says so (from `owedKes` on the same 402).
+**Paying.** Top-ups and campaign payments go through `openCheckout` (`lib/payments.ts`): the app
+opens `/wallet/payment/[reference]`, then Paystack's page in the in-app browser. That screen checks
+`GET /v1/customer/payments/:reference` every 3 s for up to 5 minutes, and again whenever the app
+comes back to the front. Leaving it is safe: a notification arrives when the payment lands.
+
+**Pay at submission.** The review step shows the budget, what's in the wallet and what's left or due.
+If the wallet doesn't cover it, a sheet offers **Pay KES {due} and submit**; on success the server has
+already funded and submitted the campaign. The server decides: a `402` with `dueKes` replaces the
+app's own figure, and `owedKes` says how much of it is an older debt. A campaign that was funded
+before (sent back for changes) isn't charged again.
 
 **Delete and withdraw.** The campaign screen offers **Delete draft** on drafts
 (`campaigns:write`) and **Withdraw** on a campaign that hasn't run yet
@@ -136,10 +157,10 @@ unspent budget to the available balance. Details in [APP.md](APP.md).
 API-backed against `/v1/customer/campaigns` (same contracts as customer-web):
 
 - **List / detail / calendar** — real data; pills include derived flight phase (`scheduled` / `live` / `completed`). The list filters by All, Live, In review, Needs you, Scheduled, Drafts and Completed. The detail shows delivery against plan for people with `reports:read`. Moving or planning a flight on the calendar needs `campaigns:write`.
-- **Create / edit** — full-screen four-step wizard at `/campaigns/new` (resume with `id` param). Creative picker uses `expo-image-picker` for images **and** video; formats are PNG/JPG/GIF/MP4 only (from `CREATIVE_SPECS` in `@workspace/ops-contracts`). No toast library — inline banners (`ApiErrorBanner` pattern).
+- **Create / edit** — full-screen four-step wizard at `/campaigns/new` (resume with `id` param): Brief, Artwork, Budget, Review. Drafts save themselves 0.8 s after a change once they have a name; saves run one after another so a draft is never created twice. Artwork comes from the phone (`expo-image-picker`, images and video) or the **Media Library** (`media:read`); formats are PNG/JPG/GIF/MP4 only (from `CREATIVE_SPECS` in `@workspace/ops-contracts`).
 - **From our team** — shows ops `review_reason` verbatim when status is `changes_requested` or `rejected`.
 - **Multi-select brief** — Markets and Objectives are toggle chips (several can be on), stored as `", "`-joined lists with the first as primary; same contract as web, see `docs/customer/APP.md`.
-- **Wizard header + creative sections** — the step header (a labelled bar per step and "Step N of 4 · name") is rendered *above* the `ScrollView`, so it stays pinned while a long step scrolls. The creative step mirrors web: one section per panel (taxi top 3:1, bike box 1:1) with its own add button, checked against that panel's spec (`checkCreativeDimensions`), grouped by `creativesForPanel`; unfitting files get a "Doesn't fit this campaign" section. *Skip to review* is allowed without art; *Submit for review* is disabled until `missingPanels` is empty. Thumbnails use `resizeMode="contain"` so a 3:1 banner isn't cropped.
+- **Wizard header + creative sections** — the step header (a labelled bar per step and "Step N of 4 · name") is rendered *above* the `ScrollView`, so it stays pinned while a long step scrolls. The creative step mirrors web: one section per panel (taxi top 3:1, bike box 1:1) with its own add button, checked against that panel's spec (`checkCreativeDimensions`), grouped by `creativesForPanel`; unfitting files get a "Doesn't fit this campaign" section. *Skip for now* is allowed without art; *Submit for review* is disabled until `missingPanels` is empty. Thumbnails use `resizeMode="contain"` so a 3:1 banner isn't cropped.
 - **Budget estimator** — the wizard's budget step prices the flight with
   `calculateCampaignEstimate()` from `@workspace/ops-contracts`, the same rate
   card the website and customer-web use. The layout is native (no component

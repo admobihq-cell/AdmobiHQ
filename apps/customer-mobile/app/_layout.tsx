@@ -25,7 +25,7 @@ import { ThemeProvider, useNavigationTheme } from "@/lib/theme"
 import { darkColors, lightColors } from "@/lib/theme/palettes"
 import { usePushRegistration } from "@/lib/use-push-registration"
 
-/** A notification that cold-starts the app still gets Home behind it. */
+/** A notification that cold-starts the app still gets Home behind it, so swiping back works. */
 export const unstable_settings = { initialRouteName: "(tabs)" }
 
 initSentry()
@@ -130,13 +130,17 @@ function RootNavigator({
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="sign-in" options={{ headerShown: false, animation: "fade" }} />
+        <Stack.Screen name="sign-in" options={{ headerShown: false, animation: "fade", gestureEnabled: false }} />
         <Stack.Screen name="sign-up" options={{ headerShown: false, animation: "fade" }} />
         <Stack.Screen name="invitations/[token]" options={{ title: "Invitation" }} />
         <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
         <Stack.Screen name="campaigns/new" options={{ headerShown: false }} />
         <Stack.Screen name="campaigns/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="map" options={{ headerShown: false }} />
+        <Stack.Screen name="wallet/transactions" options={{ title: "Transactions" }} />
+        <Stack.Screen name="wallet/invoices" options={{ title: "Invoices" }} />
+        <Stack.Screen name="wallet/statements" options={{ title: "Statements" }} />
+        <Stack.Screen name="wallet/payment/[reference]" options={{ title: "" }} />
         <Stack.Screen name="calendar" options={{ headerShown: false }} />
         <Stack.Screen name="settings/account" options={{ title: "Profile and sign-in" }} />
         <Stack.Screen name="settings/team/index" options={{ title: "Team" }} />

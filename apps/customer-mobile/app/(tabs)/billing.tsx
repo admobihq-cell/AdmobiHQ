@@ -1,577 +1,331 @@
-import { useCallback, useState } from "react"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Stack, useFocusEffect } from "expo-router"
+import { useScrollToTop } from "@react-navigation/native"
+import { useEffect, useRef, useState } from "react"
+import { useLocalSearchParams, useRouter, type Href } from "expo-router"
+import { type ScrollView, View } from "react-native"
 import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native"
-import { Text, TextInput } from "@workspace/mobile-ui"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
+  BigAmount,
+  Button,
+  Card,
+  CardHeader,
+  Chip,
+  Divided,
+  EDGE,
+  EmptyState,
+  GAP,
+  LoadError,
+  MoneyBand,
+  Notice,
+  ProgressBar,
+  Row,
+  Screen,
+  TabHeader,
+  Text,
+  radii,
+  type,
+  useUi,
+} from "@workspace/mobile-ui"
+import { exportFileName, formatKes, type DateRangeKey, type TransactionDto } from "@workspace/ops-contracts"
+import { fundingCopy } from "@workspace/ops-contracts/billing-format"
+import { shortDate } from "@workspace/ops-contracts/campaign-flight"
+import { cleanKes, moneyBreakdown, monthLabel } from "@workspace/ops-contracts/wallet"
 
-import {
-  Add,
-  Download,
-  Eye,
-  EyeOff,
-  Receipt,
-  TrendingDown,
-  TrendingUp,
-  Wallet,
-  Warning,
-} from "@/components/icons"
-import { radius, spacing, typography, useThemeColors, useThemedStyles } from "@/lib/theme"
-import { useCampaigns } from "@/lib/use-campaigns"
-import { useTokenGetter } from "@/lib/auth/use-token-getter"
-import { payWithPaystack, startTopUp } from "@/lib/payments"
+import { LightStatusBar } from "@/components/app/light-status-bar"
+import { SkeletonListRows } from "@/components/app/skeleton"
+import { RefundSheet } from "@/components/wallet/refund-sheet"
+import { TopUpSheet } from "@/components/wallet/top-up-sheet"
+import { TransactionRow } from "@/components/wallet/transaction-row"
+import { TransactionSheet } from "@/components/wallet/transaction-sheet"
+import { plainKes } from "@/lib/campaign-view"
+import { useFinanceSummary, useTransactions } from "@/lib/use-analytics"
+import { formatCampaignError, useDownloadFile } from "@/lib/use-campaigns"
 import { useOrgPermissions } from "@/lib/use-org"
-import {
-  formatCurrency,
-  useRecentTransactions,
-  useWallet,
-  WALLET_QUERY_KEY,
-  WALLET_CARD_BG,
-  WALLET_CARD_FG,
-} from "@/lib/wallet"
 
-type Transaction = {
-  id: string
-  label: string
-  meta: string
-  amount: number
-  kind: "credit" | "debit"
+const NO_LEDGER = "Your transactions appear here after your first top-up."
+const RANGES: { key: DateRangeKey; label: string }[] = [
+  { key: "7d", label: "7 days" },
+  { key: "30d", label: "30 days" },
+  { key: "90d", label: "90 days" },
+  { key: "all", label: "All" },
+]
+
+/** Named amounts with a bar each, largest first. */
+function Bars({ rows, empty }: { rows: { name: string; value: number }[]; empty: string }) {
+  const ui = useUi()
+  const top = Math.max(...rows.map((r) => r.value), 0)
+  if (top <= 0) return <Text style={{ ...type.body, color: ui.muted }}>{empty}</Text>
+  return rows.map((row) => (
+    <View key={row.name} style={{ gap: 6 }} accessible accessibilityLabel={`${row.name}, ${formatKes(row.value)}`}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
+        <Text style={{ ...type.label, flexShrink: 1 }} numberOfLines={1}>
+          {row.name}
+        </Text>
+        <Text style={{ ...type.amount, fontSize: 14 }}>{plainKes(row.value)}</Text>
+      </View>
+      <ProgressBar fraction={row.value / top} tone="money" height={8} />
+    </View>
+  ))
 }
 
-const TOPUP_PRESETS = [5000, 10000, 20000, 50000]
-
-const TOP_UP_MIN = 3
-const TOP_UP_MAX = 1_000_000
-const RECENT_COUNT = 5
-
-type Panel = "topup" | null
-
-export default function BillingSettingsScreen() {
-  const colors = useThemeColors()
-  const insets = useSafeAreaInsets()
-  const [hidden, setHidden] = useState(false)
-
-  const [panel, setPanel] = useState<Panel>(null)
-  const [topUpAmount, setTopUpAmount] = useState("")
-  const [showOlderTransactions, setShowOlderTransactions] = useState(false)
-
-  const queryClient = useQueryClient()
-
-  const getToken = useTokenGetter()
-  const { can } = useOrgPermissions()
+export default function WalletScreen() {
+  const ui = useUi()
+  const router = useRouter()
+  const scrollRef = useRef<ScrollView>(null)
+  useScrollToTop(scrollRef)
+  const params = useLocalSearchParams<{ tab?: string; topup?: string }>()
+  const { can, isLoading: orgLoading } = useOrgPermissions()
   const canRead = can("billing:read")
   const canWrite = can("billing:write")
-  const walletQuery = useWallet({ enabled: canRead })
-  const txQuery = useRecentTransactions({ enabled: canRead })
-  const campaignsQuery = useCampaigns()
-  const liveCampaignCount = (campaignsQuery.data ?? []).filter(
-    (c) => c.flight_phase === "live",
-  ).length
-  const summary = walletQuery.data
-  const balance = summary?.availableKes ?? 0
-  const loading = walletQuery.isLoading
 
-  // The refetch functions are stable; the query objects are not (a dep on them would loop).
-  const refetchSummary = walletQuery.refetch
-  const refetchTransactions = txQuery.refetch
-  const refetchWallet = useCallback(() => {
-    if (!canRead) return
-    void refetchSummary()
-    void refetchTransactions()
-  }, [canRead, refetchSummary, refetchTransactions])
-  useFocusEffect(refetchWallet)
+  const [range, setRange] = useState<DateRangeKey>("30d")
+  const [topUp, setTopUp] = useState<string | null>(null)
+  const [refunding, setRefunding] = useState(false)
+  const [selected, setSelected] = useState<TransactionDto | null>(null)
 
-  const isLow = summary?.funding.level === "short"
+  // The balance must not change with the chart's range, and Home asks for the same 30 days.
+  const wallet = useFinanceSummary({ range: "30d" }, { enabled: canRead })
+  const spending = useFinanceSummary({ range }, { enabled: canRead })
+  const recent = useTransactions({ range: { range: "90d" }, sort: "date_desc" }, { enabled: canRead })
+  const download = useDownloadFile()
 
-  const styles = useThemedStyles((c) => ({
-    root: { flex: 1, backgroundColor: c.bg },
-    content: { padding: spacing.lg, gap: spacing.lg },
-    hero: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      gap: spacing.sm,
-    },
-    heroIconTile: {
-      width: 44,
-      height: 44,
-      borderRadius: radius.lg,
-      backgroundColor: `${c.primary}14`,
-      alignItems: "center" as const,
-      justifyContent: "center" as const,
-    },
-    heroCopy: { flex: 1, minWidth: 0, gap: 2 },
-    title: { ...typography.title, color: c.text, fontSize: 21 },
-    subtitle: {
-      ...typography.bodySm,
-      color: c.mutedForeground,
-    },
-    walletCard: {
-      borderRadius: 20,
-      padding: spacing.lg,
-      backgroundColor: WALLET_CARD_BG,
-      gap: spacing.md,
-    },
-    walletHeaderRow: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      justifyContent: "space-between" as const,
-    },
-    walletLabelRow: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      gap: spacing.xs,
-    },
-    walletLabel: {
-      ...typography.label,
-      color: "rgba(250, 249, 247, 0.85)",
-      textTransform: "uppercase" as const,
-      letterSpacing: 0.6,
-    },
-    balance: {
-      fontSize: 34,
-      fontWeight: "700" as const,
-      color: WALLET_CARD_FG,
-      letterSpacing: -0.6,
-    },
-    walletHint: {
-      ...typography.caption,
-      color: "rgba(250, 249, 247, 0.75)",
-    },
-    actionsRow: {
-      flexDirection: "row" as const,
-      justifyContent: "space-between" as const,
-      marginTop: spacing.sm,
-    },
-    actionItem: { alignItems: "center" as const, gap: spacing.xs, flex: 1 },
-    actionCircle: {
-      width: 48,
-      height: 48,
-      borderRadius: 24,
-      alignItems: "center" as const,
-      justifyContent: "center" as const,
-      backgroundColor: "rgba(250, 249, 247, 0.16)",
-    },
-    actionLabel: {
-      ...typography.caption,
-      color: WALLET_CARD_FG,
-      fontWeight: "600" as const,
-    },
-    lowBalanceBanner: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      gap: spacing.sm,
-      padding: spacing.md,
-      borderRadius: 14,
-      backgroundColor: c.destructiveMuted,
-    },
-    lowBalanceText: {
-      ...typography.caption,
-      color: c.destructive,
-      flex: 1,
-      lineHeight: 18,
-    },
-    panel: {
-      padding: spacing.lg,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surface,
-      gap: spacing.md,
-    },
-    panelTitle: { ...typography.section, color: c.text },
-    chipGrid: {
-      flexDirection: "row" as const,
-      flexWrap: "wrap" as const,
-      gap: spacing.sm,
-    },
-    chip: {
-      paddingVertical: 10,
-      paddingHorizontal: spacing.md,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.bg,
-    },
-    chipActive: {
-      backgroundColor: c.primary,
-      borderColor: c.primary,
-    },
-    chipText: {
-      ...typography.label,
-      color: c.mutedForeground,
-      fontWeight: "600" as const,
-    },
-    chipTextActive: {
-      color: c.primaryForeground,
-    },
-    input: {
-      ...typography.body,
-      color: c.text,
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: radius.md,
-      paddingHorizontal: spacing.md,
-      paddingVertical: 10,
-      backgroundColor: c.bg,
-    },
-    toggleRow: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      justifyContent: "space-between" as const,
-    },
-    toggleLabel: { ...typography.body, color: c.text, fontWeight: "600" as const },
-    submit: {
-      alignItems: "center" as const,
-      backgroundColor: c.primary,
-      borderRadius: radius.md,
-      paddingVertical: 12,
-    },
-    submitDisabled: { opacity: 0.6 },
-    submitText: {
-      ...typography.body,
-      fontWeight: "700" as const,
-      color: c.primaryForeground,
-    },
-    sectionHeader: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      justifyContent: "space-between" as const,
-    },
-    sectionLabel: {
-      ...typography.caption,
-      color: c.mutedForeground,
-      textTransform: "uppercase" as const,
-      letterSpacing: 0.8,
-      fontWeight: "700" as const,
-    },
-    seeAll: { ...typography.caption, color: c.primary, fontWeight: "700" as const },
-    group: {
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surface,
-      overflow: "hidden" as const,
-    },
-    row: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      gap: spacing.md,
-      paddingVertical: spacing.md,
-      paddingHorizontal: spacing.md,
-    },
-    divider: {
-      height: StyleSheet.hairlineWidth,
-      backgroundColor: c.border,
-      marginLeft: 60,
-    },
-    iconWrap: {
-      width: 36,
-      height: 36,
-      borderRadius: 10,
-      alignItems: "center" as const,
-      justifyContent: "center" as const,
-    },
-    txCopy: { flex: 1, gap: 2 },
-    txLabel: { ...typography.section, color: c.text },
-    txMeta: { ...typography.caption, color: c.mutedForeground },
-    txAmountCredit: { ...typography.body, fontWeight: "700" as const, color: c.success },
-    txAmountDebit: { ...typography.body, fontWeight: "700" as const, color: c.destructive },
-    campaignName: { ...typography.section, color: c.text, flex: 1 },
-    campaignSpend: { ...typography.section, color: c.mutedForeground },
-    note: {
-      ...typography.caption,
-      color: c.mutedForeground,
-      textAlign: "center" as const,
-    },
-  }))
+  // Links from notifications and other screens: `?topup=5000` opens the sheet, `?tab=invoices`
+  // opens that list. Each is used once, so coming back to the tab doesn't repeat it.
+  const { tab, topup } = params
+  useEffect(() => {
+    if (topup !== undefined) {
+      if (canWrite) setTopUp(cleanKes(topup, false))
+      if (!orgLoading) router.setParams({ topup: undefined })
+    }
+    if (tab !== undefined) {
+      router.setParams({ tab: undefined })
+      if (["transactions", "invoices", "statements"].includes(tab)) router.push(`/wallet/${tab}` as Href)
+    }
+  }, [topup, tab, canWrite, orgLoading, router])
 
-  function openAction(key: "topup" | "statement") {
-    if (key === "topup") setPanel(panel === "topup" ? null : "topup")
-    else setShowOlderTransactions(true)
+  if (!orgLoading && !canRead) {
+    return (
+      <Screen header={<TabHeader title="Wallet" />}>
+        <Card>
+          <EmptyState icon="lock" title="No billing access" detail="Ask your account owner for billing access." />
+        </Card>
+      </Screen>
+    )
   }
 
-  // Paystack hosted checkout in the in-app browser, then poll until it settles.
-  const topUpMutation = useMutation({
-    mutationFn: async (amount: number) => payWithPaystack(getToken, await startTopUp(getToken, amount)),
-    onSuccess: (status) => {
-      void queryClient.invalidateQueries({ queryKey: WALLET_QUERY_KEY })
-      if (status === "success") {
-        setPanel(null)
-        setTopUpAmount("")
-        Alert.alert("Payment received", "The money is in your balance.")
-      } else if (status === "pending") {
-        Alert.alert("Still confirming", "We'll notify you as soon as your payment lands.")
-      } else if (status === "amount_mismatch") {
-        Alert.alert("We're checking your payment", "We'll update you within one working day.")
-      } else {
-        Alert.alert("Payment didn't go through", "Nothing was charged. You can try again.")
-      }
-    },
-    onError: (error) => Alert.alert("Couldn't start the payment", error instanceof Error ? error.message : "Try again."),
-  })
-  const topUpValue = Number(topUpAmount.replace(/[^0-9]/g, ""))
-  const topUpValid = Number.isInteger(topUpValue) && topUpValue >= TOP_UP_MIN && topUpValue <= TOP_UP_MAX
-  function handleTopUp() {
-    if (topUpValid && !topUpMutation.isPending) topUpMutation.mutate(topUpValue)
-  }
+  const f = wallet.data
+  const s = spending.data
+  const available = f ? (f.availableKes ?? 0) : null
+  const funding = f ? fundingCopy(f) : null
+  const level = f?.funding.level
+  const spendEmpty = f?.hasLedgerRows ? "No spending in this period." : NO_LEDGER
+  const charges = f?.upcomingCharges ?? []
 
-  const allTransactions: Transaction[] = (txQuery.data?.items ?? []).map((t) => ({
-    id: String(t.id),
-    label: t.campaignName ? `${t.description} · ${t.campaignName}` : t.description,
-    meta: new Date(t.occurredAt).toLocaleDateString("en-KE", { dateStyle: "medium" }),
-    amount: Math.abs(t.amountKes),
-    kind: t.amountKes >= 0 ? "credit" : "debit",
-  }))
-  const visibleTransactions = showOlderTransactions ? allTransactions : allTransactions.slice(0, RECENT_COUNT)
-  const spendByCampaign = summary?.spendByCampaign ?? []
+  const refresh = () => {
+    void wallet.refetch()
+    void spending.refetch()
+    void recent.refetch()
+  }
 
   return (
     <>
-      <Stack.Screen options={{ title: "Wallet" }} />
-      <ScrollView
-        style={styles.root}
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: insets.bottom + spacing.xl },
-        ]}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={walletQuery.isRefetching}
-            onRefresh={refetchWallet}
-            tintColor={colors.primary}
-            colors={[colors.primary]}
-          />
-        }
-      >
-        <View style={styles.hero}>
-          <View style={styles.heroIconTile}>
-            <Wallet color={colors.primary} size={20} />
-          </View>
-          <View style={styles.heroCopy}>
-            <Text style={styles.title}>Wallet</Text>
-            <Text style={styles.subtitle}>
-              Fund your campaigns and track spend. Pay by M-Pesa or card through Paystack.
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.walletCard}>
-          <View style={styles.walletHeaderRow}>
-            <View style={styles.walletLabelRow}>
-              <Wallet color={WALLET_CARD_FG} size={16} />
-              <Text style={styles.walletLabel}>Available balance</Text>
-            </View>
-            <Pressable onPress={() => setHidden((v) => !v)} hitSlop={8}>
-              {hidden ? (
-                <EyeOff color={WALLET_CARD_FG} size={20} />
-              ) : (
-                <Eye color={WALLET_CARD_FG} size={20} />
-              )}
-            </Pressable>
-          </View>
-
-          {loading ? (
-            <ActivityIndicator color={WALLET_CARD_FG} />
-          ) : (
-            <Text style={styles.balance}>
-              {!canRead ? "—" : hidden ? "••••••••" : formatCurrency(balance)}
-            </Text>
-          )}
-          <Text style={styles.walletHint}>
-            {canRead
-              ? `${formatCurrency(summary?.committedKes ?? 0)} held for campaigns · ${liveCampaignCount} live`
-              : "Ask your account owner for billing access."}
+      <Screen scrollRef={scrollRef} flush refreshing={wallet.isRefetching} onRefresh={refresh}>
+        <LightStatusBar />
+        <MoneyBand>
+          <Text style={{ ...type.section, color: ui.onMoney }} accessibilityRole="header">
+            Wallet
           </Text>
-
-          <View style={styles.actionsRow}>
+          <View style={{ alignItems: "center", gap: 10 }}>
+            <Text style={{ ...type.label, color: ui.onMoneyMuted }}>Available now</Text>
+            <BigAmount value={available} onMoney />
+            {f ? (
+              <View
+                style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: radii.pill, backgroundColor: "rgba(28, 26, 23, 0.24)" }}
+              >
+                <Text style={{ ...type.label, color: ui.onMoney }}>{formatKes(f.committedKes)} held for campaigns</Text>
+              </View>
+            ) : null}
+          </View>
+          <View style={{ flexDirection: "row", gap: 10 }}>
             {canWrite ? (
-              <Pressable style={styles.actionItem} onPress={() => openAction("topup")}>
-                <View style={styles.actionCircle}>
-                  <Add color={WALLET_CARD_FG} size={20} />
-                </View>
-                <Text style={styles.actionLabel}>Top up</Text>
-              </Pressable>
+              <Button kind="onMoney" icon="arrow-up" label="Top up" onPress={() => setTopUp("")} style={{ flex: 1 }} />
             ) : null}
-            <Pressable style={styles.actionItem} onPress={() => openAction("statement")}>
-              <View style={styles.actionCircle}>
-                <Download color={WALLET_CARD_FG} size={20} />
-              </View>
-              <Text style={styles.actionLabel}>Statement</Text>
-            </Pressable>
-          </View>
-        </View>
-
-        {panel === "topup" ? (
-          <View style={styles.panel}>
-            <Text style={styles.panelTitle}>Top up</Text>
-            <Text style={styles.note}>
-              M-Pesa is limited per transaction by Safaricom; use a card for larger amounts.
-            </Text>
-            <View style={styles.chipGrid}>
-              {TOPUP_PRESETS.map((amount) => (
-                <Pressable
-                  key={amount}
-                  style={[styles.chip, topUpAmount === String(amount) && styles.chipActive]}
-                  onPress={() => setTopUpAmount(String(amount))}
-                >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      topUpAmount === String(amount) && styles.chipTextActive,
-                    ]}
-                  >
-                    {formatCurrency(amount)}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-            <TextInput
-              style={styles.input}
-              value={topUpAmount}
-              onChangeText={setTopUpAmount}
-              placeholder="Amount (KES 3 – 1,000,000)"
-              placeholderTextColor={colors.mutedForeground}
-              keyboardType="number-pad"
+            <Button
+              kind="onMoneySoft"
+              icon="file-text"
+              label="Statements"
+              onPress={() => router.push("/wallet/statements")}
+              style={{ flex: 1 }}
             />
-            <Pressable
-              style={[styles.submit, (!topUpValid || topUpMutation.isPending) && { opacity: 0.5 }]}
-              onPress={handleTopUp}
-              disabled={!topUpValid || topUpMutation.isPending}
-              accessibilityRole="button"
-            >
-              {topUpMutation.isPending ? (
-                <ActivityIndicator color={colors.primaryForeground} />
-              ) : (
-                <Text style={styles.submitText}>
-                  {topUpValid ? `Pay ${formatCurrency(topUpValue)}` : "Pay"}
-                </Text>
-              )}
-            </Pressable>
           </View>
-        ) : null}
+        </MoneyBand>
 
-        {isLow ? (
-          <View style={styles.lowBalanceBanner}>
-            <Warning color={colors.destructive} size={18} />
-            <Text style={styles.lowBalanceText}>
-              Your funds are short — top up to keep your campaigns running without
-              interruption.
+        <View style={{ paddingHorizontal: EDGE, gap: GAP }}>
+          {wallet.error ? <LoadError message={formatCampaignError(wallet.error)} onRetry={refresh} /> : null}
+          {download.error ? <LoadError message={formatCampaignError(download.error)} /> : null}
+
+          {funding ? (
+            level === "short" || level === "low" || (available ?? 0) < 0 ? (
+              <Notice
+                tone={level === "low" ? "review" : "bad"}
+                icon="credit-card"
+                title={funding.headline}
+                detail={funding.detail}
+                onPress={canWrite ? () => setTopUp("") : undefined}
+              />
+            ) : (
+              <Card>
+                <Text style={type.card}>{funding.headline}</Text>
+                <Text style={{ ...type.body, color: ui.muted }}>{funding.detail}</Text>
+              </Card>
+            )
+          ) : null}
+
+          <Card>
+            <Text style={type.card} accessibilityRole="header">
+              Spent by campaign
             </Text>
-          </View>
-        ) : null}
-
-        {canRead && summary?.hasLedgerRows ? (
-          // Every shilling since the account opened, adding up to Available, so a surprising
-          // balance (a negative one, say) explains itself. Same rows as the web billing page.
-          <View style={{ gap: spacing.sm }}>
-            <Text style={styles.sectionLabel}>Where your money is</Text>
-            <View style={styles.group}>
-              {[
-                { label: "Paid in", value: summary.lifetime.paidInKes },
-                ...(summary.lifetime.refundedKes
-                  ? [{ label: "Refunded to you", value: -summary.lifetime.refundedKes }]
-                  : []),
-                { label: "Spent on campaigns", value: -summary.lifetime.spentKes },
-                ...(summary.lifetime.adjustmentsKes
-                  ? [{ label: "Adjustments", value: summary.lifetime.adjustmentsKes }]
-                  : []),
-                { label: "Balance", value: summary.balanceKes },
-                { label: "Held for campaigns", value: -summary.committedKes },
-                { label: "Available", value: summary.availableKes ?? summary.balanceKes },
-              ].map((row, index, rows) => (
-                <View key={row.label}>
-                  <View style={styles.row}>
-                    <Text style={styles.campaignName}>{row.label}</Text>
-                    <Text style={styles.campaignSpend}>{formatCurrency(row.value)}</Text>
-                  </View>
-                  {index < rows.length - 1 ? <View style={styles.divider} /> : null}
-                </View>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              {RANGES.map((r) => (
+                <Chip key={r.key} label={r.label} selected={range === r.key} onPress={() => setRange(r.key)} />
               ))}
             </View>
-          </View>
-        ) : null}
+            {spending.error && !s ? (
+              <Text style={{ ...type.body, color: ui.muted }}>We couldn&apos;t load this. Pull down to try again.</Text>
+            ) : !s ? (
+              <SkeletonListRows count={2} />
+            ) : (
+              <>
+                <Bars rows={s.spendByCampaign} empty={spendEmpty} />
+                {s.spendByCategory.some((row) => row.value > 0) ? (
+                  <>
+                    <View style={{ height: 1, backgroundColor: ui.hairline }} />
+                    <Text style={{ ...type.label, color: ui.muted }}>What it paid for</Text>
+                    <Bars rows={s.spendByCategory} empty={spendEmpty} />
+                  </>
+                ) : null}
+              </>
+            )}
+          </Card>
 
-        <View style={{ gap: spacing.sm }}>
-          <Text style={styles.sectionLabel}>Spend by campaign · 30d</Text>
-          <View style={styles.group}>
-            {spendByCampaign.length === 0 ? (
-              <Text style={styles.note}>No spend in the last 30 days.</Text>
-            ) : null}
-            {spendByCampaign.map((campaign, index) => (
-              <View key={campaign.name}>
-                <View style={styles.row}>
-                  <View style={[styles.iconWrap, { backgroundColor: colors.secondary }]}>
-                    <TrendingDown color={colors.primary} size={18} />
-                  </View>
-                  <Text style={styles.campaignName}>{campaign.name}</Text>
-                  <Text style={styles.campaignSpend}>{formatCurrency(campaign.value)}</Text>
-                </View>
-                {index < spendByCampaign.length - 1 ? <View style={styles.divider} /> : null}
-              </View>
-            ))}
-          </View>
-        </View>
+          <Card flush>
+            <CardHeader title="Activity" action={{ label: "See all", onPress: () => router.push("/wallet/transactions") }} />
+            {recent.isPending ? (
+              <SkeletonListRows count={4} />
+            ) : recent.error && !recent.data ? (
+              <Text style={{ ...type.body, color: ui.muted, padding: 14 }}>
+                We couldn&apos;t load this. Pull down to try again.
+              </Text>
+            ) : recent.data?.items.length ? (
+              recent.data.items.slice(0, 5).map((t) => <TransactionRow key={t.id} item={t} onPress={() => setSelected(t)} />)
+            ) : (
+              <Text style={{ ...type.body, color: ui.muted, padding: 14 }}>
+                {f?.hasLedgerRows ? "Nothing in the last 90 days." : NO_LEDGER}
+              </Text>
+            )}
+          </Card>
 
-        <View style={{ gap: spacing.sm }}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionLabel}>Recent transactions</Text>
-            {!showOlderTransactions && allTransactions.length > RECENT_COUNT ? (
-              <Pressable onPress={() => openAction("statement")}>
-                <Text style={styles.seeAll}>See all</Text>
-              </Pressable>
-            ) : null}
-          </View>
-          <View style={styles.group}>
-            {canRead && !txQuery.isLoading && visibleTransactions.length === 0 ? (
-              <Text style={styles.note}>Your transactions appear here after your first top-up.</Text>
-            ) : null}
-            {visibleTransactions.map((tx, index) => (
-              <View key={tx.id}>
-                <View style={styles.row}>
+          {f?.hasLedgerRows ? (
+            <Card flush>
+              <CardHeader title="Where your money is" />
+              <Divided>
+                {moneyBreakdown(f).map((row) => (
                   <View
-                    style={[
-                      styles.iconWrap,
-                      {
-                        backgroundColor:
-                          tx.kind === "credit" ? colors.secondary : colors.destructiveMuted,
-                      },
-                    ]}
+                    key={row.label}
+                    accessible
+                    style={{ flexDirection: "row", alignItems: "center", gap: 16, paddingHorizontal: 14, paddingVertical: 11 }}
                   >
-                    {tx.kind === "credit" ? (
-                      <TrendingUp color={colors.primary} size={18} />
-                    ) : (
-                      <Receipt color={colors.destructive} size={18} />
-                    )}
+                    <View style={{ flex: 1 }}>
+                      <Text style={row.total ? type.row : { ...type.body, fontSize: 15 }}>{row.label}</Text>
+                      {row.total ? null : <Text style={{ ...type.meta, color: ui.muted }}>{row.note}</Text>}
+                    </View>
+                    <Text
+                      style={{
+                        ...type.amount,
+                        fontWeight: row.total ? "800" : "600",
+                        color: row.total && row.value < 0 ? ui.onBadSoft : ui.text,
+                      }}
+                    >
+                      {row.value < 0 ? "−" : ""}
+                      {plainKes(Math.abs(row.value))}
+                    </Text>
                   </View>
-                  <View style={styles.txCopy}>
-                    <Text style={styles.txLabel}>{tx.label}</Text>
-                    <Text style={styles.txMeta}>{tx.meta}</Text>
-                  </View>
-                  <Text style={tx.kind === "credit" ? styles.txAmountCredit : styles.txAmountDebit}>
-                    {tx.kind === "credit" ? "+" : "-"}
-                    {formatCurrency(tx.amount)}
-                  </Text>
-                </View>
-                {index < visibleTransactions.length - 1 ? <View style={styles.divider} /> : null}
-              </View>
-            ))}
-          </View>
-        </View>
+                ))}
+              </Divided>
+            </Card>
+          ) : null}
 
-        <Text style={styles.note}>
-          Unused credit can be refunded to the original payment method from Finance & Billing on
-          the web.
-        </Text>
-      </ScrollView>
+          {charges.length > 0 ? (
+            <Card flush>
+              <CardHeader title="Coming up" detail={formatKes(charges.reduce((sum, c) => sum + c.remainingKes, 0))} />
+              <Text style={{ ...type.meta, color: ui.muted, paddingHorizontal: 14 }}>
+                Planned spend on scheduled campaigns, not a bill
+              </Text>
+              {charges.map((c) => (
+                <Row
+                  key={c.campaignId}
+                  icon="calendar"
+                  title={c.campaignName}
+                  detail={`Starts ${shortDate(c.startsOn)}`}
+                  value={plainKes(c.remainingKes)}
+                  onPress={() => router.push(`/campaigns/${c.campaignId}`)}
+                />
+              ))}
+            </Card>
+          ) : null}
+
+          {s && s.moneyInOut.length > 0 ? (
+            <Card flush>
+              <CardHeader title="Money in and out" />
+              <Divided>
+                {[...s.moneyInOut].reverse().map((m) => (
+                  <View key={m.period} style={{ flexDirection: "row", gap: 12, paddingHorizontal: 14, paddingVertical: 12 }}>
+                    <Text style={{ ...type.row, flex: 1 }}>{monthLabel(m.period)}</Text>
+                    <Text style={{ ...type.amount, fontSize: 14, color: ui.onGoodSoft }}>+{plainKes(m.inKes)}</Text>
+                    <Text style={{ ...type.amount, fontSize: 14 }}>−{plainKes(m.outKes)}</Text>
+                  </View>
+                ))}
+              </Divided>
+            </Card>
+          ) : null}
+
+          <Card flush>
+            <Divided inset={66}>
+              <Row
+                icon="file"
+                title="Invoices"
+                detail="Receipts, quotes and invoices"
+                onPress={() => router.push("/wallet/invoices")}
+              />
+              <Row
+                icon="download"
+                title="Budget statement"
+                detail={download.isPending ? "Preparing…" : "PDF of every campaign and its budget"}
+                onPress={
+                  download.isPending
+                    ? undefined
+                    : () =>
+                        download.mutate({
+                          path: "/v1/customer/campaigns/statement",
+                          filename: exportFileName("campaign budget statement", null, "pdf"),
+                        })
+                }
+              />
+              {canWrite && (available ?? 0) > 0 ? (
+                <Row
+                  icon="corner-up-left"
+                  title="Request a refund"
+                  detail="Send unused credit back to you"
+                  onPress={() => setRefunding(true)}
+                />
+              ) : null}
+              <Row icon="help-circle" title="Billing help" onPress={() => router.push("/settings/support")} />
+            </Divided>
+          </Card>
+        </View>
+      </Screen>
+
+      {topUp !== null ? <TopUpSheet key={topUp} visible onClose={() => setTopUp(null)} summary={f} initialAmount={topUp} /> : null}
+      {refunding ? <RefundSheet visible onClose={() => setRefunding(false)} availableKes={Math.max(0, available ?? 0)} /> : null}
+      <TransactionSheet item={selected} onClose={() => setSelected(null)} />
     </>
   )
 }

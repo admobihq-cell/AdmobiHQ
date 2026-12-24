@@ -1,68 +1,94 @@
-import { useState } from "react"
-import { ActivityIndicator, Alert, Pressable, ScrollView, View } from "react-native"
-import { Text, TextInput } from "@workspace/mobile-ui"
-import { useRouter } from "expo-router"
-import { useQueryClient } from "@tanstack/react-query"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { useEffect, useRef, useState, type ReactNode } from "react"
+import { usePreventRemove } from "@react-navigation/native"
+import { useMutation } from "@tanstack/react-query"
+import { useNavigation, useRouter } from "expo-router"
+import { Pressable, View } from "react-native"
+import {
+  Button,
+  Card,
+  Chip,
+  Divided,
+  Icon,
+  InfoRow,
+  LoadError,
+  Notice,
+  Screen,
+  Sheet,
+  StackHeader,
+  Text,
+  TextInput,
+  radii,
+  type,
+  useUi,
+} from "@workspace/mobile-ui"
 import {
   CAMPAIGN_FORMATS,
   CAMPAIGN_MARKETS,
   CAMPAIGN_OBJECTIVES,
   CAMPAIGN_OBJECTIVE_LABELS,
-  creativesForPanel,
   describeCampaignObjectives,
+  dueNowKes,
+  formatKes,
   joinCampaignList,
   missingPanels,
-  specsForFormat,
   splitCampaignList,
   toggleCampaignListItem,
   type CampaignDto,
   type CampaignFormat,
 } from "@workspace/ops-contracts"
+import { flightRange } from "@workspace/ops-contracts/campaign-flight"
+import { cleanKes, kesValue } from "@workspace/ops-contracts/wallet"
 
 import { CampaignBudgetEstimator } from "@/components/campaigns/campaign-budget-estimator"
 import { CreativePicker } from "@/components/campaigns/creative-picker"
-import { ApiErrorBanner } from "@/components/ui/api-error-banner"
-import { formatFlightDates } from "@/lib/campaign-calendar"
+import { FlightPickerSheet } from "@/components/campaigns/flight-picker-sheet"
+import { AmountField } from "@/components/wallet/amount-field"
+import { useTokenGetter } from "@/lib/auth/use-token-getter"
+import { daysBetween, parseDayIso } from "@/lib/campaign-calendar"
+import { FORMAT_NAMES } from "@/lib/campaign-view"
+import { checkoutCampaign, dueKesOf, openCheckout, owedKesOf } from "@/lib/payments"
+import { useFinanceSummary } from "@/lib/use-analytics"
 import {
   formatCampaignError,
+  useCampaign,
   useCreateCampaign,
   useSubmitCampaign,
   useUpdateCampaign,
 } from "@/lib/use-campaigns"
-import { radius, spacing, typography, useThemeColors, useThemedStyles } from "@/lib/theme"
 import { useOrgPermissions } from "@/lib/use-org"
-import { useTokenGetter } from "@/lib/auth/use-token-getter"
-import { checkoutCampaign, dueKesOf, owedKesOf, payWithPaystack } from "@/lib/payments"
 
-const FORMAT_LABELS: Record<CampaignFormat, string> = {
-  taxi_top: "Taxi-top LED",
-  delivery_bike: "Delivery bike",
-  both: "Both panels",
+const STEPS = ["Brief", "Artwork", "Budget", "Review"] as const
+const AUTOSAVE_MS = 800
+
+const FORMAT_CHOICES: Record<CampaignFormat, { label: string; detail: string }> = {
+  taxi_top: { label: "Taxi tops", detail: "Wide 3:1" },
+  delivery_bike: { label: "Bikes", detail: "Square 1:1" },
+  both: { label: "Both", detail: "Two artworks" },
 }
 
-const STEP_LABELS = ["Brief", "Flight & budget", "Creative", "Review"]
-// "Flight & budget" doesn't fit a quarter of a 360dp screen on one line.
-const SHORT_STEP_LABELS = ["Brief", "Flight", "Creative", "Review"]
-
-const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
-
-/** Which steps the campaign already satisfies, so someone resuming a
- * "changes requested" campaign lands on the first thing actually missing
- * rather than back at step one. */
-function stepCompletion(campaign: CampaignDto | null): [boolean, boolean, boolean] {
-  if (!campaign) return [false, false, false]
-  return [
-    Boolean(campaign.name && campaign.market && campaign.format),
-    Boolean(campaign.budget_kes && campaign.starts_on && campaign.ends_on),
-    // "Both panels" needs art for each shape, so one file isn't enough.
-    missingPanels(campaign.format as CampaignFormat, campaign.creatives).length === 0,
-  ]
-}
-
+/** Which steps the campaign already satisfies, so someone resuming a draft
+ * lands on the first thing actually missing rather than back at step one. */
 function firstIncompleteStep(campaign: CampaignDto | null): number {
-  const index = stepCompletion(campaign).findIndex((complete) => !complete)
-  return index === -1 ? 3 : index
+  if (!campaign?.name || !campaign.market || !campaign.format) return 0
+  if (missingPanels(campaign.format as CampaignFormat, campaign.creatives).length > 0) return 1
+  if (!campaign.budget_kes || !campaign.starts_on || !campaign.ends_on) return 2
+  return 3
+}
+
+const dayLabel = (iso: string) =>
+  parseDayIso(iso).toLocaleDateString("en-KE", { weekday: "short", day: "numeric", month: "short" })
+
+function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  const ui = useUi()
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
+        <Text style={type.label}>{label}</Text>
+        {hint ? <Text style={{ ...type.meta, color: ui.muted }}>{hint}</Text> : null}
+      </View>
+      {children}
+    </View>
+  )
 }
 
 export function CampaignWizard({
@@ -74,587 +100,579 @@ export function CampaignWizard({
   initialStartsOn?: string | null
   initialEndsOn?: string | null
 }) {
+  const ui = useUi()
   const router = useRouter()
-  const colors = useThemeColors()
-  const insets = useSafeAreaInsets()
-
+  const getToken = useTokenGetter()
   const create = useCreateCampaign()
   const update = useUpdateCampaign()
   const submit = useSubmitCampaign()
-  const getToken = useTokenGetter()
-  const queryClient = useQueryClient()
   // The server enforces campaigns:submit; hiding it here stops a Member from
   // filling in the whole wizard only to be refused at the last step.
   const { can } = useOrgPermissions()
   const canSubmit = can("campaigns:submit")
+  // Display only: the server decides, and its 402 carries the real figure.
+  const finance = useFinanceSummary({ range: "30d" }, { enabled: can("billing:read") })
 
   const [campaign, setCampaign] = useState<CampaignDto | null>(initialCampaign)
-  const [stepIndex, setStepIndex] = useState(() => firstIncompleteStep(initialCampaign))
-
+  const [step, setStep] = useState(() => firstIncompleteStep(initialCampaign))
   const [name, setName] = useState(initialCampaign?.name ?? "")
   const [markets, setMarkets] = useState<string[]>(() => splitCampaignList(initialCampaign?.market))
-  const [format, setFormat] = useState<CampaignFormat>(
-    (initialCampaign?.format as CampaignFormat) ?? "taxi_top",
-  )
-  const [objectives, setObjectives] = useState<string[]>(() =>
-    splitCampaignList(initialCampaign?.objective),
-  )
-  const market = joinCampaignList(markets)
+  const [format, setFormat] = useState<CampaignFormat>((initialCampaign?.format as CampaignFormat) ?? "taxi_top")
+  const [objectives, setObjectives] = useState<string[]>(() => splitCampaignList(initialCampaign?.objective))
   const [corridors, setCorridors] = useState(initialCampaign?.corridors ?? "")
-  const [budget, setBudget] = useState(initialCampaign?.budget_kes ?? "")
+  const [budget, setBudget] = useState(
+    initialCampaign?.budget_kes ? cleanKes(String(Number(initialCampaign.budget_kes)), true) : "",
+  )
   const [startsOn, setStartsOn] = useState(initialCampaign?.starts_on ?? initialStartsOn ?? "")
   const [endsOn, setEndsOn] = useState(initialCampaign?.ends_on ?? initialEndsOn ?? "")
-  const [error, setError] = useState<string | null>(null)
-
-  const done = stepCompletion(campaign)
-  const progressPercent = Math.round((done.filter(Boolean).length / 3) * 100)
-  const missing = campaign ? missingPanels(format, campaign.creatives) : []
-  const missingLabels = missing.map((spec) => spec.label).join(" and ")
-  const saving = create.isPending || update.isPending
-
-  const styles = useThemedStyles((c) => ({
-    screen: { flex: 1, backgroundColor: c.bg },
-    header: {
-      gap: spacing.sm,
-      paddingHorizontal: spacing.lg,
-      paddingTop: spacing.md,
-      paddingBottom: spacing.md,
-      borderBottomWidth: 1,
-      borderBottomColor: c.border,
-      backgroundColor: c.bg,
-    },
-    scroll: { flex: 1, backgroundColor: c.bg },
-    container: { padding: spacing.lg, gap: spacing.lg },
-    steps: { flexDirection: "row" as const, gap: spacing.xs },
-    stepCol: { flex: 1, gap: 6 },
-    stepPip: { height: 4, borderRadius: 2, backgroundColor: c.border },
-    stepPipDone: { backgroundColor: c.primary },
-    stepPipLabel: { ...typography.caption, color: c.mutedForeground },
-    stepPipLabelCurrent: { color: c.text, fontWeight: "700" as const },
-    stepHead: { gap: 2 },
-    stepName: { ...typography.section, color: c.text },
-    stepProgress: { ...typography.caption, color: c.mutedForeground },
-    fieldGroup: { gap: spacing.sm },
-    label: { ...typography.label, color: c.text },
-    hint: { ...typography.caption, color: c.mutedForeground },
-    input: {
-      ...typography.body,
-      color: c.text,
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: radius.md,
-      paddingHorizontal: spacing.md,
-      paddingVertical: 10,
-      backgroundColor: c.surface,
-    },
-    inputMultiline: { minHeight: 84, textAlignVertical: "top" as const },
-    dateRow: { flexDirection: "row" as const, gap: spacing.sm },
-    dateCol: { flex: 1, gap: spacing.xs },
-    chipGrid: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: spacing.sm },
-    chip: {
-      paddingVertical: 10,
-      paddingHorizontal: spacing.md,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surface,
-    },
-    chipActive: { backgroundColor: c.primary, borderColor: c.primary },
-    chipText: { ...typography.label, color: c.mutedForeground, fontWeight: "600" as const },
-    chipTextActive: { color: c.primaryForeground },
-    summary: {
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surface,
-      paddingHorizontal: spacing.md,
-    },
-    summaryRow: {
-      flexDirection: "row" as const,
-      justifyContent: "space-between" as const,
-      gap: spacing.md,
-      paddingVertical: spacing.sm,
-      borderBottomWidth: 1,
-      borderBottomColor: c.border,
-    },
-    summaryRowLast: { borderBottomWidth: 0 },
-    summaryLabel: { ...typography.bodySm, color: c.mutedForeground },
-    summaryValue: {
-      ...typography.bodySm,
-      color: c.text,
-      fontWeight: "600" as const,
-      flexShrink: 1,
-      textAlign: "right" as const,
-    },
-    actions: { flexDirection: "row" as const, gap: spacing.sm },
-    primary: {
-      flex: 1,
-      alignItems: "center" as const,
-      justifyContent: "center" as const,
-      backgroundColor: c.primary,
-      borderRadius: radius.md,
-      paddingVertical: 14,
-    },
-    primaryText: { ...typography.body, fontWeight: "700" as const, color: c.primaryForeground },
-    submitBlockedHint: { ...typography.caption, color: c.mutedForeground },
-    secondary: {
-      alignItems: "center" as const,
-      justifyContent: "center" as const,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: c.border,
-      paddingVertical: 14,
-      paddingHorizontal: spacing.lg,
-    },
-    secondaryText: { ...typography.body, fontWeight: "600" as const, color: c.text },
-    disabled: { opacity: 0.6 },
-  }))
-
-  /** The draft is created on leaving step 1 and PATCHed on every step after,
-   * so a half-finished campaign survives the app being closed instead of
-   * living only in this component's state. */
-  async function persist(data: Record<string, unknown>): Promise<CampaignDto | null> {
-    try {
-      if (!campaign) {
-        const created = await create.mutateAsync({ name: name.trim(), ...data } as never)
-        setCampaign(created)
-        return created
-      }
-      const updated = await update.mutateAsync({ id: campaign.id, data: data as never })
-      setCampaign(updated)
-      return updated
-    } catch {
-      return null
-    }
-  }
-
-  async function completeBrief() {
-    if (!name.trim()) return setError("Give this campaign a name.")
-    if (!market) return setError("Pick at least one market.")
-    setError(null)
-    const saved = await persist({
-      name: name.trim(),
-      market,
-      format,
-      ...(objectives.length ? { objective: joinCampaignList(objectives) } : {}),
-      ...(corridors.trim() ? { corridors: corridors.trim() } : {}),
-    })
-    if (saved) setStepIndex(1)
-  }
-
-  async function completeFlight() {
-    const budgetKes = Number(String(budget).replace(/[^0-9.]/g, ""))
-    if (!budgetKes || budgetKes <= 0) return setError("Enter a budget in KES.")
-    if (!DAY_PATTERN.test(startsOn) || !DAY_PATTERN.test(endsOn)) {
-      return setError("Use YYYY-MM-DD for both dates.")
-    }
-    if (endsOn < startsOn) return setError("The flight can't end before it starts.")
-    setError(null)
-    const saved = await persist({ budget_kes: budgetKes, starts_on: startsOn, ends_on: endsOn })
-    if (saved) setStepIndex(2)
-  }
-
+  const [problem, setProblem] = useState<string | null>(null)
+  const [picking, setPicking] = useState(false)
+  const [busy, setBusy] = useState(false)
+  /** Set by a 402: what's really due, and how much of it is an old debt. */
+  const [serverDue, setServerDue] = useState<{ due: number; owed: number } | null>(null)
   const [paying, setPaying] = useState(false)
 
-  /** The balance didn't cover the budget: confirm, pay through Paystack, and the server submits. */
-  function payAndSubmit(campaignId: number, dueKes: number, owedKes: number) {
-    const kes = (n: number) => `KES ${n.toLocaleString("en-KE", { maximumFractionDigits: 2 })}`
-    Alert.alert(
-      `Pay ${kes(dueKes)} and submit?`,
-      `${owedKes > 0 ? `This includes ${kes(owedKes)} your account owes: your balance is below zero. ` : "Your balance doesn't cover this budget. "}Pay by M-Pesa or card through Paystack. M-Pesa is limited per transaction by Safaricom; use a card for larger amounts.`,
-      [
-        { text: "Not now", style: "cancel" },
-        {
-          text: "Pay and submit",
-          onPress: () => {
-            setPaying(true)
-            void (async () => {
-              try {
-                const status = await payWithPaystack(getToken, await checkoutCampaign(getToken, campaignId))
-                void queryClient.invalidateQueries()
-                if (status === "success") return router.replace(`/campaigns/${campaignId}`)
-                Alert.alert(
-                  status === "pending" ? "Still confirming your payment" : "Payment didn't go through",
-                  status === "pending"
-                    ? "We'll submit your campaign and notify you as soon as the payment lands."
-                    : "Nothing was charged. You can try again.",
-                )
-              } catch (error) {
-                Alert.alert("Couldn't start the payment", error instanceof Error ? error.message : "Try again.")
-              } finally {
-                setPaying(false)
-              }
-            })()
-          },
-        },
-      ],
-    )
+  const market = joinCampaignList(markets)
+  const budgetKes = kesValue(budget)
+
+  // Uploads and removals refresh the detail query; the artwork shown here follows it.
+  const live = useCampaign(campaign?.id ?? null)
+  const creatives = live.data?.creatives ?? campaign?.creatives ?? []
+  const missing = campaign ? missingPanels(format, creatives) : []
+  const missingLabels = missing.map((spec) => spec.label.toLowerCase()).join(" and ")
+
+  // ---- Saving ---------------------------------------------------------------------------------
+
+  /** Only what's been filled in, so an early save doesn't wipe a later field. */
+  function payload(): Record<string, unknown> {
+    return {
+      name: name.trim() || "Untitled campaign",
+      format,
+      ...(market ? { market } : {}),
+      ...(objectives.length ? { objective: joinCampaignList(objectives) } : {}),
+      ...(corridors.trim() ? { corridors: corridors.trim() } : {}),
+      ...(budgetKes > 0 ? { budget_kes: budgetKes } : {}),
+      ...(startsOn && endsOn ? { starts_on: startsOn, ends_on: endsOn } : {}),
+    }
   }
 
-  async function handleSubmit() {
-    if (!campaign) return
-    const result = await submit.mutateAsync(campaign.id).catch((error: unknown) => {
-      const due = dueKesOf(error)
-      if (due != null && due > 0) payAndSubmit(campaign.id, due, owedKesOf(error))
-      return null
+  const idRef = useRef(initialCampaign?.id ?? null)
+  const savedRef = useRef(initialCampaign || initialStartsOn ? JSON.stringify(payload()) : "")
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
+
+  /** Saves run one after another: two at once would create the draft twice, or land out of order. */
+  function save(): Promise<boolean> {
+    const run = async () => {
+      const data = payload()
+      const key = JSON.stringify(data)
+      if (idRef.current && key === savedRef.current) return true
+      try {
+        const saved = idRef.current
+          ? await update.mutateAsync({ id: idRef.current, data: data as never })
+          : await create.mutateAsync(data as never)
+        idRef.current = saved.id
+        savedRef.current = key
+        setCampaign(saved)
+        return true
+      } catch {
+        return false
+      }
+    }
+    const next = queue.current.then(run)
+    queue.current = next
+    return next
+  }
+
+  // Keep the server's copy current once there's a name, so closing the app loses nothing.
+  const saveRef = useRef(save)
+  useEffect(() => {
+    saveRef.current = save
+  })
+  const draft = JSON.stringify([name, market, format, objectives, corridors, budget, startsOn, endsOn])
+  const [firstDraft] = useState(draft)
+  useEffect(() => {
+    if (draft === firstDraft || (!name.trim() && !idRef.current)) return
+    const timer = setTimeout(() => void saveRef.current(), AUTOSAVE_MS)
+    return () => clearTimeout(timer)
+  }, [draft, name])
+
+  /** Runs one press at a time, with the button showing it. */
+  async function pressing(action: () => Promise<void>) {
+    if (busy) return
+    setBusy(true)
+    try {
+      await action()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const leaving = useRef(false)
+  const leave = () => {
+    leaving.current = true
+    if (router.canGoBack()) router.back()
+    else router.replace("/campaigns")
+  }
+
+  const saveAndClose = () =>
+    pressing(async () => {
+      if (!name.trim() && !campaign) return setProblem("Give this campaign a name before saving a draft.")
+      setProblem(null)
+      if (await save()) leave()
     })
-    if (result) router.replace(`/campaigns/${campaign.id}`)
-  }
 
-  const flightLabel =
-    campaign?.starts_on && campaign.ends_on
-      ? formatFlightDates(campaign.starts_on, campaign.ends_on)
-      : "—"
+  /** Closing never throws work away: a named draft is saved on the way out, or says why it couldn't. */
+  const close = () =>
+    pressing(async () => {
+      if (draft === firstDraft || (!name.trim() && !campaign)) return leave()
+      if (await save()) leave()
+    })
+
+  const goBack = () => {
+    setProblem(null)
+    if (step > 0) setStep(step - 1)
+    else void close()
+  }
+  // The edge swipe and Android's back do what the header button does: one step at a time, and out
+  // of the first step only once the draft is saved. Our own exits pass straight through.
+  const navigation = useNavigation()
+  usePreventRemove(step > 0 || draft !== firstDraft, ({ data }) => {
+    const swipedBack = data.action.type === "GO_BACK" || data.action.type === "POP"
+    if (leaving.current || !swipedBack) navigation.dispatch(data.action)
+    else goBack()
+  })
+
+  const next = () =>
+    pressing(async () => {
+      if (step === 0 && !name.trim()) return setProblem("Give this campaign a name.")
+      if (step === 0 && markets.length === 0) return setProblem("Pick at least one market.")
+      if (step === 2 && (!startsOn || !endsOn)) return setProblem("Pick your dates.")
+      if (step === 2 && !(budgetKes > 0)) return setProblem("Enter a budget.")
+      setProblem(null)
+      if (await save()) setStep(step + 1)
+    })
+
+  // ---- Submitting -----------------------------------------------------------------------------
+
+  const available = finance.data ? (finance.data.availableKes ?? 0) : null
+  // Already paid for (sent back for changes) owes nothing. Otherwise the server's figure wins;
+  // without billing access we only learn it on submit.
+  const funded = !!campaign?.funded_at && serverDue === null
+  const due = serverDue?.due ?? (funded ? 0 : available === null ? null : dueNowKes(budgetKes || 0, available))
+  const owed = serverDue?.owed ?? (funded ? 0 : Math.max(0, -(available ?? 0)))
+
+  const send = () =>
+    pressing(async () => {
+      if (!campaign || !(await save())) return
+      if (due !== null && due > 0) return setPaying(true)
+      try {
+        await submit.mutateAsync(campaign.id)
+        router.replace(`/campaigns/${campaign.id}`)
+      } catch (error) {
+        // The wallet didn't cover it after all: show what's due and offer to pay.
+        const dueNow = dueKesOf(error)
+        if (dueNow === null || dueNow <= 0) return
+        setServerDue({ due: dueNow, owed: owedKesOf(error) })
+        setPaying(true)
+      }
+    })
+
+  const pay = useMutation({
+    mutationFn: () => checkoutCampaign(getToken, campaign!.id),
+    onSuccess: (start) => {
+      setPaying(false)
+      void openCheckout(router, start, { replace: true })
+    },
+  })
+
+  const saveError = create.error ?? update.error
+  const submitError = submit.error && dueKesOf(submit.error) === null ? submit.error : null
+  const days = startsOn && endsOn ? daysBetween(startsOn, endsOn) + 1 : 0
+  const ready = missing.length === 0 && budgetKes > 0 && days > 0 && !!market && !!name.trim()
+
+  const draftButton = (
+    <Button kind="secondary" label="Save draft" disabled={busy} onPress={() => void saveAndClose()} />
+  )
 
   return (
-    <View style={styles.screen}>
-      {/* Outside the ScrollView on purpose: the step names stay pinned while a
-          long step scrolls underneath. */}
-      <View style={styles.header} accessibilityRole="progressbar" accessibilityLabel={`Step ${stepIndex + 1} of ${STEP_LABELS.length}, ${STEP_LABELS[stepIndex]}`}>
-        <View style={styles.steps}>
-          {STEP_LABELS.map((label, index) => (
-            <View key={label} style={styles.stepCol}>
-              <View style={[styles.stepPip, index <= stepIndex && styles.stepPipDone]} />
-              <Text
-                style={[styles.stepPipLabel, index === stepIndex && styles.stepPipLabelCurrent]}
-                numberOfLines={1}
-              >
-                {SHORT_STEP_LABELS[index]}
+    <>
+      <Screen
+        key={step}
+        header={
+          <View>
+            <StackHeader
+              title={step === 0 ? (initialCampaign ? "Edit campaign" : "New campaign") : name.trim() || "New campaign"}
+              close={step === 0}
+              onBack={goBack}
+            />
+            <View
+              accessible
+              accessibilityRole="progressbar"
+              accessibilityLabel={`Step ${step + 1} of ${STEPS.length}, ${STEPS[step]}`}
+              style={{ paddingHorizontal: 20, paddingBottom: 10, gap: 8 }}
+            >
+              <View style={{ flexDirection: "row", gap: 6 }}>
+                {STEPS.map((label, i) => (
+                  <View key={label} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: i <= step ? ui.ink : ui.track }} />
+                ))}
+              </View>
+              <Text style={{ ...type.meta, color: ui.muted }}>
+                Step {step + 1} of {STEPS.length} · <Text style={{ ...type.meta, fontWeight: "700" }}>{STEPS[step]}</Text>
               </Text>
             </View>
-          ))}
-        </View>
-        <View style={styles.stepHead}>
-          <Text style={styles.stepName}>
-            Step {stepIndex + 1} of {STEP_LABELS.length} · {STEP_LABELS[stepIndex]}
-          </Text>
-          <Text style={styles.stepProgress}>
-            {progressPercent}% complete
-            {progressPercent > 0 && progressPercent < 100 ? " — almost there!" : ""}
-          </Text>
-        </View>
-      </View>
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={[styles.container, { paddingBottom: insets.bottom + spacing.xl }]}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
+          </View>
+        }
+        footer={
+          step === 3 ? (
+            <>
+              {draftButton}
+              {canSubmit ? (
+                <Button
+                  label={due !== null && due > 0 ? "Pay and submit" : "Submit for review"}
+                  loading={busy}
+                  disabled={!ready}
+                  onPress={() => void send()}
+                  style={{ flex: 1 }}
+                />
+              ) : null}
+            </>
+          ) : (
+            <>
+              {draftButton}
+              <Button
+                label={step === 1 && missing.length > 0 ? "Skip for now" : `Next · ${STEPS[step + 1]}`}
+                loading={busy}
+                onPress={() => void next()}
+                style={{ flex: 1 }}
+              />
+            </>
+          )
+        }
       >
+        {problem ? <Notice title={problem} /> : null}
+        {saveError ? <LoadError message={formatCampaignError(saveError)} /> : null}
+        {submitError ? <LoadError message={formatCampaignError(submitError)} /> : null}
 
-        {stepIndex === 0 ? (
-          <>
-            <View style={styles.fieldGroup}>
-              <Text style={styles.label}>Campaign name *</Text>
+        {step === 0 ? (
+          <View style={{ gap: 18 }}>
+            <Text style={type.heading} accessibilityRole="header">
+              What are we promoting?
+            </Text>
+            <Field label="Campaign name">
               <TextInput
-                style={styles.input}
                 value={name}
                 onChangeText={setName}
-                placeholder="e.g. Kilimani Launch Week"
-                placeholderTextColor={colors.mutedForeground}
+                placeholder="Kilimani launch week"
+                placeholderTextColor={ui.muted}
+                accessibilityLabel="Campaign name"
+                style={{
+                  height: 56,
+                  paddingHorizontal: 14,
+                  fontSize: 17,
+                  borderRadius: radii.button,
+                  borderWidth: 1.5,
+                  borderColor: ui.ink,
+                  backgroundColor: ui.card,
+                  color: ui.text,
+                }}
               />
-            </View>
-
-            <View style={styles.fieldGroup}>
-              <Text style={styles.label}>Markets *</Text>
-              <Text style={styles.hint}>Pick every market this campaign runs in.</Text>
-              <View style={styles.chipGrid}>
-                {CAMPAIGN_MARKETS.map((option) => {
-                  const active = markets.includes(option)
-                  return (
-                    <Pressable
-                      key={option}
-                      style={[styles.chip, active && styles.chipActive]}
-                      onPress={() =>
-                        setMarkets((prev) => toggleCampaignListItem(CAMPAIGN_MARKETS, prev, option))
-                      }
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                    >
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                        {option}
-                      </Text>
-                    </Pressable>
-                  )
-                })}
-              </View>
-            </View>
-
-            <View style={styles.fieldGroup}>
-              <Text style={styles.label}>Format</Text>
-              <View style={styles.chipGrid}>
+            </Field>
+            <Field label="Where should it play?">
+              <View style={{ flexDirection: "row", gap: 8 }}>
                 {CAMPAIGN_FORMATS.map((option) => {
-                  const active = option === format
+                  const on = option === format
                   return (
                     <Pressable
                       key={option}
-                      style={[styles.chip, active && styles.chipActive]}
                       onPress={() => setFormat(option)}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: on }}
+                      style={({ pressed }) => ({
+                        flex: 1,
+                        minHeight: 72,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 2,
+                        borderRadius: radii.button,
+                        borderWidth: 1,
+                        borderColor: on ? ui.ink : ui.border,
+                        backgroundColor: on ? ui.ink : ui.card,
+                        opacity: pressed ? 0.85 : 1,
+                      })}
                     >
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                        {FORMAT_LABELS[option]}
+                      <Text style={{ ...type.label, fontWeight: "700", color: on ? ui.onInk : ui.text }}>
+                        {FORMAT_CHOICES[option].label}
                       </Text>
+                      <Text style={{ ...type.meta, color: on ? ui.onInk : ui.muted }}>{FORMAT_CHOICES[option].detail}</Text>
                     </Pressable>
                   )
                 })}
               </View>
-            </View>
-
-            <View style={styles.fieldGroup}>
-              <Text style={styles.label}>Objectives</Text>
-              <View style={styles.chipGrid}>
-                {CAMPAIGN_OBJECTIVES.map((option) => {
-                  const active = objectives.includes(option)
-                  return (
-                    <Pressable
-                      key={option}
-                      style={[styles.chip, active && styles.chipActive]}
-                      onPress={() =>
-                        setObjectives((prev) =>
-                          toggleCampaignListItem(CAMPAIGN_OBJECTIVES, prev, option),
-                        )
-                      }
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                    >
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                        {CAMPAIGN_OBJECTIVE_LABELS[option]}
-                      </Text>
-                    </Pressable>
-                  )
-                })}
+            </Field>
+            <Field label="Markets" hint="Pick one or more">
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                {CAMPAIGN_MARKETS.map((option) => (
+                  <Chip
+                    key={option}
+                    check
+                    label={option}
+                    selected={markets.includes(option)}
+                    onPress={() => setMarkets((prev) => toggleCampaignListItem(CAMPAIGN_MARKETS, prev, option))}
+                  />
+                ))}
               </View>
-            </View>
-
-            <View style={styles.fieldGroup}>
-              <Text style={styles.label}>Corridors or routes</Text>
+            </Field>
+            <Field label="What's the goal?" hint="Pick one or more">
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                {CAMPAIGN_OBJECTIVES.map((option) => (
+                  <Chip
+                    key={option}
+                    check
+                    label={CAMPAIGN_OBJECTIVE_LABELS[option]}
+                    selected={objectives.includes(option)}
+                    onPress={() => setObjectives((prev) => toggleCampaignListItem(CAMPAIGN_OBJECTIVES, prev, option))}
+                  />
+                ))}
+              </View>
+            </Field>
+            <Field label="Corridors or routes" hint="Optional">
               <TextInput
-                style={[styles.input, styles.inputMultiline]}
                 value={corridors}
                 onChangeText={setCorridors}
-                placeholder="Anything specific your account manager should know"
-                placeholderTextColor={colors.mutedForeground}
                 multiline
+                placeholder="Anything specific your account manager should know"
+                placeholderTextColor={ui.muted}
+                accessibilityLabel="Corridors or routes, optional"
+                style={{
+                  minHeight: 88,
+                  padding: 14,
+                  fontSize: 16,
+                  textAlignVertical: "top",
+                  borderRadius: radii.button,
+                  borderWidth: 1,
+                  borderColor: ui.border,
+                  backgroundColor: ui.card,
+                  color: ui.text,
+                }}
               />
-            </View>
-          </>
+            </Field>
+          </View>
         ) : null}
 
-        {stepIndex === 1 ? (
+        {step === 1 && campaign ? (
           <>
-            <View style={styles.dateRow}>
-              <View style={styles.dateCol}>
-                <Text style={styles.label}>Start date *</Text>
-                <TextInput
-                  style={styles.input}
-                  value={startsOn}
-                  onChangeText={setStartsOn}
-                  placeholder="2026-10-01"
-                  placeholderTextColor={colors.mutedForeground}
-                  keyboardType="numbers-and-punctuation"
-                  autoCorrect={false}
-                />
-              </View>
-              <View style={styles.dateCol}>
-                <Text style={styles.label}>End date *</Text>
-                <TextInput
-                  style={styles.input}
-                  value={endsOn}
-                  onChangeText={setEndsOn}
-                  placeholder="2026-10-31"
-                  placeholderTextColor={colors.mutedForeground}
-                  keyboardType="numbers-and-punctuation"
-                  autoCorrect={false}
-                />
-              </View>
-            </View>
-            {/* No date-picker dependency: the calendar tab is the visual way to
-                pick a window, and it deep-links here with both dates filled in.
-                These fields speak the YYYY-MM-DD the API already expects. */}
-            <Text style={styles.hint}>
-              Dates are YYYY-MM-DD. Planning from the calendar fills these in for you.
+            <Text style={type.heading} accessibilityRole="header">
+              Add your artwork
             </Text>
-
-            <View style={styles.fieldGroup}>
-              <Text style={styles.label}>Budget (KES) *</Text>
-              <TextInput
-                style={styles.input}
-                value={String(budget)}
-                onChangeText={setBudget}
-                placeholder="e.g. 120000"
-                placeholderTextColor={colors.mutedForeground}
-                keyboardType="number-pad"
-              />
-            </View>
-
-            <View style={styles.fieldGroup}>
-              <Text style={styles.label}>Not sure what to budget?</Text>
-              <Text style={styles.hint}>
-                Priced on the same rate card the website quotes, against the market and format you
-                picked in step one.
+            <CreativePicker campaignId={campaign.id} format={format} creatives={creatives} disabled={!can("creatives:write")} />
+            {missing.length > 0 ? (
+              <Text style={{ ...type.meta, color: ui.muted }}>
+                Still needed before you can submit: {missingLabels}. You can carry on and add it later.
               </Text>
-              <CampaignBudgetEstimator
-                format={format}
-                market={market || null}
-                startsOn={startsOn}
-                endsOn={endsOn}
-                onApply={(total) => setBudget(String(Math.round(total)))}
-              />
-              <Text style={styles.hint}>
-                Indicative only — your account manager confirms the final rate during review.
-              </Text>
-            </View>
+            ) : null}
           </>
         ) : null}
 
-        {stepIndex === 2 && campaign ? (
-          <CreativePicker
-            campaignId={campaign.id}
-            format={format}
-            creatives={campaign.creatives}
-          />
-        ) : null}
-
-        {stepIndex === 3 && campaign ? (
+        {step === 2 ? (
           <>
-            <View style={styles.summary}>
-              {(
-                [
-                  ["Campaign", campaign.name],
-                  ["Markets", campaign.market ?? "—"],
-                  ["Format", FORMAT_LABELS[campaign.format as CampaignFormat] ?? campaign.format],
-                  ["Objectives", describeCampaignObjectives(campaign.objective)],
-                  ["Flight", flightLabel],
-                  [
-                    "Budget",
-                    campaign.budget_kes
-                      ? `KES ${Number(campaign.budget_kes).toLocaleString("en-KE")}`
-                      : "—",
-                  ],
-                  [
-                    "Creative",
-                    specsForFormat(format).length > 1
-                      ? specsForFormat(format)
-                          .map(
-                            (spec) =>
-                              `${spec.label}: ${creativesForPanel(spec.format, campaign.creatives).length}`,
-                          )
-                          .join("\n")
-                      : `${campaign.creatives.length} file${campaign.creatives.length === 1 ? "" : "s"}`,
-                  ],
-                ] as Array<[string, string]>
-              ).map(([label, value], index, rows) => (
-                <View
-                  key={label}
-                  style={[styles.summaryRow, index === rows.length - 1 && styles.summaryRowLast]}
-                >
-                  <Text style={styles.summaryLabel}>{label}</Text>
-                  <Text style={styles.summaryValue}>{value}</Text>
-                </View>
-              ))}
-            </View>
-            <Text style={styles.hint}>
-              {missing.length > 0
-                ? `Add artwork for ${missingLabels} before you can submit. `
-                : ""}
-              Submitting sends this to our team for review. You&apos;ll get an email and a
-              notification when there&apos;s a decision, and you can&apos;t edit while it&apos;s in
-              the queue.
+            <Text style={type.heading} accessibilityRole="header">
+              Plan your flight
             </Text>
+            <Pressable
+              onPress={() => setPicking(true)}
+              accessibilityRole="button"
+              accessibilityLabel={days > 0 ? `Dates, ${dayLabel(startsOn)} to ${dayLabel(endsOn)}, change` : "Pick your dates"}
+              style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+            >
+              <Card>
+                {days > 0 ? (
+                  <>
+                    <View style={{ flexDirection: "row", gap: 12 }}>
+                      {[
+                        ["Starts", startsOn],
+                        ["Ends", endsOn],
+                      ].map(([label, day]) => (
+                        <View key={label} style={{ flex: 1, gap: 2 }}>
+                          <Text style={{ ...type.meta, color: ui.muted }}>{label}</Text>
+                          <Text style={{ ...type.row, fontSize: 17 }}>{dayLabel(day!)}</Text>
+                        </View>
+                      ))}
+                      <Icon name="calendar" />
+                    </View>
+                    <Text style={{ ...type.meta, color: ui.muted }}>
+                      {[`${days} day${days === 1 ? "" : "s"}`, market].filter(Boolean).join(" · ")}
+                    </Text>
+                  </>
+                ) : (
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                    <Icon name="calendar" />
+                    <Text style={{ ...type.row, flex: 1 }}>Pick your dates</Text>
+                    <Icon name="chevron-right" size={18} color={ui.muted} />
+                  </View>
+                )}
+              </Card>
+            </Pressable>
+            <Field label="Your budget">
+              <AmountField
+                label="Budget in KES"
+                value={budget}
+                onChange={(v) => {
+                  setBudget(v)
+                  setServerDue(null)
+                }}
+                hint="What you want to spend on the whole flight."
+              />
+            </Field>
+            <Text style={{ ...type.card, marginTop: 6 }} accessibilityRole="header">
+              Not sure what to budget?
+            </Text>
+            <CampaignBudgetEstimator
+              format={format}
+              market={market || null}
+              startsOn={startsOn}
+              endsOn={endsOn}
+              onApply={(total) => {
+                setBudget(String(Math.round(total)))
+                setServerDue(null)
+              }}
+            />
           </>
         ) : null}
 
-        {error ? <ApiErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
-        {create.error || update.error ? (
-          <ApiErrorBanner message={formatCampaignError(create.error ?? update.error)} />
-        ) : null}
-        {submit.error && dueKesOf(submit.error) == null ? (
-          <ApiErrorBanner message={formatCampaignError(submit.error)} />
-        ) : null}
-
-        <View style={styles.actions}>
-          {stepIndex > 0 ? (
-            <Pressable
-              style={({ pressed }) => [styles.secondary, pressed && styles.disabled]}
-              onPress={() => setStepIndex(stepIndex - 1)}
-              accessibilityRole="button"
-            >
-              <Text style={styles.secondaryText}>Back</Text>
-            </Pressable>
-          ) : null}
-
-          {stepIndex === 0 ? (
-            <Pressable
-              style={({ pressed }) => [styles.primary, (saving || pressed) && styles.disabled]}
-              onPress={() => void completeBrief()}
-              disabled={saving}
-              accessibilityRole="button"
-            >
-              {saving ? (
-                <ActivityIndicator color={colors.primaryForeground} />
-              ) : (
-                <Text style={styles.primaryText}>Continue</Text>
-              )}
-            </Pressable>
-          ) : null}
-
-          {stepIndex === 1 ? (
-            <Pressable
-              style={({ pressed }) => [styles.primary, (saving || pressed) && styles.disabled]}
-              onPress={() => void completeFlight()}
-              disabled={saving}
-              accessibilityRole="button"
-            >
-              {saving ? (
-                <ActivityIndicator color={colors.primaryForeground} />
-              ) : (
-                <Text style={styles.primaryText}>Continue</Text>
-              )}
-            </Pressable>
-          ) : null}
-
-          {stepIndex === 2 ? (
-            <Pressable
-              style={({ pressed }) => [
-                styles.primary,
-                pressed && styles.disabled,
-              ]}
-              onPress={() => setStepIndex(3)}
-              accessibilityRole="button"
-            >
-              <Text style={styles.primaryText}>
-                {missing.length > 0 ? "Skip to review" : "Continue"}
+        {step === 3 && campaign ? (
+          <>
+            <View style={{ gap: 6 }}>
+              <Text style={type.heading} accessibilityRole="header">
+                Ready to send?
               </Text>
-            </Pressable>
-          ) : null}
+              <Text style={{ ...type.body, color: ui.muted }}>
+                Our team checks every campaign before it runs. We&apos;ll notify you as soon as there&apos;s a decision.
+              </Text>
+            </View>
+            <Card flush>
+              <Divided>
+                <InfoRow label="Where" value={FORMAT_NAMES[format] ?? format} onPress={() => setStep(0)} />
+                <InfoRow label="Markets" value={markets.join(", ") || "Not set"} onPress={() => setStep(0)} />
+                <InfoRow label="Goals" value={describeCampaignObjectives(joinCampaignList(objectives))} onPress={() => setStep(0)} />
+                <InfoRow
+                  label="Flight"
+                  value={days > 0 ? `${flightRange(startsOn, endsOn)} · ${days} day${days === 1 ? "" : "s"}` : "Not set"}
+                  tone={days > 0 ? undefined : "bad"}
+                  onPress={() => setStep(2)}
+                />
+                <InfoRow
+                  label="Artwork"
+                  value={missing.length > 0 ? `Needs ${missingLabels}` : format === "both" ? "Both panels ready" : "Ready"}
+                  tone={missing.length > 0 ? "bad" : "good"}
+                  onPress={() => setStep(1)}
+                />
+              </Divided>
+            </Card>
+            <View style={{ padding: 14, gap: 10, borderRadius: radii.card, backgroundColor: ui.moneySoft }}>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+                <Text style={{ ...type.label, color: ui.onMoneySoft }}>Campaign budget</Text>
+                <Text style={{ ...type.section, fontSize: 24, lineHeight: 30, fontWeight: "800", color: ui.onMoneySoft }}>
+                  {budgetKes > 0 ? formatKes(budgetKes) : "Not set"}
+                </Text>
+              </View>
+              {available !== null && budgetKes > 0 && !funded ? (
+                <>
+                  <View style={{ height: 1, backgroundColor: ui.onMoneySoft, opacity: 0.2 }} />
+                  <MoneyLine label="Wallet available" value={formatKes(available)} />
+                  {due! > 0 ? (
+                    <MoneyLine label="To pay now" value={formatKes(due!)} />
+                  ) : (
+                    <MoneyLine label="Left after you submit" value={formatKes(available - budgetKes)} />
+                  )}
+                </>
+              ) : null}
+              {/* Submitting is what holds the money, whatever we decide afterwards. */}
+              <Text style={{ ...type.meta, color: ui.onMoneySoft }}>
+                {funded
+                  ? "This budget is already held in your wallet, so there's nothing more to pay."
+                  : "Submitting sets this budget aside in your wallet. It's only spent as your campaign runs."}
+              </Text>
+            </View>
+            {canSubmit ? (
+              <Text style={{ ...type.meta, color: ui.muted }}>You can&apos;t edit the campaign while our team is reviewing it.</Text>
+            ) : (
+              <Notice
+                tone="review"
+                icon="lock"
+                title="Your role can't submit campaigns"
+                detail="Save the draft and ask an organization admin to send it for review."
+              />
+            )}
+          </>
+        ) : null}
+      </Screen>
 
-          {stepIndex === 3 && canSubmit ? (
-            <Pressable
-              style={({ pressed }) => [
-                styles.primary,
-                (submit.isPending || missing.length > 0 || pressed) && styles.disabled,
-              ]}
-              onPress={() => void handleSubmit()}
-              disabled={submit.isPending || paying || missing.length > 0}
-              accessibilityRole="button"
-            >
-              {submit.isPending || paying ? (
-                <ActivityIndicator color={colors.primaryForeground} />
-              ) : (
-                <Text style={styles.primaryText}>Submit for review</Text>
-              )}
-            </Pressable>
-          ) : null}
+      {picking ? (
+        <FlightPickerSheet
+          startsOn={startsOn}
+          endsOn={endsOn}
+          onClose={() => setPicking(false)}
+          onDone={(from, to) => {
+            setStartsOn(from)
+            setEndsOn(to)
+            setProblem(null)
+            setPicking(false)
+          }}
+        />
+      ) : null}
 
-          {stepIndex === 3 && !canSubmit ? (
-            <Text style={styles.submitBlockedHint}>
-              Your role can draft campaigns but not submit them. Save the draft and ask an
-              organization admin to send it for review.
-            </Text>
-          ) : null}
-        </View>
-      </ScrollView>
+      <Sheet
+        visible={paying}
+        onClose={() => setPaying(false)}
+        title={`Add ${formatKes(due ?? 0)} to send this`}
+        footer={
+          <>
+            <Button label={`Pay ${formatKes(due ?? 0)} and submit`} loading={pay.isPending} onPress={() => pay.mutate()} />
+            <Button kind="text" label="Not now" onPress={() => setPaying(false)} />
+          </>
+        }
+      >
+        <Text style={{ ...type.body, color: ui.muted }}>
+          {owed > 0
+            ? "Your wallet is below zero. Pay what's owed with this budget and we'll submit the campaign for you in one go."
+            : "Your wallet doesn't cover the whole budget yet. Pay the difference and we'll submit the campaign for you in one go."}
+        </Text>
+        <Card>
+          <PayLine label="Campaign budget" value={formatKes(budgetKes || 0)} />
+          {owed > 0 ? (
+            <PayLine label="Owed from before" value={formatKes(owed)} />
+          ) : (
+            <PayLine label="In your wallet" value={`− ${formatKes(Math.max(0, (budgetKes || 0) - (due ?? 0)))}`} />
+          )}
+          <View style={{ height: 1, backgroundColor: ui.hairline }} />
+          <PayLine label="To pay now" value={formatKes(due ?? 0)} strong />
+        </Card>
+        <Text style={{ ...type.meta, color: ui.muted }}>
+          Pay with M-Pesa or card on Paystack&apos;s secure page, then come straight back here. M-Pesa caps each payment,
+          so use a card for large amounts.
+        </Text>
+        {pay.error ? <LoadError message={formatCampaignError(pay.error)} /> : null}
+      </Sheet>
+    </>
+  )
+}
+
+function MoneyLine({ label, value }: { label: string; value: string }) {
+  const ui = useUi()
+  return (
+    <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
+      <Text style={{ ...type.label, fontWeight: "400", color: ui.onMoneySoft }}>{label}</Text>
+      <Text style={{ ...type.label, color: ui.onMoneySoft }}>{value}</Text>
+    </View>
+  )
+}
+
+function PayLine({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
+  const ui = useUi()
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+      <Text style={strong ? type.row : { ...type.body, color: ui.muted }}>{label}</Text>
+      <Text style={strong ? { ...type.section, fontWeight: "800", color: ui.moneyText } : type.row}>{value}</Text>
     </View>
   )
 }
