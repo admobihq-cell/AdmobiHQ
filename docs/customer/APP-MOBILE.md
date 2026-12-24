@@ -27,7 +27,7 @@ Metro for this app listens on **port 8082** (ops **8081**, driver **8083**) so `
 
 Four tabs: **Home**, **Campaigns**, **Wallet**, **Account** (`app/(tabs)`). Everything else is a
 screen pushed over them from the root stack: `/campaigns/[id]`, `/campaigns/new`, `/calendar`,
-`/map`, `/notifications` and `/settings/*`. `/settings/billing` redirects to `/billing`, so old
+`/map`, `/media`, `/reports`, `/search`, `/legal/*`, `/notifications` and `/settings/*`. `/settings/billing` redirects to `/billing`, so old
 links keep working.
 
 Colours, type, buttons, cards, headers and the tab bar come from `@workspace/mobile-ui`
@@ -41,6 +41,7 @@ back work without extra code. Three places need more, and follow these rules:
 - A screen that keeps steps in its own state (campaign wizard, email sign-in) uses
   `usePreventRemove`, so a swipe goes back one step. Leaving the wizard's first step saves the draft.
 - Sheets (`Sheet` in mobile-ui) close with Android's back or by dragging the handle or title down.
+  Opening one right after closing another is safe: iOS would drop it, so `Sheet` waits its turn.
 - Tapping the tab you're on scrolls it to the top (`useScrollToTop` with `Screen`'s `scrollRef`).
 
 `@react-navigation/native` is a direct dependency at **the same range Expo Router uses**. A newer
@@ -193,6 +194,21 @@ API-backed against `/v1/customer/campaigns` (same contracts as customer-web):
   returns would otherwise be saved as a "PDF" that is really a JSON error.
   Delivery is the OS share sheet (`expo-sharing`): there is no "save to
   Downloads" on iOS, so sharing is how a file leaves the app on both platforms.
+
+## Reports, media and search
+
+- **Reports** (`app/reports`, from Home and Search) has the web's five tabs, filters and permissions:
+  `reports:read` to open, `billing:read` for money. Delivery and Campaigns export CSV through the
+  share sheet. A campaign's own report (`/reports/campaigns/[id]`) downloads the report and
+  proof-of-play PDFs. Not on the phone: custom date ranges and the market map, whose figures are in
+  the area charts. Wording and the spend-pace rule are shared from `ops-contracts/report-format`.
+- **Media library** (`app/media.tsx`, from Campaigns and Search): upload several files, folders, stars,
+  filters, rename, move, delete. A folder is the same screen with `?folder=3`, so going back leaves it.
+  Changes need `media:write`.
+- **Search** (`app/search.tsx`, from Home) calls `GET /v1/customer/search`, the web palette's endpoint,
+  and offers shortcuts before you type.
+
+---
 
 ## Notifications + push
 

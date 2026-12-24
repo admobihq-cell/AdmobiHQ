@@ -28,8 +28,7 @@ export function useIdentityCheck(): { confirm: () => Promise<GetToken>; sheet: R
       new Promise<GetToken>((resolve, reject) => {
         waiting.current?.reject(new IdentityCheckCancelled())
         waiting.current = { resolve, reject }
-        // iOS drops a sheet opened while another is still closing, as the type-DELETE one is here.
-        setTimeout(() => setOpen(true), 400)
+        setOpen(true)
       }),
     [],
   )

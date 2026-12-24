@@ -143,6 +143,10 @@ function RootNavigator({
         <Stack.Screen name="wallet/statements" options={{ title: "Statements" }} />
         <Stack.Screen name="wallet/payment/[reference]" options={{ title: "" }} />
         <Stack.Screen name="calendar" options={{ headerShown: false }} />
+        <Stack.Screen name="media" options={{ headerShown: false }} />
+        <Stack.Screen name="search" options={{ headerShown: false }} />
+        <Stack.Screen name="reports/index" options={{ title: "Reports" }} />
+        <Stack.Screen name="reports/campaigns/[id]" options={{ title: "Campaign report" }} />
         <Stack.Screen name="settings/account" options={{ title: "Profile and sign-in" }} />
         <Stack.Screen name="settings/team/index" options={{ title: "Team" }} />
         <Stack.Screen name="settings/team/roles" options={{ title: "Roles" }} />

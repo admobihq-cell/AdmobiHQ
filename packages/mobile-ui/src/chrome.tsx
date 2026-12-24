@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type ReactNode, type Ref } from "react"
+import { useEffect, useMemo, useState, type ReactNode, type Ref } from "react"
 import {
   KeyboardAvoidingView,
   Modal,
@@ -205,6 +205,25 @@ export function FooterBar({ children }: { children: ReactNode }) {
   )
 }
 
+/** iOS silently drops a sheet presented while another is still being dismissed, so the next one waits. */
+const SHEET_GAP_MS = 350
+let lastSheetClosedAt = 0
+
+function useSheetTurn(visible: boolean): boolean {
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    if (!visible) return
+    const wait = Platform.OS === "ios" ? Math.max(0, lastSheetClosedAt + SHEET_GAP_MS - Date.now()) : 0
+    const timer = setTimeout(() => setReady(true), wait)
+    return () => {
+      clearTimeout(timer)
+      setReady(false)
+      lastSheetClosedAt = Date.now()
+    }
+  }, [visible])
+  return visible && ready
+}
+
 export function Sheet({
   visible,
   onClose,
@@ -223,6 +242,7 @@ export function Sheet({
   const insets = useSafeAreaInsets()
   const { height } = useWindowDimensions()
   const still = useReducedMotion()
+  const shown = useSheetTurn(visible)
 
   // The handle and title drag down to close, as sheets do everywhere else on a phone. The content
   // below keeps its own scrolling, so the two never fight over a finger.
@@ -250,7 +270,7 @@ export function Sheet({
   )
 
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={shown} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={{ flex: 1, justifyContent: "flex-end" }}

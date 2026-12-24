@@ -1,5 +1,5 @@
 import type { CampaignFlightPhase } from "./enums"
-import type { DailyPoint } from "./analytics"
+import type { DailyPoint, MeasurementLevel, StatusTone } from "./analytics"
 import { formatCompact } from "./format"
 
 export { HEALTH_LABEL, HEALTH_TONE, compactOrDash, percentOrDash, rateTone } from "./dashboard-format"
@@ -40,4 +40,57 @@ export function pacingBars(days: DailyPoint[]): { period: string; percent: numbe
     })
   }
   return bars
+}
+
+/** What each measurement level claims, in plain words. */
+export const MEASUREMENT_MEANING: Record<MeasurementLevel, string> = {
+  booked:
+    "What was scheduled and paid for. There are no play records yet, so nothing here says an ad was seen.",
+  logged:
+    "Plays recorded as they happened: how many, where and when. It counts plays, not people, so there is no audience estimate.",
+  modelled:
+    "Plays combined with traffic and footfall counts to estimate how many people saw your ad. Shown as a range.",
+  calibrated: "A modelled estimate checked against measured audience data, so the range is tighter.",
+}
+
+/** The rest of "How we estimate", after the levels. */
+export const ESTIMATE_NOTES = [
+  {
+    title: "Low, likely and high",
+    body: "An estimate is a range, not a single number. Likely is our best estimate. Low and high are the ends of what we think is realistic. Impressions always say “Est.” for this reason.",
+  },
+  {
+    title: "Reach",
+    body: "Reach counts people once, however often they saw your ad, so it can’t be added across campaigns. It appears when you look at one campaign.",
+  },
+  {
+    title: "Delivery rate",
+    body: "Plays delivered on schedule divided by plays scheduled. Extra plays beyond the schedule are not counted, so they can’t cover for a missed one.",
+  },
+  {
+    title: "Where the data comes from",
+    body: "Booked figures come from your campaign schedule. Logged figures come from the play records of the vehicles running your campaign. Modelled and calibrated figures add traffic and audience data on top.",
+  },
+] as const
+
+/** What each market tends to mean for an ad. */
+export const MARKET_NOTES: Record<string, string> = {
+  CBD: "Mostly office workers and commuters, on foot and in matatus.",
+  Westlands: "Offices, malls and nightlife. Strong on evenings and weekends.",
+  Karen: "Residential and shopping centres. Fewer people, higher household income.",
+  Kilimani: "Apartments and cafes. Steady daytime and early evening traffic.",
+  "Mombasa Rd": "Industrial and airport traffic. Long drives, heavy commuter flow.",
+  Eastlands: "Dense neighbourhoods and markets. The widest everyday reach.",
+}
+
+/** How budget use compares with how much of the flight has passed. */
+export function spendPace(row: { budgetUsed: number | null; flightElapsed: number | null }): {
+  tone: StatusTone
+  label: string
+} {
+  if (row.budgetUsed === null || row.flightElapsed === null) return { tone: "neutral", label: "No budget" }
+  const gap = row.budgetUsed - row.flightElapsed
+  if (gap > 0.1) return { tone: "warning", label: "Spending ahead" }
+  if (gap < -0.1) return { tone: "warning", label: "Spending behind" }
+  return { tone: "good", label: "On pace" }
 }
