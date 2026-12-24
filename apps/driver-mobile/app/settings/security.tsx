@@ -1,7 +1,7 @@
 import { useAuth, useUser } from "@clerk/expo"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Alert } from "react-native"
-import { Button, Card, CardHeader, Divided, LoadError, Pill, Row, Screen, SkeletonRows } from "@workspace/mobile-ui"
+import { Button, Card, CardHeader, Divided, LoadError, Pill, Row, Screen, SkeletonRows, TourTarget } from "@workspace/mobile-ui"
 
 import { formatRelativeTime } from "@/lib/notifications-data"
 
@@ -50,19 +50,21 @@ export default function SecurityScreen() {
 
   return (
     <Screen>
-      <Card flush>
-        <CardHeader title="How you sign in" />
-        <Divided inset={66}>
-          <Row
-            icon="mail"
-            title="Emailed code"
-            detail={email}
-            trailing={verified ? <Pill tone="good" label="Verified" /> : undefined}
-          />
-          <Row icon="globe" title="Google" detail={google ? (google.emailAddress ?? "Connected") : "Not connected"} />
-          {phone ? <Row icon="phone" title="Phone" detail={phone} /> : null}
-        </Divided>
-      </Card>
+      <TourTarget id="security-methods">
+        <Card flush>
+          <CardHeader title="How you sign in" />
+          <Divided inset={66}>
+            <Row
+              icon="mail"
+              title="Emailed code"
+              detail={email}
+              trailing={verified ? <Pill tone="good" label="Verified" /> : undefined}
+            />
+            <Row icon="globe" title="Google" detail={google ? (google.emailAddress ?? "Connected") : "Not connected"} />
+            {phone ? <Row icon="phone" title="Phone" detail={phone} /> : null}
+          </Divided>
+        </Card>
+      </TourTarget>
 
       <Card flush>
         <CardHeader title="Where you're signed in" />

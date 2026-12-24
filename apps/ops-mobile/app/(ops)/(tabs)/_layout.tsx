@@ -59,9 +59,9 @@ export default function TabsLayout() {
       tabBar={(props) => <AppTabBar {...props} />}
       screenOptions={{
         sceneStyle: { backgroundColor: colors.bg },
-        header: ({ options }) => (
+        header: ({ options, route }) => (
           <TabHeader title={options.title ?? ""}>
-            <HeaderActions />
+            <HeaderActions tab={route.name} />
           </TabHeader>
         ),
       }}

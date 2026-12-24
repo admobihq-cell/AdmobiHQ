@@ -1,4 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query"
+import { TourTarget } from "@workspace/mobile-ui"
 import { formatRelativeTime } from "@workspace/ops-contracts"
 import { useRouter } from "expo-router"
 
@@ -28,7 +29,11 @@ export default function AdvertiserOrgsScreen() {
     <RecordList
       source={pagedSource(query)}
       skeleton={<SkeletonListRows lead="company" lines={2} end="time" />}
-      header={<SearchBox value={search.text} onChange={search.setText} placeholder="Search advertisers" />}
+      header={
+        <TourTarget id="advertisers-search">
+          <SearchBox value={search.text} onChange={search.setText} placeholder="Search advertisers" />
+        </TourTarget>
+      }
       empty={
         search.query
           ? { icon: "search", title: "No matches", detail: "Try another part of the name." }

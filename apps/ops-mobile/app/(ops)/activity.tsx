@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query"
-import { Row, SkeletonRows, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { Row, SkeletonRows, Text, TourTarget, type as typeScale, useUi } from "@workspace/mobile-ui"
 import { formatRelativeTime } from "@workspace/ops-contracts"
 import { useState } from "react"
 
@@ -26,7 +26,11 @@ export default function ActivityScreen() {
     <RecordList
       source={pagedSource(query)}
       skeleton={<SkeletonRows count={8} end="time" />}
-      header={<FilterChips options={ACTIVITY_KINDS} selected={kind} onSelect={setKind} embedded />}
+      header={
+        <TourTarget id="activity-kinds">
+          <FilterChips options={ACTIVITY_KINDS} selected={kind} onSelect={setKind} embedded />
+        </TourTarget>
+      }
       empty={{ icon: "clock", title: "Nothing here yet", detail: "Edits and new sign-ups are recorded here." }}
       renderRow={(item) => (
         <Row

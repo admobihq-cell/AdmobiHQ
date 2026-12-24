@@ -10,6 +10,8 @@
  * marks itself done.
  */
 
+import { accountTourCompleted, withTourCompleted } from "@workspace/ops-contracts/tour"
+
 type Metadata = Record<string, unknown>
 
 /** The slice of Clerk's UserResource this needs. Structural, so packages/ui
@@ -20,22 +22,7 @@ export type TourAccount = {
   update: (params: { unsafeMetadata: Metadata }) => Promise<unknown>
 }
 
-function isRecord(value: unknown): value is Metadata {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
-export function accountTourCompleted(metadata: Metadata | undefined, app: string): boolean {
-  const tours = metadata?.tours
-  return isRecord(tours) && isRecord(tours[app])
-}
-
-/** Clerk's frontend `user.update` replaces unsafeMetadata wholesale, so the new
- * value must carry every key already there (companyName, other apps' tours). */
-export function withTourCompleted(metadata: Metadata | undefined, app: string, completedAt: string): Metadata {
-  const base = metadata ?? {}
-  const tours = isRecord(base.tours) ? base.tours : {}
-  return { ...base, tours: { ...tours, [app]: { completedAt } } }
-}
+export { accountTourCompleted, withTourCompleted }
 
 function tourStorageKey(app: string, userId: string): string {
   return `admobi.tour.${app}.${userId}`

@@ -1,4 +1,4 @@
-import { IconButton, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { IconButton, Text, TourTarget, type as typeScale, useUi } from "@workspace/mobile-ui"
 import { useRouter } from "expo-router"
 import { Pressable, View } from "react-native"
 
@@ -37,12 +37,13 @@ export const initialsOf = (name: string | null | undefined) =>
     .join("") || "?"
 
 /** Search, the bell and the person's initials, on the right of every tab. */
-export function HeaderActions() {
+export function HeaderActions({ tab }: { tab: string }) {
   const router = useRouter()
   const { initials } = useStaff()
   const waiting = useNeedsYou().total
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+    // Named for its tab, because every tab keeps its own copy.
+    <TourTarget id={`${tab}-actions`} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       <IconButton icon="search" label="Search" onPress={() => router.push("/(ops)/search" as never)} />
       <IconButton icon="bell" label="Needs you" badge={waiting} onPress={() => router.push("/(ops)/notifications")} />
       <Pressable
@@ -54,6 +55,6 @@ export function HeaderActions() {
       >
         <Avatar initials={initials} />
       </Pressable>
-    </View>
+    </TourTarget>
   )
 }

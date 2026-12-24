@@ -12,6 +12,7 @@ import {
   Screen,
   TabHeader,
   Text,
+  TourTarget,
   type,
   useUi,
 } from "@workspace/mobile-ui"
@@ -108,7 +109,7 @@ function EarningsScreen() {
           )
         ) : (
           <>
-            <View style={{ alignItems: "center", gap: 8 }}>
+            <TourTarget id="earnings-total" style={{ alignItems: "center", gap: 8 }}>
               <Text style={{ ...type.label, color: ui.muted }}>Paid to you in {new Date().getFullYear()}</Text>
               <BigAmount value={data.summary.paidThisYearKes} />
               {data.summary.pendingKes > 0 ? (
@@ -116,20 +117,22 @@ function EarningsScreen() {
                   <Pill tone="money" label={`${formatKes(data.summary.pendingKes)} on its way`} />
                 </View>
               ) : null}
-            </View>
+            </TourTarget>
             <View style={{ flexDirection: "row", gap: 8, alignSelf: "center", width: 260 }}>
               <RoundAction icon="file-text" label="Reports" onPress={() => router.push("/reports")} />
               <RoundAction icon="credit-card" label="Payout details" onPress={() => router.push("/settings/payout")} />
             </View>
 
             {items.length === 0 ? (
-              <Card>
-                <EmptyState
-                  icon="credit-card"
-                  title="No payouts yet"
-                  detail="Each monthly payout is added the moment Admobi saves it."
-                />
-              </Card>
+              <TourTarget id="earnings-history">
+                <Card>
+                  <EmptyState
+                    icon="credit-card"
+                    title="No payouts yet"
+                    detail="Each monthly payout is added the moment Admobi saves it."
+                  />
+                </Card>
+              </TourTarget>
             ) : (
               <>
                 <Card>
@@ -140,7 +143,7 @@ function EarningsScreen() {
                   <MonthChart items={items} />
                 </Card>
                 <Card flush>
-                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, padding: 14, paddingBottom: 6 }}>
+                  <TourTarget id="earnings-history" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, padding: 14, paddingBottom: 6 }}>
                     {FILTERS.filter((f) => count(f.key) > 0).map((f) => (
                       <Chip
                         key={f.key}
@@ -149,7 +152,7 @@ function EarningsScreen() {
                         onPress={() => setFilter(f.key)}
                       />
                     ))}
-                  </View>
+                  </TourTarget>
                   {shown.map((p) => (
                     <PayoutRow key={p.id} payout={p} onPress={() => setOpen(p)} />
                   ))}

@@ -15,6 +15,7 @@ import {
   Screen,
   TabHeader,
   Text,
+  TourTarget,
   toneColors,
   type,
   useUi,
@@ -147,26 +148,28 @@ export default function CampaignsScreen() {
         }
       >
         {campaigns.length > 0 ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={{ marginHorizontal: -EDGE, flexGrow: 0 }}
-            contentContainerStyle={{ paddingHorizontal: EDGE, gap: 8 }}
-          >
-            {FILTERS.map((f) => {
-              const count = campaigns.filter(f.match).length
-              if (count === 0 && f.label !== "All" && f.label !== filter) return null
-              return (
-                <Chip
-                  key={f.label}
-                  label={`${f.label} ${count}`}
-                  selected={filter === f.label}
-                  tone={f.label === "Needs you" ? "bad" : "neutral"}
-                  onPress={() => setFilter(f.label)}
-                />
-              )
-            })}
-          </ScrollView>
+          <TourTarget id="campaigns-filters">
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ marginHorizontal: -EDGE, flexGrow: 0 }}
+              contentContainerStyle={{ paddingHorizontal: EDGE, gap: 8 }}
+            >
+              {FILTERS.map((f) => {
+                const count = campaigns.filter(f.match).length
+                if (count === 0 && f.label !== "All" && f.label !== filter) return null
+                return (
+                  <Chip
+                    key={f.label}
+                    label={`${f.label} ${count}`}
+                    selected={filter === f.label}
+                    tone={f.label === "Needs you" ? "bad" : "neutral"}
+                    onPress={() => setFilter(f.label)}
+                  />
+                )
+              })}
+            </ScrollView>
+          </TourTarget>
         ) : null}
 
         {query.error ? <LoadError message={formatCampaignError(query.error)} onRetry={() => void query.refetch()} /> : null}
@@ -174,28 +177,39 @@ export default function CampaignsScreen() {
         {query.isPending ? (
           <SkeletonCampaignCards count={4} />
         ) : query.isError && !query.data ? null : visible.length === 0 ? (
-          <Card>
-            {campaigns.length === 0 ? (
-              <EmptyState
-                icon="volume-2"
-                title="No campaigns yet"
-                detail="Tell us what you're promoting, add your artwork and set a budget. Our team reviews it before it runs."
-                action={canCreate ? { label: "New campaign", onPress: newCampaign } : undefined}
-              />
-            ) : (
-              <EmptyState icon="filter" title={`Nothing under ${filter}`} action={{ label: "Show all", onPress: () => setFilter("All") }} />
-            )}
-          </Card>
+          <TourTarget id="campaigns-list">
+            <Card>
+              {campaigns.length === 0 ? (
+                <EmptyState
+                  icon="volume-2"
+                  title="No campaigns yet"
+                  detail="Tell us what you're promoting, add your artwork and set a budget. Our team reviews it before it runs."
+                  action={canCreate ? { label: "New campaign", onPress: newCampaign } : undefined}
+                />
+              ) : (
+                <EmptyState icon="filter" title={`Nothing under ${filter}`} action={{ label: "Show all", onPress: () => setFilter("All") }} />
+              )}
+            </Card>
+          </TourTarget>
         ) : (
-          visible.map((c) => (
-            <CampaignCard
-              key={c.id}
-              campaign={c}
-              report={reports.get(c.id)}
-              showOwner={(org?.memberCount ?? 1) > 1}
-              onPress={() => router.push(`/campaigns/${c.id}`)}
-            />
-          ))
+          visible.map((c, i) => {
+            const card = (
+              <CampaignCard
+                key={c.id}
+                campaign={c}
+                report={reports.get(c.id)}
+                showOwner={(org?.memberCount ?? 1) > 1}
+                onPress={() => router.push(`/campaigns/${c.id}`)}
+              />
+            )
+            return i === 0 ? (
+              <TourTarget key={c.id} id="campaigns-list">
+                {card}
+              </TourTarget>
+            ) : (
+              card
+            )
+          })
         )}
         {/* Room for the button that floats over the end of the list. */}
         <View style={{ height: 56 }} />

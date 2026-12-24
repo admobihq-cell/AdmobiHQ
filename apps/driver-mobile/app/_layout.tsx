@@ -14,6 +14,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context"
 import { enableFreeze } from "react-native-screens"
 
 import { AppErrorBoundary } from "@/components/AppErrorBoundary"
+import { AppTour } from "@/components/app-tour"
 import { AuthGate } from "@/components/AuthGate"
 import { BrandedSplashScreen } from "@/components/BrandedSplashScreen"
 import { LiveUpdates } from "@/components/live-updates"
@@ -83,7 +84,9 @@ function AuthenticatedApp({
       <LiveUpdates />
       <PushRegistrationBridge>
         <AuthGate>
-          <ProfileSetupGate>{children}</ProfileSetupGate>
+          <ProfileSetupGate>
+            <AppTour>{children}</AppTour>
+          </ProfileSetupGate>
         </AuthGate>
       </PushRegistrationBridge>
     </ClerkProvider>
@@ -153,7 +156,7 @@ function RootNavigator({
         <Stack.Screen name="settings/support/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="sos/index" options={{ title: "Get help now", animation: "slide_from_bottom" }} />
         <Stack.Screen name="sos/[id]" options={{ title: "Your report" }} />
-        <Stack.Screen name="tour" options={{ headerShown: false, animation: "slide_from_bottom" }} />
+        <Stack.Screen name="tour" options={{ headerShown: false }} />
       </Stack>
       {/* Overlays every screen. Mounted here rather than per-screen so a
           screen added later gets it for free — and inside AuthenticatedApp so

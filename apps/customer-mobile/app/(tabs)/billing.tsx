@@ -23,6 +23,7 @@ import {
   SkeletonRows,
   TabHeader,
   Text,
+  TourTarget,
   radii,
   type,
   useUi,
@@ -130,7 +131,7 @@ export default function WalletScreen() {
           <Text style={{ ...type.section, color: ui.onMoney }} accessibilityRole="header">
             Wallet
           </Text>
-          <View style={{ alignItems: "center", gap: 10 }}>
+          <TourTarget id="wallet-balance" style={{ alignItems: "center", gap: 10 }}>
             <Text style={{ ...type.label, color: ui.onMoneyMuted }}>Available now</Text>
             {f || wallet.isError ? <BigAmount value={available} onMoney /> : <SkeletonAmount onMoney />}
             {f ? (
@@ -140,10 +141,12 @@ export default function WalletScreen() {
                 <Text style={{ ...type.label, color: ui.onMoney }}>{formatKes(f.committedKes)} held for campaigns</Text>
               </View>
             ) : null}
-          </View>
+          </TourTarget>
           <View style={{ flexDirection: "row", gap: 10 }}>
             {canWrite ? (
-              <Button kind="onMoney" icon="arrow-up" label="Top up" onPress={() => setTopUp("")} style={{ flex: 1 }} />
+              <TourTarget id="wallet-top-up" style={{ flex: 1 }}>
+                <Button kind="onMoney" icon="arrow-up" label="Top up" onPress={() => setTopUp("")} />
+              </TourTarget>
             ) : null}
             <Button
               kind="onMoneySoft"
@@ -284,39 +287,41 @@ export default function WalletScreen() {
             </Card>
           ) : null}
 
-          <Card flush>
-            <Divided inset={66}>
-              <Row
-                icon="file"
-                title="Invoices"
-                detail="Receipts, quotes and invoices"
-                onPress={() => router.push("/wallet/invoices")}
-              />
-              <Row
-                icon="download"
-                title="Budget statement"
-                detail={download.isPending ? "Preparing…" : "PDF of every campaign and its budget"}
-                onPress={
-                  download.isPending
-                    ? undefined
-                    : () =>
-                        download.mutate({
-                          path: "/v1/customer/campaigns/statement",
-                          filename: exportFileName("campaign budget statement", null, "pdf"),
-                        })
-                }
-              />
-              {canWrite && (available ?? 0) > 0 ? (
+          <TourTarget id="wallet-more">
+            <Card flush>
+              <Divided inset={66}>
                 <Row
-                  icon="corner-up-left"
-                  title="Request a refund"
-                  detail="Send unused credit back to you"
-                  onPress={() => setRefunding(true)}
+                  icon="file"
+                  title="Invoices"
+                  detail="Receipts, quotes and invoices"
+                  onPress={() => router.push("/wallet/invoices")}
                 />
-              ) : null}
-              <Row icon="help-circle" title="Billing help" onPress={() => router.push("/settings/support")} />
-            </Divided>
-          </Card>
+                <Row
+                  icon="download"
+                  title="Budget statement"
+                  detail={download.isPending ? "Preparing…" : "PDF of every campaign and its budget"}
+                  onPress={
+                    download.isPending
+                      ? undefined
+                      : () =>
+                          download.mutate({
+                            path: "/v1/customer/campaigns/statement",
+                            filename: exportFileName("campaign budget statement", null, "pdf"),
+                          })
+                  }
+                />
+                {canWrite && (available ?? 0) > 0 ? (
+                  <Row
+                    icon="corner-up-left"
+                    title="Request a refund"
+                    detail="Send unused credit back to you"
+                    onPress={() => setRefunding(true)}
+                  />
+                ) : null}
+                <Row icon="help-circle" title="Billing help" onPress={() => router.push("/settings/support")} />
+              </Divided>
+            </Card>
+          </TourTarget>
         </View>
       </Screen>
 

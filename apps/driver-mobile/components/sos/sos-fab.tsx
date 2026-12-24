@@ -1,7 +1,7 @@
-import { Pressable } from "react-native"
+import { Pressable, StyleSheet } from "react-native"
 import { usePathname, useRouter } from "expo-router"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { DISPLAY, EDGE, Text } from "@workspace/mobile-ui"
+import { DISPLAY, EDGE, Text, TourTarget } from "@workspace/mobile-ui"
 
 import { SOS_RED } from "@/components/sos/incident-types"
 
@@ -64,6 +64,8 @@ export function SosFab() {
         boxShadow: "0 3px 10px rgba(0, 0, 0, 0.25)",
       })}
     >
+      {/* Inside rather than around it: a wrapper would cut hitSlop off at its own edges. */}
+      <TourTarget id="sos-button" style={StyleSheet.absoluteFill} />
       <Text style={{ fontFamily: DISPLAY, fontSize: 17, fontWeight: "800", color: "#FFFFFF" }}>SOS</Text>
     </Pressable>
   )

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import { useRouter } from "expo-router"
 import { Alert, View } from "react-native"
-import { Card, CardHeader, GAP, LoadError, Row, Text, type, useUi } from "@workspace/mobile-ui"
+import { Card, CardHeader, GAP, LoadError, Row, Text, TourTarget, type, useUi } from "@workspace/mobile-ui"
 import { formatKes, type CampaignDto } from "@workspace/ops-contracts"
 import { flightRange } from "@workspace/ops-contracts/campaign-flight"
 
@@ -144,18 +144,20 @@ export function CampaignCalendarView({ campaigns }: { campaigns: CampaignDto[] }
     <View style={{ gap: GAP }}>
       {update.error ? <LoadError message={formatCampaignError(update.error)} /> : null}
 
-      <FlightCalendar
-        flights={flights}
-        selectedIso={selectedIso}
-        onSelectDay={setSelectedIso}
-        onDatesChange={(start, end) => {
-          setRangeStart(start)
-          setRangeEnd(end)
-        }}
-        onPlanRange={planRange}
-        onMoveFlight={moveFlight}
-        onResizeFlight={resizeFlight}
-      />
+      <TourTarget id="calendar-grid">
+        <FlightCalendar
+          flights={flights}
+          selectedIso={selectedIso}
+          onSelectDay={setSelectedIso}
+          onDatesChange={(start, end) => {
+            setRangeStart(start)
+            setRangeEnd(end)
+          }}
+          onPlanRange={planRange}
+          onMoveFlight={moveFlight}
+          onResizeFlight={resizeFlight}
+        />
+      </TourTarget>
       <Text style={{ ...type.meta, color: ui.muted }}>
         Hold a day to plan a flight from it. Hold a draft to move it, or drag its ends. Campaigns in review or approved
         can&apos;t be moved.

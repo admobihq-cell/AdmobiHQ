@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Notice, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { Notice, Text, TourTarget, type as typeScale, useUi } from "@workspace/mobile-ui"
 import {
   CAMPAIGN_STAGE_LABELS,
   campaignStage,
@@ -127,18 +127,20 @@ export default function CampaignsScreen() {
             <SearchBox value={search.text} onChange={search.setText} placeholder="Search name, email or market">
               <ListExportButton entity="campaigns" title="Campaigns" columns={EXPORT_COLUMNS} rows={source.items} selectedIds={selection.ids} />
             </SearchBox>
-            <FilterChips
-              options={STAGES.map((key) => {
-                const total = board.data?.columns.find((c) => c.stage === key)?.total
-                return { key, label: total ? `${CAMPAIGN_STAGE_LABELS[key]} · ${total}` : CAMPAIGN_STAGE_LABELS[key] }
-              })}
-              selected={stage}
-              onSelect={(key) => {
-                search.setText("")
-                setChosen(key as CampaignStage | null)
-              }}
-              embedded
-            />
+            <TourTarget id="campaigns-stages">
+              <FilterChips
+                options={STAGES.map((key) => {
+                  const total = board.data?.columns.find((c) => c.stage === key)?.total
+                  return { key, label: total ? `${CAMPAIGN_STAGE_LABELS[key]} · ${total}` : CAMPAIGN_STAGE_LABELS[key] }
+                })}
+                selected={stage}
+                onSelect={(key) => {
+                  search.setText("")
+                  setChosen(key as CampaignStage | null)
+                }}
+                embedded
+              />
+            </TourTarget>
             {result ? <Notice tone={result.ok ? "good" : "review"} title={result.text} onPress={() => setResult(null)} /> : null}
             {stage === "in_review" && source.items.length > 1 ? (
               <Text style={{ ...typeScale.meta, color: ui.muted }}>Longest wait first. Hold one to select several.</Text>

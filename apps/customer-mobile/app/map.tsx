@@ -2,7 +2,7 @@ import { useLocalSearchParams, useRouter } from "expo-router"
 import { useState } from "react"
 import { View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { Chip, EDGE, IconButton, LoadError, Pill, Text, radii, type, useUi } from "@workspace/mobile-ui"
+import { Chip, EDGE, IconButton, LoadError, Pill, Text, TourTarget, radii, type, useUi } from "@workspace/mobile-ui"
 import { marketsIn, MARKET_KEYS } from "@workspace/geo"
 import { flightRange } from "@workspace/ops-contracts/campaign-flight"
 
@@ -106,7 +106,7 @@ export default function MapScreen() {
               </View>
               {single ? <Pill {...campaignPill(single)} /> : null}
             </View>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            <TourTarget id="map-layers" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
               {(
                 [
                   ["coverage", "Areas"],
@@ -122,7 +122,7 @@ export default function MapScreen() {
                   onPress={() => setLayers((now) => ({ ...now, [key]: !now[key] }))}
                 />
               ))}
-            </View>
+            </TourTarget>
             {layers.routes || layers.plays ? (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <Pill label="Sample" />

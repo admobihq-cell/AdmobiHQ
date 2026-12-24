@@ -17,6 +17,7 @@ One stack holds every screen, with the tabs at the bottom of it, so swiping from
 - **Respond** puts live SOS reports first (unacknowledged ones at the top, refreshed every 15 seconds while someone waits), then open support cases. "All incidents" and "All cases" open the full searchable lists.
 - **Access.** `OPS_SCREEN_RULES` in the same file says which permission each route needs, matching the page guards in `apps/ops`. `components/app/access-gate.tsx` applies it to every route, so a screen someone may not open is never mounted and sends no request. The API checks again on every request. The network map needs `drivers`, as on the web.
 - **Links** from notifications, the attention queue and search go through `useOpenHref` (`lib/open-href.ts`), which switches to a tab instead of stacking a second copy of it.
+- **Product tour.** A short tour plays once by itself on Overview, covering only what the person's role can open. Account → Product tour (`/tour`) replays it and has a guide for each other task. When you move or rename something a chapter describes, update `lib/tour-chapters.ts` and keep its `TourTarget`. See [PRODUCT-TOUR.md](../shared/PRODUCT-TOUR.md#phone-apps).
 
 To add a section: add the route, its rule in `OPS_SCREEN_RULES`, and a line in `SECTION_GROUPS`.
 

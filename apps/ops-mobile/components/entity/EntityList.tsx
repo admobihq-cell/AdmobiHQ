@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query"
-import { Button, EDGE, IconButton, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { Button, EDGE, IconButton, Text, TourTarget, type as typeScale, useUi } from "@workspace/mobile-ui"
 import { formatRelativeTime, type DocumentExportRequest, type FormFieldOption, type PaginatedResponse } from "@workspace/ops-contracts"
 import * as Haptics from "expo-haptics"
 import { useRouter } from "expo-router"
@@ -133,12 +133,14 @@ export function EntityList<T extends { id: number; created_at?: string }>({
         skeleton={<SkeletonListRows lead={entity === "leads" || entity === "fleet" ? "company" : "person"} lines={renderRow ? 3 : 2} end={getStatus || renderRow ? "status" : "none"} />}
         header={
           <>
-            <SearchBox value={search.text} onChange={search.setText}>
-              {selection.active ? null : exportButton}
-              {addHref && !selection.active ? (
-                <IconButton icon="plus" label={`Add to ${title.toLowerCase()}`} tone="ink" size={44} onPress={() => router.push(addHref as never)} />
-              ) : null}
-            </SearchBox>
+            <TourTarget id={`${entity}-tools`}>
+              <SearchBox value={search.text} onChange={search.setText}>
+                {selection.active ? null : exportButton}
+                {addHref && !selection.active ? (
+                  <IconButton icon="plus" label={`Add to ${title.toLowerCase()}`} tone="ink" size={44} onPress={() => router.push(addHref as never)} />
+                ) : null}
+              </SearchBox>
+            </TourTarget>
             {filterOptions?.length ? <FilterChips options={filterOptions} selected={filter} onSelect={setFilter} embedded /> : null}
             {bulkError ? <ApiErrorBanner message={bulkError} onDismiss={() => setBulkError(null)} /> : null}
           </>

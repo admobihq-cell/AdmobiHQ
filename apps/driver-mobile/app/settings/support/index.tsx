@@ -13,6 +13,7 @@ import {
   Screen,
   SkeletonRequests,
   Text,
+  TourTarget,
   type,
   useUi,
 } from "@workspace/mobile-ui"
@@ -41,12 +42,9 @@ export default function SupportScreen() {
       refreshing={cases.isRefetching}
       onRefresh={() => void refetch()}
       footer={
-        <Button
-          icon="plus"
-          label="New request"
-          onPress={() => router.push("/settings/support/new")}
-          style={{ flex: 1 }}
-        />
+        <TourTarget id="support-new" style={{ flex: 1 }}>
+          <Button icon="plus" label="New request" onPress={() => router.push("/settings/support/new")} />
+        </TourTarget>
       }
     >
       <Text style={{ ...type.body, color: ui.muted }}>

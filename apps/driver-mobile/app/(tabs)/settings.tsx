@@ -16,6 +16,7 @@ import {
   Screen,
   TabHeader,
   Text,
+  TourTarget,
   type,
   useUi,
   type IconName,
@@ -28,7 +29,7 @@ import { UserAvatar } from "@/components/settings/user-avatar"
 import { checkForUpdateManually } from "@/lib/bootstrap-splash"
 import { useDriverProfile } from "@/lib/driver-profile"
 
-type Item = { icon: IconName; title: string; detail?: string; onPress: () => void }
+type Item = { icon: IconName; title: string; detail?: string; tourId?: string; onPress: () => void }
 
 function Group({ title, items }: { title: string; items: Item[] }) {
   return (
@@ -38,9 +39,15 @@ function Group({ title, items }: { title: string; items: Item[] }) {
       </Text>
       <Card flush>
         <Divided inset={66}>
-          {items.map((item) => (
-            <Row key={item.title} {...item} />
-          ))}
+          {items.map(({ tourId, ...item }) =>
+            tourId ? (
+              <TourTarget key={item.title} id={tourId}>
+                <Row {...item} />
+              </TourTarget>
+            ) : (
+              <Row key={item.title} {...item} />
+            ),
+          )}
         </Divided>
       </Card>
     </View>
@@ -107,14 +114,16 @@ export default function AccountScreen() {
           accessibilityLabel={`Payouts go to ${destination ?? "nowhere yet"}. Open payout details`}
           style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
         >
-          <Card style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={{ ...type.meta, color: ui.muted }}>Payouts go to</Text>
-              <Text style={type.section}>{destination ?? "Not set up yet"}</Text>
-              <Text style={{ ...type.meta, fontWeight: "600" }}>Payout details</Text>
-            </View>
-            <IconTile icon={profile?.payout_method === "bank" ? "home" : "smartphone"} />
-          </Card>
+          <TourTarget id="account-payout">
+            <Card style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={{ ...type.meta, color: ui.muted }}>Payouts go to</Text>
+                <Text style={type.section}>{destination ?? "Not set up yet"}</Text>
+                <Text style={{ ...type.meta, fontWeight: "600" }}>Payout details</Text>
+              </View>
+              <IconTile icon={profile?.payout_method === "bank" ? "home" : "smartphone"} />
+            </Card>
+          </TourTarget>
         </Pressable>
 
         <Group
@@ -132,7 +141,7 @@ export default function AccountScreen() {
           items={[
             { icon: "help-circle", title: "Ask the Admobi team", detail: "Your requests and replies", onPress: () => router.push("/settings/support") },
             { icon: "alert-triangle", title: "Get help now (SOS)", detail: "Accident, breakdown or danger", onPress: () => router.push("/sos") },
-            { icon: "play-circle", title: "Replay the tour", detail: "See the introduction again", onPress: () => router.push("/tour") },
+            { icon: "play-circle", title: "Product tour", detail: "Short guides to each part of the app", tourId: "account-tour", onPress: () => router.push("/tour") },
             { icon: "refresh-cw", title: "Check for updates", detail: checking ? "Checking…" : undefined, onPress: () => void checkForUpdates() },
           ]}
         />

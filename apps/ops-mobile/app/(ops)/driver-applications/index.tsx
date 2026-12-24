@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query"
-import { Notice } from "@workspace/mobile-ui"
+import { Notice, TourTarget } from "@workspace/mobile-ui"
 import { formatDateTime, formatLabel, formatRelativeTime, type DriverApplicationListItemDto } from "@workspace/ops-contracts"
 import { useRouter } from "expo-router"
 import { useState } from "react"
@@ -81,20 +81,22 @@ export default function DriverApplicationsScreen() {
             <SearchBox value={search.text} onChange={search.setText} placeholder="Search name, phone or city">
               <ListExportButton entity="driver_applications" title="Driver applications" columns={EXPORT_COLUMNS} rows={source.items} selectedIds={selection.ids} />
             </SearchBox>
-            <FilterChips
-              options={[
-                { key: "submitted", label: waiting > 0 ? `To review · ${waiting}` : "To review" },
-                { key: "changes_requested", label: "Changes requested" },
-                { key: "approved", label: "Approved" },
-                { key: "rejected", label: "Rejected" },
-              ]}
-              selected={status}
-              onSelect={(key) => {
-                search.setText("")
-                setChosen(key)
-              }}
-              embedded
-            />
+            <TourTarget id="applications-status">
+              <FilterChips
+                options={[
+                  { key: "submitted", label: waiting > 0 ? `To review · ${waiting}` : "To review" },
+                  { key: "changes_requested", label: "Changes requested" },
+                  { key: "approved", label: "Approved" },
+                  { key: "rejected", label: "Rejected" },
+                ]}
+                selected={status}
+                onSelect={(key) => {
+                  search.setText("")
+                  setChosen(key)
+                }}
+                embedded
+              />
+            </TourTarget>
             {result ? <Notice tone={result.ok ? "good" : "review"} title={result.text} onPress={() => setResult(null)} /> : null}
           </>
         }

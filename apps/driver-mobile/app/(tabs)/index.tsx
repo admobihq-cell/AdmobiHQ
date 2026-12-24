@@ -18,6 +18,7 @@ import {
   Row,
   Screen,
   Text,
+  TourTarget,
   type,
   useUi,
 } from "@workspace/mobile-ui"
@@ -149,13 +150,15 @@ function HomeScreen() {
               </Text>
             </View>
             <IconButton icon="search" label="Search" tone={onMoney ? "onMoney" : "fill"} onPress={() => go("/search")} />
-            <IconButton
-              icon="bell"
-              label="Updates"
-              tone={onMoney ? "onMoney" : "fill"}
-              badge={inbox.unreadCount}
-              onPress={() => go("/notifications")}
-            />
+            <TourTarget id="home-updates">
+              <IconButton
+                icon="bell"
+                label="Updates"
+                tone={onMoney ? "onMoney" : "fill"}
+                badge={inbox.unreadCount}
+                onPress={() => go("/notifications")}
+              />
+            </TourTarget>
           </View>
 
           {!focus ? (
@@ -169,15 +172,17 @@ function HomeScreen() {
             )
           ) : focus.kind === "none" ? (
             <>
-              <Text style={type.heading} accessibilityRole="header">
-                Your first payout comes at the start of next month
-              </Text>
-              <FirstPayoutSteps to={to} />
+              <TourTarget id="home-payout" style={{ gap: 18 }}>
+                <Text style={type.heading} accessibilityRole="header">
+                  Your first payout comes at the start of next month
+                </Text>
+                <FirstPayoutSteps to={to} />
+              </TourTarget>
               {actions}
             </>
           ) : focus.kind === "problem" ? (
             <>
-              <View style={{ alignItems: "center", gap: 8 }}>
+              <TourTarget id="home-payout" style={{ alignItems: "center", gap: 8 }}>
                 <View>
                   <Pill
                     tone="bad"
@@ -189,13 +194,13 @@ function HomeScreen() {
                   {focus.payout.status === "reversed" ? "The money came back to us" : `${to} couldn't receive it`}. Your money is
                   safe with Admobi. Check your payout details, and tell us if anything is wrong.
                 </Text>
-              </View>
+              </TourTarget>
               <Button label="Check payout details" onPress={() => go("/settings/payout")} />
               {actions}
             </>
           ) : (
             <>
-              <View style={{ alignItems: "center", gap: 8 }}>
+              <TourTarget id="home-payout" style={{ alignItems: "center", gap: 8 }}>
                 <Text style={{ ...type.label, color: soft }}>
                   {monthName(focus.payout.periodMonth)} payout · {focus.kind === "paid" ? "Paid" : "On its way"}
                 </Text>
@@ -209,7 +214,7 @@ function HomeScreen() {
                       ? `Saved, and next to go to ${to}`
                       : `Sending now to ${to}`}
                 </Text>
-              </View>
+              </TourTarget>
               <Stages stage={focus.stage} />
               <Button kind="onMoney" label="View payout" onPress={() => setOpen(focus.payout)} />
               {actions}

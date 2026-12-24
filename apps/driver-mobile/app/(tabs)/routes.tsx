@@ -1,6 +1,6 @@
 import { useMemo } from "react"
 import { View } from "react-native"
-import { Card, ProgressBar, Screen, TabHeader, Text, type, useUi } from "@workspace/mobile-ui"
+import { Card, ProgressBar, Screen, TabHeader, Text, TourTarget, type, useUi } from "@workspace/mobile-ui"
 import { bestTimes, formatHours, formatKm, sampleTelemetry } from "@workspace/ops-contracts/driver-sample"
 
 import { RoutesMap } from "@/components/maps/routes-map"
@@ -24,9 +24,9 @@ function RoutesScreen() {
         <>
           <TabHeader title="Routes" />
           {/* Outside the scroll, so dragging the map moves the map. */}
-          <View style={{ height: 250 }}>
+          <TourTarget id="routes-map" style={{ height: 250 }}>
             <RoutesMap />
-          </View>
+          </TourTarget>
         </>
       }
     >

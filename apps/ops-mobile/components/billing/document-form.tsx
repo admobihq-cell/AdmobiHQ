@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Button, Card, Divided, Row, Screen, Segmented, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { Button, Card, Divided, Row, Screen, Segmented, Text, TourTarget, type as typeScale, useUi } from "@workspace/mobile-ui"
 import {
   billingDocumentInputSchema,
   computeBillingTotals,
@@ -117,24 +117,28 @@ export function DocumentForm({ id, options, initial }: { id: number | null; opti
               <Text style={{ ...typeScale.meta, color: count ? ui.bad : ui.muted }}>{count ? `${count} thing${count === 1 ? "" : "s"} to fix` : "Total"}</Text>
               <Text style={{ ...typeScale.card, color: ui.moneyText }}>{formatKes(computeBillingTotals(totals).totalKes)}</Text>
             </View>
-            <Button label="Save draft" loading={busy} disabled={id !== null && !touched} onPress={submit} />
+            <TourTarget id="document-save">
+              <Button label="Save draft" loading={busy} disabled={id !== null && !touched} onPress={submit} />
+            </TourTarget>
           </>
         }
       >
         {save.error ? <ApiErrorBanner message={formatOpsError(save.error, API_URL)} onDismiss={() => save.reset()} /> : null}
         {id === null ? (
-          <Segmented
-            options={[
-              { value: "invoice", label: "Invoice" },
-              { value: "quote", label: "Quote" },
-            ]}
-            value={doc.kind}
-            onChange={(kind) => {
-              // The usual terms change with the kind, unless they've been rewritten.
-              const usual = doc.terms === options.defaults.invoiceTerms || doc.terms === options.defaults.quoteTerms
-              set({ kind, ...(usual ? { terms: kind === "quote" ? options.defaults.quoteTerms : options.defaults.invoiceTerms } : {}) })
-            }}
-          />
+          <TourTarget id="document-kind">
+            <Segmented
+              options={[
+                { value: "invoice", label: "Invoice" },
+                { value: "quote", label: "Quote" },
+              ]}
+              value={doc.kind}
+              onChange={(kind) => {
+                // The usual terms change with the kind, unless they've been rewritten.
+                const usual = doc.terms === options.defaults.invoiceTerms || doc.terms === options.defaults.quoteTerms
+                set({ kind, ...(usual ? { terms: kind === "quote" ? options.defaults.quoteTerms : options.defaults.invoiceTerms } : {}) })
+              }}
+            />
+          </TourTarget>
         ) : null}
 
         <SectionLabel title="Customer" />

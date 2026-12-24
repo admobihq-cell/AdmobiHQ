@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from "expo-router"
 import { useState } from "react"
 import { View } from "react-native"
-import { Button, Card, Chip, EmptyState, LoadError, Screen, Sheet, Text, type, useUi } from "@workspace/mobile-ui"
+import { Button, Card, Chip, EmptyState, LoadError, Screen, Sheet, Text, TourTarget, type, useUi } from "@workspace/mobile-ui"
 import {
   AD_FORMATS,
   DAYPARTS,
@@ -123,14 +123,18 @@ export default function ReportsScreen() {
   return (
     <>
       <Screen refreshing={open.isRefetching} onRefresh={() => void open.refetch()}>
-        <ChipRow items={TABS} value={tab} onChange={setTab} />
-        <Button
-          kind="secondary"
-          size="medium"
-          icon="sliders"
-          label={[period.label, ...(active.length ? active : ["Everything"])].join(" · ")}
-          onPress={() => setChoosing(true)}
-        />
+        <TourTarget id="reports-tabs">
+          <ChipRow items={TABS} value={tab} onChange={setTab} />
+        </TourTarget>
+        <TourTarget id="reports-filter">
+          <Button
+            kind="secondary"
+            size="medium"
+            icon="sliders"
+            label={[period.label, ...(active.length ? active : ["Everything"])].join(" · ")}
+            onPress={() => setChoosing(true)}
+          />
+        </TourTarget>
         {body()}
         {overview.data ? <MeasurementRow level={overview.data.measurementLevel} /> : null}
         {(tab === "delivery" || tab === "campaigns") && open.data ? (

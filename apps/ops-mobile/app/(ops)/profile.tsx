@@ -1,6 +1,6 @@
 import { useAuth } from "@clerk/clerk-expo"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Card, CardHeader, Divided, Icon, IconTile, LoadError, Pill, Row, Screen, Segmented, SkeletonRows, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { Card, CardHeader, Divided, Icon, IconTile, LoadError, Pill, Row, Screen, Segmented, SkeletonRows, Text, TourTarget, type as typeScale, useUi } from "@workspace/mobile-ui"
 import { formatDate, type PlatformFlagDto, type PlatformFlagKey } from "@workspace/ops-contracts"
 import Constants from "expo-constants"
 import { useRouter } from "expo-router"
@@ -90,7 +90,9 @@ export default function AccountScreen() {
             </View>
             <Row icon="bell" title="Push alerts" detail="Turn them on or off in your phone's settings" onPress={() => void Linking.openSettings()} />
             <Row icon="refresh-cw" title="App updates" detail={checking ? "Checking…" : `Version ${Constants.expoConfig?.version ?? "unknown"}`} onPress={() => void checkForUpdates()} />
-            <Row icon="play-circle" title="Replay the tour" detail="See the introduction again" onPress={() => router.push("/onboarding-replay")} />
+            <TourTarget id="profile-tour">
+              <Row icon="play-circle" title="Product tour" detail="Short guides to each part of the app" onPress={() => router.push("/(ops)/tour")} />
+            </TourTarget>
             <Row icon="file-text" title="Privacy policy" onPress={() => router.push("/legal/privacy")} />
             <Row icon="file-text" title="Terms of use" onPress={() => router.push("/legal/terms")} />
             {admin ? <Row icon="eye" title="Alert previews" detail="How each push looks on this phone" onPress={() => router.push("/(ops)/notification-preview")} /> : null}
@@ -141,33 +143,35 @@ function PlatformFlags() {
   })
   if (query.error && !query.data) return <LoadError message={formatOpsError(query.error, API_URL)} onRetry={() => void query.refetch()} />
   return (
-    <Card flush>
-      <CardHeader title="Platform switches" />
-      {!query.data ? (
-        <SkeletonRows count={1} />
-      ) : (
-        <Divided>
-          {query.data.items.map((flag) => {
-            const copy = FLAG_COPY[flag.key] ?? { label: flag.key, detail: "" }
-            const changed = flag.updated_by_email ? `Turned ${flag.enabled ? "on" : "off"} by ${flag.updated_by_email}, ${formatDate(flag.updated_at)}` : "Never changed"
-            return (
-              <Row
-                key={flag.key}
-                title={copy.label}
-                detail={[copy.detail, changed].filter(Boolean).join("\n")}
-                trailing={
-                  <Switch
-                    value={flag.enabled}
-                    onValueChange={() => toggle.mutate(flag)}
-                    disabled={toggle.isPending}
-                    accessibilityLabel={copy.label}
-                  />
-                }
-              />
-            )
-          })}
-        </Divided>
-      )}
-    </Card>
+    <TourTarget id="profile-switches">
+      <Card flush>
+        <CardHeader title="Platform switches" />
+        {!query.data ? (
+          <SkeletonRows count={1} />
+        ) : (
+          <Divided>
+            {query.data.items.map((flag) => {
+              const copy = FLAG_COPY[flag.key] ?? { label: flag.key, detail: "" }
+              const changed = flag.updated_by_email ? `Turned ${flag.enabled ? "on" : "off"} by ${flag.updated_by_email}, ${formatDate(flag.updated_at)}` : "Never changed"
+              return (
+                <Row
+                  key={flag.key}
+                  title={copy.label}
+                  detail={[copy.detail, changed].filter(Boolean).join("\n")}
+                  trailing={
+                    <Switch
+                      value={flag.enabled}
+                      onValueChange={() => toggle.mutate(flag)}
+                      disabled={toggle.isPending}
+                      accessibilityLabel={copy.label}
+                    />
+                  }
+                />
+              )
+            })}
+          </Divided>
+        )}
+      </Card>
+    </TourTarget>
   )
 }

@@ -16,6 +16,7 @@ import {
   Sheet,
   StackHeader,
   Text,
+  TourTarget,
   TextInput,
   radii,
   type,
@@ -318,21 +319,23 @@ export function CampaignWizard({
               close={step === 0}
               onBack={goBack}
             />
-            <View
-              accessible
-              accessibilityRole="progressbar"
-              accessibilityLabel={`Step ${step + 1} of ${STEPS.length}, ${STEPS[step]}`}
-              style={{ paddingHorizontal: 20, paddingBottom: 10, gap: 8 }}
-            >
-              <View style={{ flexDirection: "row", gap: 6 }}>
-                {STEPS.map((label, i) => (
-                  <View key={label} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: i <= step ? ui.ink : ui.track }} />
-                ))}
+            <TourTarget id="wizard-steps">
+              <View
+                accessible
+                accessibilityRole="progressbar"
+                accessibilityLabel={`Step ${step + 1} of ${STEPS.length}, ${STEPS[step]}`}
+                style={{ paddingHorizontal: 20, paddingBottom: 10, gap: 8 }}
+              >
+                <View style={{ flexDirection: "row", gap: 6 }}>
+                  {STEPS.map((label, i) => (
+                    <View key={label} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: i <= step ? ui.ink : ui.track }} />
+                  ))}
+                </View>
+                <Text style={{ ...type.meta, color: ui.muted }}>
+                  Step {step + 1} of {STEPS.length} · <Text style={{ ...type.meta, fontWeight: "700" }}>{STEPS[step]}</Text>
+                </Text>
               </View>
-              <Text style={{ ...type.meta, color: ui.muted }}>
-                Step {step + 1} of {STEPS.length} · <Text style={{ ...type.meta, fontWeight: "700" }}>{STEPS[step]}</Text>
-              </Text>
-            </View>
+            </TourTarget>
           </View>
         }
         footer={
@@ -371,57 +374,61 @@ export function CampaignWizard({
             <Text style={type.heading} accessibilityRole="header">
               What are we promoting?
             </Text>
-            <Field label="Campaign name">
-              <TextInput
-                value={name}
-                onChangeText={setName}
-                placeholder="Kilimani launch week"
-                placeholderTextColor={ui.muted}
-                accessibilityLabel="Campaign name"
-                style={{
-                  height: 56,
-                  paddingHorizontal: 14,
-                  fontSize: 17,
-                  borderRadius: radii.button,
-                  borderWidth: 1.5,
-                  borderColor: ui.ink,
-                  backgroundColor: ui.card,
-                  color: ui.text,
-                }}
-              />
-            </Field>
-            <Field label="Where should it play?">
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                {CAMPAIGN_FORMATS.map((option) => {
-                  const on = option === format
-                  return (
-                    <Pressable
-                      key={option}
-                      onPress={() => setFormat(option)}
-                      accessibilityRole="radio"
-                      accessibilityState={{ checked: on }}
-                      style={({ pressed }) => ({
-                        flex: 1,
-                        minHeight: 72,
-                        alignItems: "center",
-                        justifyContent: "center",
-                        gap: 2,
-                        borderRadius: radii.button,
-                        borderWidth: 1,
-                        borderColor: on ? ui.ink : ui.border,
-                        backgroundColor: on ? ui.ink : ui.card,
-                        opacity: pressed ? 0.85 : 1,
-                      })}
-                    >
-                      <Text style={{ ...type.label, fontWeight: "700", color: on ? ui.onInk : ui.text }}>
-                        {FORMAT_CHOICES[option].label}
-                      </Text>
-                      <Text style={{ ...type.meta, color: on ? ui.onInk : ui.muted }}>{FORMAT_CHOICES[option].detail}</Text>
-                    </Pressable>
-                  )
-                })}
-              </View>
-            </Field>
+            <TourTarget id="wizard-name">
+              <Field label="Campaign name">
+                <TextInput
+                  value={name}
+                  onChangeText={setName}
+                  placeholder="Kilimani launch week"
+                  placeholderTextColor={ui.muted}
+                  accessibilityLabel="Campaign name"
+                  style={{
+                    height: 56,
+                    paddingHorizontal: 14,
+                    fontSize: 17,
+                    borderRadius: radii.button,
+                    borderWidth: 1.5,
+                    borderColor: ui.ink,
+                    backgroundColor: ui.card,
+                    color: ui.text,
+                  }}
+                />
+              </Field>
+            </TourTarget>
+            <TourTarget id="wizard-format">
+              <Field label="Where should it play?">
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  {CAMPAIGN_FORMATS.map((option) => {
+                    const on = option === format
+                    return (
+                      <Pressable
+                        key={option}
+                        onPress={() => setFormat(option)}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: on }}
+                        style={({ pressed }) => ({
+                          flex: 1,
+                          minHeight: 72,
+                          alignItems: "center",
+                          justifyContent: "center",
+                          gap: 2,
+                          borderRadius: radii.button,
+                          borderWidth: 1,
+                          borderColor: on ? ui.ink : ui.border,
+                          backgroundColor: on ? ui.ink : ui.card,
+                          opacity: pressed ? 0.85 : 1,
+                        })}
+                      >
+                        <Text style={{ ...type.label, fontWeight: "700", color: on ? ui.onInk : ui.text }}>
+                          {FORMAT_CHOICES[option].label}
+                        </Text>
+                        <Text style={{ ...type.meta, color: on ? ui.onInk : ui.muted }}>{FORMAT_CHOICES[option].detail}</Text>
+                      </Pressable>
+                    )
+                  })}
+                </View>
+              </Field>
+            </TourTarget>
             <Field label="Markets" hint="Pick one or more">
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                 {CAMPAIGN_MARKETS.map((option) => (

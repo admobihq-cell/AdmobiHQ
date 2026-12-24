@@ -49,6 +49,11 @@ back work without extra code. Three places need more, and follow these rules:
   path stacks a second copy of the tabs.
 - Tapping the tab you're on scrolls it to the top (`useScrollToTop` with `Screen`'s `scrollRef`).
 
+**Product tour.** After the first sign-in a short tour opens Home, the campaign wizard, the wallet and
+Account, and points at what to do there. Account → Product tour (`/tour`) replays it and has a chapter for
+each other task. When you move or rename something a chapter describes, update `lib/tour-chapters.ts` and keep
+its `TourTarget`. See [PRODUCT-TOUR.md](../shared/PRODUCT-TOUR.md#phone-apps).
+
 **Keyboard.** Android draws the app edge to edge, so the window doesn't shrink for the keyboard and
 React Native's own `KeyboardAvoidingView` can't be relied on. All three apps use
 `react-native-keyboard-controller`, with `KeyboardProvider` in the root layout. In this app `Screen`

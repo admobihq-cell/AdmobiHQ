@@ -1,5 +1,5 @@
 import { ChartCard, ChartSkeleton, DonutChart, RankBars, RangeToolbar, StackedBars } from "@workspace/mobile-charts"
-import { BigAmount, Bone, Button, Card, Divided, Row, Skeleton, Text, radii, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { BigAmount, Bone, Button, Card, Divided, Row, Skeleton, Text, TourTarget, radii, type as typeScale, useUi } from "@workspace/mobile-ui"
 import {
   LEDGER_KIND_LABEL,
   NO_LEDGER,
@@ -84,10 +84,10 @@ export function OverviewTab({ range, onRange, onOpen }: { range: DateRangeKey; o
         <StatCard label="Paystack balance" value={figure(balance.data?.balanceKes, balance)} note={balance.isError ? "Can't reach Paystack" : "For driver payouts"} />
         <StatCard label="Waiting to settle" value={figure(summary.data?.waitingToSettleKes, summary)} note={summary.isError ? "Can't reach Paystack" : "From Paystack"} />
       </StatGrid>
-      <View style={{ flexDirection: "row", gap: 8 }}>
+      <TourTarget id="money-actions" style={{ flexDirection: "row", gap: 8 }}>
         <Button size="medium" label="New payout run" onPress={() => router.push("/(ops)/finances/payout-run")} />
         <Button size="medium" kind="secondary" label="Refund" disabled={!options.data} onPress={() => setRefunding(true)} />
-      </View>
+      </TourTarget>
 
       <SectionLabel title="Needs attention" />
       {attention.isError ? (

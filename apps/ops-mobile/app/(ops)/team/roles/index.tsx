@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { Card, Divided, EmptyState, IconButton, LoadError, Row, Screen, SkeletonRows } from "@workspace/mobile-ui"
+import { Card, Divided, EmptyState, IconButton, LoadError, Row, Screen, SkeletonRows, TourTarget } from "@workspace/mobile-ui"
 import { useRouter } from "expo-router"
 import { View } from "react-native"
 
@@ -19,7 +19,7 @@ export default function RolesScreen() {
   const roles = query.data?.items ?? []
   return (
     <Screen refreshing={query.isRefetching} onRefresh={() => void query.refetch()}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <TourTarget id="roles-tools" style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <View style={{ flex: 1 }}>
           <TeamTabs active="roles" />
         </View>
@@ -34,7 +34,7 @@ export default function RolesScreen() {
           ]}
         />
         <IconButton icon="plus" label="Add a role" tone="ink" size={44} onPress={() => router.push("/(ops)/team/roles/new")} />
-      </View>
+      </TourTarget>
       {query.error && !query.data ? (
         <LoadError message={formatOpsError(query.error, API_URL)} onRetry={() => void query.refetch()} />
       ) : (

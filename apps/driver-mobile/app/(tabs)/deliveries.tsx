@@ -1,6 +1,6 @@
 import { Redirect } from "expo-router"
 import { View } from "react-native"
-import { Button, Card, Screen, TabHeader, Text, type, useUi } from "@workspace/mobile-ui"
+import { Button, Card, Screen, TabHeader, Text, TourTarget, type, useUi } from "@workspace/mobile-ui"
 
 import { DeliveriesLoading } from "@/components/app/skeleton"
 import { withProfileGate } from "@/components/profile-setup/with-profile-gate"
@@ -41,20 +41,22 @@ function DeliveriesScreen() {
         these are real yet.
       </Text>
       {SAMPLE_JOBS.map((job) => (
-        <Card key={job.id}>
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <View style={{ gap: 1 }}>
-              <Text style={{ ...type.meta, color: ui.muted }}>You&apos;d earn</Text>
-              <Text style={type.section}>{job.fee}</Text>
+        <TourTarget key={job.id} id={`deliveries-job-${job.id}`}>
+          <Card>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <View style={{ gap: 1 }}>
+                <Text style={{ ...type.meta, color: ui.muted }}>You&apos;d earn</Text>
+                <Text style={type.section}>{job.fee}</Text>
+              </View>
+              <SampleTag />
             </View>
-            <SampleTag />
-          </View>
-          <View>
-            <Stop label="Pick up" place={job.pickup} />
-            <Stop label="Drop off" place={job.dropoff} last />
-          </View>
-          <Button kind="secondary" size="medium" label="Accept job · not live yet" disabled />
-        </Card>
+            <View>
+              <Stop label="Pick up" place={job.pickup} />
+              <Stop label="Drop off" place={job.dropoff} last />
+            </View>
+            <Button kind="secondary" size="medium" label="Accept job · not live yet" disabled />
+          </Card>
+        </TourTarget>
       ))}
       <View style={{ height: 60 }} />
     </Screen>

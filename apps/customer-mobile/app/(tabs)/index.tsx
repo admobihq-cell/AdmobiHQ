@@ -20,6 +20,7 @@ import {
   SkeletonAmount,
   SkeletonRows,
   Text,
+  TourTarget,
   radii,
   toneColors,
   type,
@@ -95,12 +96,12 @@ function FirstVisit({ onStart }: { onStart?: () => void }) {
   ]
   return (
     <View style={{ gap: GAP, paddingTop: 6 }}>
-      <View style={{ gap: 6 }}>
+      <TourTarget id="home-campaigns" style={{ gap: 6 }}>
         <Text style={type.heading} accessibilityRole="header">
           Put your brand on the road
         </Text>
         <Text style={{ ...type.body, color: ui.muted }}>Your artwork plays on taxi tops and delivery bikes across Nairobi.</Text>
-      </View>
+      </TourTarget>
       <Card flush style={{ paddingVertical: 8 }}>
         {steps.map(([title, detail], i) => (
           <Row
@@ -124,7 +125,11 @@ function FirstVisit({ onStart }: { onStart?: () => void }) {
           />
         ))}
       </Card>
-      {onStart ? <Button label="Start your first campaign" onPress={onStart} /> : null}
+      {onStart ? (
+        <TourTarget id="home-new-campaign">
+          <Button label="Start your first campaign" onPress={onStart} />
+        </TourTarget>
+      ) : null}
     </View>
   )
 }
@@ -248,7 +253,11 @@ export default function HomeScreen() {
         {firstVisit ? null : (
           <View style={{ flexDirection: "row", gap: 8 }}>
             {can("billing:write") ? <BandAction icon="arrow-up" label="Top up" onPress={() => go("/billing?topup=")} /> : null}
-            {canCreate ? <BandAction icon="plus" label="New campaign" onPress={() => go("/campaigns/new")} /> : null}
+            {canCreate ? (
+              <TourTarget id="home-new-campaign" style={{ flex: 1, flexDirection: "row" }}>
+                <BandAction icon="plus" label="New campaign" onPress={() => go("/campaigns/new")} />
+              </TourTarget>
+            ) : null}
             <BandAction icon="calendar" label="Calendar" onPress={() => go("/calendar")} />
           </View>
         )}
@@ -281,47 +290,49 @@ export default function HomeScreen() {
         {firstVisit ? (
           <FirstVisit onStart={canCreate ? () => go("/campaigns/new") : undefined} />
         ) : campaignsQuery.isError && !campaignsQuery.data ? null : (
-          <Card flush>
-            <CardHeader title="Campaigns" detail={campaignsQuery.isSuccess ? `${live} live · ${inReview} in review` : undefined} />
-            {campaignsQuery.isPending ? (
-              <SkeletonRows count={3} end="amount" />
-            ) : shown.length === 0 ? (
-              <Text style={{ ...type.body, color: ui.muted, paddingHorizontal: 14, paddingVertical: 12 }}>
-                Nothing is running or in review right now.
-              </Text>
-            ) : (
-              shown.map((c) => {
-                const pill = campaignPill(c)
-                const budget = budgetOf(c)
-                return (
-                  <Row
-                    key={c.id}
-                    icon={CAMPAIGN_ICON[HOME_ORDER[homeRank(c)]!]}
-                    tone={pill.tone}
-                    title={c.name}
-                    detail={`${pill.label} · ${campaignMoment(c).split(" · ").pop()}`}
-                    detailTone={pill.tone}
-                    value={budget === null ? undefined : plainKes(budget)}
-                    onPress={() => go(`/campaigns/${c.id}`)}
-                  />
-                )
-              })
-            )}
-            <Pressable
-              onPress={() => go("/campaigns")}
-              accessibilityRole="button"
-              style={({ pressed }) => ({
-                minHeight: 48,
-                alignItems: "center",
-                justifyContent: "center",
-                borderTopWidth: 1,
-                borderTopColor: ui.hairline,
-                backgroundColor: pressed ? ui.hairline : undefined,
-              })}
-            >
-              <Text style={type.row}>See all campaigns</Text>
-            </Pressable>
-          </Card>
+          <TourTarget id="home-campaigns">
+            <Card flush>
+              <CardHeader title="Campaigns" detail={campaignsQuery.isSuccess ? `${live} live · ${inReview} in review` : undefined} />
+              {campaignsQuery.isPending ? (
+                <SkeletonRows count={3} end="amount" />
+              ) : shown.length === 0 ? (
+                <Text style={{ ...type.body, color: ui.muted, paddingHorizontal: 14, paddingVertical: 12 }}>
+                  Nothing is running or in review right now.
+                </Text>
+              ) : (
+                shown.map((c) => {
+                  const pill = campaignPill(c)
+                  const budget = budgetOf(c)
+                  return (
+                    <Row
+                      key={c.id}
+                      icon={CAMPAIGN_ICON[HOME_ORDER[homeRank(c)]!]}
+                      tone={pill.tone}
+                      title={c.name}
+                      detail={`${pill.label} · ${campaignMoment(c).split(" · ").pop()}`}
+                      detailTone={pill.tone}
+                      value={budget === null ? undefined : plainKes(budget)}
+                      onPress={() => go(`/campaigns/${c.id}`)}
+                    />
+                  )
+                })
+              )}
+              <Pressable
+                onPress={() => go("/campaigns")}
+                accessibilityRole="button"
+                style={({ pressed }) => ({
+                  minHeight: 48,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderTopWidth: 1,
+                  borderTopColor: ui.hairline,
+                  backgroundColor: pressed ? ui.hairline : undefined,
+                })}
+              >
+                <Text style={type.row}>See all campaigns</Text>
+              </Pressable>
+            </Card>
+          </TourTarget>
         )}
 
         {figures.length > 0 && !firstVisit ? (

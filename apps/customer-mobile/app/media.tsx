@@ -6,6 +6,7 @@ import {
   Card,
   Divided,
   EmptyState,
+  GAP,
   Icon,
   IconButton,
   LoadError,
@@ -14,6 +15,7 @@ import {
   Sheet,
   StackHeader,
   Text,
+  TourTarget,
   radii,
   type,
   useUi,
@@ -301,7 +303,11 @@ export default function MediaScreen() {
             onBack={leave}
           >
             {folder && canWrite ? <IconButton icon="more-horizontal" label={`Actions for ${folder.name}`} onPress={() => folderMenu(folder)} /> : null}
-            {canWrite ? <IconButton icon="plus" label="Add files or a folder" onPress={() => setAdding(true)} /> : null}
+            {canWrite ? (
+              <TourTarget id="media-add">
+                <IconButton icon="plus" label="Add files or a folder" onPress={() => setAdding(true)} />
+              </TourTarget>
+            ) : null}
           </StackHeader>
         }
       >
@@ -311,8 +317,10 @@ export default function MediaScreen() {
           </Card>
         ) : (
           <>
-            <SearchField value={search} onChange={(v) => reset(() => setSearch(v))} placeholder="Search files" label="Search files by name" />
-            <ChipRow items={FILTERS} value={filter} onChange={(v) => reset(() => setFilter(v))} />
+            <TourTarget id="media-find" style={{ gap: GAP }}>
+              <SearchField value={search} onChange={(v) => reset(() => setSearch(v))} placeholder="Search files" label="Search files by name" />
+              <ChipRow items={FILTERS} value={filter} onChange={(v) => reset(() => setFilter(v))} />
+            </TourTarget>
             {uploading ? (
               <Text style={{ ...type.label, color: ui.muted }} accessibilityLiveRegion="polite">
                 {uploading}

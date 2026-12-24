@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode, type Ref } from "react"
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react"
 import {
   Modal,
   PanResponder,
@@ -25,6 +25,7 @@ import { Icon, IconButton, type IconName } from "./controls"
 import { Text } from "./text"
 import { useUi, useUiContext } from "./theme"
 import { EDGE, GAP, lightUi, radii, type } from "./tokens"
+import { RevealContext } from "./tour"
 
 /** A tab's own title, with its round-the-corner actions on the right. */
 export function TabHeader({ title, children }: { title: string; children?: ReactNode }) {
@@ -124,11 +125,26 @@ export function Screen({
     if (!refreshing) setPulled(false)
   }
 
+  // Lets the tour bring what it points at into view. The marker sits at the content's top, so the
+  // distance between the two is how far to scroll, whatever the position now.
+  const scroller = useRef<ScrollView>(null)
+  const marker = useRef<View>(null)
+  useImperativeHandle(scrollRef, () => scroller.current!)
+  const reveal = useCallback(
+    (view: View) =>
+      marker.current?.measureInWindow((_x, start) =>
+        view.measureInWindow((_vx, y) =>
+          scroller.current?.scrollTo({ y: Math.max(0, y - start - (flush ? insets.top + 12 : 12)), animated: false }),
+        ),
+      ),
+    [flush, insets.top],
+  )
+
   return (
     <View style={{ flex: 1, backgroundColor: ui.ground }}>
       {header}
       <KeyboardAwareScrollView
-        ref={scrollRef}
+        ref={scroller}
         bottomOffset={(footer ? footerHeight : 0) + 40}
         style={{ flex: 1 }}
         contentContainerStyle={{
@@ -153,7 +169,8 @@ export function Screen({
           ) : undefined
         }
       >
-        {children}
+        <View ref={marker} collapsable={false} style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1 }} />
+        <RevealContext.Provider value={reveal}>{children}</RevealContext.Provider>
       </KeyboardAwareScrollView>
       {footer ? (
         // Opened, the keyboard covers the home indicator, so the footer drops the space it kept for it.

@@ -1,9 +1,34 @@
 import { useRouter } from "expo-router"
+import { useState } from "react"
+import { Screen, StackHeader, TourList } from "@workspace/mobile-ui"
 
 import { OnboardingScreen } from "@/components/onboarding/onboarding-screen"
+import { SearchField } from "@/components/ui/search-field"
+import { useOrgPermissions } from "@/lib/use-org"
 
-/** The first-run introduction again, from Account. */
+/** Every chapter of the product tour, to play whenever. Opened from Account. */
 export default function TourScreen() {
   const router = useRouter()
-  return <OnboardingScreen onDone={() => (router.canGoBack() ? router.back() : router.replace("/settings"))} />
+  // Which chapters they get depends on their role, so the list waits for it.
+  const { isLoading } = useOrgPermissions()
+  const [intro, setIntro] = useState(false)
+
+  if (intro) return <OnboardingScreen onDone={() => setIntro(false)} />
+
+  return (
+    <Screen
+      header={
+        <StackHeader title="Product tour" onBack={() => (router.canGoBack() ? router.back() : router.replace("/settings"))} />
+      }
+    >
+      <TourList
+        loading={isLoading}
+        searchField={(value, onChange) => (
+          <SearchField value={value} onChange={onChange} placeholder="What do you want to do?" label="Search the tour" />
+        )}
+        onIntro={() => setIntro(true)}
+        help={{ label: "Help and support", onPress: () => router.push("/settings/support") }}
+      />
+    </Screen>
+  )
 }

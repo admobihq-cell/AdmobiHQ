@@ -15,6 +15,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context"
 import { enableFreeze } from "react-native-screens"
 
 import { AppErrorBoundary } from "@/components/AppErrorBoundary"
+import { AppTour } from "@/components/app-tour"
 import { AuthGate } from "@/components/AuthGate"
 import { BrandedSplashScreen } from "@/components/BrandedSplashScreen"
 import { OnboardingScreen } from "@/components/onboarding/onboarding-screen"
@@ -80,7 +81,9 @@ function AuthenticatedApp({
     <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
       <LiveUpdates />
       <PushRegistrationBridge>
-        <AuthGate>{children}</AuthGate>
+        <AuthGate>
+          <AppTour>{children}</AppTour>
+        </AuthGate>
       </PushRegistrationBridge>
     </ClerkProvider>
   )
@@ -160,7 +163,7 @@ function RootNavigator({
         <Stack.Screen name="settings/support/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="settings/data" options={{ title: "Your data" }} />
         <Stack.Screen name="settings/billing-details" options={{ title: "Billing details" }} />
-        <Stack.Screen name="tour" options={{ headerShown: false, animation: "slide_from_bottom" }} />
+        <Stack.Screen name="tour" options={{ headerShown: false }} />
       </Stack>
     </AuthenticatedApp>
   )

@@ -1,5 +1,5 @@
 import { SegmentTabs } from "@workspace/mobile-charts"
-import { EDGE, useUi } from "@workspace/mobile-ui"
+import { EDGE, TourTarget, useUi } from "@workspace/mobile-ui"
 import type { DateRangeKey } from "@workspace/ops-contracts"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useState } from "react"
@@ -36,19 +36,21 @@ export default function MoneyScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: ui.ground }}>
       <View style={{ paddingHorizontal: EDGE, paddingTop: 4 }}>
-        <SegmentTabs<MoneyTab>
-          value={tab}
-          onChange={setTab}
-          tabs={[
-            { value: "overview", label: "Overview" },
-            { value: "payouts", label: "Payouts" },
-            { value: "ledger", label: "Ledger", badge: unseen.data },
-            { value: "wallets", label: "Wallets" },
-            { value: "documents", label: "Invoices" },
-            { value: "paystack", label: "Paystack" },
-            { value: "tool-costs", label: "Tools" },
-          ]}
-        />
+        <TourTarget id="money-tabs">
+          <SegmentTabs<MoneyTab>
+            value={tab}
+            onChange={setTab}
+            tabs={[
+              { value: "overview", label: "Overview" },
+              { value: "payouts", label: "Payouts" },
+              { value: "ledger", label: "Ledger", badge: unseen.data },
+              { value: "wallets", label: "Wallets" },
+              { value: "documents", label: "Invoices" },
+              { value: "paystack", label: "Paystack" },
+              { value: "tool-costs", label: "Tools" },
+            ]}
+          />
+        </TourTarget>
       </View>
       {tab === "overview" ? <OverviewTab range={range} onRange={setRange} onOpen={setTab} /> : null}
       {tab === "payouts" ? <PayoutsTab /> : null}

@@ -14,6 +14,7 @@ import {
   Row,
   Screen,
   Text,
+  TourTarget,
   radii,
   type as textType,
   useUi,
@@ -107,20 +108,21 @@ export default function SosSubmitScreen() {
   return (
     <Screen
       footer={
-        <Button
-          kind="danger"
-          label="Send SOS"
-          loading={submitting}
-          disabled={!type}
-          accessibilityHint={type ? undefined : "Choose what happened first"}
-          onPress={() => void submit()}
-          style={{ flex: 1 }}
-        />
+        <TourTarget id="sos-send" style={{ flex: 1 }}>
+          <Button
+            kind="danger"
+            label="Send SOS"
+            loading={submitting}
+            disabled={!type}
+            accessibilityHint={type ? undefined : "Choose what happened first"}
+            onPress={() => void submit()}
+          />
+        </TourTarget>
       }
     >
       {/* Emergency services first, above our own form: a driver in a real accident should not be
           reading a form to get help. */}
-      <View style={{ gap: 8 }}>
+      <TourTarget id="sos-999" style={{ gap: 8 }}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Call 999. Police, ambulance, fire"
@@ -145,7 +147,7 @@ export default function SosSubmitScreen() {
         <Text style={{ ...textType.meta, color: ui.muted }}>
           Admobi is not an emergency service. If someone is hurt or in danger, call 999 first, then tell us below.
         </Text>
-      </View>
+      </TourTarget>
 
       {open ? (
         <Notice
@@ -157,7 +159,7 @@ export default function SosSubmitScreen() {
         />
       ) : null}
 
-      <View style={{ gap: 10 }}>
+      <TourTarget id="sos-type" style={{ gap: 10 }}>
         <Text style={textType.section} accessibilityRole="header">
           What happened?
         </Text>
@@ -191,7 +193,7 @@ export default function SosSubmitScreen() {
             )
           })}
         </View>
-      </View>
+      </TourTarget>
 
       <Field
         label="Anything else? (optional)"

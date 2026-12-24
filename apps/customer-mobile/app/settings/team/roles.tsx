@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { Alert, Switch } from "react-native"
-import { Button, Card, Divided, LoadError, Row, Screen, Sheet, SkeletonRows, Text, type, useUi } from "@workspace/mobile-ui"
+import { Button, Card, Divided, LoadError, Row, Screen, Sheet, SkeletonRows, Text, TourTarget, type, useUi } from "@workspace/mobile-ui"
 import {
   ADVERTISER_PERMISSIONS,
   ADVERTISER_PERMISSION_LABELS,
@@ -160,26 +160,28 @@ export default function RolesScreen() {
       {roles.isError ? (
         <LoadError message={roles.error.message} onRetry={() => void roles.refetch()} />
       ) : (
-        <Card flush>
-          {roles.isPending ? (
-            <SkeletonRows count={3} />
-          ) : (
-            <Divided inset={66}>
-              {roles.data.map((role) => (
-                <Row
-                  key={role.id}
-                  icon="shield"
-                  title={role.name}
-                  detail={[
-                    `${role.memberCount} ${role.memberCount === 1 ? "person" : "people"}`,
-                    `${role.permissions.length} of ${ADVERTISER_PERMISSIONS.length} permissions`,
-                  ].join(" · ")}
-                  onPress={() => setOpen(role)}
-                />
-              ))}
-            </Divided>
-          )}
-        </Card>
+        <TourTarget id="roles-list">
+          <Card flush>
+            {roles.isPending ? (
+              <SkeletonRows count={3} />
+            ) : (
+              <Divided inset={66}>
+                {roles.data.map((role) => (
+                  <Row
+                    key={role.id}
+                    icon="shield"
+                    title={role.name}
+                    detail={[
+                      `${role.memberCount} ${role.memberCount === 1 ? "person" : "people"}`,
+                      `${role.permissions.length} of ${ADVERTISER_PERMISSIONS.length} permissions`,
+                    ].join(" · ")}
+                    onPress={() => setOpen(role)}
+                  />
+                ))}
+              </Divided>
+            )}
+          </Card>
+        </TourTarget>
       )}
       {open ? (
         <RoleSheet

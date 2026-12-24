@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query"
 import { useRouter } from "expo-router"
 import { useState } from "react"
 import { View } from "react-native"
-import { Button, Card, Divided, InfoRow, Sheet, Text, type, useUi } from "@workspace/mobile-ui"
+import { Button, Card, Divided, InfoRow, Sheet, Text, TourTarget, type, useUi } from "@workspace/mobile-ui"
 
 import { AskToChange } from "@/components/settings/ask-to-change"
 import { ProfileState } from "@/components/settings/profile-state"
@@ -32,7 +32,7 @@ export default function PersonalInfoScreen() {
           const name = user?.fullName || profile.full_name
           return (
             <>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 4 }}>
+              <TourTarget id="profile-name" style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 4 }}>
                 <UserAvatar imageUrl={user?.imageUrl} name={name ?? email} size={56} solid />
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={type.section}>{name ?? "Add your name"}</Text>
@@ -51,7 +51,7 @@ export default function PersonalInfoScreen() {
                     setEditing(true)
                   }}
                 />
-              </View>
+              </TourTarget>
               <Card flush>
                 <Divided>
                   <InfoRow label="Name on your ID" value={profile.full_name ?? "Not added"} />

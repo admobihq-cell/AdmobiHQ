@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Button, Card, Divided, Notice, Screen, Segmented, Sheet, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { Button, Card, Divided, Notice, Screen, Segmented, Sheet, Text, TourTarget, type as typeScale, useUi } from "@workspace/mobile-ui"
 import { OpsApiError } from "@workspace/ops-api-client"
 import {
   ANNOUNCEMENT_FORM_FIELDS,
@@ -181,19 +181,20 @@ export default function NewAnnouncementScreen() {
           </View>
         }
       >
-        <Segmented
-          fill
-          options={[
-            { value: "apps", label: "Everyone" },
-            { value: "orgs", label: "Chosen advertisers" },
-          ]}
-          value={audience}
-          onChange={(next) => {
-            setAudience(next)
-            setProblem(null)
-          }}
-        />
-
+        <TourTarget id="announcement-audience">
+          <Segmented
+            fill
+            options={[
+              { value: "apps", label: "Everyone" },
+              { value: "orgs", label: "Chosen advertisers" },
+            ]}
+            value={audience}
+            onChange={(next) => {
+              setAudience(next)
+              setProblem(null)
+            }}
+          />
+        </TourTarget>
         {toOrgs ? (
           <>
             {templates.data?.length ? (

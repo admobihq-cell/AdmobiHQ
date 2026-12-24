@@ -1,6 +1,6 @@
 import { useAuth } from "@clerk/clerk-expo"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Button, Card, Divided, EmptyState, IconButton, LoadError, Row, Screen } from "@workspace/mobile-ui"
+import { Button, Card, Divided, EmptyState, IconButton, LoadError, Row, Screen, TourTarget } from "@workspace/mobile-ui"
 import { formatDate, formatDateTime, type TeamInvitationDto, type TeamMemberDto, type TeamRoleUpdateInput } from "@workspace/ops-contracts"
 import { useState } from "react"
 import { Alert, View } from "react-native"
@@ -70,7 +70,7 @@ export default function TeamMembersScreen() {
   return (
     <>
       <Screen refreshing={teamQuery.isRefetching} onRefresh={refetch}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <TourTarget id="team-tools" style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <View style={{ flex: 1 }}>
             <TeamTabs active="members" />
           </View>
@@ -85,7 +85,7 @@ export default function TeamMembersScreen() {
             ]}
           />
           <IconButton icon="user-plus" label="Invite someone" tone="ink" size={44} onPress={() => openInvite("")} />
-        </View>
+        </TourTarget>
 
         {error && !team ? (
           <LoadError message={formatOpsError(error, API_URL)} onRetry={refetch} />

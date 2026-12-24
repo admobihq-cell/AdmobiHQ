@@ -15,6 +15,7 @@ import {
   Sheet,
   SkeletonRows,
   Text,
+  TourTarget,
   type,
   useUi,
 } from "@workspace/mobile-ui"
@@ -146,7 +147,7 @@ export default function ProfileScreen() {
   return (
     <>
       <Screen>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 4 }}>
+        <TourTarget id="account-profile" style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 4 }}>
           <UserAvatar imageUrl={user?.imageUrl} name={name || email} size={56} solid />
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={type.section}>{name || "Add your name"}</Text>
@@ -164,7 +165,7 @@ export default function ProfileScreen() {
               setEditing(true)
             }}
           />
-        </View>
+        </TourTarget>
 
         <Card flush>
           <CardHeader title="How you sign in" />

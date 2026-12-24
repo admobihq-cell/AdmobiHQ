@@ -18,6 +18,7 @@ import {
   Sheet,
   TabHeader,
   Text,
+  TourTarget,
   radii,
   type,
   useUi,
@@ -38,7 +39,7 @@ const THEMES: { key: ThemeOption; label: string }[] = [
   { key: "dark", label: "Dark" },
 ]
 
-type Item = { icon: IconName; title: string; detail?: string; onPress: () => void }
+type Item = { icon: IconName; title: string; detail?: string; tourId?: string; onPress: () => void }
 
 function Group({ title, items }: { title: string; items: Item[] }) {
   return (
@@ -48,9 +49,15 @@ function Group({ title, items }: { title: string; items: Item[] }) {
       </Text>
       <Card flush>
         <Divided inset={66}>
-          {items.map((item) => (
-            <Row key={item.title} {...item} />
-          ))}
+          {items.map(({ tourId, ...item }) =>
+            tourId ? (
+              <TourTarget key={item.title} id={tourId}>
+                <Row {...item} />
+              </TourTarget>
+            ) : (
+              <Row key={item.title} {...item} />
+            ),
+          )}
         </Divided>
       </Card>
     </View>
@@ -179,7 +186,7 @@ export default function AccountScreen() {
               title: "Open on the web",
               onPress: () => void WebBrowser.openBrowserAsync(EXPO_PUBLIC_APP_URL ?? "https://app.admobihq.com"),
             },
-            { icon: "play-circle", title: "Replay the tour", detail: "See the introduction again", onPress: () => router.push("/tour") },
+            { icon: "play-circle", title: "Product tour", detail: "Short guides to each part of the app", tourId: "account-tour", onPress: () => router.push("/tour") },
             { icon: "refresh-cw", title: "Check for updates", detail: checking ? "Checking…" : undefined, onPress: () => void checkForUpdates() },
           ]}
         />

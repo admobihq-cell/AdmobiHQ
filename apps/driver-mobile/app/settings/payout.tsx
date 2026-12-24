@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router"
 import { View } from "react-native"
-import { Button, Card, Divided, IconTile, InfoRow, Text, type, useUi } from "@workspace/mobile-ui"
+import { Button, Card, Divided, IconTile, InfoRow, Text, TourTarget, type, useUi } from "@workspace/mobile-ui"
 import { payoutDestinationLabel } from "@workspace/ops-contracts"
 
 import { AskToChange } from "@/components/settings/ask-to-change"
@@ -19,13 +19,13 @@ export default function PayoutDetailsScreen() {
         return (
           <>
             <Card>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <TourTarget id="payout-destination" style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={{ ...type.meta, color: ui.muted }}>Payouts go to</Text>
                   <Text style={type.section}>{to ?? "Not set up yet"}</Text>
                 </View>
                 <IconTile icon={bank ? "home" : "smartphone"} />
-              </View>
+              </TourTarget>
               {bank && to ? (
                 <Text style={{ ...type.body, color: ui.muted }}>
                   Paid into your bank account each month. Banks can take a day or two to show it.
@@ -48,7 +48,9 @@ export default function PayoutDetailsScreen() {
             {canEditProfile(profile) ? (
               <Button label={to ? "Change payout details" : "Add payout details"} onPress={() => router.push("/profile-setup/tax-payout")} />
             ) : profile.status === "approved" ? (
-              <Button kind="secondary" label="Change payout details" onPress={() => router.push("/settings/change-payout")} />
+              <TourTarget id="payout-change">
+                <Button kind="secondary" label="Change payout details" onPress={() => router.push("/settings/change-payout")} />
+              </TourTarget>
             ) : (
               <AskToChange
                 category="billing"

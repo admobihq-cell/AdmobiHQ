@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query"
-import { Button, Segmented } from "@workspace/mobile-ui"
+import { Button, Segmented, TourTarget } from "@workspace/mobile-ui"
 import { INTENT_LABELS, describeAudience, describeChannels, formatLabel, formatRelativeTime, type AnnouncementDto } from "@workspace/ops-contracts"
 import { useRouter } from "expo-router"
 import { useState } from "react"
@@ -49,9 +49,11 @@ function Sent({ tabs }: { tabs: React.ReactElement }) {
         header={
           <>
             {tabs}
-            <SearchBox value={search.text} onChange={search.setText} placeholder="Title or message">
-              <Button size="medium" icon="plus" label="New" onPress={() => router.push("/(ops)/announcements/new")} />
-            </SearchBox>
+            <TourTarget id="announcements-tools">
+              <SearchBox value={search.text} onChange={search.setText} placeholder="Title or message">
+                <Button size="medium" icon="plus" label="New" onPress={() => router.push("/(ops)/announcements/new")} />
+              </SearchBox>
+            </TourTarget>
           </>
         }
         empty={

@@ -15,6 +15,7 @@ import {
   Screen,
   Skeleton,
   Text,
+  TourTarget,
   type,
   useUi,
 } from "@workspace/mobile-ui"
@@ -58,7 +59,7 @@ function ReportsScreen() {
       refreshing={payouts.isRefetching}
       onRefresh={() => void payouts.refetch()}
       footer={
-        <>
+        <TourTarget id="reports-share" style={{ flex: 1, flexDirection: "row", gap: 10 }}>
           <Button
             kind="secondary"
             label="Spreadsheet"
@@ -76,10 +77,12 @@ function ReportsScreen() {
             onPress={() => share.mutate("pdf")}
             style={{ flex: 1 }}
           />
-        </>
+        </TourTarget>
       }
     >
-      <ChipRow items={periods.map((p) => ({ value: p.key, label: p.label }))} value={key} onChange={setKey} />
+      <TourTarget id="reports-period">
+        <ChipRow items={periods.map((p) => ({ value: p.key, label: p.label }))} value={key} onChange={setKey} />
+      </TourTarget>
       <Text style={{ ...type.meta, color: ui.muted }}>
         {shortDay(period.from)} to {shortDay(period.to)}
       </Text>

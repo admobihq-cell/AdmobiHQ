@@ -80,6 +80,7 @@ result, a notification or a shared link opens the same thing in both.
 | SOS | `/sos`, `/sos/[id]` | See [SAFETY-SOS.md](../shared/SAFETY-SOS.md) |
 | Search | `/search` | `GET /v1/driver/search`: payouts, support, SOS, documents and updates |
 | Legal | `/legal/[doc]` | Privacy policy and terms, readable before signing in |
+| Product tour | `/tour` | Opened from Account. A short tour plays once by itself on Home after approval; this replays it and has a guide for each other task. When you move or rename something a chapter describes, update `lib/tour-chapters.ts` and keep its `TourTarget`. See [PRODUCT-TOUR.md](../shared/PRODUCT-TOUR.md#phone-apps) |
 
 The red **SOS** button is mounted once in `app/_layout.tsx`. It only navigates, so a pocket-tap never
 files a report. It hides where it would cover a form or a reply box (`HIDDEN_PREFIXES` in

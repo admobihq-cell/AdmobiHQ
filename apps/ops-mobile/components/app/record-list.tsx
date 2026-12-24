@@ -1,6 +1,6 @@
 import type { InfiniteData, UseInfiniteQueryResult } from "@tanstack/react-query"
-import { EDGE, EmptyState, Icon, LoadError, radii, useUi, type IconName } from "@workspace/mobile-ui"
-import type { ReactElement, ReactNode } from "react"
+import { EDGE, EmptyState, Icon, LoadError, RevealContext, radii, useUi, type IconName } from "@workspace/mobile-ui"
+import { useCallback, useRef, type ReactElement, type ReactNode } from "react"
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, View } from "react-native"
 
 import { SkeletonListRows } from "@/components/app/skeleton"
@@ -62,81 +62,87 @@ export function RecordList<T extends { id: number | string }>({
   const { items, loading, refreshing, error, refetch, more, loadingMore } = source
   const selecting = selection?.active ?? false
   const waiting = loading && items.length === 0
+  const list = useRef<FlatList<T>>(null)
+  // The tour only points at what's in the header, so bringing it into view means going to the top.
+  const reveal = useCallback(() => list.current?.scrollToOffset({ offset: 0, animated: false }), [])
   return (
-    <FlatList
-      style={{ flex: 1, backgroundColor: ui.ground }}
-      data={waiting ? [] : items}
-      extraData={`${theme}:${selecting}:${selection?.ids.size ?? 0}`}
-      keyExtractor={(item) => String(item.id)}
-      contentContainerStyle={{ paddingBottom: 28, flexGrow: 1 }}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refetch} tintColor={ui.muted} colors={[ui.text]} />}
-      onEndReached={more}
-      onEndReachedThreshold={0.4}
-      ListHeaderComponent={
-        <View style={{ paddingHorizontal: EDGE, paddingTop: 12, paddingBottom: 12, gap: 12 }}>
-          {header}
-          {error ? <LoadError message={formatOpsError(error, API_URL)} onRetry={refetch} /> : null}
-        </View>
-      }
-      ListEmptyComponent={
-        waiting ? (
-          <View style={{ marginHorizontal: EDGE, borderWidth: 1, borderColor: ui.border, borderRadius: radii.card, backgroundColor: ui.card, overflow: "hidden" }}>
-            {skeleton ?? <SkeletonListRows />}
+    <RevealContext.Provider value={reveal}>
+      <FlatList
+        ref={list}
+        style={{ flex: 1, backgroundColor: ui.ground }}
+        data={waiting ? [] : items}
+        extraData={`${theme}:${selecting}:${selection?.ids.size ?? 0}`}
+        keyExtractor={(item) => String(item.id)}
+        contentContainerStyle={{ paddingBottom: 28, flexGrow: 1 }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refetch} tintColor={ui.muted} colors={[ui.text]} />}
+        onEndReached={more}
+        onEndReachedThreshold={0.4}
+        ListHeaderComponent={
+          <View style={{ paddingHorizontal: EDGE, paddingTop: 12, paddingBottom: 12, gap: 12 }}>
+            {header}
+            {error ? <LoadError message={formatOpsError(error, API_URL)} onRetry={refetch} /> : null}
           </View>
-        ) : error ? null : (
-          <EmptyState {...empty} />
-        )
-      }
-      ListFooterComponent={
-        <>
-          {loadingMore ? <ActivityIndicator color={ui.muted} style={{ paddingVertical: 16 }} /> : null}
-          {footer}
-        </>
-      }
-      renderItem={({ item, index }) => {
-        const first = index === 0
-        const last = index === items.length - 1
-        const row = renderRow(item, selecting)
-        const checked = typeof item.id === "number" && (selection?.ids.has(item.id) ?? false)
-        return (
-          <View
-            style={{
-              marginHorizontal: EDGE,
-              backgroundColor: ui.card,
-              borderColor: ui.border,
-              borderLeftWidth: 1,
-              borderRightWidth: 1,
-              borderTopWidth: first ? 1 : 0,
-              borderBottomWidth: last ? 1 : 0,
-              borderTopLeftRadius: first ? radii.card : 0,
-              borderTopRightRadius: first ? radii.card : 0,
-              borderBottomLeftRadius: last ? radii.card : 0,
-              borderBottomRightRadius: last ? radii.card : 0,
-              overflow: "hidden",
-            }}
-          >
-            {first ? null : <View style={{ height: 1, marginLeft: inset, backgroundColor: ui.hairline }} />}
-            {selecting ? (
-              <View style={{ flexDirection: "row", alignItems: "center" }}>
-                <Pressable
-                  onPress={() => selection!.toggle(item.id as number)}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked }}
-                  accessibilityLabel={checked ? "Take this one out" : "Select this one"}
-                  style={{ width: 44, minHeight: 44, alignItems: "center", justifyContent: "center", marginRight: -8 }}
-                >
-                  <Icon name={checked ? "check-square" : "square"} size={20} color={checked ? ui.text : ui.faint} />
-                </Pressable>
-                <View style={{ flex: 1, minWidth: 0 }}>{row}</View>
-              </View>
-            ) : (
-              row
-            )}
-          </View>
-        )
-      }}
-    />
+        }
+        ListEmptyComponent={
+          waiting ? (
+            <View style={{ marginHorizontal: EDGE, borderWidth: 1, borderColor: ui.border, borderRadius: radii.card, backgroundColor: ui.card, overflow: "hidden" }}>
+              {skeleton ?? <SkeletonListRows />}
+            </View>
+          ) : error ? null : (
+            <EmptyState {...empty} />
+          )
+        }
+        ListFooterComponent={
+          <>
+            {loadingMore ? <ActivityIndicator color={ui.muted} style={{ paddingVertical: 16 }} /> : null}
+            {footer}
+          </>
+        }
+        renderItem={({ item, index }) => {
+          const first = index === 0
+          const last = index === items.length - 1
+          const row = renderRow(item, selecting)
+          const checked = typeof item.id === "number" && (selection?.ids.has(item.id) ?? false)
+          return (
+            <View
+              style={{
+                marginHorizontal: EDGE,
+                backgroundColor: ui.card,
+                borderColor: ui.border,
+                borderLeftWidth: 1,
+                borderRightWidth: 1,
+                borderTopWidth: first ? 1 : 0,
+                borderBottomWidth: last ? 1 : 0,
+                borderTopLeftRadius: first ? radii.card : 0,
+                borderTopRightRadius: first ? radii.card : 0,
+                borderBottomLeftRadius: last ? radii.card : 0,
+                borderBottomRightRadius: last ? radii.card : 0,
+                overflow: "hidden",
+              }}
+            >
+              {first ? null : <View style={{ height: 1, marginLeft: inset, backgroundColor: ui.hairline }} />}
+              {selecting ? (
+                <View style={{ flexDirection: "row", alignItems: "center" }}>
+                  <Pressable
+                    onPress={() => selection!.toggle(item.id as number)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked }}
+                    accessibilityLabel={checked ? "Take this one out" : "Select this one"}
+                    style={{ width: 44, minHeight: 44, alignItems: "center", justifyContent: "center", marginRight: -8 }}
+                  >
+                    <Icon name={checked ? "check-square" : "square"} size={20} color={checked ? ui.text : ui.faint} />
+                  </Pressable>
+                  <View style={{ flex: 1, minWidth: 0 }}>{row}</View>
+                </View>
+              ) : (
+                row
+              )}
+            </View>
+          )
+        }}
+      />
+    </RevealContext.Provider>
   )
 }

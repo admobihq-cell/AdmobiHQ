@@ -13,6 +13,7 @@ import {
   SkeletonChart,
   SkeletonRows,
   Text,
+  TourTarget,
   type as typeScale,
   useUi,
 } from "@workspace/mobile-ui"
@@ -80,11 +81,13 @@ export default function OverviewScreen() {
           recent.refetch()
         }}
       >
-        <DashboardBanner
-          eyebrow={greeting()}
-          title={`Welcome back, ${firstName}`}
-          description={needs.loading ? undefined : needs.total === 0 ? "Nothing needs you right now." : `${needs.total} ${needs.total === 1 ? "thing needs" : "things need"} you today.`}
-        />
+        <TourTarget id="dashboard-banner">
+          <DashboardBanner
+            eyebrow={greeting()}
+            title={`Welcome back, ${firstName}`}
+            description={needs.loading ? undefined : needs.total === 0 ? "Nothing needs you right now." : `${needs.total} ${needs.total === 1 ? "thing needs" : "things need"} you today.`}
+          />
+        </TourTarget>
 
         {needs.error ? <LoadError message={formatOpsError(needs.error, API_URL)} onRetry={needs.refetch} /> : null}
         {needs.loading && needs.groups.length === 0 ? (

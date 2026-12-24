@@ -15,6 +15,7 @@ import {
   Sheet,
   SkeletonRows,
   Text,
+  TourTarget,
   type,
   useUi,
 } from "@workspace/mobile-ui"
@@ -310,13 +311,9 @@ function Team({ org }: { org: AdvertiserOrgDto }) {
       }}
       footer={
         <>
-          <Button
-            icon="plus"
-            label="Invite someone"
-            disabled={!grantable.length}
-            onPress={() => setOpen("invite")}
-            style={{ flex: 1 }}
-          />
+          <TourTarget id="team-invite" style={{ flex: 1 }}>
+            <Button icon="plus" label="Invite someone" disabled={!grantable.length} onPress={() => setOpen("invite")} />
+          </TourTarget>
           <Button kind="secondary" label="Roles" onPress={() => router.push("/settings/team/roles")} />
         </>
       }
@@ -326,30 +323,32 @@ function Team({ org }: { org: AdvertiserOrgDto }) {
       {members.isError ? (
         <LoadError message={members.error.message} onRetry={() => void members.refetch()} />
       ) : (
-        <Card flush>
-          <CardHeader title="Members" detail={members.data ? String(people.length) : undefined} />
-          {members.isPending ? (
-            <SkeletonRows count={3} lead="person" />
-          ) : (
-            <Divided inset={66}>
-              {people.map((m) => {
-                const you = m.clerkUserId === userId
-                const name = memberName(m)
-                const editable = !m.isOwner && !you
-                return (
-                  <Row
-                    key={m.id}
-                    tile={<UserAvatar name={name} solid={you} />}
-                    title={you ? `${name} · You` : name}
-                    detail={m.isOwner ? "Owner" : (m.roleName ?? "Member")}
-                    onPress={editable ? () => setMember(m) : undefined}
-                    accessibilityLabel={editable ? `${name}, ${m.roleName ?? "Member"}. Change role or remove` : undefined}
-                  />
-                )
-              })}
-            </Divided>
-          )}
-        </Card>
+        <TourTarget id="team-members">
+          <Card flush>
+            <CardHeader title="Members" detail={members.data ? String(people.length) : undefined} />
+            {members.isPending ? (
+              <SkeletonRows count={3} lead="person" />
+            ) : (
+              <Divided inset={66}>
+                {people.map((m) => {
+                  const you = m.clerkUserId === userId
+                  const name = memberName(m)
+                  const editable = !m.isOwner && !you
+                  return (
+                    <Row
+                      key={m.id}
+                      tile={<UserAvatar name={name} solid={you} />}
+                      title={you ? `${name} · You` : name}
+                      detail={m.isOwner ? "Owner" : (m.roleName ?? "Member")}
+                      onPress={editable ? () => setMember(m) : undefined}
+                      accessibilityLabel={editable ? `${name}, ${m.roleName ?? "Member"}. Change role or remove` : undefined}
+                    />
+                  )
+                })}
+              </Divided>
+            )}
+          </Card>
+        </TourTarget>
       )}
 
       {invitations.length ? (

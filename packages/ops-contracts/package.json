@@ -35,6 +35,7 @@
     "./customer-paths": "./src/customer-paths.ts",
     "./report-format": "./src/report-format.ts",
     "./report-takeaways": "./src/report-takeaways.ts",
+    "./tour": "./src/tour.ts",
     "./wallet": "./src/wallet.ts",
     "./legal": "./src/legal.ts",
     "./driver-sample": "./src/driver-sample.ts",

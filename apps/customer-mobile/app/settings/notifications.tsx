@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 import { AppState, Linking } from "react-native"
-import { Button, Card, CardHeader, Divided, Notice, Row, Screen } from "@workspace/mobile-ui"
+import { Button, Card, CardHeader, Divided, Notice, Row, Screen, TourTarget } from "@workspace/mobile-ui"
 
 import { isNotificationsSupported } from "@/lib/notifications-core"
 import {
@@ -32,20 +32,22 @@ export default function NotificationSettingsScreen() {
 
   return (
     <Screen>
-      {on === null ? null : on ? (
-        <Notice tone="good" icon="bell" title="Notifications are on" detail="We'll alert you on this phone." />
-      ) : (
-        <Notice
-          tone="review"
-          icon="bell-off"
-          title="Notifications are off"
-          detail={
-            isNotificationsSupported()
-              ? "Turn them on to hear about approvals and payments as they happen."
-              : "They only work in the phone app."
-          }
-        />
-      )}
+      <TourTarget id="notifications-status">
+        {on === null ? null : on ? (
+          <Notice tone="good" icon="bell" title="Notifications are on" detail="We'll alert you on this phone." />
+        ) : (
+          <Notice
+            tone="review"
+            icon="bell-off"
+            title="Notifications are off"
+            detail={
+              isNotificationsSupported()
+                ? "Turn them on to hear about approvals and payments as they happen."
+                : "They only work in the phone app."
+            }
+          />
+        )}
+      </TourTarget>
       {on === false && isNotificationsSupported() ? <Button label="Turn on notifications" onPress={() => void turnOn()} /> : null}
 
       <Card flush>

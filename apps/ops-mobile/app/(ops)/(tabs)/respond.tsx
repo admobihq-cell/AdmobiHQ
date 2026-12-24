@@ -4,6 +4,7 @@ import {
   Chip,
   Divided,
   EmptyState,
+  GAP,
   IconTile,
   LoadError,
   Notice,
@@ -12,6 +13,7 @@ import {
   Screen,
   SkeletonRows,
   Text,
+  TourTarget,
   type as typeScale,
   useUi,
 } from "@workspace/mobile-ui"
@@ -68,7 +70,11 @@ export default function RespondScreen() {
         if (support) void Promise.all([waiting.refetch(), answered.refetch(), showing === "resolved" ? resolved.refetch() : null])
       }}
     >
-      {safety ? <Incidents query={incidents} /> : null}
+      {safety ? (
+        <TourTarget id="respond-sos" style={{ gap: GAP }}>
+          <Incidents query={incidents} />
+        </TourTarget>
+      ) : null}
       {support ? (
         <Cases
           queries={showing === "open" ? [waiting, answered] : [resolved]}
@@ -150,10 +156,12 @@ function Cases({
   const items = queries.flatMap((q) => q.data?.items ?? [])
   return (
     <>
-      <SectionLabel title="Support">
-        <Chip label={openCount > 0 ? `Open · ${openCount}` : "Open"} selected={showing === "open"} onPress={() => onShow("open")} />
-        <Chip label="Resolved" selected={showing === "resolved"} onPress={() => onShow("resolved")} />
-      </SectionLabel>
+      <TourTarget id="respond-support">
+        <SectionLabel title="Support">
+          <Chip label={openCount > 0 ? `Open · ${openCount}` : "Open"} selected={showing === "open"} onPress={() => onShow("open")} />
+          <Chip label="Resolved" selected={showing === "resolved"} onPress={() => onShow("resolved")} />
+        </SectionLabel>
+      </TourTarget>
       {failed ? (
         <LoadError message={formatOpsError(failed.error, API_URL)} onRetry={() => queries.forEach((q) => void q.refetch())} />
       ) : (

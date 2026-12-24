@@ -1,6 +1,7 @@
 import { StackHeader } from "@workspace/mobile-ui"
 import { Stack, useRouter } from "expo-router"
 
+import { AppTour } from "@/components/app-tour"
 import { AccessGate } from "@/components/app/access-gate"
 import { LiveUpdates } from "@/components/live-updates"
 import { useNavigationTheme } from "@/lib/theme"
@@ -13,19 +14,19 @@ export default function OpsLayout() {
   const { screenOptions } = useNavigationTheme()
   const router = useRouter()
   return (
-    <>
-    <LiveUpdates />
-    <Stack
-      screenOptions={{
-        ...screenOptions,
-        header: ({ options, navigation, back }) => (
-          <StackHeader title={options.title} onBack={() => (back ? navigation.goBack() : router.replace("/(ops)/dashboard"))} />
-        ),
-      }}
-      screenLayout={({ children, route }) => <AccessGate route={route.name}>{children}</AccessGate>}
-    >
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-    </Stack>
-    </>
+    <AppTour>
+      <LiveUpdates />
+      <Stack
+        screenOptions={{
+          ...screenOptions,
+          header: ({ options, navigation, back }) => (
+            <StackHeader title={options.title} onBack={() => (back ? navigation.goBack() : router.replace("/(ops)/dashboard"))} />
+          ),
+        }}
+        screenLayout={({ children, route }) => <AccessGate route={route.name}>{children}</AccessGate>}
+      >
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      </Stack>
+    </AppTour>
   )
 }
