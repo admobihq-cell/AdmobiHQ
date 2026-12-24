@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react"
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
+import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { OpsApiError } from "@workspace/ops-api-client"

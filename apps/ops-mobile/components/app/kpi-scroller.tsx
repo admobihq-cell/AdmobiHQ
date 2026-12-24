@@ -1,4 +1,5 @@
-import { ScrollView, StyleSheet, Text, View } from "react-native"
+import { ScrollView, StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { Pressable } from "react-native"
 import * as Haptics from "expo-haptics"
 import { Platform } from "react-native"

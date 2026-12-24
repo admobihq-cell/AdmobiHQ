@@ -1,4 +1,5 @@
-import { Pressable, Text, View } from "react-native"
+import { Pressable, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { useRouter } from "expo-router"
 
 import { radius, spacing, typography, useThemedStyles } from "@/lib/theme"

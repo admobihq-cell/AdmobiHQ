@@ -1,5 +1,6 @@
 import { useState } from "react"
-import { Pressable, Text, View } from "react-native"
+import { Pressable, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 import { useRouter } from "expo-router"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
@@ -16,7 +17,7 @@ import { usePageHeader } from "@/lib/page-header"
 import { radius, spacing, typography, useThemeColors, useThemedStyles } from "@/lib/theme"
 
 export default function NewRoleScreen() {
-  usePageHeader("Add role", { showBack: true, backHref: "/(ops)/team/roles" })
+  usePageHeader("Add role")
   const router = useRouter()
   const client = useOpsClient()
   const queryClient = useQueryClient()

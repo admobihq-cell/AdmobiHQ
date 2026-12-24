@@ -5,11 +5,11 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   View,
   useWindowDimensions,
   type View as RNView,
 } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 
 import { Check, ChevronDown } from "@/components/icons"
 import { radius, spacing, typography, useThemeColors, useThemedStyles } from "@/lib/theme"

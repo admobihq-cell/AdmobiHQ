@@ -23,11 +23,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { Icon, IconButton, type IconName } from "./controls"
 import { Text } from "./text"
-import { useUi } from "./theme"
-import { EDGE, GAP, radii, type } from "./tokens"
+import { useUi, useUiContext } from "./theme"
+import { EDGE, GAP, lightUi, radii, type } from "./tokens"
 
 /** A tab's own title, with its round-the-corner actions on the right. */
 export function TabHeader({ title, children }: { title: string; children?: ReactNode }) {
+  const { compact } = useUiContext()
   const insets = useSafeAreaInsets()
   return (
     <View
@@ -41,7 +42,7 @@ export function TabHeader({ title, children }: { title: string; children?: React
         paddingBottom: 10,
       }}
     >
-      <Text style={{ ...type.title, flex: 1 }} accessibilityRole="header">
+      <Text style={{ ...type.title, ...(compact ? { fontSize: 28, lineHeight: 34 } : null), flex: 1 }} accessibilityRole="header">
         {title}
       </Text>
       {children}
@@ -61,7 +62,7 @@ export function StackHeader({
   close?: boolean
   children?: ReactNode
 }) {
-  const ui = useUi()
+  const { colors: ui, compact } = useUiContext()
   const insets = useSafeAreaInsets()
   return (
     <View
@@ -77,7 +78,8 @@ export function StackHeader({
     >
       <IconButton icon={close ? "x" : "chevron-left"} label={close ? "Close" : "Back"} onPress={onBack} />
       <Text
-        style={{ ...type.section, fontSize: 22, lineHeight: 28, fontWeight: "800", flex: 1 }}
+        style={{ ...type.section, fontSize: compact ? 20 : 22, lineHeight: compact ? 26 : 28, fontWeight: "800", flex: 1 }}
+        numberOfLines={compact ? 2 : undefined}
         accessibilityRole="header"
       >
         {title ?? ""}
@@ -367,19 +369,27 @@ export function Sheet({
   )
 }
 
-export type TabItem = { key: string; label: string; icon: IconName; active: boolean; onPress: () => void }
+export type TabItem = {
+  key: string
+  label: string
+  icon: IconName
+  active: boolean
+  onPress: () => void
+  /** Red when it's waiting on this person, ink when it's only a count. */
+  badge?: { count: number; urgent?: boolean }
+}
 
 /** Solid rather than blurred: a blur needs a native module none of the apps ship. */
 export function TabBar({ items }: { items: TabItem[] }) {
-  const ui = useUi()
+  const { colors: ui, compact } = useUiContext()
   const insets = useSafeAreaInsets()
   return (
     <View
       accessibilityRole="tablist"
       style={{
         flexDirection: "row",
-        paddingHorizontal: 12,
-        paddingTop: 8,
+        paddingHorizontal: compact ? 8 : 12,
+        paddingTop: compact ? 0 : 8,
         paddingBottom: Math.max(insets.bottom, 10),
         backgroundColor: ui.ground,
         borderTopWidth: 1,
@@ -391,23 +401,46 @@ export function TabBar({ items }: { items: TabItem[] }) {
           key={item.key}
           onPress={item.onPress}
           accessibilityRole="tab"
-          accessibilityLabel={item.label}
+          accessibilityLabel={item.badge?.count ? `${item.label}, ${item.badge.count} waiting` : item.label}
           accessibilityState={{ selected: item.active }}
-          style={{ flex: 1, alignItems: "center", gap: 4 }}
+          style={{ flex: 1, alignItems: "center", gap: compact ? 2 : 4 }}
         >
+          {compact ? (
+            <View style={{ width: 24, height: 3, marginBottom: 5, borderRadius: 2, backgroundColor: item.active ? ui.ink : "transparent" }} />
+          ) : null}
           <View
             // Drawn afresh on each change: Android squares the corners when only the colour changes.
             key={item.active ? "on" : "off"}
             style={{
               width: 56,
-              height: 30,
+              height: compact ? 24 : 30,
               borderRadius: radii.tile,
               alignItems: "center",
               justifyContent: "center",
-              backgroundColor: item.active ? ui.ink : "transparent",
+              backgroundColor: item.active && !compact ? ui.ink : "transparent",
             }}
           >
-            <Icon name={item.icon} size={20} color={item.active ? ui.onInk : ui.muted} />
+            <Icon name={item.icon} size={compact ? 22 : 20} color={!item.active ? ui.muted : compact ? ui.text : ui.onInk} />
+            {item.badge && item.badge.count > 0 ? (
+              <View
+                style={{
+                  position: "absolute",
+                  top: -3,
+                  left: 34,
+                  minWidth: 18,
+                  height: 18,
+                  paddingHorizontal: 4,
+                  borderRadius: radii.pill,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: item.badge.urgent ? lightUi.bad : ui.ink,
+                }}
+              >
+                <Text style={{ ...type.small, fontSize: 11, lineHeight: 14, fontWeight: "700", color: item.badge.urgent ? "#FFFFFF" : ui.onInk }}>
+                  {item.badge.count > 99 ? "99+" : item.badge.count}
+                </Text>
+              </View>
+            ) : null}
           </View>
           <Text
             numberOfLines={1}

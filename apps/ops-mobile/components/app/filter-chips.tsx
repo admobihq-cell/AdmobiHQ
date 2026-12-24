@@ -1,5 +1,6 @@
 import * as Haptics from "expo-haptics"
-import { Platform, Pressable, ScrollView, StyleSheet, Text } from "react-native"
+import { Platform, Pressable, ScrollView, StyleSheet } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 
 import { radius, spacing, typography, useThemedStyles } from "@/lib/theme"
 

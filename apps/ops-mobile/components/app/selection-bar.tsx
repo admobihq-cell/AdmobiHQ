@@ -1,5 +1,6 @@
 import { useRef, useState } from "react"
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from "react-native"
+import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { KeyboardAvoidingView } from "react-native-keyboard-controller"
 import { bulkReviewSummary, createInFlightGuard, type BulkReviewResult } from "@workspace/ops-contracts"
 

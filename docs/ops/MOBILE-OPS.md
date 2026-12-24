@@ -8,6 +8,20 @@ Expo app for **Admobi ops staff** — Clerk auth, calls the business API with se
 
 ---
 
+## Getting around
+
+One stack holds every screen, with the tabs at the bottom of it, so swiping from the left edge (or Android's back) always returns to the screen before, and a notification that starts the app still has the tabs behind it.
+
+- **Tabs.** Overview first, Browse last, and up to three between them that the person may open: Campaigns, Money, Respond, then Drivers, Fleet and Leads. Respond is called **SOS** for someone with only `safety` and **Support** for someone with only `support`. The rule is `opsTabs` in `packages/ops-contracts/src/ops-access.ts` (tested there).
+- **Browse** (`lib/sections.ts`) lists every other section the person may open. It replaced the drawer.
+- **Respond** puts live SOS reports first (unacknowledged ones at the top, refreshed every 15 seconds while someone waits), then open support cases. "All incidents" and "All cases" open the full searchable lists.
+- **Access.** `OPS_SCREEN_RULES` in the same file says which permission each route needs, matching the page guards in `apps/ops`. `components/app/access-gate.tsx` applies it to every route, so a screen someone may not open is never mounted and sends no request. The API checks again on every request. The network map needs `drivers`, as on the web.
+- **Links** from notifications, the attention queue and search go through `useOpenHref` (`lib/open-href.ts`), which switches to a tab instead of stacking a second copy of it.
+
+To add a section: add the route, its rule in `OPS_SCREEN_RULES`, and a line in `SECTION_GROUPS`.
+
+To look at screens without signing in, run a development build with `EXPO_PUBLIC_DESIGN_PREVIEW=1` and point `EXPO_PUBLIC_API_URL` at a stub. It does nothing in a released app.
+
 ## Local development
 
 ```bash
@@ -71,7 +85,7 @@ Download the APK from the EAS dashboard when the build completes. See [MOBILE-BU
 
 ## Advertiser orgs
 
-`/(ops)/advertiser-orgs` — list + detail from the drawer's **Advertiser orgs** entry, gated on the `campaigns` permission like ops web. Detail shows active members and roles, pending invitations, the org's campaigns (each opens `/(ops)/campaigns/:id`), and the same allowlisted activity feed advertisers see. Read-only: org membership is managed by the advertiser's own admins. See [OPS-ADMIN.md § Advertiser orgs](./OPS-ADMIN.md#advertiser-orgs).
+`/(ops)/advertiser-orgs` — list + detail from **Browse → Advertiser organisations**, gated on the `campaigns` permission like ops web. Detail shows active members and roles, pending invitations, the org's campaigns (each opens `/(ops)/campaigns/:id`), and the same allowlisted activity feed advertisers see. Read-only: org membership is managed by the advertiser's own admins. See [OPS-ADMIN.md § Advertiser orgs](./OPS-ADMIN.md#advertiser-orgs).
 
 ## SOS review
 
@@ -96,7 +110,7 @@ appears. Full design: `docs/shared/SAFETY-SOS.md`.
 
 ## Finances and payouts
 
-`/(ops)/finances`, from the drawer's **Finances** entry (permission `finances`; without it the screen says so and **no request is made**). Five tabs like the ops console, all on `GET /v1/ops/finance/*` (same SQL as the web, from `@workspace/ops-queries`): **Overview** (revenue, money in, driver payouts, tool costs and fees, net margin, wallet funds held, the live Paystack balance, a **Needs attention** list first when it has items, charts, **Refund** and **New payout run**), **Ledger** (rows with filters, **Record transaction**), **Wallets** (per-org balance, committed and a status pill), **Payouts** and **Tool costs** (monthly USD and KES plus a donut by category). The 7d / 30d / 90d / All range applies to Overview, Ledger and Payouts. `?tab=` opens a tab directly (the attention queue uses it). The drawer badge counts settled payments nobody has looked at; opening the Ledger calls `POST /v1/ops/payments/unseen` and the badge drops to 0 without a relaunch.
+`/(ops)/finances`, the **Money** tab (permission `finances`; without it the screen says so and **no request is made**). Five tabs like the ops console, all on `GET /v1/ops/finance/*` (same SQL as the web, from `@workspace/ops-queries`): **Overview** (revenue, money in, driver payouts, tool costs and fees, net margin, wallet funds held, the live Paystack balance, a **Needs attention** list first when it has items, charts, **Refund** and **New payout run**), **Ledger** (rows with filters, **Record transaction**), **Wallets** (per-org balance, committed and a status pill), **Payouts** and **Tool costs** (monthly USD and KES plus a donut by category). The 7d / 30d / 90d / All range applies to Overview, Ledger and Payouts. `?tab=` opens a tab directly (the attention queue uses it). The tab's badge counts settled payments nobody has looked at; opening the Ledger calls `POST /v1/ops/payments/unseen` and the badge drops to 0 without a relaunch.
 
 **Refund** and **Record transaction** are bottom sheets that parse with the web's own functions; a synchronous in-flight latch (`createInFlightGuard`) turns away a second tap before the button re-renders, because neither carries an idempotency key.
 
@@ -106,15 +120,15 @@ appears. Full design: `docs/shared/SAFETY-SOS.md`.
 
 ## Dashboards
 
-The drawer's **Dashboards** group opens `/(ops)/dashboards/{campaigns,fleet,advertisers,support}`, the four ops-console dashboards on `GET /v1/ops/dashboards/*` (same SQL as the web, from `@workspace/ops-queries`). Each entry shows only with the web's permission: Campaigns and Advertisers need `campaigns`, Fleet `drivers`, Support `support`. Money (booked budget, budget by format, payout figures, spend and balances) is **absent from the API response** unless the user also holds `finances`, and the Support safety cards need `safety`; the screens draw only what arrived. Campaigns has the Pipeline / Delivery / Inventory mix tabs and opens on the one named by `?tab=`. Every dashboard has the 7d / 30d / 90d / All range toolbar and pull to refresh. Labels, health tones and wait wording are shared with web through `@workspace/ops-contracts` (`dashboard-format.ts`). Funnels draw as ranked bars on mobile, and the delivery gauge is a percentage.
+The **Dashboards** group in Browse opens `/(ops)/dashboards/{campaigns,fleet,advertisers,support}`, the four ops-console dashboards on `GET /v1/ops/dashboards/*` (same SQL as the web, from `@workspace/ops-queries`). Each entry shows only with the web's permission: Campaigns and Advertisers need `campaigns`, Fleet `drivers`, Support `support`. Money (booked budget, budget by format, payout figures, spend and balances) is **absent from the API response** unless the user also holds `finances`, and the Support safety cards need `safety`; the screens draw only what arrived. Campaigns has the Pipeline / Delivery / Inventory mix tabs and opens on the one named by `?tab=`. Every dashboard has the 7d / 30d / 90d / All range toolbar and pull to refresh. Labels, health tones and wait wording are shared with web through `@workspace/ops-contracts` (`dashboard-format.ts`). Funnels draw as ranked bars on mobile, and the delivery gauge is a percentage.
 
 ## Attention queue (header bell)
 
-The bell in the app bar opens `/(ops)/notifications`: the same "needs attention" rows as the ops Overview (reviews waiting, campaigns at risk, driver applications, urgent cases, critical incidents, payouts pending or failed) from `GET /v1/ops/action-queue`. Any ops user can open it; the API drops each row the user has no permission for, and every row with a count of zero. The badge on the bell is the sum of the counts. Rows are grouped by urgency and open the matching dashboard or Finances tab. The screen refetches when you come back to it and on pull to refresh. Activity, which the bell used to open, is now a drawer entry (`activity` permission). The push-style QA preview moved to `/(ops)/notification-preview` (Profile → Developer tools).
+The bell at the top of every tab opens `/(ops)/notifications`: the same "needs attention" rows as the ops Overview (reviews waiting, campaigns at risk, driver applications, urgent cases, critical incidents, payouts pending or failed) from `GET /v1/ops/action-queue`. Any ops user can open it; the API drops each row the user has no permission for, and every row with a count of zero. The badge on the bell is the sum of the counts. Rows are grouped by urgency and open the matching dashboard or Finances tab. The screen refetches when you come back to it and on pull to refresh. Activity, which the bell used to open, is in Browse (`activity` permission). The push-style QA preview moved to `/(ops)/notification-preview` (Profile → Developer tools).
 
 ## Users
 
-`/(ops)/users`, from the drawer's **Users** entry, ops admins only (as on web, where `/users` needs `requireOpsAdmin`; `GET /v1/users` is `requireOpsAdminAccess`). Anyone else gets a no-access screen and no request is made. **Customers** and **Drivers** come from `GET /v1/users?type=` with a debounced search (name, email, phone) and 25-row pages loaded as you scroll; each row shows name, company (customers), email, phone, joined date and status (Active / Banned / Locked). **Admins** is the ops team list (`GET /v1/team`), searched on the phone by email or role. There is no per-user detail screen: the web has no detail page and there is no detail endpoint.
+`/(ops)/users`, from **Browse → Users**, ops admins only (as on web, where `/users` needs `requireOpsAdmin`; `GET /v1/users` is `requireOpsAdminAccess`). Anyone else gets a no-access screen and no request is made. **Customers** and **Drivers** come from `GET /v1/users?type=` with a debounced search (name, email, phone) and 25-row pages loaded as you scroll; each row shows name, company (customers), email, phone, joined date and status (Active / Banned / Locked). **Admins** is the ops team list (`GET /v1/team`), searched on the phone by email or role. There is no per-user detail screen: the web has no detail page and there is no detail endpoint.
 
 ## Bulk approve and reject
 

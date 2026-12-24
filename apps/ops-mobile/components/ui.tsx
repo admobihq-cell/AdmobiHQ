@@ -1,14 +1,7 @@
 import { useState } from "react"
 import type { AppIcon } from "@/components/icons"
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  type TextInputProps,
-  type ViewStyle,
-} from "react-native"
+import { Pressable, StyleSheet, View, type TextInputProps, type ViewStyle } from "react-native"
+import { Text, TextInput } from "@workspace/mobile-ui"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { ThemeToggleButton } from "@/components/settings/theme-toggle-button"

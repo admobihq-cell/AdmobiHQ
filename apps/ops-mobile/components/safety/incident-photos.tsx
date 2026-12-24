@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
+import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { Image } from "expo-image"
 import { useAuth } from "@clerk/clerk-expo"
 import type { SafetyIncidentPhotoDto } from "@workspace/ops-contracts"

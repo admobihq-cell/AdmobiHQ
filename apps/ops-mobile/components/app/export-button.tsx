@@ -1,5 +1,6 @@
 import { useState } from "react"
-import { ActivityIndicator, Pressable, StyleSheet, Text } from "react-native"
+import { ActivityIndicator, Pressable, StyleSheet } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 
 import type { DocumentExportRequest } from "@workspace/ops-contracts"
 

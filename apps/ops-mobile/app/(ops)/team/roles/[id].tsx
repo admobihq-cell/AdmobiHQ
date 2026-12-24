@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
-import { Pressable, Text, View } from "react-native"
+import { Pressable, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -27,7 +28,7 @@ export default function EditRoleScreen() {
 
   const rolesQuery = useQuery({ queryKey: ["roles"], queryFn: () => client.roles.list() })
   const role = rolesQuery.data?.items.find((r) => r.id === id) ?? null
-  usePageHeader(role ? role.name : "Role", { showBack: true, backHref: "/(ops)/team/roles" })
+  usePageHeader(role ? role.name : "Role")
 
   const [name, setName] = useState("")
   const [permissions, setPermissions] = useState<OpsPermission[]>([])

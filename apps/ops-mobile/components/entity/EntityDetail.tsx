@@ -1,12 +1,6 @@
 import { useCallback, useState } from "react"
-import {
-  Linking,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native"
+import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import * as Clipboard from "expo-clipboard"
@@ -63,8 +57,6 @@ type EntityDetailProps<T> = {
   ) => Array<{ label: string; variant?: "default" | "primary" | "muted" }>
   sections: (item: T) => DetailSection[]
   editHref?: (id: number) => string
-  /** List screen this record belongs to, e.g. "/(ops)/fleet" — the app bar's back button lands here. */
-  backHref: string
   statusOptions?: FormFieldOption[]
   onStatusChange?: (id: number, status: string) => Promise<T>
   getStatus?: (item: T) => string | null | undefined
@@ -80,7 +72,6 @@ export function EntityDetail<T>({
   chips,
   sections,
   editHref,
-  backHref,
   statusOptions,
   onStatusChange,
   getStatus,
@@ -203,7 +194,7 @@ export function EntityDetail<T>({
   })
   const item = itemQuery.data ?? null
   const loading = validId ? itemQuery.isPending : false
-  usePageHeader(item ? title(item) : "Details", { showBack: true, backHref })
+  usePageHeader(item ? title(item) : "Details")
 
   const statusMutation = useMutation({
     mutationFn: (status: string) => {

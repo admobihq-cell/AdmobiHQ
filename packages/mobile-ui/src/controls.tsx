@@ -3,7 +3,7 @@ import type { ReactNode } from "react"
 import { ActivityIndicator, Keyboard, Pressable, View, type StyleProp, type ViewStyle } from "react-native"
 
 import { Text } from "./text"
-import { useUi } from "./theme"
+import { useUi, useUiContext } from "./theme"
 import { radii, toneColors, type, type Tone, lightUi } from "./tokens"
 
 export type IconName = keyof typeof Feather.glyphMap
@@ -34,14 +34,15 @@ export function Button({
   onPress?: () => void
   kind?: ButtonKind
   icon?: IconName
-  /** 56 for a screen's main action, 44 inside cards. */
+  /** 56 for a screen's main action, 44 inside cards. The ops app: 44 and 36. */
   size?: "large" | "medium"
   loading?: boolean
   disabled?: boolean
   style?: StyleProp<ViewStyle>
   accessibilityHint?: string
 }) {
-  const ui = useUi()
+  const { colors: ui, compact } = useUiContext()
+  const height = (size === "large" ? 56 : 44) - (compact ? (size === "large" ? 12 : 8) : 0)
   const { bg, fg } = {
     primary: { bg: ui.ink, fg: ui.onInk },
     secondary: { bg: ui.fill, fg: ui.text },
@@ -64,12 +65,13 @@ export function Button({
       accessibilityLabel={label}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: off, busy: loading }}
+      hitSlop={height < 44 ? { top: 4, bottom: 4 } : undefined}
       style={({ pressed }) => [
         {
-          minHeight: size === "large" ? 56 : 44,
-          paddingHorizontal: 16,
-          paddingVertical: 8,
-          borderRadius: radii.button,
+          minHeight: height,
+          paddingHorizontal: compact && size === "medium" ? 14 : 16,
+          paddingVertical: height < 44 ? 6 : 8,
+          borderRadius: compact ? radii.compact : radii.button,
           backgroundColor: bg,
           flexDirection: "row",
           alignItems: "center",
@@ -81,7 +83,7 @@ export function Button({
       ]}
     >
       {loading ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} size={18} color={fg} /> : null}
-      <Text style={{ ...type.row, fontSize: size === "large" ? 16 : 15, color: fg, textAlign: "center", flexShrink: 1 }}>
+      <Text style={{ ...type.row, fontSize: (size === "large" ? 16 : 15) - (compact ? 1 : 0), color: fg, textAlign: "center", flexShrink: 1 }}>
         {label}
       </Text>
     </Pressable>
@@ -94,7 +96,7 @@ export function IconButton({
   onPress,
   badge = 0,
   tone = "fill",
-  size = 48,
+  size: sizeProp,
   disabled = false,
 }: {
   icon: IconName
@@ -103,10 +105,12 @@ export function IconButton({
   onPress?: () => void
   badge?: number
   tone?: "fill" | "onMoney" | "card" | "ink"
+  /** 48 unless given; 36 in the ops app. */
   size?: number
   disabled?: boolean
 }) {
-  const ui = useUi()
+  const { colors: ui, compact } = useUiContext()
+  const size = sizeProp ?? (compact ? 36 : 48)
   return (
     <Pressable
       onPress={onPress}
@@ -119,7 +123,7 @@ export function IconButton({
         {
           width: size,
           height: size,
-          borderRadius: radii.button,
+          borderRadius: compact ? radii.tile : radii.button,
           alignItems: "center",
           justifyContent: "center",
           backgroundColor: {
@@ -132,20 +136,20 @@ export function IconButton({
         pressedStyle(pressed, disabled),
       ]}
     >
-      <Icon name={icon} size={20} color={tone === "onMoney" ? ui.onMoney : tone === "ink" ? ui.onInk : ui.text} />
+      <Icon name={icon} size={size < 40 ? 18 : 20} color={tone === "onMoney" ? ui.onMoney : tone === "ink" ? ui.onInk : ui.text} />
       {badge > 0 ? (
         <View
           style={{
             position: "absolute",
-            top: 4,
-            right: 2,
+            top: compact ? -6 : 4,
+            right: compact ? -6 : 2,
             minWidth: 20,
             height: 20,
             paddingHorizontal: 5,
             borderRadius: radii.pill,
             alignItems: "center",
             justifyContent: "center",
-            backgroundColor: tone === "onMoney" ? "#FAF9F7" : ui.money,
+            backgroundColor: tone === "onMoney" ? "#FAF9F7" : compact ? lightUi.bad : ui.money,
           }}
         >
           <Text style={{ ...type.small, fontWeight: "700", color: tone === "onMoney" ? "#8A3B1F" : ui.onMoney }}>
@@ -174,7 +178,7 @@ export function Chip({
   disabled?: boolean
   onPress?: () => void
 }) {
-  const ui = useUi()
+  const { colors: ui, compact } = useUiContext()
   const soft = toneColors(ui, tone)
   const fg = selected ? ui.onInk : tone === "neutral" ? ui.text : soft.fg
   return (
@@ -183,22 +187,23 @@ export function Chip({
       disabled={disabled}
       accessibilityRole={check ? "checkbox" : "button"}
       accessibilityState={check ? { checked: selected, disabled } : { selected, disabled }}
-      hitSlop={{ top: 2, bottom: 2 }}
+      hitSlop={compact ? { top: 6, bottom: 6 } : { top: 2, bottom: 2 }}
       style={({ pressed }) => [
         {
-          minHeight: 40,
-          paddingHorizontal: 14,
+          minHeight: compact ? 32 : 40,
+          paddingHorizontal: compact ? 12 : 14,
           borderRadius: check ? radii.button : radii.tile,
-          backgroundColor: selected ? ui.ink : soft.bg,
+          backgroundColor: selected ? ui.ink : compact && tone === "neutral" ? ui.card : soft.bg,
           flexDirection: "row",
           alignItems: "center",
           gap: 6,
+          ...(compact ? { borderWidth: 1, borderColor: selected ? ui.ink : tone === "neutral" ? ui.border : soft.bg } : null),
         },
         pressedStyle(pressed, disabled),
       ]}
     >
       {check && selected ? <Icon name="check" size={15} color={fg} /> : null}
-      <Text style={{ ...type.label, color: fg }}>{label}</Text>
+      <Text style={{ ...type.label, fontSize: compact ? 13 : 14, color: fg }}>{label}</Text>
     </Pressable>
   )
 }
@@ -222,13 +227,13 @@ export function Pill({ label, tone = "neutral" }: { label: string; tone?: Tone }
 
 /** Square icon tile that opens a row. */
 export function IconTile({ icon, tone = "neutral", children }: { icon?: IconName; tone?: Tone; children?: ReactNode }) {
-  const ui = useUi()
+  const { colors: ui, compact } = useUiContext()
   const c = toneColors(ui, tone)
   return (
     <View
       style={{
-        width: 40,
-        height: 40,
+        width: compact ? 36 : 40,
+        height: compact ? 36 : 40,
         borderRadius: radii.tile,
         backgroundColor: c.bg,
         alignItems: "center",

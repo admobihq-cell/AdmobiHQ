@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import {
-  StyleSheet,
-  Text,
-  View,
-} from "react-native"
+import { StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 import Animated, { FadeInDown } from "react-native-reanimated"
 import { useRouter } from "expo-router"

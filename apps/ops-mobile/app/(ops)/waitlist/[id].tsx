@@ -17,7 +17,6 @@ export default function WaitlistDetailScreen() {
       load={load}
       remove={remove}
       editHref={(recordId) => `/(ops)/waitlist/edit/${recordId}`}
-      backHref="/(ops)/waitlist"
       title={(item) => item.email}
       chips={(item) =>
         item.source

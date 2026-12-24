@@ -2,15 +2,8 @@ import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useLocalSearchParams } from "expo-router"
 import { useUser } from "@clerk/clerk-expo"
-import {
-  ActivityIndicator,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from "react-native"
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from "react-native"
+import { Text, TextInput } from "@workspace/mobile-ui"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import {
@@ -74,10 +67,7 @@ export default function SupportCaseDetailScreen() {
     : null
   const error = mutationError ?? loadError
 
-  usePageHeader(data ? data.subject : "Support case", {
-    showBack: true,
-    backHref: "/(ops)/support",
-  })
+  usePageHeader(data ? data.subject : "Support case")
 
   function invalidateCase() {
     void queryClient.invalidateQueries({ queryKey: ["support", "detail", caseId] })

@@ -15,9 +15,3 @@ export function useActionQueue() {
     select: (data) => data.items,
   })
 }
-
-/**
- * Queue rows link to ops-console paths (`/dashboards/fleet`, `/finances?tab=payouts`). Every one of
- * those exists under `(ops)` in this app with the same name, and the screens read `?tab=`.
- */
-export const mobileHref = (webHref: string) => `/(ops)${webHref}`

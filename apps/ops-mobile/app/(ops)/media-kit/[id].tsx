@@ -17,7 +17,6 @@ export default function MediaKitDetailScreen() {
       load={load}
       remove={remove}
       editHref={(recordId) => `/(ops)/media-kit/edit/${recordId}`}
-      backHref="/(ops)/media-kit"
       title={(item) => item.name}
       sections={(item) => [
         {

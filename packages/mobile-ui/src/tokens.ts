@@ -97,7 +97,7 @@ export const darkUi: UiColors = {
 }
 
 /** Circles are for people and dots only. */
-export const radii = { pill: 6, tile: 8, button: 12, card: 14, sheet: 16 } as const
+export const radii = { pill: 6, tile: 8, compact: 10, button: 12, card: 14, sheet: 16 } as const
 
 /** Screen edge, and the gap between cards. */
 export const EDGE = 20

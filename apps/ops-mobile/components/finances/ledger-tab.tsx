@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react"
-import { RefreshControl, StyleSheet, Text, View } from "react-native"
+import { RefreshControl, StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { useIsFetching } from "@tanstack/react-query"
 import { KpiStrip, LedgerList, ListSkeleton } from "@workspace/mobile-charts"
 import {

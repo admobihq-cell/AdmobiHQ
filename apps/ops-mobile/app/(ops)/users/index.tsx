@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
-import { FlatList, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native"
+import { FlatList, RefreshControl, StyleSheet, View } from "react-native"
+import { Text, TextInput } from "@workspace/mobile-ui"
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { SegmentTabs } from "@workspace/mobile-charts"
 import { formatDateTime, type PlatformUserDto, type PlatformUserType, type TeamMemberDto } from "@workspace/ops-contracts"
@@ -41,7 +42,7 @@ const initialsOf = (text: string) =>
  * like the web: anyone else sees no-access and nothing is requested.
  */
 export default function UsersScreen() {
-  usePageHeader("Users", { showBack: true, backHref: "/(ops)/dashboard" })
+  usePageHeader("Users")
   const palette = useChartPalette()
   const colors = useThemeColors()
   const client = useOpsClient()

@@ -1,6 +1,7 @@
 import { donutArcs } from "@workspace/mobile-charts"
 import Svg, { G, Path } from "react-native-svg"
-import { StyleSheet, Text, View } from "react-native"
+import { StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 
 import { spacing, typography, useThemedStyles } from "@/lib/theme"
 

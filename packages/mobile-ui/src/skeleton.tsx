@@ -3,7 +3,7 @@ import { View, type StyleProp, type ViewStyle } from "react-native"
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from "react-native-reanimated"
 
 import { Card, Divided } from "./surfaces"
-import { useUi } from "./theme"
+import { useUi, useUiContext } from "./theme"
 import { GAP, radii } from "./tokens"
 
 /**
@@ -60,6 +60,7 @@ export function SkeletonRows({
   detail?: boolean
   end?: "amount" | "button" | "time"
 }) {
+  const tile = useUiContext().compact ? 36 : 40
   return (
     <Skeleton>
       {times(count).map((i) => (
@@ -70,7 +71,7 @@ export function SkeletonRows({
           {lead === "none" ? null : lead === "dot" ? (
             <Bone w={8} h={8} r={4} />
           ) : (
-            <Bone w={40} h={40} r={lead === "person" ? 20 : radii.tile} />
+            <Bone w={tile} h={tile} r={lead === "person" ? tile / 2 : radii.tile} />
           )}
           <View style={{ flex: 1, gap: 1 }}>
             <BoneText w={pick(TITLES, i)} />

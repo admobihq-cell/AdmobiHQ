@@ -1,6 +1,7 @@
 import { useCallback } from "react"
-import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native"
-import { useFocusEffect, useRouter } from "expo-router"
+import { Pressable, RefreshControl, SectionList, StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
+import { useFocusEffect } from "expo-router"
 import { StatusPill } from "@workspace/mobile-charts"
 import type { ActionQueueItem } from "@workspace/ops-contracts"
 
@@ -12,7 +13,8 @@ import { formatOpsError } from "@/lib/format-error"
 import { API_URL } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
 import { spacing, useThemedStyles } from "@/lib/theme"
-import { mobileHref, useActionQueue } from "@/lib/use-action-queue"
+import { useOpenHref } from "@/lib/open-href"
+import { useActionQueue } from "@/lib/use-action-queue"
 
 const GROUPS: { tone: ActionQueueItem["tone"]; title: string; pill: string }[] = [
   { tone: "serious", title: "Act now", pill: "Urgent" },
@@ -25,9 +27,9 @@ const GROUPS: { tone: ActionQueueItem["tone"]; title: string; pill: string }[] =
  * to this person's permissions. Each opens the dashboard or tab that explains it.
  */
 export default function AttentionQueueScreen() {
-  usePageHeader("Needs attention", { showBack: true, backHref: "/(ops)/dashboard" })
+  usePageHeader("Needs attention")
   const palette = useChartPalette()
-  const router = useRouter()
+  const open = useOpenHref()
   const queue = useActionQueue()
   const { refetch } = queue
 
@@ -82,7 +84,7 @@ export default function AttentionQueueScreen() {
       renderSectionHeader={({ section }) => <Text style={styles.section}>{section.title}</Text>}
       renderItem={({ item, section }) => (
         <Pressable
-          onPress={() => router.push(mobileHref(item.href) as never)}
+          onPress={() => open(item.href)}
           accessibilityRole="button"
           accessibilityLabel={`${item.count} ${item.title}. ${item.action}`}
           style={({ pressed }) => [styles.row, pressed && { opacity: 0.75 }]}

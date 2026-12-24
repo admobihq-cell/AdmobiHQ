@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
-import { Alert, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native"
+import { Alert, Pressable, RefreshControl, StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 import { useMutation } from "@tanstack/react-query"
 import { StatusPill } from "@workspace/mobile-charts"
@@ -36,7 +37,7 @@ const monthName = (month: string) =>
  * or failed rows and presses Disburse, which opens the confirm sheet.
  */
 export default function PayoutRunScreen() {
-  usePageHeader("Payout run", { showBack: true, backHref: "/(ops)/finances" })
+  usePageHeader("Payout run")
   const palette = useChartPalette()
   const client = useOpsClient()
   const refresh = useRefreshFinance()

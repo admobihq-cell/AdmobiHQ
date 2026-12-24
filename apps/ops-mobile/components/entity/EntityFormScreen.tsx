@@ -1,13 +1,6 @@
 import { useMemo, useState } from "react"
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native"
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native"
+import { Text, TextInput } from "@workspace/mobile-ui"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import type { FormFieldDef } from "@workspace/ops-contracts"
 import { formatLabel, groupFormFieldsBySection, splitCsv } from "@workspace/ops-contracts"

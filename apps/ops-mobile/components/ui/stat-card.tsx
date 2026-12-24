@@ -1,4 +1,5 @@
-import { Pressable, Text, View } from "react-native"
+import { Pressable, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 
 import type { AppIcon } from "@/components/icons"
 import { radius, spacing, typography, useThemeColors, useThemedStyles } from "@/lib/theme"

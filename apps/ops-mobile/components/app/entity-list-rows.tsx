@@ -1,6 +1,7 @@
 import { ChevronRight } from "@/components/icons"
 import * as Haptics from "expo-haptics"
-import { Platform, Pressable, Text, View } from "react-native"
+import { Platform, Pressable, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import Animated, {
   useAnimatedStyle,
   useSharedValue,

@@ -2,12 +2,11 @@ import { useState } from "react"
 import {
   Image,
   Pressable,
-  Text,
-  TextInput,
   View,
   type ImageSourcePropType,
   type TextInputProps,
 } from "react-native"
+import { Text, TextInput } from "@workspace/mobile-ui"
 
 import { radius, spacing, useThemeColors, useThemedStyles } from "@/lib/theme"
 

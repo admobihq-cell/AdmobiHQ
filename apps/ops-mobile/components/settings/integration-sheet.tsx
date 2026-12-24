@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
-import { Modal, Pressable, ScrollView, Text } from "react-native"
+import { Modal, Pressable, ScrollView } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { KeyboardAvoidingView } from "react-native-keyboard-controller"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useMutation, useQueryClient } from "@tanstack/react-query"

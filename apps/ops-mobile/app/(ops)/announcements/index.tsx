@@ -1,12 +1,6 @@
 import { useMemo, useState } from "react"
-import {
-  FlatList,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native"
+import { FlatList, Pressable, RefreshControl, StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { useRouter } from "expo-router"
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import type { AnnouncementDto, AnnouncementTargetApp } from "@workspace/ops-contracts"

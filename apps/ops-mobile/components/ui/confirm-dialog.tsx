@@ -1,4 +1,5 @@
-import { Modal, Pressable, Text } from "react-native"
+import { Modal, Pressable } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 
 import { DestructiveButton, PrimaryButton, SecondaryButton } from "@/components/ui"
 import { radius, spacing, typography, useThemedStyles } from "@/lib/theme"

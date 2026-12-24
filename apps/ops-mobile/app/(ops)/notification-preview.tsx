@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
+import { Pressable, ScrollView, StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import {
@@ -36,10 +37,7 @@ const STYLE_ICONS: Record<string, AppIcon> = {
 }
 
 export default function NotificationsTestScreen() {
-  usePageHeader("Notification style preview", {
-    showBack: true,
-    backHref: "/(ops)/profile",
-  })
+  usePageHeader("Notification style preview")
   const colors = useThemeColors()
   const insets = useSafeAreaInsets()
   const [permissionGranted, setPermissionGranted] = useState<boolean | null>(

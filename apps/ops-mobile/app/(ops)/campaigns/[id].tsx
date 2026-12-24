@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
-import { Modal, Pressable, RefreshControl, Text, View } from "react-native"
+import { Modal, Pressable, RefreshControl, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 import { Image } from "expo-image"
 import { useLocalSearchParams } from "expo-router"
@@ -101,10 +102,7 @@ export default function CampaignDetailScreen() {
     enabled: Number.isFinite(id) && id > 0,
   })
   const data = detailQuery.data ?? null
-  usePageHeader(data?.name ?? "Campaign", {
-    showBack: true,
-    backHref: "/(ops)/campaigns",
-  })
+  usePageHeader(data?.name ?? "Campaign")
 
   const [deciding, setDeciding] = useState<Deciding>(null)
   const [reason, setReason] = useState("")

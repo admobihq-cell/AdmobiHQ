@@ -1,4 +1,5 @@
-import { ScrollView, Text, View } from "react-native"
+import { ScrollView, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useQuery } from "@tanstack/react-query"
 import { formatDateTime, formatLabel } from "@workspace/ops-contracts"
@@ -22,10 +23,7 @@ export default function AdvertiserOrgDetailScreen() {
     enabled: Number.isFinite(id) && id > 0,
   })
   const data = detailQuery.data ?? null
-  usePageHeader(data?.name ?? "Organization", {
-    showBack: true,
-    backHref: "/(ops)/advertiser-orgs",
-  })
+  usePageHeader(data?.name ?? "Organization")
 
   const styles = useThemedStyles((c) => ({
     container: { flex: 1, backgroundColor: c.bg },

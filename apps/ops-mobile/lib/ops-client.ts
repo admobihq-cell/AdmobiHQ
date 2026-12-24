@@ -2,9 +2,9 @@ import { useMemo, useRef } from "react"
 import { useAuth } from "@clerk/clerk-expo"
 import { useQuery } from "@tanstack/react-query"
 import { createOpsClient, OpsApiError, type OpsClient } from "@workspace/ops-api-client"
-import type { OpsPermission, OpsRole } from "@workspace/ops-contracts"
+import { opsAllows, type OpsPermission, type OpsRole, type OpsRule } from "@workspace/ops-contracts"
 
-import { API_URL } from "@/lib/env"
+import { API_URL, DESIGN_PREVIEW } from "@/lib/env"
 import { meKeys } from "@/lib/query-keys"
 
 const TOKEN_RETRY_MS = [0, 150, 300, 600, 1000]
@@ -33,7 +33,7 @@ async function resolveSessionToken(
 
 export function useOpsAuthReady(): boolean {
   const { isLoaded, isSignedIn } = useAuth()
-  return isLoaded && isSignedIn
+  return DESIGN_PREVIEW || (isLoaded && isSignedIn)
 }
 
 export function useOpsClient(): OpsClient {
@@ -49,6 +49,7 @@ export function useOpsClient(): OpsClient {
       createOpsClient({
         baseUrl: API_URL,
         getToken: async () => {
+          if (DESIGN_PREVIEW) return "design-preview"
           const { isLoaded: loaded, isSignedIn: signedIn } = authRef.current
           if (!loaded) {
             throw new OpsApiError("Signing in… try again in a moment.", 401)
@@ -104,6 +105,12 @@ export function useOpsAccess(): { role: OpsRole; permissions: OpsPermission[]; l
     permissions: query.data?.permissions ?? [],
     loading: authReady && query.isPending,
   }
+}
+
+/** `can(["finances"])`: whether this person holds a permission. False until their role is known. */
+export function useCan(): (rule: OpsRule) => boolean {
+  const { role, permissions } = useOpsAccess()
+  return (rule) => opsAllows({ role, permissions }, rule)
 }
 
 export { API_URL }

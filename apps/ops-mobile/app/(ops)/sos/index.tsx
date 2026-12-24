@@ -1,13 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "expo-router"
-import {
-  ActivityIndicator,
-  FlatList,
-  RefreshControl,
-  Text,
-  TextInput,
-  View,
-} from "react-native"
+import { ActivityIndicator, FlatList, RefreshControl, View } from "react-native"
+import { Text, TextInput } from "@workspace/mobile-ui"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useInfiniteQuery } from "@tanstack/react-query"
 

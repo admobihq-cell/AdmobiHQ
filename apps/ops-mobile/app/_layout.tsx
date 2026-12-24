@@ -6,7 +6,8 @@ import { Stack, useRouter, useSegments } from "expo-router"
 import * as SplashScreen from "expo-splash-screen"
 import { StatusBar } from "expo-status-bar"
 import { useEffect, useRef, useState } from "react"
-import { StyleSheet, Text, useColorScheme, View } from "react-native"
+import { StyleSheet, useColorScheme, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import Animated, { FadeIn } from "react-native-reanimated"
 import { KeyboardProvider } from "react-native-keyboard-controller"
 import { SafeAreaProvider } from "react-native-safe-area-context"
@@ -23,7 +24,7 @@ import { darkColors, lightColors } from "@/lib/theme/palettes"
 import { useOpsPushNotifications } from "@/lib/use-ops-push"
 import { configurePushNotificationHandler } from "@/lib/push-notifications"
 import { initSentry } from "@/lib/sentry"
-import { CLERK_PUBLISHABLE_KEY } from "@/lib/env"
+import { CLERK_PUBLISHABLE_KEY, DESIGN_PREVIEW } from "@/lib/env"
 import { QUERY_CACHE_BUSTER, claimQueryCache, queryClient, queryPersister } from "@/lib/query-client"
 
 initSentry()
@@ -115,7 +116,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   }, [isLoaded, userId])
 
   useEffect(() => {
-    if (!authReady) return
+    if (!authReady || DESIGN_PREVIEW) return
 
     if (!isSignedIn) {
       handoffStarted.current = false
@@ -164,6 +165,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       return () => clearTimeout(timer)
     }
   }, [handoffVisible, inOpsGroup, inAuthGroup])
+
+  if (DESIGN_PREVIEW) return <>{children}</>
 
   if (!authReady) {
     return <LoadingScreen />

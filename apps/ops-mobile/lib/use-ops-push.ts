@@ -1,8 +1,8 @@
 import { useAuth } from "@clerk/clerk-expo"
-import { useRouter } from "expo-router"
 import { useEffect } from "react"
 import { AppState, type AppStateStatus } from "react-native"
 
+import { useOpenHref } from "@/lib/open-href"
 import { useOpsClient } from "@/lib/ops-client"
 import {
   addPushResponseListener,
@@ -19,7 +19,7 @@ import {
 export function useOpsPushNotifications(enabled: boolean) {
   const client = useOpsClient()
   const { isSignedIn } = useAuth()
-  const router = useRouter()
+  const open = useOpenHref()
   const pushSupported = isPushSupported()
 
   useEffect(() => {
@@ -43,14 +43,14 @@ export function useOpsPushNotifications(enabled: boolean) {
 
     void getColdStartPushDeepLink().then((link) => {
       if (link) {
-        router.push(link.href as never)
+        open(link.href)
       }
     })
 
     return addPushResponseListener((link) => {
-      router.push(link.href as never)
+      open(link.href)
     })
-  }, [pushSupported, enabled, router])
+  }, [pushSupported, enabled, open])
 
   useEffect(() => {
     if (!pushSupported || (enabled && isSignedIn)) return

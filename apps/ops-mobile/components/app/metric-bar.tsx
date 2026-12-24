@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
-import { Text, View } from "react-native"
+import { View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 
 import { PieChart, PieLegend, type PieSlice } from "@/components/app/pie-chart"
 import { SkeletonBlock } from "@/components/app/skeleton"

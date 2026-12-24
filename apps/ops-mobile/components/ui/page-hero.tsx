@@ -1,4 +1,5 @@
-import { Text, View } from "react-native"
+import { View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 
 import type { AppIcon } from "@/components/icons"
 import { IconBox } from "@/components/ui"

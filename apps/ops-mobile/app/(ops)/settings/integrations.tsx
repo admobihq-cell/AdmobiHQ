@@ -1,5 +1,6 @@
 import { useState } from "react"
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native"
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { useQuery } from "@tanstack/react-query"
 import {
   ChartCard,
@@ -37,7 +38,7 @@ import { radius, spacing, useThemeColors, useThemedStyles } from "@/lib/theme"
  * KES totals the ops console shows (computed by the API with the console's own function). Ops admin only.
  */
 export default function IntegrationsScreen() {
-  usePageHeader("Integrations", { showBack: true, backHref: "/(ops)/profile" })
+  usePageHeader("Integrations")
   const palette = useChartPalette()
   const colors = useThemeColors()
   const client = useOpsClient()

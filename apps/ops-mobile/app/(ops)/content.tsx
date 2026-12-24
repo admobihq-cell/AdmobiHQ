@@ -1,4 +1,5 @@
-import { Linking, RefreshControl, ScrollView, Text, View } from "react-native"
+import { Linking, RefreshControl, ScrollView, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { formatBytes, formatDateTime } from "@workspace/ops-contracts"
 
 import { GroupedList } from "@/components/app/grouped-list"

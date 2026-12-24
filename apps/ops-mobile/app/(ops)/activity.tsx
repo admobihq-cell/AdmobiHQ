@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { RefreshControl, SectionList, StyleSheet, Text, View } from "react-native"
+import { RefreshControl, SectionList, StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 
 import { ActivityRow } from "@/components/activity/activity-row"
 import { FilterChips } from "@/components/app/filter-chips"
@@ -25,7 +26,7 @@ const CATEGORY_OPTIONS = ACTIVITY_CATEGORY_ORDER.map((key) => ({
 }))
 
 export default function ActivityScreen() {
-  usePageHeader("Activity", { showBack: true, backHref: "/(ops)/dashboard" })
+  usePageHeader("Activity")
   const client = useOpsClient()
   const colors = useThemeColors()
   const [category, setCategory] = useState<ActivityCategory | null>(null)

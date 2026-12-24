@@ -1,6 +1,7 @@
 import { useState } from "react"
 import * as Haptics from "expo-haptics"
-import { Platform, Pressable, Text, View } from "react-native"
+import { Platform, Pressable, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 
 import { ChevronDown } from "@/components/icons"
 import { BottomSheetPicker } from "@/components/ui/bottom-sheet-picker"

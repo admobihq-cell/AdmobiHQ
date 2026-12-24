@@ -1,14 +1,8 @@
 import { useState } from "react"
 import { useUser } from "@clerk/clerk-expo"
 import { useRouter } from "expo-router"
-import {
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native"
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import type { DateRangeKey } from "@workspace/ops-contracts"
 import {

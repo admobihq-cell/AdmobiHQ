@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactElement } from "react"
-import { RefreshControl, StyleSheet, Text, View } from "react-native"
+import { RefreshControl, StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { useIsFetching } from "@tanstack/react-query"
 import { KpiStrip, LedgerList, ListSkeleton, StatusPill } from "@workspace/mobile-charts"
 import { WALLET_FILTERS, WALLET_STATUS_VIEW, formatKes, type WalletRowDto } from "@workspace/ops-contracts"

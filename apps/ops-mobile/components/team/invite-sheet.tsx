@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
-import { Modal, Pressable, Text } from "react-native"
+import { Modal, Pressable } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { KeyboardAvoidingView } from "react-native-keyboard-controller"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import type { OpsRoleDto, TeamRoleUpdateInput } from "@workspace/ops-contracts"

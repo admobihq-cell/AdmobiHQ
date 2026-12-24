@@ -1,14 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react"
-import {
-  FlatList,
-  Platform,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native"
+import { FlatList, Platform, Pressable, RefreshControl, StyleSheet, View } from "react-native"
+import { Text, TextInput } from "@workspace/mobile-ui"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import Animated, { FadeInDown, FadeOutDown } from "react-native-reanimated"
 import { useRouter } from "expo-router"

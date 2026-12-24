@@ -1,5 +1,6 @@
 import { useState } from "react"
-import { ActivityIndicator, Pressable, Text, View } from "react-native"
+import { ActivityIndicator, Pressable, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import * as Haptics from "expo-haptics"
 import { Platform } from "react-native"
 import type { FormFieldOption } from "@workspace/ops-contracts"

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
-import { Modal, Pressable, RefreshControl, Text, View } from "react-native"
+import { Modal, Pressable, RefreshControl, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 import { Image } from "expo-image"
 import { useLocalSearchParams } from "expo-router"
@@ -54,10 +55,7 @@ export default function DriverApplicationDetailScreen() {
     enabled: Number.isFinite(id) && id > 0,
   })
   const data = detailQuery.data ?? null
-  usePageHeader(data?.full_name ?? "Driver application", {
-    showBack: true,
-    backHref: "/(ops)/driver-applications",
-  })
+  usePageHeader(data?.full_name ?? "Driver application")
 
   const [deciding, setDeciding] = useState<Deciding>(null)
   const [reason, setReason] = useState("")

@@ -1,4 +1,5 @@
-import { Pressable, Text, View } from "react-native"
+import { Pressable, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 
 import { ACTIVITY_CATEGORY_ICONS, type ActivityItem } from "@/lib/activity-feed"
 import { IconBox } from "@/components/ui"

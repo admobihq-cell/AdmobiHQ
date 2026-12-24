@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react"
 import * as Haptics from "expo-haptics"
 import { useRouter } from "expo-router"
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native"
+import { Platform, Pressable, StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import Animated, {
   Easing,
   FadeIn,

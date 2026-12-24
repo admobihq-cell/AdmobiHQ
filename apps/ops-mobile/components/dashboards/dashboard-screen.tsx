@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react"
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native"
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { useQuery } from "@tanstack/react-query"
 import { ChartSkeleton, KpiStripSkeleton, RangeToolbar, StatusPill, type ChartPalette } from "@workspace/mobile-charts"
 import type { OpsClient } from "@workspace/ops-api-client"

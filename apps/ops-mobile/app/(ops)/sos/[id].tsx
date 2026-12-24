@@ -1,14 +1,8 @@
 import { useState } from "react"
 import { useLocalSearchParams } from "expo-router"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import {
-  Alert,
-  Linking,
-  Pressable,
-  Text,
-  TextInput,
-  View,
-} from "react-native"
+import { Alert, Linking, Pressable, View } from "react-native"
+import { Text, TextInput } from "@workspace/mobile-ui"
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 

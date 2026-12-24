@@ -90,7 +90,7 @@ export function usePaystackBalance() {
   })
 }
 
-/** Settled payments nobody has looked at yet: the badge on the Finances entry in the drawer. */
+/** Settled payments nobody has looked at yet: the badge on the Money tab. */
 export function useUnseenPayments() {
   const client = useOpsClient()
   return useQuery({

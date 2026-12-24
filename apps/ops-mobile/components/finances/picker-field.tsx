@@ -1,5 +1,6 @@
 import { useState } from "react"
-import { Pressable, Text } from "react-native"
+import { Pressable } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 
 import { BottomSheetPicker, type BottomSheetPickerOption } from "@/components/ui/bottom-sheet-picker"
 import { Label } from "@/components/ui"

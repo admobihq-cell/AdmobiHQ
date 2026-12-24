@@ -1,5 +1,6 @@
 import { useState } from "react"
-import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native"
+import { Alert, Pressable, RefreshControl, ScrollView, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { useAuth } from "@clerk/clerk-expo"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { formatDateTime } from "@workspace/ops-contracts"

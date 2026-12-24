@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from "react-native"
+import { StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { ChartCard, ChartSkeleton, KpiStrip, KpiStripSkeleton, RankBars } from "@workspace/mobile-charts"
 import { formatKes } from "@workspace/ops-contracts"
 import { CATEGORY_LABEL, RATES_AS_OF, USD_KES } from "@workspace/ops-contracts/integration-costs"

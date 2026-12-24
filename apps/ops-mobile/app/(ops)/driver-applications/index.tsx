@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react"
-import { FlatList, RefreshControl, Text, View } from "react-native"
+import { FlatList, RefreshControl, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { useRouter } from "expo-router"
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query"
 import { formatDateTime, formatLabel } from "@workspace/ops-contracts"
