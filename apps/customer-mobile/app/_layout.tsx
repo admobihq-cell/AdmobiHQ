@@ -160,6 +160,7 @@ function RootNavigator({
         <Stack.Screen name="settings/support/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="settings/data" options={{ title: "Your data" }} />
         <Stack.Screen name="settings/billing-details" options={{ title: "Billing details" }} />
+        <Stack.Screen name="tour" options={{ headerShown: false, animation: "slide_from_bottom" }} />
       </Stack>
     </AuthenticatedApp>
   )

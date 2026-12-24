@@ -9,13 +9,13 @@ import {
   REPORT_MARKETS,
   exportFileName,
   formatLabel,
-  type DateRangeKey,
 } from "@workspace/ops-contracts"
 import { reportPath, type ReportFilterParams } from "@workspace/ops-contracts/customer-paths"
 
 import { SkeletonReport } from "@/components/app/skeleton"
-import { MeasurementRow, RANGES } from "@/components/reports/parts"
+import { MeasurementRow } from "@/components/reports/parts"
 import { AudienceTab, CampaignsTab, DeliveryTab, OverviewTab, SpendTab } from "@/components/reports/tabs"
+import { usePeriod } from "@/components/reports/use-period"
 import { ChipRow } from "@/components/ui/chip-row"
 import { FORMAT_NAMES } from "@/lib/campaign-view"
 import {
@@ -69,13 +69,13 @@ export default function ReportsScreen() {
   const canRead = can("reports:read")
   const canSeeMoney = can("billing:read")
   const [tab, setTab] = useState<Tab>(TABS.find((t) => t.value === params.tab)?.value ?? "overview")
-  const [rangeKey, setRangeKey] = useState<DateRangeKey>("30d")
+  const period = usePeriod("30d")
   const [filters, setFilters] = useState<ReportFilterParams>({})
   const [choosing, setChoosing] = useState(false)
   const campaignList = useCampaigns().data ?? []
   const download = useDownloadFile()
 
-  const range = { range: rangeKey }
+  const { range } = period
   const on = (name: Tab) => ({ enabled: canRead && tab === name && (name !== "spend" || canSeeMoney) })
   // Overview also says how the figures were measured, for every tab.
   const overview = useReportOverview(range, filters, { enabled: canRead })
@@ -128,7 +128,7 @@ export default function ReportsScreen() {
           kind="secondary"
           size="medium"
           icon="sliders"
-          label={[RANGES.find((r) => r.value === rangeKey)!.label, ...(active.length ? active : ["Everything"])].join(" · ")}
+          label={[period.label, ...(active.length ? active : ["Everything"])].join(" · ")}
           onPress={() => setChoosing(true)}
         />
         {body()}
@@ -153,7 +153,7 @@ export default function ReportsScreen() {
       </Screen>
 
       <Sheet
-        visible={choosing}
+        visible={choosing && !period.picking}
         onClose={() => setChoosing(false)}
         title="Period and filters"
         footer={
@@ -166,8 +166,8 @@ export default function ReportsScreen() {
         <View style={{ gap: 8 }}>
           <Text style={type.label}>Period</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {RANGES.map((r) => (
-              <Chip check key={r.value} label={r.label} selected={rangeKey === r.value} onPress={() => setRangeKey(r.value)} />
+            {period.options.map((r) => (
+              <Chip check key={r.value} label={r.label} selected={period.value === r.value} onPress={() => period.select(r.value)} />
             ))}
           </View>
         </View>
@@ -186,6 +186,7 @@ export default function ReportsScreen() {
           options={DAYPARTS.map((d) => ({ value: d, label: DAYPART_LABELS[d] }))}
         />
       </Sheet>
+      {period.calendar}
     </>
   )
 }

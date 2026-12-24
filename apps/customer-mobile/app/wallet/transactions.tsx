@@ -24,12 +24,12 @@ import {
 import {
   exportFileName,
   formatKes,
-  type DateRangeKey,
   type TransactionDto,
   type WalletTransactionKind,
 } from "@workspace/ops-contracts"
 import { transactionsPath } from "@workspace/ops-contracts/customer-paths"
 
+import { usePeriod } from "@/components/reports/use-period"
 import { TransactionRow, signedAmount } from "@/components/wallet/transaction-row"
 import { TransactionSheet } from "@/components/wallet/transaction-sheet"
 import { useTransactions } from "@/lib/use-analytics"
@@ -44,12 +44,6 @@ const KINDS: { value: WalletTransactionKind | "all"; label: string }[] = [
   { value: "adjustment", label: "Adjustments" },
   { value: "cash_refund", label: "Refunds to payer" },
 ]
-const RANGES: { value: DateRangeKey; label: string }[] = [
-  { value: "7d", label: "Last 7 days" },
-  { value: "30d", label: "Last 30 days" },
-  { value: "90d", label: "Last 90 days" },
-  { value: "all", label: "All time" },
-]
 const SORTS = [
   { value: "date_desc", label: "Newest first" },
   { value: "date_asc", label: "Oldest first" },
@@ -62,11 +56,11 @@ export default function TransactionsScreen() {
   const { can, isLoading: orgLoading } = useOrgPermissions()
   const canRead = can("billing:read")
   const [kind, setKind] = useState<WalletTransactionKind | "all">("all")
-  const [range, setRange] = useState<DateRangeKey>("all")
   const [sort, setSort] = useState("date_desc")
   const [search, setSearch] = useState("")
   const [q, setQ] = useState("")
   const [page, setPage] = useState(1)
+  const period = usePeriod("all", () => setPage(1))
   const [selected, setSelected] = useState<TransactionDto | null>(null)
   const [options, setOptions] = useState(false)
   const download = useDownloadFile()
@@ -80,10 +74,10 @@ export default function TransactionsScreen() {
     return () => clearTimeout(timer)
   }, [search])
 
-  const params = { range: { range }, kind: kind === "all" ? undefined : kind, q: q || undefined, sort, page }
+  const params = { range: period.range, kind: kind === "all" ? undefined : kind, q: q || undefined, sort, page }
   const query = useTransactions(params, { enabled: canRead })
   const data = query.data
-  const filtered = kind !== "all" || q !== "" || range !== "all"
+  const filtered = kind !== "all" || q !== "" || period.value !== "all"
 
   if (!orgLoading && !canRead) {
     return (
@@ -143,7 +137,7 @@ export default function TransactionsScreen() {
           kind="secondary"
           size="medium"
           icon="sliders"
-          label={`${RANGES.find((r) => r.value === range)!.label} · ${SORTS.find((s) => s.value === sort)!.label}`}
+          label={`${period.label} · ${SORTS.find((s) => s.value === sort)!.label}`}
           onPress={() => setOptions(true)}
         />
 
@@ -226,9 +220,9 @@ export default function TransactionsScreen() {
         ) : null}
       </Screen>
 
-      <Sheet visible={options} onClose={() => setOptions(false)} title="Period and order" footer={<Button label="Done" onPress={() => setOptions(false)} />}>
+      <Sheet visible={options && !period.picking} onClose={() => setOptions(false)} title="Period and order" footer={<Button label="Done" onPress={() => setOptions(false)} />}>
         {[
-          { title: "Period", items: RANGES, value: range as string, set: (v: string) => setRange(v as DateRangeKey) },
+          { title: "Period", items: period.options, value: period.value as string, set: (v: string) => period.select(v as typeof period.value) },
           { title: "Order", items: SORTS, value: sort, set: setSort },
         ].map((group) => (
           <View key={group.title} style={{ gap: 8 }}>
@@ -252,6 +246,7 @@ export default function TransactionsScreen() {
           </View>
         ))}
       </Sheet>
+      {period.calendar}
       <TransactionSheet item={selected} onClose={() => setSelected(null)} />
     </>
   )

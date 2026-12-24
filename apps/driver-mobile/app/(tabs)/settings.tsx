@@ -132,6 +132,7 @@ export default function AccountScreen() {
           items={[
             { icon: "help-circle", title: "Ask the Admobi team", detail: "Your requests and replies", onPress: () => router.push("/settings/support") },
             { icon: "alert-triangle", title: "Get help now (SOS)", detail: "Accident, breakdown or danger", onPress: () => router.push("/sos") },
+            { icon: "play-circle", title: "Replay the tour", detail: "See the introduction again", onPress: () => router.push("/tour") },
             { icon: "refresh-cw", title: "Check for updates", detail: checking ? "Checking…" : undefined, onPress: () => void checkForUpdates() },
           ]}
         />

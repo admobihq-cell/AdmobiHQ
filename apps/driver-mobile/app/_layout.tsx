@@ -153,6 +153,7 @@ function RootNavigator({
         <Stack.Screen name="settings/support/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="sos/index" options={{ title: "Get help now", animation: "slide_from_bottom" }} />
         <Stack.Screen name="sos/[id]" options={{ title: "Your report" }} />
+        <Stack.Screen name="tour" options={{ headerShown: false, animation: "slide_from_bottom" }} />
       </Stack>
       {/* Overlays every screen. Mounted here rather than per-screen so a
           screen added later gets it for free — and inside AuthenticatedApp so

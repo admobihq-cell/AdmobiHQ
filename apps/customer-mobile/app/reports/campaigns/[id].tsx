@@ -1,8 +1,7 @@
 import { useLocalSearchParams, useRouter } from "expo-router"
-import { useState } from "react"
 import { View } from "react-native"
 import { Button, Card, EmptyState, LoadError, Pill, ProgressBar, Screen, Text, type, useUi } from "@workspace/mobile-ui"
-import { exportFileName, formatKes, formatLabel, type DateRangeKey } from "@workspace/ops-contracts"
+import { exportFileName, formatKes, formatLabel } from "@workspace/ops-contracts"
 import { shortDate } from "@workspace/ops-contracts/campaign-flight"
 import { reportPath } from "@workspace/ops-contracts/customer-paths"
 import {
@@ -17,8 +16,9 @@ import {
 import { sum } from "@workspace/ops-contracts/report-takeaways"
 
 import { SkeletonCampaignReport } from "@/components/app/skeleton"
-import { CreativesPanel, DailyLogPanel, MeasurementRow, PacingPanel, RANGES, Stats, count } from "@/components/reports/parts"
+import { CreativesPanel, DailyLogPanel, MeasurementRow, PacingPanel, Stats, count } from "@/components/reports/parts"
 import { MarketHeatPanel, hasValues } from "@/components/reports/tabs"
+import { usePeriod } from "@/components/reports/use-period"
 import { ChipRow } from "@/components/ui/chip-row"
 import { FORMAT_NAMES, uiTone } from "@/lib/campaign-view"
 import { useCampaignReport } from "@/lib/use-analytics"
@@ -32,8 +32,8 @@ export default function CampaignReportScreen() {
   const id = Number(useLocalSearchParams<{ id: string }>().id)
   const { can, isLoading: orgLoading } = useOrgPermissions()
   const canRead = can("reports:read")
-  const [rangeKey, setRangeKey] = useState<DateRangeKey>("all")
-  const range = { range: rangeKey }
+  const period = usePeriod("all")
+  const { range } = period
   const query = useCampaignReport(id, range, { enabled: canRead && Number.isInteger(id) })
   const download = useDownloadFile()
   const report = query.data
@@ -94,7 +94,8 @@ export default function CampaignReportScreen() {
             .join(" · ")}
         </Text>
       </View>
-      <ChipRow items={RANGES} value={rangeKey} onChange={setRangeKey} />
+      <ChipRow items={period.options} value={period.value} onChange={period.select} />
+      {period.calendar}
       {query.isError ? <LoadError message={formatCampaignError(query.error)} onRetry={() => void query.refetch()} /> : null}
 
       <Card>

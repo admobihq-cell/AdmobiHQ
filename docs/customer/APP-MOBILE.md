@@ -127,7 +127,8 @@ Parity with customer-web:
 
 **Confirming it's you.** The API refuses a data download, deleting an account and deleting an
 organization unless the person was checked in the last 10 minutes. `useIdentityCheck()`
-(`components/settings/identity-check.tsx`) emails a code through Clerk, then hands back a token
+(`components/settings/identity-check.tsx`) emails a code through Clerk, or asks for the person's second
+factor when they have one, then hands back a token
 getter that skips the cache, because the cached token still says they weren't checked.
 
 Capability comes from [lib/use-org.ts](../../apps/customer-mobile/lib/use-org.ts) (`useOrg` / `useOrgPermissions`) and the shared `orgCan()` helper — the same contract customer-web uses. The campaign wizard hides *Submit for review* without `campaigns:submit`.
@@ -218,8 +219,9 @@ API-backed against `/v1/customer/campaigns` (same contracts as customer-web):
 - **Reports** (`app/reports`, from Home and Search) has the web's five tabs, filters and permissions:
   `reports:read` to open, `billing:read` for money. Delivery and Campaigns export CSV through the
   share sheet. A campaign's own report (`/reports/campaigns/[id]`) downloads the report and
-  proof-of-play PDFs. Not on the phone: custom date ranges and the market map, whose figures are in
-  the area charts. Wording and the spend-pace rule are shared from `ops-contracts/report-format`.
+  proof-of-play PDFs. The period is a preset or two dates from the calendar (`usePeriod`, also used by the
+  Wallet and Transactions). The Audience tab draws the areas shaded by impressions (`market-map.tsx`): a
+  plain drawing, so it needs no map tiles. Wording and the spend-pace rule are shared from `ops-contracts/report-format`.
 - **Media library** (`app/media.tsx`, from Campaigns and Search): upload several files, folders, stars,
   filters, rename, move, delete. A folder is the same screen with `?folder=3`, so going back leaves it.
   Changes need `media:write`.

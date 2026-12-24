@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Pressable, View } from "react-native"
 import { Button, Chip, IconButton, Sheet, Text, radii, type, useUi } from "@workspace/mobile-ui"
+import { MAX_RANGE_DAYS } from "@workspace/ops-contracts"
 import { flightRange } from "@workspace/ops-contracts/campaign-flight"
 
 import { WEEKDAY_LABELS, buildMonthMatrix, monthTitle } from "@/components/calendar/calendar-model"
@@ -12,15 +13,20 @@ const LENGTHS = [
   { label: "4 weeks", days: 28 },
 ]
 
-/** Tap the first day, then the last. A length chip fills in the last day from the first. */
+/**
+ * Tap the first day, then the last. A length chip fills in the last day from the first.
+ * `past` turns it into a report period: days up to today, and no longer than the API allows.
+ */
 export function FlightPickerSheet({
   startsOn,
   endsOn,
+  past = false,
   onDone,
   onClose,
 }: {
   startsOn: string
   endsOn: string
+  past?: boolean
   onDone: (startsOn: DayIso, endsOn: DayIso) => void
   onClose: () => void
 }) {
@@ -29,7 +35,7 @@ export function FlightPickerSheet({
   const [start, setStart] = useState<DayIso | null>(startsOn || null)
   const [end, setEnd] = useState<DayIso | null>(endsOn || null)
   const [month, setMonth] = useState(() => {
-    const at = parseDayIso(startsOn && startsOn >= today ? startsOn : today)
+    const at = parseDayIso(startsOn && (past || startsOn >= today) ? startsOn : today)
     return new Date(at.getFullYear(), at.getMonth(), 1)
   })
 
@@ -41,16 +47,18 @@ export function FlightPickerSheet({
   }
   const shift = (by: number) => setMonth(new Date(month.getFullYear(), month.getMonth() + by, 1))
   const length = start && end ? daysBetween(start, end) + 1 : 0
+  const tooLong = past && length > MAX_RANGE_DAYS
+  const verb = past ? "Show" : "Use"
 
   return (
     <Sheet
       visible
       onClose={onClose}
-      title="When should it run?"
+      title={past ? "Choose dates" : "When should it run?"}
       footer={
         <Button
-          label={length > 0 ? `Use ${flightRange(start, end)}, ${length} day${length === 1 ? "" : "s"}` : start ? "Now pick the last day" : "Pick the first day"}
-          disabled={length === 0}
+          label={tooLong ? "Choose a year or less" : length > 0 ? `${verb} ${flightRange(start, end)}, ${length} day${length === 1 ? "" : "s"}` : start ? "Now pick the last day" : "Pick the first day"}
+          disabled={length === 0 || tooLong}
           onPress={() => start && end && onDone(start, end)}
         />
       }
@@ -77,15 +85,15 @@ export function FlightPickerSheet({
               if (date.getMonth() !== month.getMonth()) return <View key={day} style={{ flex: 1, height: 44 }} />
               const edge = day === start || day === end
               const inside = !!start && !!end && day > start && day < end
-              const past = day < today
+              const off = past ? day > today : day < today
               return (
                 <Pressable
                   key={day}
-                  disabled={past}
+                  disabled={off}
                   onPress={() => tap(day)}
                   accessibilityRole="button"
                   accessibilityLabel={formatDayHeading(day)}
-                  accessibilityState={{ selected: edge || inside, disabled: past }}
+                  accessibilityState={{ selected: edge || inside, disabled: off }}
                   style={{ flex: 1, height: 44, paddingVertical: 2 }}
                 >
                   <View
@@ -98,7 +106,7 @@ export function FlightPickerSheet({
                     }}
                   >
                     <Text
-                      style={{ ...type.row, fontWeight: edge ? "700" : "500", color: edge ? ui.onInk : past ? ui.track : ui.text }}
+                      style={{ ...type.row, fontWeight: edge ? "700" : "500", color: edge ? ui.onInk : off ? ui.track : ui.text }}
                     >
                       {date.getDate()}
                     </Text>
@@ -109,7 +117,7 @@ export function FlightPickerSheet({
           </View>
         ))}
       </View>
-      {start ? (
+      {start && !past ? (
         <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
           {LENGTHS.map((l) => (
             <Chip

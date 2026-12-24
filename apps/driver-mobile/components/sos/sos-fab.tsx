@@ -19,6 +19,7 @@ const HIDDEN_PREFIXES = [
   "/settings/data",
   "/settings/change-payout",
   "/search",
+  "/tour",
   "/reports",
 ]
 

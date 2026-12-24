@@ -7,7 +7,6 @@ import {
   MEASUREMENT_LEVEL_LABELS,
   type CreativeRotationRowDto,
   type DailyPoint,
-  type DateRangeKey,
   type Delta,
   type MeasurementLevel,
 } from "@workspace/ops-contracts"
@@ -23,13 +22,6 @@ import { pct, shortDay } from "@workspace/ops-contracts/report-takeaways"
 import { StackedBars } from "@workspace/mobile-charts"
 
 import { useChartPalette } from "@/lib/chart-palette"
-
-export const RANGES: { value: DateRangeKey; label: string }[] = [
-  { value: "7d", label: "7 days" },
-  { value: "30d", label: "30 days" },
-  { value: "90d", label: "90 days" },
-  { value: "all", label: "All time" },
-]
 
 export const count = (value: unknown) => Number(value ?? 0).toLocaleString("en-KE")
 

@@ -179,6 +179,7 @@ export default function AccountScreen() {
               title: "Open on the web",
               onPress: () => void WebBrowser.openBrowserAsync(EXPO_PUBLIC_APP_URL ?? "https://app.admobihq.com"),
             },
+            { icon: "play-circle", title: "Replay the tour", detail: "See the introduction again", onPress: () => router.push("/tour") },
             { icon: "refresh-cw", title: "Check for updates", detail: checking ? "Checking…" : undefined, onPress: () => void checkForUpdates() },
           ]}
         />

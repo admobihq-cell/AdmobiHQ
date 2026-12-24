@@ -27,12 +27,13 @@ import {
   type,
   useUi,
 } from "@workspace/mobile-ui"
-import { exportFileName, formatKes, type DateRangeKey, type TransactionDto } from "@workspace/ops-contracts"
+import { exportFileName, formatKes, type TransactionDto } from "@workspace/ops-contracts"
 import { fundingCopy } from "@workspace/ops-contracts/billing-format"
 import { shortDate } from "@workspace/ops-contracts/campaign-flight"
 import { cleanKes, moneyBreakdown, monthLabel } from "@workspace/ops-contracts/wallet"
 
 import { LightStatusBar } from "@/components/app/light-status-bar"
+import { usePeriod } from "@/components/reports/use-period"
 import { RefundSheet } from "@/components/wallet/refund-sheet"
 import { TopUpSheet } from "@/components/wallet/top-up-sheet"
 import { TransactionRow } from "@/components/wallet/transaction-row"
@@ -43,12 +44,6 @@ import { formatCampaignError, useDownloadFile } from "@/lib/use-campaigns"
 import { useOrgPermissions } from "@/lib/use-org"
 
 const NO_LEDGER = "Your transactions appear here after your first top-up."
-const RANGES: { key: DateRangeKey; label: string }[] = [
-  { key: "7d", label: "7 days" },
-  { key: "30d", label: "30 days" },
-  { key: "90d", label: "90 days" },
-  { key: "all", label: "All" },
-]
 
 /** Named amounts with a bar each, largest first. */
 function Bars({ rows, empty }: { rows: { name: string; value: number }[]; empty: string }) {
@@ -78,14 +73,14 @@ export default function WalletScreen() {
   const canRead = can("billing:read")
   const canWrite = can("billing:write")
 
-  const [range, setRange] = useState<DateRangeKey>("30d")
+  const period = usePeriod("30d")
   const [topUp, setTopUp] = useState<string | null>(null)
   const [refunding, setRefunding] = useState(false)
   const [selected, setSelected] = useState<TransactionDto | null>(null)
 
   // The balance must not change with the chart's range, and Home asks for the same 30 days.
   const wallet = useFinanceSummary({ range: "30d" }, { enabled: canRead })
-  const spending = useFinanceSummary({ range }, { enabled: canRead })
+  const spending = useFinanceSummary(period.range, { enabled: canRead })
   const recent = useTransactions({ range: { range: "90d" }, sort: "date_desc" }, { enabled: canRead })
   const download = useDownloadFile()
 
@@ -186,8 +181,8 @@ export default function WalletScreen() {
               Spent by campaign
             </Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-              {RANGES.map((r) => (
-                <Chip key={r.key} label={r.label} selected={range === r.key} onPress={() => setRange(r.key)} />
+              {period.options.map((r) => (
+                <Chip key={r.value} label={r.label} selected={period.value === r.value} onPress={() => period.select(r.value)} />
               ))}
             </View>
             {spending.error && !s ? (
@@ -327,6 +322,7 @@ export default function WalletScreen() {
 
       {topUp !== null ? <TopUpSheet key={topUp} visible onClose={() => setTopUp(null)} summary={f} initialAmount={topUp} /> : null}
       {refunding ? <RefundSheet visible onClose={() => setRefunding(false)} availableKes={Math.max(0, available ?? 0)} /> : null}
+      {period.calendar}
       <TransactionSheet item={selected} onClose={() => setSelected(null)} />
     </>
   )

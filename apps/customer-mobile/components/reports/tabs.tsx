@@ -48,6 +48,7 @@ import { average, leader, low, pct, peak, shortDay, topCell } from "@workspace/o
 import { CreativesPanel, DailyLogPanel, PacingPanel, Panel, Stats, count } from "@/components/reports/parts"
 import { ChipRow } from "@/components/ui/chip-row"
 import { SearchField } from "@/components/ui/search-field"
+import { MarketMap } from "@/components/reports/market-map"
 import { uiTone } from "@/lib/campaign-view"
 import { useChartPalette } from "@/lib/chart-palette"
 
@@ -65,7 +66,7 @@ export function MarketHeatPanel({ cells, subject, empty }: { cells: HeatCell[]; 
   return (
     <Panel
       title="Where and when"
-      description="Estimated impressions by area and time of day. Darker means more"
+      description="Estimated impressions by area and time of day. Bolder means more"
       empty={empty}
       takeaway={top ? `${subject} seen most in ${top.row} in the ${top.column.toLowerCase()}.` : undefined}
     >
@@ -269,10 +270,11 @@ export function AudienceTab({ report }: { report: ReportAudienceDto }) {
       <MarketHeatPanel cells={report.marketByDaypart} subject="Your ad was" empty={none} />
       <Panel
         title="Areas"
-        description="Estimated impressions"
+        description="Estimated impressions. Bolder means more"
         empty={none}
         takeaway={market ? `${market.name} brought ${pct(market.share)} of the total.` : undefined}
       >
+        <MarketMap markets={report.byMarket} />
         <RankBars data={report.byMarket.filter((m) => m.value > 0)} palette={palette} />
       </Panel>
       <Panel
@@ -284,7 +286,7 @@ export function AudienceTab({ report }: { report: ReportAudienceDto }) {
       </Panel>
       <Panel
         title="Day of the week"
-        description="Estimated impressions. Darker means more"
+        description="Estimated impressions. Bolder means more"
         empty={none}
         takeaway={slot ? `Your strongest slot: ${slot.row} ${slot.column.toLowerCase()}.` : undefined}
       >
