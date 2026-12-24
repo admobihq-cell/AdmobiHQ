@@ -1,4 +1,5 @@
 import { File, Paths } from "expo-file-system"
+import * as Print from "expo-print"
 import * as Sharing from "expo-sharing"
 
 import type { GetToken } from "@/lib/auth/use-token-getter"
@@ -36,4 +37,13 @@ export async function shareCsv(csv: string, filename: string) {
   file.create()
   file.write(csv)
   await share(file, "text/csv", "public.comma-separated-values-text")
+}
+
+/** Prints a page to a PDF, named for whoever receives it rather than the random name it is made with. */
+export async function sharePdf(html: string, filename: string) {
+  const { uri } = await Print.printToFileAsync({ html })
+  const target = new File(Paths.cache, filename)
+  if (target.exists) target.delete()
+  new File(uri).move(target)
+  await share(target, "application/pdf", "com.adobe.pdf")
 }

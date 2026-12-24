@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
-import { driverReportCsv, paidBetween, reportPeriods } from "./driver-reports"
-import { sampleDay } from "./driver-sample"
+import { driverReportCsv, driverReportHtml, paidBetween, reportPeriods } from "./driver-reports"
+import { sampleDay, sampleTelemetry } from "./driver-sample"
 
 describe("reportPeriods", () => {
   it("starts weeks on Monday and crosses the year", () => {
@@ -27,4 +27,12 @@ describe("paidBetween", () => {
 
 it("writes one line per day", () => {
   expect(driverReportCsv([sampleDay("2026-12-01"), sampleDay("2026-12-02")]).trim().split(/\r?\n/)).toHaveLength(3)
+})
+
+it("prints every day and the real pay, and escapes the driver's name", () => {
+  const range = { from: "2026-12-01", to: "2026-12-31" }
+  const html = driverReportHtml({ driver: "<b>Wanjiru</b>", period: { label: "This month", ...range }, ...sampleTelemetry(range), paidKes: 12500 })
+  expect(html).toContain("&lt;b&gt;Wanjiru")
+  expect(html).toContain("12,500")
+  expect(html.split("<tbody>")[1]!.match(/<tr>/g)).toHaveLength(31)
 })

@@ -19,7 +19,7 @@ import {
   useUi,
 } from "@workspace/mobile-ui"
 import { exportFileName, formatCompact, nairobiDay } from "@workspace/ops-contracts"
-import { driverReportCsv, paidBetween, reportPeriods, type PeriodKey } from "@workspace/ops-contracts/driver-reports"
+import { driverReportCsv, driverReportHtml, paidBetween, reportPeriods, type PeriodKey } from "@workspace/ops-contracts/driver-reports"
 import { formatHours, formatKm, sampleTelemetry, shortDay } from "@workspace/ops-contracts/driver-sample"
 
 import { ReportsLoading } from "@/components/app/skeleton"
@@ -27,12 +27,14 @@ import { withProfileGate } from "@/components/profile-setup/with-profile-gate"
 import { ChipRow } from "@/components/ui/chip-row"
 import { SampleTag } from "@/components/ui/sample-tag"
 import { formatKes, monthName, payoutLook, useDriverPayouts } from "@/lib/driver-payouts"
-import { shareCsv } from "@/lib/share-file"
+import { useDriverProfile } from "@/lib/driver-profile"
+import { shareCsv, sharePdf } from "@/lib/share-file"
 
 /** Hours, distance and ads are samples until screens report; pay is real. The same figures as driver-web's Reports. */
 function ReportsScreen() {
   const ui = useUi()
   const payouts = useDriverPayouts()
+  const { profile } = useDriverProfile()
   const [key, setKey] = useState<PeriodKey>("this_week")
   const periods = reportPeriods(nairobiDay(new Date()))
   const period = periods.find((p) => p.key === key)!
@@ -40,16 +42,41 @@ function ReportsScreen() {
   const monthPayout = period.month ? payouts.data?.items.find((p) => p.periodMonth === period.month) : undefined
   const look = monthPayout ? payoutLook(monthPayout) : null
 
+  const paid = payouts.data ? paidBetween(payouts.data.items, period.from, period.to) : null
+
   const share = useMutation({
-    mutationFn: () => shareCsv(driverReportCsv(days), exportFileName(`driver-report-${period.from}`, null, "csv")),
+    mutationFn: (kind: "pdf" | "csv") => {
+      const filename = exportFileName(`driver-report-${period.from}`, null, kind)
+      if (kind === "csv") return shareCsv(driverReportCsv(days), filename)
+      return sharePdf(driverReportHtml({ driver: profile?.full_name ?? "", period, days, totals, paidKes: paid! }), filename)
+    },
   })
+  const sharing = share.isPending ? share.variables : null
 
   return (
     <Screen
       refreshing={payouts.isRefetching}
       onRefresh={() => void payouts.refetch()}
       footer={
-        <Button icon="share" label="Share as a spreadsheet" loading={share.isPending} onPress={() => share.mutate()} style={{ flex: 1 }} />
+        <>
+          <Button
+            kind="secondary"
+            label="Spreadsheet"
+            loading={sharing === "csv"}
+            disabled={share.isPending}
+            onPress={() => share.mutate("csv")}
+            style={{ flex: 1 }}
+          />
+          {/* Waits for pay, so a PDF never says nothing was paid when it just hasn't loaded. */}
+          <Button
+            icon="share"
+            label="Share PDF"
+            loading={sharing === "pdf"}
+            disabled={share.isPending || paid === null}
+            onPress={() => share.mutate("pdf")}
+            style={{ flex: 1 }}
+          />
+        </>
       }
     >
       <ChipRow items={periods.map((p) => ({ value: p.key, label: p.label }))} value={key} onChange={setKey} />
@@ -62,11 +89,11 @@ function ReportsScreen() {
         <Text style={type.card} accessibilityRole="header">
           Pay
         </Text>
-        {payouts.data ? (
+        {paid !== null ? (
           <>
             <View style={{ gap: 2 }}>
               <Text style={{ ...type.meta, color: ui.muted }}>Paid to you in this period</Text>
-              <Text style={type.heading}>{formatKes(paidBetween(payouts.data.items, period.from, period.to))}</Text>
+              <Text style={type.heading}>{formatKes(paid)}</Text>
             </View>
             {!period.month ? (
               <Text style={{ ...type.meta, color: ui.muted }}>Admobi pays monthly, so a week usually has no payout of its own.</Text>
