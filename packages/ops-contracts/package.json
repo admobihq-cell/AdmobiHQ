@@ -36,6 +36,7 @@
     "./report-format": "./src/report-format.ts",
     "./report-takeaways": "./src/report-takeaways.ts",
     "./wallet": "./src/wallet.ts",
+    "./legal": "./src/legal.ts",
     "./pricing": "./src/pricing.ts",
     "./integration-costs": "./src/integration-costs.ts"
   }

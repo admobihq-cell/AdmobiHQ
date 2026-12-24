@@ -8,7 +8,7 @@ How Admobi meets the Data Protection Act (DPA) 2019 in code, and the paperwork t
 
 | Reader | What it uses |
 |---|---|
-| Public policy — `apps/web/app/(marketing)/privacy/page.tsx` | `DATA_CATEGORIES`, `DATA_PROCESSORS`, `DATA_RIGHTS`, `ODPC`, `PRIVACY_POLICY_UPDATED` |
+| Published policy — `packages/ops-contracts/src/legal.ts`, shown at the website's `/privacy` and in the advertiser app's `/legal/privacy` | `DATA_CATEGORIES`, `DATA_PROCESSORS`, `DATA_RIGHTS`, `ODPC`, `PRIVACY_POLICY_UPDATED` |
 | Export PDF "How we process your data" section — `apps/api/lib/privacy/data-export.ts` `processingSection()` | the same constants, filtered to advertiser or driver |
 | Retention cron — `apps/api/lib/privacy/purge.ts` | `RETENTION` |
 
@@ -16,7 +16,7 @@ How Admobi meets the Data Protection Act (DPA) 2019 in code, and the paperwork t
 
 ## Right of access — personal data export
 
-Settings → **Your data** (`/settings/data`) in customer-web and driver-web. The user toggles sections and downloads one PDF, in the invoice letterhead (`BrandHeader`/`BrandPage`), with each section under a numbered black header bar.
+Settings → **Your data** (`/settings/data`) in customer-web, driver-web and the advertiser app. The user toggles sections and downloads one PDF, in the invoice letterhead (`BrandHeader`/`BrandPage`), with each section under a numbered black header bar.
 
 | Route | Auth | Sections |
 |---|---|---|

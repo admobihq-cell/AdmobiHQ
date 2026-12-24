@@ -94,6 +94,8 @@ export function useCustomerInbox() {
     items,
     unreadCount: items.filter((item) => !item.read).length,
     loading: announcements.loading || (CAMPAIGN_FEED_ENABLED && campaignsQuery.isPending),
+    /** Either feed didn't load, so an empty or short list isn't the whole story. */
+    failed: announcements.failed || campaignsQuery.isError,
     refetch,
     markRead,
     markAllRead,

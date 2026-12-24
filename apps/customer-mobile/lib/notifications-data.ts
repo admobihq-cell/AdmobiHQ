@@ -1,9 +1,6 @@
 import type { CustomerNotificationDto } from "@workspace/ops-contracts"
 
-import { Gift, Megaphone, Receipt, Send, Warning, type AppIcon } from "@/components/icons"
-
 export type NotificationCategory = "campaign" | "billing" | "announcement" | "promo" | "system"
-export type NotificationGroup = "today" | "earlier"
 
 /** Which feed a row came from. The inbox merges two tables with different
  * lifetimes, and marking a row read has to go back to the right one. */
@@ -24,34 +21,15 @@ export type NotificationItem = {
   /** ISO timestamp — formatted at render so relative labels stay current. */
   createdAt: string
   read: boolean
-  group: NotificationGroup
 }
 
-export const NOTIFICATION_CATEGORY_ICONS: Record<NotificationCategory, AppIcon> = {
-  campaign: Megaphone,
-  billing: Receipt,
-  announcement: Send,
-  promo: Gift,
-  system: Warning,
-}
-
-export const NOTIFICATION_CATEGORY_LABELS: Record<NotificationCategory, string> = {
-  campaign: "Campaigns",
-  billing: "Billing",
-  announcement: "Announcements",
-  promo: "Offers",
-  system: "System",
-}
-
-export const NOTIFICATION_CATEGORY_ORDER: NotificationCategory[] = [
+const NOTIFICATION_CATEGORY_ORDER: NotificationCategory[] = [
   "campaign",
   "billing",
   "announcement",
   "promo",
   "system",
 ]
-
-export const NOTIFICATION_CATEGORIES = NOTIFICATION_CATEGORY_ORDER
 
 export type AnnouncementDeliveryDto = {
   id: number
@@ -114,7 +92,6 @@ export function announcementDeliveryToNotificationItem(dto: AnnouncementDelivery
     href: null,
     createdAt: dto.created_at,
     read: Boolean(dto.read_at),
-    group: dayDiff(dto.created_at) <= 0 ? "today" : "earlier",
   }
 }
 
@@ -135,7 +112,6 @@ export function customerNotificationToNotificationItem(
     href: dto.href,
     createdAt: dto.created_at,
     read: Boolean(dto.read_at),
-    group: dayDiff(dto.created_at) <= 0 ? "today" : "earlier",
   }
 }
 

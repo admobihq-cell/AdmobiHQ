@@ -7,6 +7,7 @@ import { announcementDeliveryToNotificationItem, type NotificationItem } from "@
 type LiveAnnouncements = {
   items: NotificationItem[]
   loading: boolean
+  failed: boolean
   refetch: () => Promise<void>
 }
 
@@ -26,6 +27,7 @@ export function useLiveAnnouncements(): LiveAnnouncements {
   return {
     items: query.data ?? [],
     loading: query.isLoading,
+    failed: query.isError,
     refetch: async () => {
       await query.refetch()
     },

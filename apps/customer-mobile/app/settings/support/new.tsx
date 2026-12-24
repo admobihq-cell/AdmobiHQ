@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { useAuth, useUser } from "@clerk/clerk-expo"
-import { Stack, useRouter } from "expo-router"
+import { Stack, useLocalSearchParams, useRouter } from "expo-router"
 import { ActivityIndicator, Pressable, ScrollView, View } from "react-native"
 import { Text, TextInput } from "@workspace/mobile-ui"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -26,8 +26,10 @@ export default function NewSupportRequestScreen() {
   const signedIn = session.status === "authenticated" && Boolean(clerkEmail)
   const contactName = signedIn ? fullName || clerkEmail!.split("@")[0]! : name.trim()
   const contactEmail = signedIn ? clerkEmail! : email.trim()
-  const [category, setCategory] = useState("general")
-  const [subject, setSubject] = useState("")
+  // "Your data" opens this form with the topic already picked.
+  const preset = useLocalSearchParams<{ category?: string; subject?: string }>()
+  const [category, setCategory] = useState(preset.category ?? "general")
+  const [subject, setSubject] = useState(preset.subject ?? "")
   const [message, setMessage] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)

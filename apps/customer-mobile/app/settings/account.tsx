@@ -1,653 +1,322 @@
 import { useAuth, useUser } from "@clerk/clerk-expo"
-import { Stack, useRouter } from "expo-router"
-import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Alert, Pressable, ScrollView, View } from "react-native"
-import { Text, TextInput } from "@workspace/mobile-ui"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { useRouter } from "expo-router"
+import { useState } from "react"
+import { Alert, View } from "react-native"
+import { Button, Card, CardHeader, Divided, LoadError, Pill, Row, Screen, Sheet, Text, type, useUi } from "@workspace/mobile-ui"
 
-import {
-  Call,
-  CheckmarkCircle,
-  Laptop,
-  LogOut,
-  LogoGoogle,
-  Mail,
-  Pencil,
-  People,
-  Person,
-  Phone,
-  Shield,
-} from "@/components/icons"
-import { SettingsRow } from "@/components/settings/settings-row"
+import { SkeletonListRows } from "@/components/app/skeleton"
+import { IdentityCheckCancelled, useIdentityCheck } from "@/components/settings/identity-check"
+import { TypeDeleteSheet } from "@/components/settings/type-delete-sheet"
 import { UserAvatar } from "@/components/settings/user-avatar"
-import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import { Field } from "@/components/ui/field"
+import { clerkErrorMessage } from "@/lib/auth/clerk-error"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
+import { authedFetch } from "@/lib/campaigns-client"
 import { deleteOrganization, getOrgDeletionStatus, leaveOrganization } from "@/lib/org-client"
-import { radius, spacing, typography, useThemedStyles } from "@/lib/theme"
+import { formatRelativeTime } from "@/lib/notifications-data"
 import { useOrg } from "@/lib/use-org"
 
-function formatMemberSince(date: Date | null | undefined): string | null {
-  if (!date) return null
-  return new Intl.DateTimeFormat("en", { month: "long", year: "numeric" }).format(date)
+type SessionActivity = { browserName?: string; deviceType?: string; isMobile?: boolean; city?: string; country?: string }
+
+function deviceName(activity: SessionActivity | undefined): string {
+  if (activity?.browserName) return `${activity.browserName} · ${activity.isMobile ? "Mobile" : "Desktop"}`
+  if (activity?.isMobile) return "Mobile app"
+  return activity?.deviceType || "Unknown device"
 }
 
-function formatRelativeTime(date: Date): string {
-  const diffMin = Math.round((Date.now() - date.getTime()) / 60000)
-  if (diffMin < 1) return "Active now"
-  if (diffMin < 60) return `Active ${diffMin}m ago`
-  const diffHr = Math.round(diffMin / 60)
-  if (diffHr < 24) return `Active ${diffHr}h ago`
-  const diffDay = Math.round(diffHr / 24)
-  return `Active ${diffDay}d ago`
-}
+const count = (n: number | undefined, noun: string) => (n ? `${n} ${noun}${n === 1 ? "" : "s"}` : null)
 
-type SessionActivity = {
-  browserName?: string
-  deviceType?: string
-  isMobile?: boolean
-  city?: string
-  country?: string
-}
-
-function sessionDeviceLabel(activity: SessionActivity | undefined): string {
-  if (!activity) return "Unknown device"
-  if (activity.browserName) {
-    return `${activity.browserName} · ${activity.isMobile ? "Mobile" : "Desktop"}`
-  }
-  if (activity.isMobile) return "Mobile app"
-  return activity.deviceType || "Unknown device"
-}
-
-function sessionLocation(activity: SessionActivity | undefined): string | null {
-  if (!activity) return null
-  return [activity.city, activity.country].filter(Boolean).join(", ") || null
-}
-
-type SessionRow = {
-  id: string
-  isCurrent: boolean
-  label: string
-  location: string | null
-  lastActiveAt: Date
-  isMobile: boolean
-  revoke: () => Promise<unknown>
-}
-
-export default function AccountSettingsScreen() {
-  const insets = useSafeAreaInsets()
+export default function ProfileScreen() {
+  const ui = useUi()
+  const router = useRouter()
+  const queryClient = useQueryClient()
+  const getToken = useTokenGetter()
   const { user } = useUser()
   const { sessionId, signOut } = useAuth()
+  const org = useOrg().data
+  const { confirm, sheet } = useIdentityCheck()
 
   const [editing, setEditing] = useState(false)
-  const [firstName, setFirstName] = useState(user?.firstName ?? "")
-  const [lastName, setLastName] = useState(user?.lastName ?? "")
-  const [saving, setSaving] = useState(false)
-  const [signOutVisible, setSignOutVisible] = useState(false)
-  const [leaveOrgVisible, setLeaveOrgVisible] = useState(false)
-  const [deleteOrgVisible, setDeleteOrgVisible] = useState(false)
+  const [firstName, setFirstName] = useState("")
+  const [lastName, setLastName] = useState("")
+  const [deleting, setDeleting] = useState<"account" | "organization" | null>(null)
 
-  const queryClient = useQueryClient()
-  const router = useRouter()
-  const getToken = useTokenGetter()
-  const orgQuery = useOrg()
-
-  const deletionStatusQuery = useQuery({
+  const deletion = useQuery({
     queryKey: ["customer-org-deletion-status"],
     queryFn: () => getOrgDeletionStatus(getToken),
     retry: false,
   })
-  const isSoleOwner = deletionStatusQuery.data?.isSoleOwner === true
-  const detachedByOrgDelete = [
-    deletionStatusQuery.data?.campaignCount
-      ? `${deletionStatusQuery.data.campaignCount} campaign${deletionStatusQuery.data.campaignCount === 1 ? "" : "s"}`
-      : null,
-    deletionStatusQuery.data?.supportCaseCount
-      ? `${deletionStatusQuery.data.supportCaseCount} support case${deletionStatusQuery.data.supportCaseCount === 1 ? "" : "s"}`
-      : null,
-  ]
-    .filter(Boolean)
-    .join(" and ")
+  const sessions = useQuery({
+    queryKey: ["customer-sessions", user?.id],
+    queryFn: async () => {
+      const list = await user!.getSessions()
+      return list.map((s) => ({
+        id: s.id,
+        device: deviceName(s.latestActivity),
+        mobile: Boolean(s.latestActivity?.isMobile),
+        place: [s.latestActivity?.city, s.latestActivity?.country].filter(Boolean).join(", "),
+        lastActive: s.lastActiveAt.toISOString(),
+        revoke: () => s.revoke(),
+      }))
+    },
+    enabled: Boolean(user),
+    // Holds functions, so it can't come back from the saved copy.
+    gcTime: 0,
+  })
 
-  async function refreshOrgQueries() {
-    await queryClient.invalidateQueries({ queryKey: ["customer-org"] })
-    await queryClient.invalidateQueries({ queryKey: ["customer-org-members"] })
-    await queryClient.invalidateQueries({ queryKey: ["customer-org-deletion-status"] })
+  const saveName = useMutation({
+    mutationFn: () => user!.update({ firstName: firstName.trim(), lastName: lastName.trim() }),
+    onSuccess: () => setEditing(false),
+  })
+  const revoke = useMutation({
+    mutationFn: (row: { revoke: () => Promise<unknown> }) => row.revoke(),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["customer-sessions", user?.id] }),
+    onError: () => Alert.alert("Couldn't sign out that device", "Check your connection and try again."),
+  })
+
+  const orgChanged = async () => {
+    await Promise.all(
+      ["customer-org", "customer-org-members", "customer-org-deletion-status"].map((key) =>
+        queryClient.invalidateQueries({ queryKey: [key] }),
+      ),
+    )
   }
-
-  const leaveOrgMutation = useMutation({
+  const leave = useMutation({
     mutationFn: () => leaveOrganization(getToken),
     onSuccess: async () => {
-      setLeaveOrgVisible(false)
-      await refreshOrgQueries()
+      await orgChanged()
       router.replace("/(tabs)")
     },
     onError: (err: Error) => Alert.alert("Couldn't leave", err.message),
   })
-
-  const deleteOrgMutation = useMutation({
-    mutationFn: () => deleteOrganization(getToken),
+  const onDeleteError = (err: Error) => {
+    if (!(err instanceof IdentityCheckCancelled)) Alert.alert("Couldn't delete", err.message)
+  }
+  const deleteOrg = useMutation({
+    mutationFn: async () => deleteOrganization(await confirm()),
     onSuccess: async () => {
-      setDeleteOrgVisible(false)
-      await refreshOrgQueries()
-      router.replace("/(tabs)")
+      await orgChanged()
+      Alert.alert("Organization deleted", "You can now delete your own account too, if you want to.")
     },
-    onError: (err: Error) => Alert.alert("Couldn't delete", err.message),
+    onError: onDeleteError,
+  })
+  // Through the API, not user.delete(): the server checks you aren't the only owner and removes our
+  // own records before the sign-in goes.
+  const deleteAccount = useMutation({
+    mutationFn: async () => {
+      await authedFetch(await confirm(), "/v1/customer/privacy/account", { method: "DELETE" })
+    },
+    // The sign-in no longer exists, so ending the session can fail; it's gone either way.
+    onSuccess: () => signOut().catch(() => {}),
+    onError: onDeleteError,
   })
 
   const email = user?.primaryEmailAddress?.emailAddress
-  const emailVerified = user?.primaryEmailAddress?.verification?.status === "verified"
+  const verified = user?.primaryEmailAddress?.verification?.status === "verified"
   const phone = user?.primaryPhoneNumber?.phoneNumber
-  const fullName = [user?.firstName, user?.lastName].filter(Boolean).join(" ")
-  const googleAccount = user?.externalAccounts?.find((a) => a.provider === "google")
-  const memberSince = formatMemberSince(user?.createdAt)
+  const google = user?.externalAccounts?.find((a) => a.provider === "google")
+  const name = [user?.firstName, user?.lastName].filter(Boolean).join(" ")
+  const members = org?.memberCount ?? 1
+  const status = deletion.data
+  const soleOwner = status?.isSoleOwner === true
+  const left = [count(status?.campaignCount, "campaign"), count(status?.supportCaseCount, "support request")]
+    .filter(Boolean)
+    .join(" and ")
 
-  const sessionsQuery = useQuery({
-    queryKey: ["customer-sessions", user?.id],
-    queryFn: async (): Promise<SessionRow[]> => {
-      const list = await user!.getSessions()
-      return list.map((session) => ({
-        id: session.id,
-        isCurrent: session.id === sessionId,
-        label: sessionDeviceLabel(session.latestActivity),
-        location: sessionLocation(session.latestActivity),
-        lastActiveAt: session.lastActiveAt,
-        isMobile: Boolean(session.latestActivity?.isMobile),
-        revoke: () => session.revoke(),
-      }))
-    },
-    enabled: Boolean(user),
-  })
-  const sessions = sessionsQuery.isError ? [] : (sessionsQuery.data ?? null)
-
-  const revokeMutation = useMutation({
-    mutationFn: (row: SessionRow) => row.revoke(),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["customer-sessions", user?.id] })
-    },
-    onError: () => {
-      Alert.alert("Couldn't sign out that device", "Check your connection and try again.")
-    },
-  })
-  const revokingId = revokeMutation.isPending ? (revokeMutation.variables?.id ?? null) : null
-
-  const styles = useThemedStyles((c) => ({
-    scroll: { flex: 1, backgroundColor: c.bg },
-    content: { padding: spacing.lg, gap: spacing.lg },
-    hero: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      gap: spacing.md,
-      padding: spacing.lg,
-      borderRadius: 16,
-      backgroundColor: c.primary,
-    },
-    heroCopy: { flex: 1, gap: 4, minWidth: 0 },
-    heroTitle: { fontSize: 18, fontWeight: "700" as const, color: c.primaryForeground },
-    heroSubtitle: {
-      ...typography.caption,
-      color: "rgba(250, 249, 247, 0.85)",
-      lineHeight: 18,
-    },
-    heroMeta: {
-      ...typography.caption,
-      color: "rgba(250, 249, 247, 0.7)",
-      lineHeight: 16,
-    },
-    section: { gap: spacing.sm },
-    sectionHeader: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      justifyContent: "space-between" as const,
-      marginLeft: spacing.xs,
-      marginRight: spacing.xs,
-    },
-    sectionLabel: {
-      ...typography.caption,
-      color: c.mutedForeground,
-      textTransform: "uppercase" as const,
-      letterSpacing: 0.8,
-      fontWeight: "700" as const,
-    },
-    editToggle: { flexDirection: "row" as const, alignItems: "center" as const, gap: 4 },
-    editToggleLabel: { ...typography.label, color: c.primary, fontWeight: "700" as const },
-    group: {
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surface,
-      overflow: "hidden" as const,
-    },
-    divider: { height: 1, backgroundColor: c.border, marginLeft: 60 },
-    row: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      gap: spacing.md,
-      paddingVertical: spacing.md,
-      paddingHorizontal: spacing.md,
-    },
-    iconWrap: {
-      width: 36,
-      height: 36,
-      borderRadius: 10,
-      backgroundColor: c.secondary,
-      alignItems: "center" as const,
-      justifyContent: "center" as const,
-    },
-    copy: { flex: 1, gap: 2, minWidth: 0 },
-    label: { ...typography.section, color: c.text },
-    value: { ...typography.body, color: c.mutedForeground },
-    valueRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6 },
-    verified: { color: c.success },
-    currentTag: {
-      ...typography.caption,
-      color: c.primary,
-      fontWeight: "700" as const,
-      textTransform: "uppercase" as const,
-      letterSpacing: 0.4,
-    },
-    signOutSmall: { ...typography.label, color: c.destructive, fontWeight: "700" as const },
-    skeleton: {
-      height: 52,
-      borderRadius: 10,
-      backgroundColor: c.muted,
-      marginHorizontal: spacing.md,
-      marginVertical: spacing.xs,
-    },
-    input: {
-      ...typography.body,
-      color: c.text,
-      flex: 1,
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: radius.md,
-      paddingHorizontal: spacing.md,
-      paddingVertical: 10,
-      backgroundColor: c.bg,
-    },
-    editActions: { flexDirection: "row" as const, gap: spacing.sm, padding: spacing.md },
-    saveButton: {
-      flex: 1,
-      alignItems: "center" as const,
-      borderRadius: radius.md,
-      paddingVertical: 12,
-      backgroundColor: c.primary,
-    },
-    saveButtonDisabled: { opacity: 0.6 },
-    saveLabel: { ...typography.body, fontWeight: "700" as const, color: c.primaryForeground },
-    cancelButton: {
-      flex: 1,
-      alignItems: "center" as const,
-      borderRadius: radius.md,
-      paddingVertical: 12,
-      borderWidth: 1,
-      borderColor: c.border,
-    },
-    cancelLabel: { ...typography.body, fontWeight: "700" as const, color: c.text },
-    anonCard: {
-      padding: spacing.lg,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surface,
-      gap: spacing.xs,
-    },
-    anonTitle: { ...typography.headline, color: c.text },
-    anonBody: { ...typography.body, color: c.mutedForeground },
-  }))
-
-  async function handleSave() {
-    if (!user) return
-    setSaving(true)
-    try {
-      await user.update({ firstName: firstName.trim(), lastName: lastName.trim() })
-      setEditing(false)
-    } catch {
-      Alert.alert("Couldn't save changes", "Check your connection and try again.")
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  function handleRevoke(row: SessionRow) {
-    revokeMutation.mutate(row)
-  }
-
-  function startEditing() {
-    setFirstName(user?.firstName ?? "")
-    setLastName(user?.lastName ?? "")
-    setEditing(true)
-  }
-
-  if (!user) {
-    return (
-      <>
-        <Stack.Screen options={{ title: "Profile & sign-in" }} />
-        <ScrollView
-          style={styles.scroll}
-          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xl }]}
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={styles.anonCard}>
-            <Text style={styles.anonTitle}>Browsing anonymously</Text>
-            <Text style={styles.anonBody}>
-              You&apos;re using this device without an account — no sign-in required yet.
-            </Text>
-          </View>
-        </ScrollView>
-      </>
+  const confirmLeave = () =>
+    Alert.alert(
+      `Leave ${org?.name || "this organization"}?`,
+      "You'll lose access to its campaigns, reports and activity straight away. An admin can invite you again later.",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Leave", style: "destructive", onPress: () => leave.mutate() },
+      ],
     )
-  }
 
   return (
     <>
-      <Stack.Screen options={{ title: "Profile & sign-in" }} />
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xl }]}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.hero}>
-          <UserAvatar imageUrl={user.imageUrl} name={fullName || email} size={56} onPrimary />
-          <View style={styles.heroCopy}>
-            <Text style={styles.heroTitle} numberOfLines={1}>
-              {fullName || "Add your name"}
-            </Text>
-            <Text style={styles.heroSubtitle} numberOfLines={1}>
-              {email ?? "Signed in"}
-            </Text>
-            {memberSince ? (
-              <Text style={styles.heroMeta}>Member since {memberSince}</Text>
-            ) : null}
+      <Screen>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 4 }}>
+          <UserAvatar imageUrl={user?.imageUrl} name={name || email} size={56} solid />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={type.section}>{name || "Add your name"}</Text>
+            <Text style={{ ...type.meta, color: ui.muted }}>{email ?? "Signed in"}</Text>
           </View>
+          <Button
+            kind="secondary"
+            size="medium"
+            label="Edit"
+            disabled={!user}
+            onPress={() => {
+              setFirstName(user?.firstName ?? "")
+              setLastName(user?.lastName ?? "")
+              saveName.reset()
+              setEditing(true)
+            }}
+          />
         </View>
 
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionLabel}>Personal info</Text>
-            {!editing ? (
-              <Pressable style={styles.editToggle} onPress={startEditing} accessibilityRole="button">
-                <Pencil color={styles.editToggleLabel.color} size={14} />
-                <Text style={styles.editToggleLabel}>Edit</Text>
-              </Pressable>
-            ) : null}
-          </View>
+        <Card flush>
+          <CardHeader title="How you sign in" />
+          <Divided inset={66}>
+            <Row
+              icon="mail"
+              title="Emailed code"
+              detail={email}
+              trailing={verified ? <Pill tone="good" label="Verified" /> : undefined}
+            />
+            <Row icon="globe" title="Google" detail={google ? (google.emailAddress ?? "Connected") : "Not connected"} />
+            {phone ? <Row icon="phone" title="Phone" detail={phone} /> : null}
+          </Divided>
+        </Card>
 
-          <View style={styles.group}>
-            {editing ? (
-              <>
-                <View style={styles.row}>
-                  <View style={styles.iconWrap}>
-                    <Person color={styles.label.color} size={20} />
-                  </View>
-                  <TextInput
-                    style={styles.input}
-                    value={firstName}
-                    onChangeText={setFirstName}
-                    placeholder="First name"
-                    autoCapitalize="words"
-                    editable={!saving}
-                  />
-                </View>
-                <View style={styles.divider} />
-                <View style={styles.row}>
-                  <View style={styles.iconWrap} />
-                  <TextInput
-                    style={styles.input}
-                    value={lastName}
-                    onChangeText={setLastName}
-                    placeholder="Last name"
-                    autoCapitalize="words"
-                    editable={!saving}
-                  />
-                </View>
-                <View style={styles.divider} />
-                <View style={styles.editActions}>
-                  <Pressable
-                    style={styles.cancelButton}
-                    onPress={() => setEditing(false)}
-                    disabled={saving}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.cancelLabel}>Cancel</Text>
-                  </Pressable>
-                  <Pressable
-                    style={[styles.saveButton, saving && styles.saveButtonDisabled]}
-                    onPress={() => void handleSave()}
-                    disabled={saving}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.saveLabel}>{saving ? "Saving…" : "Save"}</Text>
-                  </Pressable>
-                </View>
-              </>
-            ) : (
-              <>
-                <View style={styles.row}>
-                  <View style={styles.iconWrap}>
-                    <Person color={styles.label.color} size={20} />
-                  </View>
-                  <View style={styles.copy}>
-                    <Text style={styles.label}>Name</Text>
-                    <Text style={styles.value}>{fullName || "Not set"}</Text>
-                  </View>
-                </View>
-                <View style={styles.divider} />
-                <View style={styles.row}>
-                  <View style={styles.iconWrap}>
-                    <Mail color={styles.label.color} size={20} />
-                  </View>
-                  <View style={styles.copy}>
-                    <Text style={styles.label}>Email</Text>
-                    <View style={styles.valueRow}>
-                      <Text style={styles.value} numberOfLines={1}>
-                        {email ?? "Not set"}
-                      </Text>
-                      {emailVerified ? <CheckmarkCircle color={styles.verified.color} size={14} /> : null}
-                    </View>
-                  </View>
-                </View>
-                {phone ? (
-                  <>
-                    <View style={styles.divider} />
-                    <View style={styles.row}>
-                      <View style={styles.iconWrap}>
-                        <Call color={styles.label.color} size={20} />
-                      </View>
-                      <View style={styles.copy}>
-                        <Text style={styles.label}>Phone</Text>
-                        <Text style={styles.value}>{phone}</Text>
-                      </View>
-                    </View>
-                  </>
-                ) : null}
-              </>
-            )}
-          </View>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Sign-in methods</Text>
-          <View style={styles.group}>
-            <View style={styles.row}>
-              <View style={styles.iconWrap}>
-                <Mail color={styles.label.color} size={20} />
-              </View>
-              <View style={styles.copy}>
-                <Text style={styles.label}>Email code</Text>
-                <Text style={styles.value} numberOfLines={1}>
-                  {email}
-                  {emailVerified ? " · Verified" : ""}
-                </Text>
-              </View>
-            </View>
-            <View style={styles.divider} />
-            <View style={styles.row}>
-              <View style={styles.iconWrap}>
-                <LogoGoogle color={styles.label.color} size={18} />
-              </View>
-              <View style={styles.copy}>
-                <Text style={styles.label}>Google</Text>
-                <Text style={styles.value} numberOfLines={1}>
-                  {googleAccount
-                    ? `Connected · ${googleAccount.emailAddress ?? email ?? ""}`
-                    : "Not connected"}
-                </Text>
-              </View>
-            </View>
-            <View style={styles.divider} />
-            <View style={styles.row}>
-              <View style={styles.iconWrap}>
-                <Shield color={styles.label.color} size={18} />
-              </View>
-              <View style={styles.copy}>
-                <Text style={styles.label}>Two-factor authentication</Text>
-                <Text style={styles.value}>
-                  {user.twoFactorEnabled ? "On" : "Off"} — passwordless sign-in has no password to
-                  pair it with yet.
-                </Text>
-              </View>
-            </View>
-          </View>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Active sessions</Text>
-          <View style={styles.group}>
-            {sessions === null ? (
-              <>
-                <View style={styles.skeleton} />
-                <View style={styles.skeleton} />
-              </>
-            ) : (
-              sessions.map((session, index) => {
-                const Icon = session.isMobile ? Phone : Laptop
-                return (
-                  <View key={session.id}>
-                    {index > 0 ? <View style={styles.divider} /> : null}
-                    <View style={styles.row}>
-                      <View style={styles.iconWrap}>
-                        <Icon color={styles.label.color} size={18} />
-                      </View>
-                      <View style={styles.copy}>
-                        <View style={styles.valueRow}>
-                          <Text style={styles.label} numberOfLines={1}>
-                            {session.label}
-                          </Text>
-                          {session.isCurrent ? (
-                            <Text style={styles.currentTag}>This device</Text>
-                          ) : null}
-                        </View>
-                        <Text style={styles.value} numberOfLines={1}>
-                          {[session.location, formatRelativeTime(session.lastActiveAt)]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </Text>
-                      </View>
-                      {!session.isCurrent ? (
-                        <Pressable
-                          onPress={() => handleRevoke(session)}
-                          disabled={revokingId === session.id}
-                          hitSlop={8}
-                        >
-                          <Text style={styles.signOutSmall}>
-                            {revokingId === session.id ? "…" : "Sign out"}
-                          </Text>
-                        </Pressable>
-                      ) : null}
-                    </View>
-                  </View>
-                )
-              })
-            )}
-          </View>
-        </View>
-
-        {orgQuery.data ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionLabel}>Organization</Text>
-            <View style={styles.group}>
-              {isSoleOwner ? (
-                <SettingsRow
-                  icon={People}
-                  label="Delete organization"
-                  description={
-                    detachedByOrgDelete
-                      ? `You're the only admin. This detaches ${detachedByOrgDelete} permanently.`
-                      : "You're the only admin — transfer admin in Team settings, or delete the organization."
+        <Card flush>
+          <CardHeader title="Where you're signed in" />
+          {sessions.isError ? (
+            <LoadError message="We couldn't check your devices." onRetry={() => void sessions.refetch()} />
+          ) : !sessions.data ? (
+            <SkeletonListRows count={2} />
+          ) : (
+            <Divided inset={66}>
+              {sessions.data.map((s) => (
+                <Row
+                  key={s.id}
+                  icon={s.mobile ? "smartphone" : "monitor"}
+                  title={s.device}
+                  detail={[s.place, `active ${formatRelativeTime(s.lastActive).toLowerCase()}`].filter(Boolean).join(" · ")}
+                  trailing={
+                    s.id === sessionId ? (
+                      <Pill label="This phone" />
+                    ) : (
+                      <Button
+                        kind="secondary"
+                        size="medium"
+                        label="Sign out"
+                        loading={revoke.isPending && revoke.variables === s}
+                        onPress={() => revoke.mutate(s)}
+                      />
+                    )
                   }
-                  onPress={() => setDeleteOrgVisible(true)}
-                  destructive
-                  showChevron={false}
                 />
-              ) : (
-                <SettingsRow
-                  icon={People}
-                  label={`Leave ${orgQuery.data.name || "organization"}`}
-                  description="You'll lose access to its campaigns and activity immediately"
-                  onPress={() => setLeaveOrgVisible(true)}
-                  destructive
-                  showChevron={false}
-                />
-              )}
-            </View>
-          </View>
+              ))}
+            </Divided>
+          )}
+        </Card>
+
+        {org && !soleOwner ? (
+          <Card>
+            <Text style={type.card}>{org.name || "Your organization"}</Text>
+            <Text style={{ ...type.body, color: ui.muted }}>
+              {org.isOwner
+                ? "You own this organization. Make someone else the owner before you leave."
+                : "Leaving ends your access to its campaigns, reports and activity straight away."}
+            </Text>
+            {org.isOwner ? (
+              <Button kind="secondary" size="medium" label="Change the owner" onPress={() => router.push("/settings/team")} />
+            ) : (
+              <Button kind="secondary" size="medium" label="Leave organization" loading={leave.isPending} onPress={confirmLeave} />
+            )}
+          </Card>
         ) : null}
 
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Account</Text>
-          <View style={styles.group}>
-            <SettingsRow
-              icon={LogOut}
-              label="Sign out"
-              description="End your session on this device"
-              onPress={() => setSignOutVisible(true)}
-              destructive
-              showChevron={false}
+        {soleOwner ? (
+          <Card>
+            <Text style={type.card}>Delete organization</Text>
+            <Text style={{ ...type.body, color: ui.muted }}>
+              {status?.orgDeletionBlockedReason ??
+                `Removes ${members === 1 ? "your" : `all ${members} members'`} access, pending invitations and billing details. This can't be undone.`}
+            </Text>
+            <Button
+              kind="secondary"
+              size="medium"
+              label="Delete organization"
+              disabled={Boolean(status?.orgDeletionBlockedReason)}
+              loading={deleteOrg.isPending}
+              onPress={() => setDeleting("organization")}
             />
-          </View>
-        </View>
-      </ScrollView>
+          </Card>
+        ) : null}
 
-      <ConfirmDialog
-        visible={leaveOrgVisible}
-        title={`Leave ${orgQuery.data?.name || "this organization"}?`}
-        message="You'll lose access to its campaigns, reports, and activity immediately. An admin can re-invite you later."
-        confirmLabel={leaveOrgMutation.isPending ? "Leaving…" : "Leave"}
-        cancelLabel="Cancel"
-        destructive
-        onConfirm={() => leaveOrgMutation.mutate()}
-        onCancel={() => setLeaveOrgVisible(false)}
-      />
+        <Card>
+          <Text style={type.card}>Delete your account</Text>
+          <Text style={{ ...type.body, color: ui.muted }}>
+            {soleOwner
+              ? "You're the only owner. Delete the organization or make someone else the owner first."
+              : "Removes your sign-in and profile for good. Campaigns already booked stay on record for billing and reporting."}
+          </Text>
+          {soleOwner ? (
+            <Button kind="secondary" size="medium" label="Change the owner" onPress={() => router.push("/settings/team")} />
+          ) : (
+            <Button
+              kind="danger"
+              size="medium"
+              label="Delete account"
+              disabled={!status || !status.canDeleteAccount}
+              loading={deleteAccount.isPending}
+              onPress={() => setDeleting("account")}
+            />
+          )}
+          {deletion.isError ? (
+            <LoadError message="We couldn't check whether your account can be deleted." onRetry={() => void deletion.refetch()} />
+          ) : null}
+        </Card>
+      </Screen>
 
-      <ConfirmDialog
-        visible={deleteOrgVisible}
-        title="Delete this organization?"
-        message={
-          detachedByOrgDelete
-            ? `Removes the team and memberships. ${detachedByOrgDelete} stay on our ops record but become permanently unreachable from any Admobi account.`
-            : "Removes the team and memberships. This can't be undone."
+      <Sheet
+        visible={editing}
+        onClose={() => setEditing(false)}
+        title="Your name"
+        footer={
+          <Button
+            label="Save"
+            loading={saveName.isPending}
+            disabled={!firstName.trim() || !lastName.trim()}
+            onPress={() => saveName.mutate()}
+          />
         }
-        confirmLabel={deleteOrgMutation.isPending ? "Deleting…" : "Delete"}
-        cancelLabel="Cancel"
-        destructive
-        onConfirm={() => deleteOrgMutation.mutate()}
-        onCancel={() => setDeleteOrgVisible(false)}
-      />
+      >
+        <Field label="First name" value={firstName} onChangeText={setFirstName} autoComplete="given-name" />
+        <Field
+          label="Last name"
+          value={lastName}
+          onChangeText={setLastName}
+          autoComplete="family-name"
+          problem={saveName.error ? clerkErrorMessage(saveName.error, "We couldn't save that. Check your connection and try again.") : null}
+        />
+      </Sheet>
 
-      <ConfirmDialog
-        visible={signOutVisible}
-        title="Sign out"
-        message="You'll need to sign in again to access your campaigns."
-        confirmLabel="Sign out"
-        cancelLabel="Cancel"
-        destructive
-        onConfirm={() => {
-          setSignOutVisible(false)
-          void signOut()
-        }}
-        onCancel={() => setSignOutVisible(false)}
-      />
+      {deleting === "organization" ? (
+        <TypeDeleteSheet
+          title="Delete this organization?"
+          label="Delete organization"
+          detail={[
+            "This removes the team and everyone's membership.",
+            members === 1 ? "You'll get a confirmation email." : `All ${members} members will be emailed.`,
+            left ? `${left} will no longer be reachable from any Admobi account, so save what you need first.` : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+          onClose={() => setDeleting(null)}
+          onConfirm={() => {
+            setDeleting(null)
+            deleteOrg.mutate()
+          }}
+        />
+      ) : null}
+      {deleting === "account" ? (
+        <TypeDeleteSheet
+          title="Delete your account?"
+          label="Delete account"
+          detail="This can't be undone. You'll be signed out everywhere and will need to sign up again to book campaigns."
+          onClose={() => setDeleting(null)}
+          onConfirm={() => {
+            setDeleting(null)
+            deleteAccount.mutate()
+          }}
+        />
+      ) : null}
+      {sheet}
     </>
   )
 }

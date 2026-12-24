@@ -63,12 +63,11 @@ async function authedFetch(getToken: GetToken, path: string, init?: RequestInit)
       soloOrgIsEmpty?: boolean
       clerk_error?: { reason?: string }
     } | null
-    // Deleting the org needs a fresh identity check, which this app can't
-    // show yet (web uses Clerk's useReverification dialog).
+    // Callers confirm identity first (`useIdentityCheck`); this is a check that ran out meanwhile.
     const needsVerification = body?.clerk_error?.reason === "reverification-error"
     throw new OrgApiError(
       needsVerification
-        ? "For your security, delete the organization from the Admobi web app — it asks you to confirm it's you first."
+        ? "We couldn't confirm it's you. Try again and enter the new code."
         : (body?.error ?? `Request failed (${res.status})`),
       res.status,
       body ?? undefined,
@@ -215,6 +214,7 @@ export async function getOrgDeletionStatus(getToken: GetToken): Promise<{
   orgId?: number
   campaignCount: number
   supportCaseCount: number
+  orgDeletionBlockedReason?: string | null
 }> {
   const res = await authedFetch(getToken, "/v1/customer/org/deletion-status")
   return res.json()

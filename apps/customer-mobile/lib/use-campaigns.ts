@@ -32,7 +32,7 @@ import { MEDIA_QUERY_KEY } from "@/lib/media-client"
  *
  * Unlike the web hooks, nothing here raises a toast: this app has no toast
  * library and isn't getting one. Callers render `mutation.error` through
- * ApiErrorBanner instead, which is why formatCampaignError lives here rather
+ * LoadError instead, which is why formatCampaignError lives here rather
  * than in each screen.
  */
 
@@ -162,7 +162,7 @@ export function useDeleteCreative(campaignId: number) {
 /** Generated PDFs and CSV exports, shared through the OS sheet. One hook for
  * all: only the path and the filename differ, and they
  * want the same pending/error handling. Errors render through
- * ApiErrorBanner at the call site, like every other mutation here. */
+ * LoadError at the call site, like every other mutation here. */
 export function useDownloadFile() {
   const getToken = useTokenGetter()
   return useMutation({

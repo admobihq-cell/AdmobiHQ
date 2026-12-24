@@ -5,11 +5,14 @@ import Animated, { FadeIn } from "react-native-reanimated"
 
 import { AuthHandoff } from "@/components/AuthHandoff"
 import { BrandedSplashScreen } from "@/components/BrandedSplashScreen"
+import { takeSignedInRoute } from "@/lib/auth/pending-invitation"
 import { DESIGN_PREVIEW } from "@/lib/env"
 import { claimQueryCache } from "@/lib/query-client"
 import { useThemeColors } from "@/lib/theme"
 
 const AUTH_SCREENS = ["sign-in", "sign-up"]
+/** Readable before signing in: the legal documents, and who invited you to what. */
+const PUBLIC_SCREENS = ["legal", "invitations"]
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const { isLoaded, isSignedIn, userId } = useAuth()
@@ -18,6 +21,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   const colors = useThemeColors()
 
   const inAuthScreen = AUTH_SCREENS.includes(segments[0] ?? "")
+  const needsSignIn = !inAuthScreen && !PUBLIC_SCREENS.includes(segments[0] ?? "")
 
   useEffect(() => {
     if (isLoaded) claimQueryCache(userId ?? null)
@@ -26,15 +30,15 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isLoaded || DESIGN_PREVIEW) return
 
-    if (!isSignedIn && !inAuthScreen) {
+    if (!isSignedIn && needsSignIn) {
       router.replace("/sign-in")
       return
     }
 
     if (isSignedIn && inAuthScreen) {
-      router.replace("/(tabs)")
+      router.replace(takeSignedInRoute())
     }
-  }, [isLoaded, isSignedIn, inAuthScreen, router])
+  }, [isLoaded, isSignedIn, inAuthScreen, needsSignIn, router])
 
   if (DESIGN_PREVIEW) return <>{children}</>
 
@@ -49,7 +53,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   // (e.g. right after Google sign-in) look like the app had crashed back to
   // its launch screen. A themed hold screen fixes that without changing the
   // redirect logic itself.
-  const isMismatched = (!isSignedIn && !inAuthScreen) || (isSignedIn && inAuthScreen)
+  const isMismatched = (!isSignedIn && needsSignIn) || (isSignedIn && inAuthScreen)
   if (isMismatched) {
     return <AuthHandoff message={isSignedIn ? "Signing you in…" : "Signing out…"} />
   }

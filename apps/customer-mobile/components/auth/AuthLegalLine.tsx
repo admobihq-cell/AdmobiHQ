@@ -1,25 +1,19 @@
-import { Linking } from "react-native"
-import { Text } from "@workspace/mobile-ui"
-
-import { PRIVACY_URL, TERMS_URL } from "@/lib/legal-urls"
-import { typography } from "@/lib/theme/tokens"
-import { useThemedStyles } from "@/lib/theme"
+import { useRouter } from "expo-router"
+import { Text, type, useUi } from "@workspace/mobile-ui"
 
 export function AuthLegalLine() {
-  const styles = useThemedStyles((c) => ({
-    text: { ...typography.caption, color: c.mutedForeground, textAlign: "center" },
-    link: { color: c.text, fontWeight: "600" as const },
-  }))
-
+  const ui = useUi()
+  const router = useRouter()
+  const link = { ...type.meta, color: ui.text, fontWeight: "600", textDecorationLine: "underline" } as const
   return (
-    <Text style={styles.text}>
+    <Text style={{ ...type.meta, color: ui.muted, textAlign: "center" }}>
       By continuing, you agree to Admobi&apos;s{" "}
-      <Text style={styles.link} onPress={() => void Linking.openURL(TERMS_URL)}>
-        Terms of Service
+      <Text style={link} accessibilityRole="link" onPress={() => router.push("/legal/terms")}>
+        Terms of use
       </Text>{" "}
       and{" "}
-      <Text style={styles.link} onPress={() => void Linking.openURL(PRIVACY_URL)}>
-        Privacy Policy
+      <Text style={link} accessibilityRole="link" onPress={() => router.push("/legal/privacy")}>
+        Privacy policy
       </Text>
       .
     </Text>

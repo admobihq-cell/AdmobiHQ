@@ -132,8 +132,9 @@ function RootNavigator({
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="sign-in" options={{ headerShown: false, animation: "fade", gestureEnabled: false }} />
         <Stack.Screen name="sign-up" options={{ headerShown: false, animation: "fade" }} />
-        <Stack.Screen name="invitations/[token]" options={{ title: "Invitation" }} />
-        <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
+        <Stack.Screen name="invitations/[token]" options={{ headerShown: false }} />
+        <Stack.Screen name="legal/[doc]" options={{ title: "Legal" }} />
+        <Stack.Screen name="notifications" options={{ headerShown: false }} />
         <Stack.Screen name="campaigns/new" options={{ headerShown: false }} />
         <Stack.Screen name="campaigns/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="map" options={{ headerShown: false }} />
@@ -151,7 +152,8 @@ function RootNavigator({
         <Stack.Screen name="settings/support/index" options={{ title: "Support" }} />
         <Stack.Screen name="settings/support/new" options={{ title: "New request" }} />
         <Stack.Screen name="settings/support/[id]" options={{ title: "Request" }} />
-        <Stack.Screen name="settings/web-app" options={{ title: "Open web app" }} />
+        <Stack.Screen name="settings/data" options={{ title: "Your data" }} />
+        <Stack.Screen name="settings/billing-details" options={{ title: "Billing details" }} />
       </Stack>
     </AuthenticatedApp>
   )

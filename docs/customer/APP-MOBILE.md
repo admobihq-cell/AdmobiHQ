@@ -51,6 +51,12 @@ opens `/sign-in/email`: an address with an account gets a code, a new one is ask
 optional company first, as on the web. While Google is in progress the app shows "Signing you in with
 Google" until Home is ready, and closing Google returns to the two choices without an error.
 
+**Legal documents.** `/legal/privacy` and `/legal/terms` show the published documents inside the app,
+offline too. They're linked from Account, Your data and the line under the sign-in choices, and open
+without signing in. The text lives once, in `packages/ops-contracts/src/legal.ts`, which the website's
+`/privacy` and `/terms` render as well; a document added there appears in the Account list by itself.
+`AuthGate` lists the screens anyone may open (`PUBLIC_SCREENS`).
+
 **Design preview.** `EXPO_PUBLIC_DESIGN_PREVIEW=1 npx expo start --web` skips sign-in in
 development builds only (`lib/env.ts`), so screens can be looked at in a browser with a stubbed
 API. It has no effect in a release build.
@@ -88,15 +94,22 @@ MapLibre React Native requires a **development build** or **EAS preview APK** (n
 
 ### Team, roles, and invitations
 
-Parity with customer-web, minus the billing-details form:
+Parity with customer-web:
 
 | Screen | Notes |
 |--------|-------|
 | `app/settings/team/index.tsx` | Org rename, invite, member roles, transfer ownership, remove, invitations (resend / revoke, declined shown with **Ask again**), and admin access requests (approving grants the "Admin" role — an org can have several) |
 | `app/settings/team/roles.tsx` | Create, edit and delete org roles; editing a shared starter clones it for the org. Owner-only |
 | `app/settings/activity.tsx` | Org activity feed. Hidden from Settings without `activity:read` |
-| `app/settings/account.tsx` | Leave organization, or delete it when you're the owner (with the detached-campaign count in the confirm copy) |
-| `app/invitations/[token].tsx` | Review an invitation, then Accept or Decline — never auto-accepts |
+| `app/settings/account.tsx` | Profile: name, sign-in methods, signed-in devices, leave or delete the organization, delete the account. Deleting asks for DELETE to be typed |
+| `app/settings/billing-details.tsx` | Billing email and KRA PIN. Needs `billing:read` to see, `billing:write` to change |
+| `app/settings/data.tsx` | Your data: choose sections, download the PDF, past downloads, ask for deletion |
+| `app/invitations/[token].tsx` | Review an invitation, then Accept or Decline — never auto-accepts. Opens signed out, and signing in comes back to it (`lib/auth/pending-invitation.ts`) |
+
+**Confirming it's you.** The API refuses a data download, deleting an account and deleting an
+organization unless the person was checked in the last 10 minutes. `useIdentityCheck()`
+(`components/settings/identity-check.tsx`) emails a code through Clerk, then hands back a token
+getter that skips the cache, because the cached token still says they weren't checked.
 
 Capability comes from [lib/use-org.ts](../../apps/customer-mobile/lib/use-org.ts) (`useOrg` / `useOrgPermissions`) and the shared `orgCan()` helper — the same contract customer-web uses. The campaign wizard hides *Submit for review* without `campaigns:submit`.
 
@@ -183,7 +196,7 @@ API-backed against `/v1/customer/campaigns` (same contracts as customer-web):
 
 ## Notifications + push
 
-- **Merged inbox** (`useCustomerInbox`) — announcements + `/v1/customer/notifications`, newest-first; row tap marks read and follows `href` (e.g. `/campaigns/:id`).
+- **Merged inbox** (`useCustomerInbox`) — announcements + `/v1/customer/notifications`, newest-first; row tap marks read and follows `href` (e.g. `/campaigns/:id`). If either feed fails, the screen says so instead of "all caught up".
 - **Push deep links** — `usePushRegistration` reads `data.href` from cold start, background, and foreground taps; sign-in re-registers so `clerk_user_id` is linked immediately (`userId` in effect deps).
 
 ---
