@@ -48,7 +48,7 @@ Both export routes, both account-deletion routes and `POST /v1/customer/org/dele
 
 Rate limits still apply on top: 5 downloads and 3 deletion attempts per 10 minutes per user.
 
-The mobile apps don't call these routes yet. When they do, they need Clerk Expo's reverification handling too, or the `403` will look like a plain error.
+The advertiser and driver phone apps call these routes too. The phone SDK has no verify dialog, so `useIdentityCheck` (`components/settings/identity-check.tsx` in each app) emails a code first and sends the request with a fresh token. It has no second step yet: someone with a second factor is told to use the web app.
 
 ## Right to erasure — account deletion
 
