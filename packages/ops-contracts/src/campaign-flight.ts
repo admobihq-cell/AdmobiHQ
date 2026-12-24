@@ -1,4 +1,4 @@
-import { nairobiDay } from "@workspace/ops-contracts"
+import { nairobiDay } from "./analytics"
 
 const DAY_MS = 86_400_000
 

@@ -1,4 +1,5 @@
 import type { MediaAssetDto, MediaFolderDto } from "@workspace/ops-contracts"
+import { mediaListPath, type MediaListParams } from "@workspace/ops-contracts/customer-paths"
 
 import { authedFetch, jsonInit, uploadToStorage, type GetToken } from "@/lib/campaigns-client"
 
@@ -9,18 +10,7 @@ export const MEDIA_QUERY_KEY = ["customer-media"] as const
 
 export const MEDIA_FOLDERS_QUERY_KEY = [...MEDIA_QUERY_KEY, "folders"] as const
 
-export type MediaFilter = "all" | "starred" | "image" | "video" | "used" | "unused"
-
-export type MediaSort = "newest" | "name" | "size"
-
-export type MediaListParams = {
-  page: number
-  search: string
-  filter: MediaFilter
-  sort: MediaSort
-  /** Null lists every file, in a folder or not. */
-  folderId: number | null
-}
+export type { MediaFilter, MediaListParams, MediaSort } from "@workspace/ops-contracts/customer-paths"
 
 export type MediaPage = {
   items: MediaAssetDto[]
@@ -30,18 +20,8 @@ export type MediaPage = {
   totalPages: number
 }
 
-const PAGE_SIZE = 24
-
 export async function listMedia(getToken: GetToken, params: MediaListParams): Promise<MediaPage> {
-  const query = new URLSearchParams({ page: String(params.page), pageSize: String(PAGE_SIZE) })
-  if (params.search) query.set("search", params.search)
-  if (params.filter === "image" || params.filter === "video") query.set("type", params.filter)
-  if (params.filter === "used" || params.filter === "unused") query.set("usage", params.filter)
-  if (params.filter === "starred") query.set("starred", "true")
-  if (params.sort !== "newest") query.set("sort", params.sort)
-  if (params.folderId != null) query.set("folder", String(params.folderId))
-
-  const res = await authedFetch(getToken, `/v1/customer/media?${query}`)
+  const res = await authedFetch(getToken, mediaListPath(params))
   return res.json()
 }
 

@@ -17,7 +17,7 @@ import { LedgerCard, type LedgerColumn } from "@workspace/ui/components/dashboar
 import { AlertStrip } from "@workspace/ui/components/dashboard/notes"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
 import { InvoiceSheet } from "@/components/billing/invoice-sheet"
-import { INVOICE_STATUS, billingDocumentStatus, formatDate } from "@/components/billing/format"
+import { INVOICE_STATUS, billingDocumentStatus, formatDate } from "@workspace/ops-contracts/billing-format"
 import { useBillingDocuments, useInvoices } from "@/lib/use-analytics"
 import { useDownloadPdf } from "@/lib/use-campaigns"
 import { useOrg } from "@/lib/use-org"

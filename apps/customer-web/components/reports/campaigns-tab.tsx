@@ -23,7 +23,7 @@ import {
   PHASE_LABEL,
   compactOrDash,
   rateTone,
-} from "@/components/reports/format"
+} from "@workspace/ops-contracts/report-format"
 
 const FILTERS = [
   { value: "all", label: "All" },

@@ -13,8 +13,8 @@ import { AlertStrip } from "@workspace/ui/components/dashboard/notes"
 import { KpiStrip } from "@workspace/ui/components/dashboard/kpi-strip"
 import { LedgerCard, type LedgerColumn } from "@workspace/ui/components/dashboard/ledger-card"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
-import { NO_DELIVERY_MESSAGE, percentOrDash } from "@/components/reports/format"
-import { average, leader, low, pct, shortDay } from "@/components/reports/takeaways"
+import { NO_DELIVERY_MESSAGE, percentOrDash } from "@workspace/ops-contracts/report-format"
+import { average, leader, low, pct, shortDay } from "@workspace/ops-contracts/report-takeaways"
 
 type Burn = ReportSpendDto["burn"][number]
 

@@ -6,7 +6,7 @@ import { formatKes, type ReportCampaignRowDto, type ReportOverviewDto } from "@w
 import { LedgerCard, type LedgerColumn } from "@workspace/ui/components/dashboard/ledger-card"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
 import { TickBar } from "@workspace/ui/components/charts/tick-bar"
-import { HEALTH_LABEL, HEALTH_TONE, compactOrDash, rangeText, rateTone } from "@/components/reports/format"
+import { HEALTH_LABEL, HEALTH_TONE, compactOrDash, rangeText, rateTone } from "@workspace/ops-contracts/report-format"
 
 export const campaignColumns = (showMoney: boolean): LedgerColumn<ReportCampaignRowDto>[] => [
   {

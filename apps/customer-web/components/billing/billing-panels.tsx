@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { ChevronRight, Download, FileText, Headset, Megaphone, PiggyBank, Zap, type LucideIcon } from "lucide-react"
 import { exportFileName, formatKes, type FinanceSummaryDto } from "@workspace/ops-contracts"
+import { fundingCopy } from "@workspace/ops-contracts/billing-format"
 
 import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card"
@@ -16,46 +17,6 @@ const LEVEL: Record<Exclude<FinanceSummaryDto["funding"]["level"], "untracked">,
   healthy: { tone: "good", label: "Healthy" },
   low: { tone: "warning", label: "Running low" },
   short: { tone: "serious", label: "Short of funds" },
-}
-
-/** "14 Dec", counting from today. */
-function runOutDate(days: number): string {
-  const date = new Date(Date.now() + days * 86_400_000)
-  return date.toLocaleDateString("en-KE", { day: "numeric", month: "short", timeZone: "Africa/Nairobi" })
-}
-
-/** The headline and its explanation, in the advertiser's terms: covered until when, or short by how much. */
-function fundingCopy(summary: FinanceSummaryDto): { headline: string; detail: string } {
-  const { funding } = summary
-  const available = summary.availableKes ?? 0
-  if (funding.level === "untracked") {
-    return {
-      headline: "Top up to start running campaigns",
-      detail: "Your balance, and how long it lasts at your pace of spend, appear after your first top-up.",
-    }
-  }
-  if (available < 0 && summary.committedKes === 0) {
-    return {
-      headline: `Your balance is ${formatKes(-available)} below zero`,
-      detail: "More has gone out than you paid in; the breakdown below shows where. Anything you pay next covers this first.",
-    }
-  }
-  if (funding.level === "short") {
-    return {
-      headline: `Your active budgets need ${formatKes(-available)} more than you have`,
-      detail: "Top up to keep every live and scheduled campaign running.",
-    }
-  }
-  if (funding.runwayDays === null) {
-    return {
-      headline: `${formatKes(available)} available`,
-      detail: "There is no recent spending to project a run-out date from.",
-    }
-  }
-  const pace = `${formatKes(available)} available, about ${funding.runwayDays} day${funding.runwayDays === 1 ? "" : "s"} at your last 30 days of spend.`
-  return funding.level === "low"
-    ? { headline: `Your funds run out around ${runOutDate(funding.runwayDays)}`, detail: `Top up soon to keep campaigns running. ${pace}` }
-    : { headline: `You're covered until about ${runOutDate(funding.runwayDays)}`, detail: pace }
 }
 
 /**

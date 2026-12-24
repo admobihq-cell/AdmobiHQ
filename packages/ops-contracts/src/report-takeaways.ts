@@ -1,4 +1,4 @@
-import type { NamedValue } from "@workspace/ops-contracts"
+import type { NamedValue } from "./analytics"
 
 /**
  * One-sentence answers for chart cards (`ChartCard takeaway`), so an advertiser gets the point

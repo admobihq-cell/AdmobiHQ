@@ -35,9 +35,9 @@ import {
   flightRange,
   shortDate,
   shortTimestamp,
-} from "@/components/campaigns/flight"
+} from "@workspace/ops-contracts/campaign-flight"
 import { FlightTrack } from "@/components/campaigns/flight-track"
-import { HEALTH_LABEL, HEALTH_TONE, compactOrDash, percentOrDash } from "@/components/reports/format"
+import { HEALTH_LABEL, HEALTH_TONE, compactOrDash, percentOrDash } from "@workspace/ops-contracts/report-format"
 import { CampaignDetailSkeleton } from "@/components/skeletons/campaign-detail-skeleton"
 import { StatCard } from "@/components/stat-card"
 import { useFinanceSummary, useReportCampaigns } from "@/lib/use-analytics"

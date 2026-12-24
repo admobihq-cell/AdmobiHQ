@@ -7,7 +7,7 @@ import { KpiStrip } from "@workspace/ui/components/dashboard/kpi-strip"
 import { Card, CardContent } from "@workspace/ui/components/card"
 import { CampaignHealthLedger } from "@/components/reports/campaign-health-ledger"
 import { DeliveryPacingCard } from "@/components/reports/delivery-pacing-card"
-import { percentOrDash, rangeText } from "@/components/reports/format"
+import { percentOrDash, rangeText } from "@workspace/ops-contracts/report-format"
 import { WhatsWorkingCard } from "@/components/reports/whats-working-card"
 
 const NO_ESTIMATE_NOTE = "No audience estimate yet. Plays are counted, but people are not."

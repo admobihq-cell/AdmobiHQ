@@ -8,7 +8,7 @@ import { MirrorBars } from "@workspace/ui/components/charts/mirror-bars"
 import { SankeyChart } from "@workspace/ui/components/charts/sankey-chart"
 import { ShareBar } from "@workspace/ui/components/charts/share-bar"
 import { FundingStatement, ShortcutsCard, UpcomingChargesCard } from "@/components/billing/billing-panels"
-import { leader, pct } from "@/components/reports/takeaways"
+import { leader, pct } from "@workspace/ops-contracts/report-takeaways"
 import type { RangeParams } from "@/lib/analytics-client"
 
 export const NO_LEDGER_MESSAGE = "Your transactions appear here after your first top-up."

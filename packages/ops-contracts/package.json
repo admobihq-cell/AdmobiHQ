@@ -29,6 +29,11 @@
     "./allowed-email": "./src/allowed-email.ts",
     "./format": "./src/format.ts",
     "./form-fields": "./src/form-fields.ts",
+    "./billing-format": "./src/billing-format.ts",
+    "./campaign-flight": "./src/campaign-flight.ts",
+    "./customer-paths": "./src/customer-paths.ts",
+    "./report-format": "./src/report-format.ts",
+    "./report-takeaways": "./src/report-takeaways.ts",
     "./pricing": "./src/pricing.ts",
     "./integration-costs": "./src/integration-costs.ts"
   }

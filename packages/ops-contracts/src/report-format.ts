@@ -1,24 +1,8 @@
-import {
-  formatCompact,
-  type CampaignFlightPhase,
-  type DailyPoint,
-  type HealthLevel,
-} from "@workspace/ops-contracts"
-import type { StatusTone } from "@workspace/ui/components/dashboard/status-pill"
+import type { CampaignFlightPhase } from "./enums"
+import type { DailyPoint } from "./analytics"
+import { formatCompact } from "./format"
 
-export const HEALTH_LABEL: Record<HealthLevel, string> = {
-  on_track: "On track",
-  watch: "Watch",
-  at_risk: "At risk",
-  action_needed: "Action needed",
-}
-
-export const HEALTH_TONE: Record<HealthLevel, StatusTone> = {
-  on_track: "good",
-  watch: "warning",
-  at_risk: "serious",
-  action_needed: "serious",
-}
+export { HEALTH_LABEL, HEALTH_TONE, compactOrDash, percentOrDash, rateTone } from "./dashboard-format"
 
 export const PHASE_LABEL: Record<CampaignFlightPhase, string> = {
   unscheduled: "Not scheduled",
@@ -30,24 +14,9 @@ export const PHASE_LABEL: Record<CampaignFlightPhase, string> = {
 export const NO_DELIVERY_MESSAGE = "Delivery numbers appear here once your campaigns are reporting."
 export const NO_MATCH_MESSAGE = "Nothing matches these filters."
 
-/** "1.2M", or an em dash when there is no estimate: null is not zero. */
-export const compactOrDash = (value: number | null | undefined) =>
-  value === null || value === undefined ? "—" : formatCompact(value)
-
 /** "0.9M to 1.6M", or null when either end is missing. */
 export function rangeText(low: number | null, high: number | null): string | null {
   return low === null || high === null ? null : `${formatCompact(low)} to ${formatCompact(high)}`
-}
-
-/** A 0..1 rate as "93%", or an em dash. */
-export const percentOrDash = (rate: number | null | undefined) =>
-  rate === null || rate === undefined ? "—" : `${Math.round(rate * 100)}%`
-
-export function rateTone(rate: number | null): "good" | "warning" | "serious" | "neutral" {
-  if (rate === null) return "neutral"
-  if (rate >= 0.95) return "good"
-  if (rate >= 0.8) return "warning"
-  return "serious"
 }
 
 /**

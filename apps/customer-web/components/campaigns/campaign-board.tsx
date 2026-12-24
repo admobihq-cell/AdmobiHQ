@@ -13,8 +13,8 @@ import {
   type ReportCampaignRowDto,
 } from "@workspace/ops-contracts"
 
-import { FORMAT_LABELS, flightLabel, flightOf, shortDate, shortTimestamp } from "@/components/campaigns/flight"
-import { HEALTH_LABEL, HEALTH_TONE, compactOrDash, percentOrDash, rateTone } from "@/components/reports/format"
+import { FORMAT_LABELS, flightLabel, flightOf, shortDate, shortTimestamp } from "@workspace/ops-contracts/campaign-flight"
+import { HEALTH_LABEL, HEALTH_TONE, compactOrDash, percentOrDash, rateTone } from "@workspace/ops-contracts/report-format"
 import { Avatar, AvatarFallback } from "@workspace/ui/components/avatar"
 import { KanbanBoard, type KanbanColumn } from "@workspace/ui/components/dashboard/kanban-board"
 import { KpiStrip, type KpiItem } from "@workspace/ui/components/dashboard/kpi-strip"

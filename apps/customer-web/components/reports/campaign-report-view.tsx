@@ -32,7 +32,7 @@ import { ProgressCard } from "@workspace/ui/components/dashboard/progress-card"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
 import { CampaignReportBodySkeleton, MapCardSkeleton } from "@/components/skeletons/dashboard-skeletons"
 import { DeliveryPacingCard } from "@/components/reports/delivery-pacing-card"
-import { topCell } from "@/components/reports/takeaways"
+import { topCell } from "@workspace/ops-contracts/report-takeaways"
 import { CREATIVE_COLUMNS, LOG_COLUMNS } from "@/components/reports/delivery-tab"
 import { HowWeEstimateSheet } from "@/components/reports/how-we-estimate-sheet"
 import { MeasurementBadge } from "@/components/reports/measurement-badge"
@@ -44,7 +44,7 @@ import {
   compactOrDash,
   percentOrDash,
   rangeText,
-} from "@/components/reports/format"
+} from "@workspace/ops-contracts/report-format"
 import { reportPath } from "@/lib/analytics-client"
 import { useCampaignReport } from "@/lib/use-analytics"
 import { useDownloadPdf } from "@/lib/use-campaigns"

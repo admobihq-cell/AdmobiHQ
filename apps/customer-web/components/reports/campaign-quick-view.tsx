@@ -19,7 +19,7 @@ import {
   compactOrDash,
   percentOrDash,
   rangeText,
-} from "@/components/reports/format"
+} from "@workspace/ops-contracts/report-format"
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (

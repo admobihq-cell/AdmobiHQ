@@ -11,8 +11,8 @@ import { DashboardCard } from "@workspace/ui/components/dashboard/dashboard-card
 import { MetricTile } from "@workspace/ui/components/dashboard/metric-tile"
 import { InsightNote } from "@workspace/ui/components/dashboard/notes"
 import { MapCardSkeleton } from "@/components/skeletons/dashboard-skeletons"
-import { NO_DELIVERY_MESSAGE, compactOrDash } from "@/components/reports/format"
-import { leader, pct, topCell } from "@/components/reports/takeaways"
+import { NO_DELIVERY_MESSAGE, compactOrDash } from "@workspace/ops-contracts/report-format"
+import { leader, pct, topCell } from "@workspace/ops-contracts/report-takeaways"
 
 // MapLibre and the H3 cell sets are heavy and only this tab needs them.
 const MarketMapCard = dynamic(() => import("@/components/reports/market-map-card"), {

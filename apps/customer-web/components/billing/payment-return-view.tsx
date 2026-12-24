@@ -8,7 +8,7 @@ import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent } from "@workspace/ui/components/card"
 import { ReceiptPrinter, useReceiptPrinterStage } from "@workspace/ui/components/receipt-printer"
 
-import { formatDate } from "@/components/billing/format"
+import { formatDate } from "@workspace/ops-contracts/billing-format"
 import { useCheckoutCampaign } from "@/lib/use-campaigns"
 import { usePaymentStatus, type PaymentStatusView } from "@/lib/use-payments"
 

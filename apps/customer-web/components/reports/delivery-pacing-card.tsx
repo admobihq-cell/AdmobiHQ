@@ -5,8 +5,8 @@ import type { ReportOverviewDto } from "@workspace/ops-contracts"
 import { ChartCard } from "@workspace/ui/components/charts/chart-card"
 import { PacingBars } from "@workspace/ui/components/charts/pacing-bars"
 import { MetricTile } from "@workspace/ui/components/dashboard/metric-tile"
-import { NO_DELIVERY_MESSAGE, pacingBars, percentOrDash } from "@/components/reports/format"
-import { pct } from "@/components/reports/takeaways"
+import { NO_DELIVERY_MESSAGE, pacingBars, percentOrDash } from "@workspace/ops-contracts/report-format"
+import { pct } from "@workspace/ops-contracts/report-takeaways"
 
 /** How much of the schedule ran, as percent of schedule, with a 100% target line. */
 export function DeliveryPacingCard({ pacing, hasRows }: { pacing: ReportOverviewDto["pacing"]; hasRows: boolean }) {

@@ -5,7 +5,7 @@ import { formatKes, type CampaignDto, type FinanceSummaryDto, type ReportCampaig
 
 import { ActionQueue, type ActionItem } from "@workspace/ui/components/dashboard/action-queue"
 import { DashboardCard } from "@workspace/ui/components/dashboard/dashboard-card"
-import { HEALTH_LABEL, HEALTH_TONE } from "@/components/reports/format"
+import { HEALTH_LABEL, HEALTH_TONE } from "@workspace/ops-contracts/report-format"
 
 const NEEDS_YOU = new Set(["rejected", "changes_requested"])
 
