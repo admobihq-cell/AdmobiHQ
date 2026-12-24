@@ -41,7 +41,13 @@ export async function shareCsv(csv: string, filename: string) {
 
 /** Prints a page to a PDF, named for whoever receives it rather than the random name it is made with. */
 export async function sharePdf(html: string, filename: string) {
-  const { uri } = await Print.printToFileAsync({ html })
+  const { uri } = await Print.printToFileAsync({
+    html,
+    // A4: the default is US Letter. iOS takes its margins from here and Android from the page's own CSS.
+    width: 595,
+    height: 842,
+    margins: { top: 51, bottom: 51, left: 45, right: 45 },
+  })
   const target = new File(Paths.cache, filename)
   if (target.exists) target.delete()
   new File(uri).move(target)
