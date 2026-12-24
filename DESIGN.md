@@ -82,6 +82,7 @@ Dark `.dark`: Charcoal-violet neutrals with brighter primary for contrast; accen
 
 - **Hero / sections:** Placeholder rectangles or photography slots until shoot; no fake dashboard screenshots.
 - **Ops map vehicles:** The "no literal taxi clipart" rule is for marketing surfaces. The ops network map (an Operate tool) uses top-down 3D-rendered vehicle sprites, the fleet-tracker convention ops staff read instantly. The roof screen is lit in the playing ad's brand colour.
+- **Phone sign-in:** The advertiser and driver welcome screens show our roof screen at dusk over Nairobi, always dark. It scrolls "Hello, Nairobi" once, then rests on "Your brand here" (advertisers) or "Paid to drive" (drivers). With reduced motion on it shows only the last message. The lettering is an image, `assets/images/sign-messages.png`, so changing the words means redrawing it.
 - **Logo:** Vector files in `apps/web/public/brand/logos/` (redrawn 2026-12-24 from the original artwork). Which one to use, backgrounds, clear space, smallest sizes and the full download are on `/design-system#sheet-brand`. Horizontal is the default.
 - **Brand kit:** Reference board `public/brand/admobi-brand-kit.png` — 3×3 identity overview (logo, construction, digital crop, tagline, palette, type, taxi application, atmosphere, UI strip).
 
