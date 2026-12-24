@@ -24,7 +24,15 @@ import { InvoicesTab } from "@/components/billing/invoices-tab"
 import { StatementsTab } from "@/components/billing/statements-tab"
 import { TransactionsTab } from "@/components/billing/transactions-tab"
 import type { FinanceSummaryDto } from "@workspace/ops-contracts"
-import { cleanKes, KesAmountInput, kesValue } from "@/components/billing/kes-amount-input"
+import { KesAmountInput } from "@/components/billing/kes-amount-input"
+import {
+  TOP_UP_MAX_KES,
+  TOP_UP_MIN_KES,
+  cleanKes,
+  kesValue,
+  topUpProblem,
+  topUpSuggestions,
+} from "@workspace/ops-contracts/wallet"
 import { Label } from "@workspace/ui/components/label"
 import { Textarea } from "@workspace/ui/components/textarea"
 import { useFinanceSummary } from "@/lib/use-analytics"
@@ -43,38 +51,6 @@ const TABS = [
 const RANGE_TABS = new Set(["overview", "transactions"])
 
 const kes = (n: number) => `KES ${n.toLocaleString("en-KE", { maximumFractionDigits: 2 })}`
-
-export const TOP_UP_MIN_KES = 3
-export const TOP_UP_MAX_KES = 1_000_000
-const PRESETS = [5_000, 10_000, 25_000, 50_000]
-
-type Suggestion = { amount: number; label: string }
-
-/** What this account actually needs first (a shortfall, then the next charge), then round presets. */
-export function topUpSuggestions(summary: FinanceSummaryDto | undefined): Suggestion[] {
-  const out: Suggestion[] = []
-  const fit = (n: number) => Math.min(TOP_UP_MAX_KES, Math.max(TOP_UP_MIN_KES, Math.ceil(n)))
-  const available = summary?.availableKes ?? null
-  if (available !== null && available < 0) out.push({ amount: fit(-available), label: "Covers the shortfall" })
-  const next = summary?.funding.nextChargeKes ?? null
-  if (out.length === 0 && next !== null && next > (available ?? 0)) {
-    out.push({ amount: fit(next - Math.max(0, available ?? 0)), label: "Covers the next charge" })
-  }
-  for (const amount of PRESETS) {
-    if (out.length >= 4) break
-    if (!out.some((s) => s.amount === amount)) out.push({ amount, label: "" })
-  }
-  return out
-}
-
-function topUpProblem(value: number): string | null {
-  if (!Number.isFinite(value)) return null
-  if (value < TOP_UP_MIN_KES) return `The smallest top-up is ${kes(TOP_UP_MIN_KES)}.`
-  if (value > TOP_UP_MAX_KES) {
-    return `The most you can top up at once is ${kes(TOP_UP_MAX_KES)}. For more, ask your account manager about a bank transfer.`
-  }
-  return null
-}
 
 /** Top-up by M-Pesa or card: amount, then off to Paystack's hosted checkout. */
 export function TopUpDialog({

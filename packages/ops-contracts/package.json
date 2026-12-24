@@ -35,6 +35,7 @@
     "./customer-paths": "./src/customer-paths.ts",
     "./report-format": "./src/report-format.ts",
     "./report-takeaways": "./src/report-takeaways.ts",
+    "./wallet": "./src/wallet.ts",
     "./pricing": "./src/pricing.ts",
     "./integration-costs": "./src/integration-costs.ts"
   }

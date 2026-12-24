@@ -1,7 +1,8 @@
-import type { ReactNode } from "react"
+import { useEffect, useMemo, type ReactNode, type Ref } from "react"
 import {
   KeyboardAvoidingView,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   RefreshControl,
@@ -9,7 +10,15 @@ import {
   View,
   useWindowDimensions,
 } from "react-native"
-import Animated, { FadeIn, SlideInDown, useReducedMotion } from "react-native-reanimated"
+import Animated, {
+  FadeIn,
+  SlideInDown,
+  runOnJS,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { Icon, IconButton, type IconName } from "./controls"
@@ -52,10 +61,12 @@ export function StackHeader({
   close?: boolean
   children?: ReactNode
 }) {
+  const ui = useUi()
   const insets = useSafeAreaInsets()
   return (
     <View
       style={{
+        backgroundColor: ui.ground,
         flexDirection: "row",
         alignItems: "center",
         gap: 12,
@@ -65,7 +76,10 @@ export function StackHeader({
       }}
     >
       <IconButton icon={close ? "x" : "chevron-left"} label={close ? "Close" : "Back"} onPress={onBack} />
-      <Text style={{ ...type.section, fontSize: 22, lineHeight: 28, fontWeight: "800", flex: 1 }} accessibilityRole="header">
+      <Text
+        style={{ ...type.section, fontSize: 22, lineHeight: 28, fontWeight: "800", flex: 1 }}
+        accessibilityRole="header"
+      >
         {title ?? ""}
       </Text>
       {children}
@@ -81,6 +95,7 @@ export function Screen({
   refreshing = false,
   onRefresh,
   flush = false,
+  scrollRef,
 }: {
   header?: ReactNode
   footer?: ReactNode
@@ -89,6 +104,8 @@ export function Screen({
   onRefresh?: () => void
   /** Drops the side padding, for a body that opens with a full-width band. */
   flush?: boolean
+  /** Lets a tab scroll back to its top when it's tapped again. */
+  scrollRef?: Ref<ScrollView>
 }) {
   const ui = useUi()
   const insets = useSafeAreaInsets()
@@ -97,6 +114,7 @@ export function Screen({
       {header}
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <ScrollView
+          ref={scrollRef}
           style={{ flex: 1 }}
           contentContainerStyle={{
             paddingHorizontal: flush ? 0 : EDGE,
@@ -153,7 +171,9 @@ export function BigAmount({ value, onMoney = false }: { value: number | null; on
       style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "center", gap: 6 }}
     >
       {value === null ? null : (
-        <Text style={{ ...type.row, fontSize: 18, lineHeight: 24, color: onMoney ? ui.onMoneyMuted : ui.muted }}>KES</Text>
+        <Text style={{ ...type.row, fontSize: 18, lineHeight: 24, color: onMoney ? ui.onMoneyMuted : ui.muted }}>
+          KES
+        </Text>
       )}
       <Text style={{ ...type.hero, color: fg, flexShrink: 1 }} numberOfLines={1} adjustsFontSizeToFit>
         {value !== null && value < 0 ? `−${text}` : text}
@@ -203,10 +223,42 @@ export function Sheet({
   const insets = useSafeAreaInsets()
   const { height } = useWindowDimensions()
   const still = useReducedMotion()
+
+  // The handle and title drag down to close, as sheets do everywhere else on a phone. The content
+  // below keeps its own scrolling, so the two never fight over a finger.
+  const drag = useSharedValue(0)
+  useEffect(() => {
+    if (visible) drag.value = 0
+  }, [visible, drag])
+  const dragStyle = useAnimatedStyle(() => ({ transform: [{ translateY: drag.value }] }))
+  const handle = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && g.dy > Math.abs(g.dx),
+        onPanResponderMove: (_, g) => {
+          drag.value = Math.max(0, g.dy)
+        },
+        onPanResponderRelease: (_, g) => {
+          if (g.dy < 90 && g.vy < 0.6) drag.value = withTiming(0, { duration: 160 })
+          else drag.value = withTiming(height, { duration: 180 }, () => runOnJS(onClose)())
+        },
+        onPanResponderTerminate: () => {
+          drag.value = withTiming(0, { duration: 160 })
+        },
+      }),
+    [drag, height, onClose]
+  )
+
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1, justifyContent: "flex-end" }}>
-        <Animated.View entering={FadeIn.duration(160)} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={{ flex: 1, justifyContent: "flex-end" }}
+      >
+        <Animated.View
+          entering={FadeIn.duration(160)}
+          style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+        >
           <Pressable
             style={{ flex: 1, backgroundColor: ui.scrim }}
             onPress={onClose}
@@ -217,21 +269,34 @@ export function Sheet({
         <Animated.View
           entering={still ? FadeIn.duration(160) : SlideInDown.duration(260)}
           accessibilityViewIsModal
-          style={{
-            maxHeight: height * 0.9,
-            borderTopLeftRadius: radii.sheet,
-            borderTopRightRadius: radii.sheet,
-            backgroundColor: ui.ground,
-            paddingTop: 10,
-            paddingBottom: Math.max(insets.bottom, 16),
-          }}
+          style={[
+            {
+              maxHeight: height * 0.9,
+              borderTopLeftRadius: radii.sheet,
+              borderTopRightRadius: radii.sheet,
+              backgroundColor: ui.ground,
+              paddingBottom: Math.max(insets.bottom, 16),
+            },
+            dragStyle,
+          ]}
         >
-          <View style={{ alignSelf: "center", width: 40, height: 5, borderRadius: 3, backgroundColor: ui.track }} />
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: EDGE, paddingTop: 12, paddingBottom: 8 }}>
-            <Text style={{ ...type.heading, flex: 1 }} accessibilityRole="header">
-              {title}
-            </Text>
-            <IconButton icon="x" label="Close" size={44} onPress={onClose} />
+          <View {...handle.panHandlers} style={{ paddingTop: 10 }}>
+            <View style={{ alignSelf: "center", width: 40, height: 5, borderRadius: 3, backgroundColor: ui.track }} />
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 12,
+                paddingHorizontal: EDGE,
+                paddingTop: 12,
+                paddingBottom: 8,
+              }}
+            >
+              <Text style={{ ...type.heading, flex: 1 }} accessibilityRole="header">
+                {title}
+              </Text>
+              <IconButton icon="x" label="Close" size={44} onPress={onClose} />
+            </View>
           </View>
           <ScrollView
             style={{ flexGrow: 0 }}
@@ -287,7 +352,10 @@ export function TabBar({ items }: { items: TabItem[] }) {
           >
             <Icon name={item.icon} size={20} color={item.active ? ui.onInk : ui.muted} />
           </View>
-          <Text numberOfLines={1} style={{ ...type.small, fontWeight: item.active ? "700" : "600", color: item.active ? ui.text : ui.muted }}>
+          <Text
+            numberOfLines={1}
+            style={{ ...type.small, fontWeight: item.active ? "700" : "600", color: item.active ? ui.text : ui.muted }}
+          >
             {item.label}
           </Text>
         </Pressable>

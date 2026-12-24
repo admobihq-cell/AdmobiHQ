@@ -1,31 +1,7 @@
 "use client"
 
 import { cn } from "@workspace/ui/lib/utils"
-
-const MAX_WHOLE_DIGITS = 9
-
-/**
- * What the person meant, as a plain number string: digits, plus at most one point and two
- * decimals when `decimals`. Commas, spaces, letters and a second point are dropped, so a typed
- * comma is simply ignored. Without decimals everything from the first point on is dropped
- * ("10000.50" → "10000", never "1000050").
- */
-export function cleanKes(raw: string, decimals: boolean): string {
-  const [whole = "", ...rest] = raw.replace(/[^0-9.]/g, "").split(".")
-  const int = whole.replace(/^0+(?=\d)/, "").slice(0, MAX_WHOLE_DIGITS)
-  if (!decimals || rest.length === 0) return int
-  return `${int || "0"}.${rest.join("").slice(0, 2)}`
-}
-
-/** "10000.5" → "10,000.5". */
-export function groupKes(clean: string): string {
-  const [whole = "", fraction] = clean.split(".")
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")
-  return fraction === undefined ? grouped : `${grouped}.${fraction}`
-}
-
-/** Clean string → number; "" → NaN so an empty field is never a valid amount. */
-export const kesValue = (clean: string) => (clean === "" ? Number.NaN : Number(clean))
+import { cleanKes, groupKes } from "@workspace/ops-contracts/wallet"
 
 /**
  * A KES amount with a fixed currency prefix, grouped as you type. Holds the clean string

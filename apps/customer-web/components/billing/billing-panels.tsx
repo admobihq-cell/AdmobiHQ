@@ -1,5 +1,6 @@
 "use client"
 
+import { moneyBreakdown } from "@workspace/ops-contracts/wallet"
 import Link from "next/link"
 import { ChevronRight, Download, FileText, Headset, Megaphone, PiggyBank, Zap, type LucideIcon } from "lucide-react"
 import { exportFileName, formatKes, type FinanceSummaryDto } from "@workspace/ops-contracts"
@@ -19,22 +20,9 @@ const LEVEL: Record<Exclude<FinanceSummaryDto["funding"]["level"], "untracked">,
   short: { tone: "serious", label: "Short of funds" },
 }
 
-/**
- * Every shilling since the account opened, as a running sum: what came in, what went back out,
- * what campaigns used, then what's held. It adds up exactly to Available, so a surprising
- * balance (a negative one, say) explains itself.
- */
+/** Every shilling since the account opened; the rows and the sum live in `moneyBreakdown`. */
 export function MoneyBreakdown({ summary, className }: { summary: FinanceSummaryDto; className?: string }) {
-  const { paidInKes, refundedKes, spentKes, adjustmentsKes } = summary.lifetime
-  const rows: Array<{ label: string; note: string; value: number; total?: boolean }> = [
-    { label: "Paid in", note: "Top-ups and campaign payments", value: paidInKes },
-    ...(refundedKes ? [{ label: "Refunded to you", note: "Sent back to M-Pesa or card", value: -refundedKes }] : []),
-    { label: "Spent on campaigns", note: "Charged as your flights ran", value: -spentKes },
-    ...(adjustmentsKes ? [{ label: "Adjustments", note: "Corrections and failed refunds returned", value: adjustmentsKes }] : []),
-    { label: "Balance", note: "What's in your account", value: summary.balanceKes, total: true },
-    { label: "Held for campaigns", note: "Unspent budget of submitted, approved and live campaigns", value: -summary.committedKes },
-    { label: "Available", note: "Yours to use on a new campaign or refund", value: summary.availableKes ?? summary.balanceKes, total: true },
-  ]
+  const rows = moneyBreakdown(summary)
   return (
     <dl className={cn("flex min-w-0 flex-col text-sm", className)}>
       {rows.map((row) => (
