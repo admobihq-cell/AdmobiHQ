@@ -1,218 +1,97 @@
-import { useCallback } from "react"
-import { useAuth } from "@clerk/clerk-expo"
-import { Stack, useFocusEffect, useRouter } from "expo-router"
 import { useQuery } from "@tanstack/react-query"
-import { Pressable, RefreshControl, ScrollView, View } from "react-native"
-import { Text } from "@workspace/mobile-ui"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { useFocusEffect, useRouter } from "expo-router"
+import { useCallback } from "react"
+import { Pressable, View } from "react-native"
+import {
+  Button,
+  Card,
+  CardHeader,
+  Divided,
+  EmptyState,
+  Icon,
+  LoadError,
+  Screen,
+  Text,
+  type,
+  useUi,
+} from "@workspace/mobile-ui"
 
-import { SkeletonCaseRows } from "@/components/app/skeleton"
-import { Add, ChevronRight, HelpCircle } from "@/components/icons"
-import { CategoryIcon, SupportStatusPill } from "@/components/support/support-ui"
-import { useCustomerSession } from "@/lib/auth/use-customer-session"
+import { SkeletonListRows } from "@/components/app/skeleton"
+import { SupportStatusPill, shortWhen } from "@/components/support/support-ui"
+import { useTokenGetter } from "@/lib/auth/use-token-getter"
 import { listMySupportCases } from "@/lib/support"
-import { spacing, typography, useThemeColors, useThemedStyles } from "@/lib/theme"
 
-export default function SupportSettingsScreen() {
+export default function SupportScreen() {
+  const ui = useUi()
   const router = useRouter()
-  const colors = useThemeColors()
-  const insets = useSafeAreaInsets()
-  const session = useCustomerSession()
-  const { getToken } = useAuth()
-
-  const casesQuery = useQuery({
-    queryKey: ["customer-support-cases", session.status],
-    queryFn: async () => {
-      const token = session.status === "authenticated" ? await getToken() : null
-      return listMySupportCases(token)
-    },
-    enabled: session.status !== "loading",
+  const getToken = useTokenGetter()
+  const cases = useQuery({
+    queryKey: ["customer-support-cases"],
+    queryFn: async () => listMySupportCases(await getToken()),
   })
-  const cases = casesQuery.data ?? []
-  const loading = casesQuery.isLoading
-
-  const refetchCases = casesQuery.refetch
+  const { refetch } = cases
   useFocusEffect(
     useCallback(() => {
-      void refetchCases()
-    }, [refetchCases]),
+      void refetch()
+    }, [refetch]),
   )
 
-  const styles = useThemedStyles((c) => ({
-    root: { flex: 1, backgroundColor: c.bg },
-    scroll: { flex: 1 },
-    content: { paddingHorizontal: spacing.lg, gap: spacing.lg },
-    hero: { gap: spacing.xs },
-    title: { ...typography.title, color: c.text, fontSize: 26 },
-    subtitle: { ...typography.body, color: c.mutedForeground, marginTop: spacing.xs },
-    list: { gap: spacing.md },
-    caseRow: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      gap: spacing.md,
-      padding: spacing.md,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surface,
-    },
-    caseRowPressed: { opacity: 0.85 },
-    caseIconTile: {
-      width: 36,
-      height: 36,
-      borderRadius: 10,
-      backgroundColor: c.accentSurface,
-      alignItems: "center" as const,
-      justifyContent: "center" as const,
-    },
-    caseCopy: { flex: 1, gap: 2 },
-    caseSubject: { ...typography.section, color: c.text },
-    caseMeta: { ...typography.caption, color: c.mutedForeground },
-    emptyState: {
-      alignItems: "center" as const,
-      gap: spacing.xs,
-      padding: spacing.xl,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderStyle: "dashed" as const,
-      borderColor: c.border,
-    },
-    emptyTitle: { ...typography.section, color: c.text },
-    emptyText: {
-      ...typography.bodySm,
-      color: c.mutedForeground,
-      textAlign: "center" as const,
-    },
-    emptyButton: {
-      marginTop: spacing.sm,
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      gap: 6,
-      paddingHorizontal: spacing.lg,
-      paddingVertical: 10,
-      borderRadius: 999,
-      backgroundColor: c.primary,
-    },
-    emptyButtonPressed: { opacity: 0.9 },
-    emptyButtonText: {
-      ...typography.label,
-      fontWeight: "700" as const,
-      color: c.primaryForeground,
-    },
-    fab: {
-      position: "absolute" as const,
-      right: spacing.lg,
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      gap: spacing.sm,
-      paddingHorizontal: spacing.lg,
-      paddingVertical: spacing.md,
-      borderRadius: 999,
-      backgroundColor: c.primary,
-      shadowColor: "#000",
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.15,
-      shadowRadius: 8,
-      elevation: 4,
-    },
-    fabPressed: { opacity: 0.9 },
-    fabLabel: { ...typography.section, color: c.primaryForeground },
-  }))
-
   return (
-    <>
-      <Stack.Screen options={{ title: "Help & contact" }} />
-      <View style={styles.root}>
-        <ScrollView
-          style={styles.scroll}
-          contentContainerStyle={[
-            styles.content,
-            {
-              paddingTop: insets.top + spacing.md,
-              paddingBottom: insets.bottom + spacing.xl + 64,
-            },
-          ]}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={casesQuery.isRefetching}
-              onRefresh={() => void refetchCases()}
-              tintColor={colors.primary}
-              colors={[colors.primary]}
-            />
-          }
-        >
-          <View style={styles.hero}>
-            <Text style={styles.title}>Help &amp; contact</Text>
-            <Text style={styles.subtitle}>
-              Billing, campaigns, or anything else — send a request and we&apos;ll reply
-              here, usually within one business day.
-            </Text>
-          </View>
-
-          {loading ? (
-            <SkeletonCaseRows count={5} />
-          ) : cases.length === 0 ? (
-            <View style={styles.emptyState}>
-              <HelpCircle size={20} color={colors.mutedForeground} />
-              <Text style={styles.emptyTitle}>No requests yet</Text>
-              <Text style={styles.emptyText}>
-                Send a request and the team&apos;s replies will show up here on this
-                device.
-              </Text>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.emptyButton,
-                  pressed && styles.emptyButtonPressed,
-                ]}
-                onPress={() => router.push("/settings/support/new")}
-                accessibilityRole="button"
-              >
-                <Add size={16} color={colors.primaryForeground} />
-                <Text style={styles.emptyButtonText}>New request</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <View style={styles.list}>
-              {cases.map((item) => (
-                <Pressable
-                  key={item.id}
-                  style={({ pressed }) => [styles.caseRow, pressed && styles.caseRowPressed]}
-                  onPress={() => router.push(`/settings/support/${item.id}`)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${item.subject}, ${item.status}`}
-                >
-                  <View style={styles.caseIconTile}>
-                    <CategoryIcon category={item.category} size={17} color={colors.primary} />
-                  </View>
-                  <View style={styles.caseCopy}>
-                    <Text style={styles.caseSubject} numberOfLines={1}>
-                      {item.subject}
-                    </Text>
-                    <Text style={styles.caseMeta}>#{item.id}</Text>
-                  </View>
-                  <SupportStatusPill status={item.status} />
-                  <ChevronRight size={18} color={colors.mutedForeground} />
-                </Pressable>
-              ))}
-            </View>
-          )}
-        </ScrollView>
-
-        <Pressable
-          style={({ pressed }) => [
-            styles.fab,
-            { bottom: insets.bottom + spacing.lg },
-            pressed && styles.fabPressed,
-          ]}
+    <Screen
+      refreshing={cases.isRefetching}
+      onRefresh={() => void refetch()}
+      footer={
+        <Button
+          icon="plus"
+          label="New request"
           onPress={() => router.push("/settings/support/new")}
-          accessibilityRole="button"
-          accessibilityLabel="New request"
-        >
-          <Add color={colors.primaryForeground} size={24} />
-          <Text style={styles.fabLabel}>New request</Text>
-        </Pressable>
-      </View>
-    </>
+          style={{ flex: 1 }}
+        />
+      }
+    >
+      <Text style={{ ...type.body, color: ui.muted }}>
+        Ask us anything about your campaigns, artwork or payments. Replies show up here and in your notifications.
+      </Text>
+      {cases.isError && !cases.data ? (
+        <LoadError message={cases.error.message} onRetry={() => void refetch()} />
+      ) : cases.isPending ? (
+        <Card flush>
+          <SkeletonListRows count={3} />
+        </Card>
+      ) : cases.data.length ? (
+        <Card flush>
+          <CardHeader title="Your requests" />
+          <Divided inset={14}>
+            {cases.data.map((c) => (
+              <Pressable
+                key={c.id}
+                onPress={() => router.push(`/settings/support/${c.id}`)}
+                accessibilityRole="button"
+                style={({ pressed }) => ({
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 12,
+                  padding: 14,
+                  backgroundColor: pressed ? ui.fill : "transparent",
+                })}
+              >
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={type.row}>{c.subject}</Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <SupportStatusPill status={c.status} />
+                    <Text style={{ ...type.meta, color: ui.muted }}>{shortWhen(c.updated_at)}</Text>
+                  </View>
+                </View>
+                <Icon name="chevron-right" size={18} color={ui.muted} />
+              </Pressable>
+            ))}
+          </Divided>
+        </Card>
+      ) : (
+        <Card>
+          <EmptyState icon="message-circle" title="No requests yet" detail="Send one and we'll answer here." />
+        </Card>
+      )}
+    </Screen>
   )
 }

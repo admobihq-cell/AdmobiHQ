@@ -9,6 +9,7 @@ import { toast } from "sonner"
 
 import {
   ADVERTISER_PERMISSIONS,
+  ADVERTISER_PERMISSION_LABELS,
   ADVERTISER_STARTER_ROLES,
   type AdvertiserPermission,
   type AdvertiserRoleDto,
@@ -59,22 +60,6 @@ import {
   listOrgRoles,
   updateOrgRole,
 } from "@/lib/org-client"
-
-const PERMISSION_LABELS: Record<AdvertiserPermission, string> = {
-  "campaigns:read": "View campaigns",
-  "campaigns:write": "Edit campaigns",
-  "campaigns:submit": "Submit campaigns",
-  "creatives:write": "Upload creatives",
-  "media:read": "View Media Manager",
-  "media:write": "Manage Media Manager",
-  "reports:read": "View reports",
-  "billing:read": "View billing",
-  "billing:write": "Manage billing",
-  "team:manage": "Manage team",
-  "org:manage": "Manage organization",
-  "activity:read": "View activity",
-  "support:read_all": "See all support cases",
-}
 
 const SEEDED_ROLE_GUIDE: Array<{
   name: string
@@ -369,7 +354,7 @@ export function RolesSettingsView() {
             {ADVERTISER_PERMISSIONS.map((permission) => (
               <TableRow key={permission}>
                 <TableCell className="sticky left-0 z-10 bg-card pl-6 font-medium">
-                  {PERMISSION_LABELS[permission]}
+                  {ADVERTISER_PERMISSION_LABELS[permission]}
                 </TableCell>
                 <TableCell className="text-center">
                   <Check
@@ -425,7 +410,7 @@ export function RolesSettingsView() {
                         key={permission}
                         className="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground"
                       >
-                        {PERMISSION_LABELS[permission]}
+                        {ADVERTISER_PERMISSION_LABELS[permission]}
                       </li>
                     ))
                   )}
@@ -489,7 +474,7 @@ export function RolesSettingsView() {
                         )
                       }
                     />
-                    {PERMISSION_LABELS[permission]}
+                    {ADVERTISER_PERMISSION_LABELS[permission]}
                   </label>
                 ))}
               </div>

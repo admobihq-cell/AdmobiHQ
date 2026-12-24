@@ -1,62 +1,28 @@
-import { useMemo, useState } from "react"
-import { Platform, StyleSheet, View, useColorScheme } from "react-native"
+import { useEffect, useRef, useState } from "react"
+import { StyleSheet } from "react-native"
 import { WebView } from "react-native-webview"
 
-import { DEFAULT_BASEMAP, type BasemapId } from "@workspace/geo"
-import { CustomerMapHeader } from "@/components/maps/customer-map-header"
-import { buildMapHtml } from "@/components/maps/customer-map-html"
-import { spacing, useThemedStyles } from "@/lib/theme"
+import { buildMapHtml, layersMessage } from "@/components/maps/customer-map-html"
+import type { CoverageMapProps } from "@/components/maps/map-data"
 
-/** MapLibre GL JS in a WebView — works in Expo Go without native MapLibre. */
-export function CustomerMapWeb() {
-  const scheme = useColorScheme()
-  const [basemap, setBasemap] = useState<BasemapId>(DEFAULT_BASEMAP)
-  const styles = useThemedStyles((c) => ({
-    root: {
-      flex: 1,
-      backgroundColor: c.bg,
-    },
-    mapWrap: {
-      flex: 1,
-      minHeight: 280,
-      overflow: "hidden" as const,
-      backgroundColor: c.muted,
-    },
-  }))
+/** MapLibre GL JS in a WebView: works in Expo Go, which has no native map. */
+export function CustomerMapWeb(props: CoverageMapProps) {
+  const ref = useRef<WebView>(null)
+  // Built once: the screen remounts this when the areas or theme change, and layers go by message.
+  const [html] = useState(() => buildMapHtml(props))
+  const message = layersMessage(props.layers)
 
-  const html = useMemo(
-    () =>
-      buildMapHtml({
-        dark: scheme === "dark",
-        basemap,
-      }),
-    [scheme, basemap],
-  )
+  useEffect(() => {
+    ref.current?.injectJavaScript(`window.postMessage(${JSON.stringify(message)}, "*"); true;`)
+  }, [message])
 
   return (
-    <View style={styles.root}>
-      <CustomerMapHeader
-        paddingTop={spacing.sm}
-        basemap={basemap}
-        onBasemapChange={setBasemap}
-      />
-      <View style={styles.mapWrap}>
-        <WebView
-          key={`${basemap}-${scheme}`}
-          originWhitelist={["*"]}
-          source={{
-            html,
-            baseUrl: "https://basemaps.cartocdn.com/",
-          }}
-          style={StyleSheet.absoluteFillObject}
-          javaScriptEnabled
-          domStorageEnabled
-          allowFileAccess
-          mixedContentMode="always"
-          setSupportMultipleWindows={false}
-          androidLayerType={Platform.OS === "android" ? "hardware" : undefined}
-        />
-      </View>
-    </View>
+    <WebView
+      ref={ref}
+      originWhitelist={["*"]}
+      source={{ html, baseUrl: "https://basemaps.cartocdn.com/" }}
+      style={StyleSheet.absoluteFill}
+      setSupportMultipleWindows={false}
+    />
   )
 }

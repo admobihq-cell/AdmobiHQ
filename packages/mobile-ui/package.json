@@ -13,10 +13,12 @@
   },
   "dependencies": {
     "@expo-google-fonts/instrument-sans": "^0.4.2",
-    "@expo-google-fonts/schibsted-grotesk": "^0.4.2"
+    "@expo-google-fonts/schibsted-grotesk": "^0.4.2",
+    "@workspace/ops-contracts": "*"
   },
   "peerDependencies": {
     "@expo/vector-icons": "*",
+    "expo": "*",
     "expo-font": "*",
     "react": "*",
     "react-native": "*",

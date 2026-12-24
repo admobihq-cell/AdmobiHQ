@@ -1,396 +1,424 @@
-import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useRouter } from "expo-router"
-import { ActivityIndicator, Alert, Pressable, ScrollView, View } from "react-native"
-import { Text, TextInput } from "@workspace/mobile-ui"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
-import * as WebBrowser from "expo-web-browser"
-
-import { orgCan } from "@workspace/ops-contracts"
-
-import { Person } from "@/components/icons"
-import { AdminRequestsSection } from "@/components/settings/admin-requests-section"
-import { useTokenGetter } from "@/lib/auth/use-token-getter"
-import { EXPO_PUBLIC_APP_URL } from "@/lib/env"
+import { useState } from "react"
+import { Alert, View } from "react-native"
 import {
-  getOrg,
+  Button,
+  Card,
+  CardHeader,
+  Chip,
+  Divided,
+  LoadError,
+  Notice,
+  Row,
+  Screen,
+  Sheet,
+  Text,
+  type,
+  useUi,
+} from "@workspace/mobile-ui"
+import {
+  orgCan,
+  type AdvertiserAdminRequestDto,
+  type AdvertiserInvitationDto,
+  type AdvertiserMemberDto,
+  type AdvertiserOrgDto,
+  type AdvertiserRoleDto,
+} from "@workspace/ops-contracts"
+
+import { SkeletonListRows } from "@/components/app/skeleton"
+import { ADMIN_REQUESTS_KEY, AdminRequestsSection } from "@/components/settings/admin-requests-section"
+import { UserAvatar } from "@/components/settings/user-avatar"
+import { Field } from "@/components/ui/field"
+import { useCustomerSession } from "@/lib/auth/use-customer-session"
+import { useTokenGetter } from "@/lib/auth/use-token-getter"
+import {
   inviteOrgMember,
+  listAdminRequests,
   listOrgMembers,
   listOrgRoles,
   removeOrgMember,
   renameOrg,
   revokeOrgInvitation,
   transferOrgOwnership,
+  updateOrgMember,
 } from "@/lib/org-client"
-import { spacing, typography, useThemeColors, useThemedStyles } from "@/lib/theme"
+import { ORG_QUERY_KEY, useOrg } from "@/lib/use-org"
 
-const ORG_KEY = ["customer-org"] as const
 const MEMBERS_KEY = ["customer-org-members"] as const
 const ROLES_KEY = ["customer-org-roles"] as const
 
-export default function TeamSettingsScreen() {
-  const insets = useSafeAreaInsets()
-  const colors = useThemeColors()
-  const getToken = useTokenGetter()
-  const router = useRouter()
+const memberName = (m: AdvertiserMemberDto) => m.name ?? m.email ?? "Teammate"
+const dayMonth = (iso: string) => new Date(iso).toLocaleDateString("en-KE", { day: "numeric", month: "short" })
+
+/** Runs a team change and refreshes what it touches; your own access can change too. */
+function useTeamChange<T>(run: (input: T) => Promise<unknown>, onDone?: () => void) {
   const queryClient = useQueryClient()
-  const [orgName, setOrgName] = useState<string | null>(null)
-  const [email, setEmail] = useState("")
-  const [selectedRoleId, setSelectedRoleId] = useState<number | null>(null)
-
-  const orgQuery = useQuery({
-    queryKey: ORG_KEY,
-    queryFn: () => getOrg(getToken),
-  })
-
-  // Gate on the permission the API enforces, not on whether the members
-  // request happened to succeed.
-  const canManage = orgCan(orgQuery.data, "team:manage")
-
-  const membersQuery = useQuery({
-    queryKey: MEMBERS_KEY,
-    queryFn: () => listOrgMembers(getToken),
-    enabled: canManage,
-    retry: false,
-  })
-  const rolesQuery = useQuery({
-    queryKey: ROLES_KEY,
-    queryFn: () => listOrgRoles(getToken),
-    enabled: canManage,
-    retry: false,
-  })
-
-  const displayName = orgName ?? orgQuery.data?.name ?? ""
-  const roles = rolesQuery.data ?? []
-  const activeRoleId =
-    selectedRoleId ?? roles.find((r) => r.name === "Member")?.id ?? roles[0]?.id ?? null
-
-  const renameMutation = useMutation({
-    mutationFn: (name: string) => renameOrg(getToken, { name }),
-    onSuccess: async (org) => {
-      setOrgName(org.name)
-      await queryClient.invalidateQueries({ queryKey: ORG_KEY })
-      Alert.alert("Saved", "Organization name updated.")
-    },
-    onError: (err: Error) => Alert.alert("Couldn't save", err.message),
-  })
-
-  const inviteMutation = useMutation({
-    mutationFn: () => {
-      if (!activeRoleId) throw new Error("Pick a role")
-      return inviteOrgMember(getToken, { email: email.trim(), roleId: activeRoleId })
-    },
+  return useMutation({
+    mutationFn: run,
     onSuccess: async () => {
-      setEmail("")
-      await queryClient.invalidateQueries({ queryKey: MEMBERS_KEY })
-      Alert.alert("Invitation sent", "They'll get an email with a link to join.")
+      onDone?.()
+      await Promise.all(
+        [MEMBERS_KEY, ORG_QUERY_KEY, ROLES_KEY].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+      )
     },
-    onError: (err: Error) => Alert.alert("Couldn't invite", err.message),
   })
+}
 
-  const removeMutation = useMutation({
-    mutationFn: (memberId: number) => removeOrgMember(getToken, memberId),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: MEMBERS_KEY })
-      await queryClient.invalidateQueries({ queryKey: ORG_KEY })
-    },
-    onError: (err: Error) => Alert.alert("Couldn't remove", err.message),
-  })
-
-  const transferMutation = useMutation({
-    mutationFn: (memberId: number) => transferOrgOwnership(getToken, memberId),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: MEMBERS_KEY })
-      await queryClient.invalidateQueries({ queryKey: ORG_KEY })
-      Alert.alert("Ownership transferred")
-    },
-    onError: (err: Error) => Alert.alert("Couldn't transfer", err.message),
-  })
-  const revokeMutation = useMutation({
-    mutationFn: (invitationId: number) => revokeOrgInvitation(getToken, invitationId),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: MEMBERS_KEY })
-    },
-    onError: (err: Error) => Alert.alert("Couldn't revoke", err.message),
-  })
-
-  // Re-inviting the same email refreshes the token/expiry and re-sends the
-  // email — POST /v1/customer/org/members already does this in place.
-  const resendMutation = useMutation({
-    mutationFn: (input: { email: string; roleId: number }) => inviteOrgMember(getToken, input),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: MEMBERS_KEY })
-      Alert.alert("Invitation resent")
-    },
-    onError: (err: Error) => Alert.alert("Couldn't resend", err.message),
-  })
-
-  const styles = useThemedStyles((c) => ({
-    scroll: { flex: 1, backgroundColor: c.bg },
-    content: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xl },
-    card: {
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surface,
-      padding: spacing.lg,
-      gap: spacing.md,
-    },
-    title: { ...typography.body, fontWeight: "700" as const, color: c.text },
-    hint: { ...typography.caption, color: c.mutedForeground },
-    input: {
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: 10,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      color: c.text,
-      backgroundColor: c.bg,
-    },
-    button: {
-      backgroundColor: c.primary,
-      borderRadius: 10,
-      paddingVertical: spacing.sm,
-      alignItems: "center" as const,
-    },
-    buttonText: { color: c.primaryForeground, fontWeight: "700" as const },
-    row: {
-      flexDirection: "row" as const,
-      justifyContent: "space-between" as const,
-      alignItems: "center" as const,
-      gap: spacing.sm,
-      paddingVertical: spacing.sm,
-      borderBottomWidth: 1,
-      borderBottomColor: c.border,
-    },
-    rowTitle: { ...typography.body, color: c.text, fontWeight: "600" as const },
-    rowMeta: { ...typography.caption, color: c.mutedForeground },
-    danger: { color: "#b91c1c", fontWeight: "600" as const },
-    roleChip: {
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: 999,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: 4,
-    },
-    roleChipActive: { backgroundColor: c.primary, borderColor: c.primary },
-    roleChipText: { ...typography.caption, color: c.text },
-    roleChipTextActive: { color: c.primaryForeground, fontWeight: "700" as const },
-  }))
-
-  if (orgQuery.isLoading) {
-    return (
-      <View style={[styles.scroll, { alignItems: "center", justifyContent: "center" }]}>
-        <ActivityIndicator color={colors.primary} />
+function RoleChips({
+  roles,
+  value,
+  onChange,
+}: {
+  roles: AdvertiserRoleDto[]
+  value: number | null
+  onChange: (id: number) => void
+}) {
+  return (
+    <View style={{ gap: 8 }}>
+      <Text style={type.label}>Role</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {roles.map((role) => (
+          <Chip key={role.id} label={role.name} check selected={role.id === value} onPress={() => onChange(role.id)} />
+        ))}
       </View>
-    )
-  }
+    </View>
+  )
+}
+
+function InviteSheet({ visible, onClose, roles }: { visible: boolean; onClose: () => void; roles: AdvertiserRoleDto[] }) {
+  const getToken = useTokenGetter()
+  const [email, setEmail] = useState("")
+  const [picked, setPicked] = useState<number | null>(null)
+  const roleId = picked ?? roles.find((r) => r.name === "Member")?.id ?? roles[0]?.id ?? null
+  const invite = useTeamChange(
+    () => inviteOrgMember(getToken, { email: email.trim(), roleId: roleId! }),
+    () => {
+      setEmail("")
+      setPicked(null)
+      onClose()
+    },
+  )
+  return (
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      title="Invite someone"
+      footer={
+        <Button
+          label="Send invitation"
+          disabled={!email.includes("@") || roleId == null}
+          loading={invite.isPending}
+          onPress={() => invite.mutate(undefined)}
+          style={{ flex: 1 }}
+        />
+      }
+    >
+      <Field
+        label="Email"
+        value={email}
+        onChangeText={setEmail}
+        placeholder="colleague@company.co.ke"
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoCorrect={false}
+        problem={invite.error?.message}
+        hint="They get a link to join."
+      />
+      <RoleChips roles={roles} value={roleId} onChange={setPicked} />
+    </Sheet>
+  )
+}
+
+function MemberSheet({
+  member,
+  onClose,
+  roles,
+  isOwner,
+  request,
+}: {
+  member: AdvertiserMemberDto
+  onClose: () => void
+  roles: AdvertiserRoleDto[]
+  isOwner: boolean
+  request?: AdvertiserAdminRequestDto
+}) {
+  const ui = useUi()
+  const getToken = useTokenGetter()
+  const [roleId, setRoleId] = useState<number | null>(member.roleId)
+  const changeRole = useTeamChange(() => updateOrgMember(getToken, member.id, { roleId: roleId!, isOwner: false }), onClose)
+  const makeOwner = useTeamChange(() => transferOrgOwnership(getToken, member.id), onClose)
+  const remove = useTeamChange(() => removeOrgMember(getToken, member.id), onClose)
+  const busy = changeRole.isPending || makeOwner.isPending || remove.isPending
+  const problem = changeRole.error ?? makeOwner.error ?? remove.error
+  const name = memberName(member)
 
   return (
-    <ScrollView
-      style={styles.scroll}
-      contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xl }]}
-    >
-      <View style={styles.card}>
-        <Text style={styles.title}>Organization</Text>
-        <Text style={styles.hint}>Name shown on campaigns and invites.</Text>
-        <TextInput
-          style={styles.input}
-          value={displayName}
-          onChangeText={setOrgName}
-          placeholder="Acme Media"
-          placeholderTextColor={colors.mutedForeground}
-          editable={canManage}
+    <Sheet
+      visible
+      onClose={onClose}
+      title={name}
+      footer={
+        <Button
+          label="Save role"
+          disabled={busy || roleId == null || roleId === member.roleId}
+          loading={changeRole.isPending}
+          onPress={() => changeRole.mutate(undefined)}
+          style={{ flex: 1 }}
         />
-        {canManage ? (
-          <Pressable
-            style={styles.button}
-            disabled={
-              renameMutation.isPending ||
-              !displayName.trim() ||
-              displayName.trim() === (orgQuery.data?.name ?? "")
-            }
-            onPress={() => renameMutation.mutate(displayName.trim())}
-          >
-            <Text style={styles.buttonText}>
-              {renameMutation.isPending ? "Saving…" : "Save name"}
-            </Text>
-          </Pressable>
-        ) : (
-          <Text style={styles.hint}>
-            Only admins can rename the organization or manage the team.
-          </Text>
-        )}
-      </View>
-
-      {canManage ? (
-        <>
-          <View style={styles.card}>
-            <Text style={styles.title}>Invite teammate</Text>
-            <TextInput
-              style={styles.input}
-              value={email}
-              onChangeText={setEmail}
-              autoCapitalize="none"
-              keyboardType="email-address"
-              placeholder="colleague@company.com"
-              placeholderTextColor={colors.mutedForeground}
-            />
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-              {roles.map((role) => {
-                const active = role.id === activeRoleId
-                return (
-                  <Pressable
-                    key={role.id}
-                    style={[styles.roleChip, active && styles.roleChipActive]}
-                    onPress={() => setSelectedRoleId(role.id)}
-                  >
-                    <Text style={[styles.roleChipText, active && styles.roleChipTextActive]}>
-                      {role.name}
-                    </Text>
-                  </Pressable>
-                )
-              })}
-            </View>
-            <Pressable
-              style={styles.button}
-              disabled={!email.trim() || !activeRoleId || inviteMutation.isPending}
-              onPress={() => inviteMutation.mutate()}
-            >
-              <Text style={styles.buttonText}>
-                {inviteMutation.isPending ? "Sending…" : "Send invite"}
-              </Text>
-            </Pressable>
-          </View>
-
-          <View style={styles.card}>
-            <Text style={styles.title}>Members</Text>
-            {(membersQuery.data?.members ?? []).map((member) => (
-              <View key={member.id} style={styles.row}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.rowTitle}>
-                    {member.name ?? member.email ?? member.clerkUserId}
-                  </Text>
-                  <Text style={styles.rowMeta}>
-                    {member.isOwner ? "Owner" : (member.roleName ?? "Member")}
-                    {member.email ? ` · ${member.email}` : ""}
-                  </Text>
-                </View>
-                {!member.isOwner ? (
-                  <View style={{ alignItems: "flex-end", gap: 8 }}>
-                    <Pressable
-                      onPress={() =>
-                        Alert.alert(
-                          "Make owner?",
-                          "You'll become a regular member. They'll become the sole owner.",
-                          [
-                            { text: "Cancel", style: "cancel" },
-                            {
-                              text: "Transfer",
-                              onPress: () => transferMutation.mutate(member.id),
-                            },
-                          ],
-                        )
-                      }
-                    >
-                      <Text style={{ color: colors.primary, fontWeight: "600" }}>Make owner</Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={() =>
-                        Alert.alert("Remove member?", "They'll lose access to this organization.", [
+      }
+    >
+      {member.name && member.email ? <Text style={{ ...type.body, color: ui.muted }}>{member.email}</Text> : null}
+      <RoleChips roles={roles} value={roleId} onChange={setRoleId} />
+      {request ? (
+        <Notice
+          icon="message-circle"
+          title={`Asked to be an admin · ${request.status === "approved" ? "Approved" : request.status === "withdrawn" ? "Withdrawn" : "Declined"}`}
+          detail={[request.reason, request.reviewNote].filter(Boolean).join("\n")}
+        />
+      ) : null}
+      {problem ? <LoadError message={problem.message} /> : null}
+      <Card flush>
+        <Divided inset={66}>
+          {isOwner ? (
+            <Row
+              icon="award"
+              title="Make owner"
+              onPress={
+                busy
+                  ? undefined
+                  : () =>
+                      Alert.alert(
+                        `Make ${name} the owner?`,
+                        "You'll become a regular member and lose owner access. Only they can give it back.",
+                        [
                           { text: "Cancel", style: "cancel" },
-                          {
-                            text: "Remove",
-                            style: "destructive",
-                            onPress: () => removeMutation.mutate(member.id),
-                          },
-                        ])
-                      }
-                    >
-                      <Text style={styles.danger}>Remove</Text>
-                    </Pressable>
-                  </View>
-                ) : null}
-              </View>
-            ))}
-          </View>
+                          { text: "Make owner", style: "destructive", onPress: () => makeOwner.mutate(undefined) },
+                        ],
+                      )
+              }
+            />
+          ) : null}
+          <Row
+            icon="user-minus"
+            title="Remove from team"
+            onPress={
+              busy
+                ? undefined
+                : () =>
+                    Alert.alert(`Remove ${name}?`, "They lose access right away. You can invite them again later.", [
+                      { text: "Cancel", style: "cancel" },
+                      { text: "Remove", style: "destructive", onPress: () => remove.mutate(undefined) },
+                    ])
+            }
+          />
+        </Divided>
+      </Card>
+    </Sheet>
+  )
+}
 
-          {(membersQuery.data?.invitations.length ?? 0) > 0 ? (
-            <View style={styles.card}>
-              <Text style={styles.title}>Invitations</Text>
-              {(membersQuery.data?.invitations ?? []).map((invite) => {
-                const declined = invite.status === "declined"
+function InvitationSheet({ invite, onClose }: { invite: AdvertiserInvitationDto; onClose: () => void }) {
+  const ui = useUi()
+  const getToken = useTokenGetter()
+  const declined = invite.status === "declined"
+  // Inviting the same address again renews the link and sends a new email.
+  const resend = useTeamChange(() => inviteOrgMember(getToken, { email: invite.email, roleId: invite.roleId! }), onClose)
+  const revoke = useTeamChange(() => revokeOrgInvitation(getToken, invite.id), onClose)
+  const problem = resend.error ?? revoke.error
+  return (
+    <Sheet visible onClose={onClose} title={invite.email}>
+      <Text style={{ ...type.body, color: ui.muted }}>
+        {invite.roleName ?? "Member"} ·{" "}
+        {declined ? "They turned this down" : `The link works until ${dayMonth(invite.expiresAt)}`}
+      </Text>
+      {problem ? <LoadError message={problem.message} /> : null}
+      <Button
+        label={declined ? "Ask again" : "Send it again"}
+        disabled={invite.roleId == null || revoke.isPending}
+        loading={resend.isPending}
+        onPress={() => resend.mutate(undefined)}
+      />
+      {declined ? null : (
+        <Button
+          kind="danger"
+          label="Cancel invitation"
+          disabled={resend.isPending}
+          loading={revoke.isPending}
+          onPress={() => revoke.mutate(undefined)}
+        />
+      )}
+    </Sheet>
+  )
+}
+
+function RenameSheet({ visible, onClose, org }: { visible: boolean; onClose: () => void; org: AdvertiserOrgDto }) {
+  const getToken = useTokenGetter()
+  const [name, setName] = useState(org.name ?? "")
+  const rename = useTeamChange(() => renameOrg(getToken, { name: name.trim() }), onClose)
+  return (
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      title="Company name"
+      footer={
+        <Button
+          label="Save"
+          disabled={!name.trim() || name.trim() === org.name}
+          loading={rename.isPending}
+          onPress={() => rename.mutate(undefined)}
+          style={{ flex: 1 }}
+        />
+      }
+    >
+      <Field
+        label="Company name"
+        value={name}
+        onChangeText={setName}
+        hint="Shown on campaigns and invitations."
+        problem={rename.error?.message}
+      />
+    </Sheet>
+  )
+}
+
+function Team({ org }: { org: AdvertiserOrgDto }) {
+  const router = useRouter()
+  const getToken = useTokenGetter()
+  const session = useCustomerSession()
+  const userId = session.status === "authenticated" ? session.userId : null
+  const [open, setOpen] = useState<"invite" | "rename" | null>(null)
+  const [member, setMember] = useState<AdvertiserMemberDto | null>(null)
+  const [invitation, setInvitation] = useState<AdvertiserInvitationDto | null>(null)
+
+  const members = useQuery({ queryKey: MEMBERS_KEY, queryFn: () => listOrgMembers(getToken), retry: false })
+  const roles = useQuery({ queryKey: ROLES_KEY, queryFn: () => listOrgRoles(getToken), retry: false })
+  const requests = useQuery({ queryKey: ADMIN_REQUESTS_KEY, queryFn: () => listAdminRequests(getToken), retry: false })
+  // The API refuses a role with more access than your own, so it isn't offered.
+  const grantable = (roles.data ?? []).filter((r) => r.permissions.every((p) => orgCan(org, p)))
+  const people = members.data?.members ?? []
+  const invitations = members.data?.invitations ?? []
+  const lastRequest = (m: AdvertiserMemberDto) =>
+    (requests.data ?? [])
+      .filter((r) => r.clerkUserId === m.clerkUserId && r.status !== "pending")
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+
+  return (
+    <Screen
+      refreshing={members.isRefetching}
+      onRefresh={() => {
+        void members.refetch()
+        void roles.refetch()
+        void requests.refetch()
+      }}
+      footer={
+        <>
+          <Button
+            icon="plus"
+            label="Invite someone"
+            disabled={!grantable.length}
+            onPress={() => setOpen("invite")}
+            style={{ flex: 1 }}
+          />
+          <Button kind="secondary" label="Roles" onPress={() => router.push("/settings/team/roles")} />
+        </>
+      }
+    >
+      <AdminRequestsSection canReview />
+
+      {members.isError ? (
+        <LoadError message={members.error.message} onRetry={() => void members.refetch()} />
+      ) : (
+        <Card flush>
+          <CardHeader title="Members" detail={members.data ? String(people.length) : undefined} />
+          {members.isPending ? (
+            <SkeletonListRows count={3} />
+          ) : (
+            <Divided inset={66}>
+              {people.map((m) => {
+                const you = m.clerkUserId === userId
+                const name = memberName(m)
+                const editable = !m.isOwner && !you
                 return (
-                  <View key={invite.id} style={styles.row}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.rowTitle}>{invite.email}</Text>
-                      <Text style={styles.rowMeta}>
-                        {invite.roleName ?? "Member"}
-                        {declined ? " · declined" : ""}
-                      </Text>
-                    </View>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                      <Pressable
-                        disabled={invite.roleId == null}
-                        onPress={() =>
-                          invite.roleId != null &&
-                          resendMutation.mutate({ email: invite.email, roleId: invite.roleId })
-                        }
-                      >
-                        <Text style={{ color: colors.primary, fontWeight: "600" }}>
-                          {declined ? "Ask again" : "Resend"}
-                        </Text>
-                      </Pressable>
-                      {declined ? null : (
-                        <Pressable onPress={() => revokeMutation.mutate(invite.id)}>
-                          <Text style={styles.danger}>Revoke</Text>
-                        </Pressable>
-                      )}
-                    </View>
-                  </View>
+                  <Row
+                    key={m.id}
+                    tile={<UserAvatar name={name} solid={you} />}
+                    title={you ? `${name} · You` : name}
+                    detail={m.isOwner ? "Owner" : (m.roleName ?? "Member")}
+                    onPress={editable ? () => setMember(m) : undefined}
+                    accessibilityLabel={editable ? `${name}, ${m.roleName ?? "Member"}. Change role or remove` : undefined}
+                  />
                 )
               })}
-            </View>
-          ) : null}
+            </Divided>
+          )}
+        </Card>
+      )}
 
-          <AdminRequestsSection canReview={canManage} />
+      {invitations.length ? (
+        <Card flush>
+          <CardHeader title="Invitations" detail={String(invitations.length)} />
+          <Divided inset={66}>
+            {invitations.map((i) => (
+              <Row
+                key={i.id}
+                icon="mail"
+                title={i.email}
+                detail={`${i.roleName ?? "Member"} · ${i.status === "declined" ? "turned down" : `sent ${dayMonth(i.createdAt)}`}`}
+                onPress={() => setInvitation(i)}
+              />
+            ))}
+          </Divided>
+        </Card>
+      ) : null}
 
-          <View style={styles.card}>
-            <Text style={styles.title}>Roles</Text>
-            <Text style={styles.hint}>
-              Create roles and choose exactly what each one can do.
-            </Text>
-            <Pressable style={styles.button} onPress={() => router.push("/settings/team/roles")}>
-              <Text style={styles.buttonText}>Manage roles</Text>
-            </Pressable>
-          </View>
-        </>
-      ) : (
+      {orgCan(org, "org:manage") ? (
+        <Card flush>
+          <Row icon="briefcase" title="Company name" detail={org.name ?? "Not set"} onPress={() => setOpen("rename")} />
+        </Card>
+      ) : null}
+
+      <InviteSheet visible={open === "invite"} onClose={() => setOpen(null)} roles={grantable} />
+      {open === "rename" ? <RenameSheet visible onClose={() => setOpen(null)} org={org} /> : null}
+      {member ? (
+        <MemberSheet
+          key={member.id}
+          member={member}
+          onClose={() => setMember(null)}
+          roles={(roles.data ?? []).filter((r) => r.id === member.roleId || grantable.includes(r))}
+          isOwner={org.isOwner}
+          request={lastRequest(member)}
+        />
+      ) : null}
+      {invitation ? <InvitationSheet key={invitation.id} invite={invitation} onClose={() => setInvitation(null)} /> : null}
+    </Screen>
+  )
+}
+
+export default function TeamSettingsScreen() {
+  const query = useOrg()
+  const org = query.data
+  if (org && orgCan(org, "team:manage")) return <Team org={org} />
+  return (
+    <Screen>
+      {org ? (
         <>
-          <View style={styles.card}>
-            <Person size={24} color={colors.mutedForeground} />
-            <Text style={styles.title}>
-              {orgQuery.data?.name || "Your organization"}
-            </Text>
-            <Text style={styles.hint}>
-              {orgQuery.data?.memberCount ?? 1} member
-              {(orgQuery.data?.memberCount ?? 1) === 1 ? "" : "s"}. Only admins can invite people or
-              change roles.
-            </Text>
-            <Pressable
-              style={styles.button}
-              onPress={() => {
-                const base = (EXPO_PUBLIC_APP_URL ?? "https://app.admobihq.com").replace(/\/$/, "")
-                void WebBrowser.openBrowserAsync(`${base}/settings/team`)
-              }}
-            >
-              <Text style={styles.buttonText}>Open Team on web</Text>
-            </Pressable>
-          </View>
-
+          <Card flush>
+            <Row
+              icon="users"
+              title={org.name ?? "Your company"}
+              detail={`${org.memberCount} ${org.memberCount === 1 ? "person" : "people"} · Your role: ${org.myRoleName ?? "Member"}`}
+            />
+          </Card>
           <AdminRequestsSection canReview={false} />
         </>
+      ) : query.isError ? (
+        <LoadError message={query.error.message} onRetry={() => void query.refetch()} />
+      ) : (
+        <Card flush>
+          <SkeletonListRows count={3} />
+        </Card>
       )}
-    </ScrollView>
+    </Screen>
   )
 }

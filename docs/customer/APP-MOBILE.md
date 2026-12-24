@@ -66,9 +66,13 @@ API. It has no effect in a release build.
 
 ## Map
 
-The **Map** screen, opened from Campaigns, uses MapLibre React Native (`@maplibre/maplibre-react-native`) with the same Nairobi corridor / coverage / proof-of-play fixtures as the web customer map (`@workspace/geo`).
+The **Map** (`app/map.tsx`) opens from Campaigns for everything that's live, or from one campaign
+(`/map?campaign=4`). **Areas** come from the campaigns' own markets, drawn as circles by
+`marketCircle` in `@workspace/geo` (`market-areas.ts`; h3-js stays out of the phone bundle). **Routes**
+and **Proof of play** are off by default and marked **Sample**: they're example data, as on the web.
 
-MapLibre React Native requires a **development build** or **EAS preview APK** (not Expo Go) for the native map. In Expo Go the Map screen uses a **WebView** MapLibre GL fallback with the same demo layers.
+`components/maps/customer-map.tsx` picks the renderer: MapLibre React Native in a development or EAS
+build, a WebView with MapLibre GL in Expo Go, an iframe on Expo web. All three draw `map-data.ts`.
 
 ---
 
@@ -207,6 +211,24 @@ API-backed against `/v1/customer/campaigns` (same contracts as customer-web):
   Changes need `media:write`.
 - **Search** (`app/search.tsx`, from Home) calls `GET /v1/customer/search`, the web palette's endpoint,
   and offers shortcuts before you type.
+
+---
+
+## Support
+
+`app/settings/support/*`: your requests, a new request (topic, an optional campaign or payment to tag,
+subject, message) and the conversation. A request opened on the web can be read and answered here:
+`lib/support.ts` falls back to the account token when this phone has no per-case token. A reply from
+our team arrives as an email, a notification and a push that open the conversation; replying to a
+resolved request reopens it.
+
+## Live updates
+
+`components/live-updates.tsx` holds the `/v1/customer/live` stream while the app is open and refreshes
+whatever an event makes stale (`customerKeysForEvent`, shared with the web). The stream closes when
+the app leaves the screen; coming back reconnects and refreshes everything it covers. There are no
+in-app toasts: the phone's own push banner is the alert. The hook, `useLiveEvents` in
+`@workspace/mobile-ui`, needs `expo/fetch`, because React Native's `fetch` can't read a stream.
 
 ---
 

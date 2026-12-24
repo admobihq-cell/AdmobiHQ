@@ -1,12 +1,15 @@
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import * as SecureStore from "expo-secure-store"
 
+import type { SupportLink, SupportLinkType } from "@workspace/ops-contracts"
+
 import { getJson, postJson } from "@/lib/api-client"
 
 const CASE_TOKENS_KEY = "admobi.customer.supportCaseTokens"
 const IDENTITY_KEY = "admobi.customer.supportIdentity"
 
 export type SupportCase = {
+  related?: Omit<SupportLink, "hint"> | null
   id: number
   subject: string
   category: string
@@ -75,6 +78,7 @@ export async function createSupportCase(
     category: string
     subject: string
     message: string
+    related?: { type: SupportLinkType; id: number }
   },
   token?: string | null,
 ): Promise<SupportCase & { accessToken: string }> {
@@ -93,16 +97,23 @@ export async function createSupportCase(
   return res.data
 }
 
+/** The per-case token only exists on the phone that opened the case. Otherwise the account's own
+ * token works for any case the list shows, such as one opened on the web. */
 export async function getSupportCase(
   caseId: number,
+  accountToken?: string | null,
 ): Promise<(SupportCase & { messages: SupportMessage[] }) | null> {
-  const token = await getStoredCaseToken(caseId)
+  const token = (await getStoredCaseToken(caseId)) ?? accountToken
   if (!token) return null
   return getJson(`/v1/public/support/${caseId}`, { Authorization: `Bearer ${token}` })
 }
 
-export async function replyToSupportCase(caseId: number, body: string): Promise<SupportMessage> {
-  const token = await getStoredCaseToken(caseId)
+export async function replyToSupportCase(
+  caseId: number,
+  body: string,
+  accountToken?: string | null,
+): Promise<SupportMessage> {
+  const token = (await getStoredCaseToken(caseId)) ?? accountToken
   if (!token) throw new Error("Missing access token for this case")
 
   const res = await postJson<{ success: true; data: SupportMessage }>(
@@ -111,6 +122,16 @@ export async function replyToSupportCase(caseId: number, body: string): Promise<
     { Authorization: `Bearer ${token}` },
   )
   return res.data
+}
+
+/** What the advertiser can tag a request with, for this topic. */
+export async function listSupportLinks(category: string, token: string | null): Promise<SupportLink[]> {
+  if (!token) return []
+  const res = await getJson<{ items: SupportLink[] }>(
+    `/v1/customer/support-links?category=${encodeURIComponent(category)}`,
+    { Authorization: `Bearer ${token}` },
+  )
+  return res.items
 }
 
 /** Cases are listed by account only; support is behind sign-in. */

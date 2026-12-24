@@ -1,5 +1,6 @@
 import { cellToBoundary, cellToLatLng, cellsToMultiPolygon, greatCircleDistance, gridDisk, latLngToCell } from "h3-js"
 
+import { MARKET_ANCHORS as ANCHORS, MARKET_KEYS, type MarketKey } from "./market-areas"
 import type { LngLat } from "./types"
 
 /**
@@ -18,18 +19,7 @@ import type { LngLat } from "./types"
  */
 export const MARKET_H3_RES = 8
 
-export const MARKET_KEYS = ["CBD", "Westlands", "Karen", "Kilimani", "Mombasa Rd", "Eastlands"] as const
-export type MarketKey = (typeof MARKET_KEYS)[number]
-
-const ANCHORS: Record<MarketKey, { center: LngLat; rings: number }> = {
-  CBD: { center: [36.8219, -1.2864], rings: 2 },
-  Westlands: { center: [36.805, -1.265], rings: 2 },
-  Kilimani: { center: [36.785, -1.29], rings: 2 },
-  // Karen's eastern edge along Lang'ata Rd, where the network's routes run.
-  Karen: { center: [36.755, -1.33], rings: 3 },
-  "Mombasa Rd": { center: [36.845, -1.318], rings: 3 },
-  Eastlands: { center: [36.865, -1.29], rings: 3 },
-}
+export { MARKET_KEYS, type MarketKey }
 
 const anchorCell = (m: MarketKey) =>
   latLngToCell(ANCHORS[m].center[1], ANCHORS[m].center[0], MARKET_H3_RES)

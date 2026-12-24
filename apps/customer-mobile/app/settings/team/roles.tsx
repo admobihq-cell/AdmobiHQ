@@ -1,259 +1,196 @@
-import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ActivityIndicator, Alert, Pressable, ScrollView, View } from "react-native"
-import { Text, TextInput } from "@workspace/mobile-ui"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
-
+import { useState } from "react"
+import { Alert, Switch } from "react-native"
+import { Button, Card, Divided, LoadError, Row, Screen, Sheet, Text, type, useUi } from "@workspace/mobile-ui"
 import {
   ADVERTISER_PERMISSIONS,
+  ADVERTISER_PERMISSION_LABELS,
   type AdvertiserPermission,
   type AdvertiserRoleDto,
 } from "@workspace/ops-contracts"
 
+import { SkeletonListRows } from "@/components/app/skeleton"
+import { Field } from "@/components/ui/field"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
 import { createOrgRole, deleteOrgRole, listOrgRoles, updateOrgRole } from "@/lib/org-client"
-import { spacing, typography, useThemeColors, useThemedStyles } from "@/lib/theme"
 import { useOrgPermissions } from "@/lib/use-org"
 
 const ROLES_KEY = ["customer-org-roles"] as const
 
-const PERMISSION_LABELS: Record<AdvertiserPermission, string> = {
-  "campaigns:read": "View campaigns",
-  "campaigns:write": "Create and edit campaigns",
-  "campaigns:submit": "Submit campaigns",
-  "creatives:write": "Upload creative",
-  "media:read": "View Media Manager",
-  "media:write": "Manage Media Manager",
-  "reports:read": "View reports",
-  "billing:read": "View billing",
-  "billing:write": "Change billing",
-  "team:manage": "Manage the team",
-  "org:manage": "Rename the organization",
-  "activity:read": "View activity",
-  "support:read_all": "See all support cases",
-}
-
-export default function RolesSettingsScreen() {
-  const insets = useSafeAreaInsets()
-  const colors = useThemeColors()
+function RoleSheet({
+  role,
+  canEdit,
+  onClose,
+}: {
+  role: AdvertiserRoleDto | null
+  canEdit: boolean
+  onClose: () => void
+}) {
+  const ui = useUi()
   const getToken = useTokenGetter()
   const queryClient = useQueryClient()
-  const { isOwner } = useOrgPermissions()
+  const [name, setName] = useState(role?.name ?? "")
+  const [allowed, setAllowed] = useState<AdvertiserPermission[]>(role?.permissions ?? [])
+  const before = role?.permissions ?? []
+  const changed =
+    name.trim() !== (role?.name ?? "") || allowed.length !== before.length || allowed.some((p) => !before.includes(p))
 
-  const [edits, setEdits] = useState<Record<number, AdvertiserPermission[]>>({})
-  const [newRoleName, setNewRoleName] = useState("")
-
-  const rolesQuery = useQuery({
-    queryKey: ROLES_KEY,
-    queryFn: () => listOrgRoles(getToken),
-    retry: false,
-  })
-
-  async function refresh() {
-    setEdits({})
-    await queryClient.invalidateQueries({ queryKey: ROLES_KEY })
-    await queryClient.invalidateQueries({ queryKey: ["customer-org-members"] })
-    // Editing a role can change the caller's own permissions.
-    await queryClient.invalidateQueries({ queryKey: ["customer-org"] })
-  }
-
-  const saveMutation = useMutation({
-    mutationFn: (role: AdvertiserRoleDto) =>
-      updateOrgRole(getToken, role.id, { permissions: edits[role.id] ?? role.permissions }),
-    onSuccess: async (_result, role) => {
-      // Saving a shared starter clones it for this org; starters stay global.
-      Alert.alert("Saved", role.isStarter ? `Customized "${role.name}" for your organization` : "Role updated")
-      await refresh()
-    },
-    onError: (err: Error) => Alert.alert("Couldn't save", err.message),
-  })
-
-  const createMutation = useMutation({
-    mutationFn: () => createOrgRole(getToken, { name: newRoleName.trim(), permissions: [] }),
-    onSuccess: async () => {
-      setNewRoleName("")
-      await refresh()
-    },
-    onError: (err: Error) => Alert.alert("Couldn't create", err.message),
-  })
-
-  const deleteMutation = useMutation({
-    mutationFn: (role: AdvertiserRoleDto) => deleteOrgRole(getToken, role.id),
-    onSuccess: refresh,
-    onError: (err: Error) => Alert.alert("Couldn't delete", err.message),
-  })
-
-  function permissionsFor(role: AdvertiserRoleDto): AdvertiserPermission[] {
-    return edits[role.id] ?? role.permissions
-  }
-
-  function toggle(role: AdvertiserRoleDto, permission: AdvertiserPermission) {
-    const current = permissionsFor(role)
-    const next = current.includes(permission)
-      ? current.filter((p) => p !== permission)
-      : [...current, permission]
-    setEdits((prev) => ({ ...prev, [role.id]: next }))
-  }
-
-  const styles = useThemedStyles((c) => ({
-    scroll: { flex: 1, backgroundColor: c.bg },
-    content: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xl },
-    card: {
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surface,
-      padding: spacing.lg,
-      gap: spacing.sm,
-    },
-    title: { ...typography.body, fontWeight: "700" as const, color: c.text },
-    hint: { ...typography.caption, color: c.mutedForeground },
-    input: {
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: 10,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      color: c.text,
-    },
-    permRow: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      justifyContent: "space-between" as const,
-      paddingVertical: 6,
-    },
-    permLabel: { ...typography.body, color: c.text, flex: 1 },
-    checkbox: {
-      width: 22,
-      height: 22,
-      borderRadius: 6,
-      borderWidth: 1,
-      borderColor: c.border,
-      alignItems: "center" as const,
-      justifyContent: "center" as const,
-    },
-    checkboxOn: { backgroundColor: c.primary, borderColor: c.primary },
-    checkMark: { color: c.primaryForeground, fontWeight: "700" as const },
-    button: {
-      marginTop: spacing.sm,
-      paddingVertical: spacing.sm,
-      borderRadius: 10,
-      alignItems: "center" as const,
-      backgroundColor: c.primary,
-    },
-    buttonText: { fontWeight: "700" as const, color: c.primaryForeground },
-    danger: { color: c.destructive, fontWeight: "600" as const },
-  }))
-
-  if (rolesQuery.isLoading) {
-    return (
-      <View style={[styles.scroll, { alignItems: "center", justifyContent: "center" }]}>
-        <ActivityIndicator color={colors.primary} />
-      </View>
+  async function done() {
+    onClose()
+    // Editing a role can change your own access too.
+    await Promise.all(
+      [ROLES_KEY, ["customer-org-members"], ["customer-org"]].map((queryKey) =>
+        queryClient.invalidateQueries({ queryKey }),
+      ),
     )
   }
+  const save = useMutation({
+    mutationFn: () => {
+      const data = { name: name.trim(), permissions: allowed }
+      return role ? updateOrgRole(getToken, role.id, data) : createOrgRole(getToken, data)
+    },
+    onSuccess: done,
+  })
+  const remove = useMutation({ mutationFn: () => deleteOrgRole(getToken, role!.id), onSuccess: done })
+  const problem = save.error ?? remove.error
+  const busy = save.isPending || remove.isPending
 
-  if (!isOwner) {
-    return (
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-        <View style={styles.card}>
-          <Text style={styles.title}>Roles</Text>
-          <Text style={styles.hint}>Only the organization admin can change roles.</Text>
-        </View>
-      </ScrollView>
-    )
+  function close() {
+    if (busy) return
+    if (!canEdit || !changed) return onClose()
+    Alert.alert("Leave without saving?", "Your changes to this role will be lost.", [
+      { text: "Keep editing", style: "cancel" },
+      { text: "Leave", style: "destructive", onPress: onClose },
+    ])
   }
-
-  const roles = rolesQuery.data ?? []
 
   return (
-    <ScrollView
-      style={styles.scroll}
-      contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xl }]}
+    <Sheet
+      visible
+      onClose={close}
+      title={role?.name ?? "New role"}
+      footer={
+        canEdit ? (
+          <Button
+            label={role ? "Save role" : "Create role"}
+            disabled={!name.trim() || !changed || remove.isPending}
+            loading={save.isPending}
+            onPress={() => save.mutate()}
+            style={{ flex: 1 }}
+          />
+        ) : undefined
+      }
     >
-      {roles.map((role) => {
-        const selected = permissionsFor(role)
-        const dirty =
-          selected.length !== role.permissions.length ||
-          selected.some((p) => !role.permissions.includes(p))
-
-        return (
-          <View key={role.id} style={styles.card}>
-            <Text style={styles.title}>{role.name}</Text>
-            <Text style={styles.hint}>
-              {role.isStarter
-                ? "Shared starter — saving creates your own copy."
-                : `${role.memberCount} member${role.memberCount === 1 ? "" : "s"}`}
-            </Text>
-
-            {ADVERTISER_PERMISSIONS.map((permission) => {
-              const on = selected.includes(permission)
-              return (
-                <Pressable
-                  key={permission}
-                  style={styles.permRow}
-                  onPress={() => toggle(role, permission)}
-                >
-                  <Text style={styles.permLabel}>{PERMISSION_LABELS[permission]}</Text>
-                  <View style={[styles.checkbox, on && styles.checkboxOn]}>
-                    {on ? <Text style={styles.checkMark}>✓</Text> : null}
-                  </View>
-                </Pressable>
-              )
-            })}
-
-            {dirty ? (
-              <Pressable
-                style={styles.button}
-                disabled={saveMutation.isPending}
-                onPress={() => saveMutation.mutate(role)}
-              >
-                <Text style={styles.buttonText}>
-                  {saveMutation.isPending ? "Saving…" : "Save changes"}
-                </Text>
-              </Pressable>
-            ) : null}
-
-            {!role.isStarter ? (
-              <Pressable
-                onPress={() =>
-                  Alert.alert("Delete role?", `"${role.name}" will be removed.`, [
-                    { text: "Cancel", style: "cancel" },
-                    {
-                      text: "Delete",
-                      style: "destructive",
-                      onPress: () => deleteMutation.mutate(role),
-                    },
-                  ])
-                }
-              >
-                <Text style={styles.danger}>Delete role</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        )
-      })}
-
-      <View style={styles.card}>
-        <Text style={styles.title}>New role</Text>
-        <TextInput
-          style={styles.input}
-          value={newRoleName}
-          onChangeText={setNewRoleName}
+      {problem ? <LoadError message={problem.message} /> : null}
+      {canEdit ? (
+        <Field
+          label="Name"
+          value={name}
+          onChangeText={setName}
           placeholder="Media buyer"
-          placeholderTextColor={colors.mutedForeground}
+          hint={role?.isStarter ? "Saving makes your own copy of this standard role." : undefined}
         />
-        <Text style={styles.hint}>Created with no permissions — add them above once it exists.</Text>
-        <Pressable
-          style={styles.button}
-          disabled={!newRoleName.trim() || createMutation.isPending}
-          onPress={() => createMutation.mutate()}
-        >
-          <Text style={styles.buttonText}>
-            {createMutation.isPending ? "Creating…" : "Create role"}
-          </Text>
-        </Pressable>
-      </View>
-    </ScrollView>
+      ) : (
+        <Text style={{ ...type.body, color: ui.muted }}>Only the owner can change roles.</Text>
+      )}
+      <Card flush>
+        <Divided inset={14}>
+          {ADVERTISER_PERMISSIONS.map((permission) => {
+            const label = ADVERTISER_PERMISSION_LABELS[permission]
+            return (
+              <Row
+                key={permission}
+                title={label}
+                trailing={
+                  <Switch
+                    accessibilityLabel={label}
+                    disabled={!canEdit || busy}
+                    value={allowed.includes(permission)}
+                    onValueChange={(on) =>
+                      setAllowed((now) => (on ? [...now, permission] : now.filter((p) => p !== permission)))
+                    }
+                    trackColor={{ true: ui.good, false: ui.border }}
+                    thumbColor={ui.card}
+                    ios_backgroundColor={ui.border}
+                  />
+                }
+              />
+            )
+          })}
+        </Divided>
+      </Card>
+      {canEdit && role && !role.isStarter ? (
+        role.memberCount > 0 ? (
+          <Text style={{ ...type.meta, color: ui.muted }}>To delete this role, give its members another one first.</Text>
+        ) : (
+          <Button
+            kind="danger"
+            label="Delete role"
+            disabled={save.isPending}
+            loading={remove.isPending}
+            onPress={() =>
+              Alert.alert(`Delete ${role.name}?`, "This can't be undone.", [
+                { text: "Cancel", style: "cancel" },
+                { text: "Delete", style: "destructive", onPress: () => remove.mutate() },
+              ])
+            }
+          />
+        )
+      ) : null}
+    </Sheet>
+  )
+}
+
+export default function RolesScreen() {
+  const ui = useUi()
+  const getToken = useTokenGetter()
+  const { isOwner } = useOrgPermissions()
+  const [open, setOpen] = useState<AdvertiserRoleDto | "new" | null>(null)
+  const roles = useQuery({ queryKey: ROLES_KEY, queryFn: () => listOrgRoles(getToken), retry: false })
+
+  return (
+    <Screen
+      refreshing={roles.isRefetching}
+      onRefresh={() => void roles.refetch()}
+      footer={
+        isOwner ? <Button icon="plus" label="New role" onPress={() => setOpen("new")} style={{ flex: 1 }} /> : undefined
+      }
+    >
+      <Text style={{ ...type.body, color: ui.muted }}>
+        A role decides what someone can see and do. The owner can always do everything.
+      </Text>
+      {roles.isError ? (
+        <LoadError message={roles.error.message} onRetry={() => void roles.refetch()} />
+      ) : (
+        <Card flush>
+          {roles.isPending ? (
+            <SkeletonListRows count={2} />
+          ) : (
+            <Divided inset={66}>
+              {roles.data.map((role) => (
+                <Row
+                  key={role.id}
+                  icon="shield"
+                  title={role.name}
+                  detail={[
+                    `${role.memberCount} ${role.memberCount === 1 ? "person" : "people"}`,
+                    `${role.permissions.length} of ${ADVERTISER_PERMISSIONS.length} permissions`,
+                  ].join(" · ")}
+                  onPress={() => setOpen(role)}
+                />
+              ))}
+            </Divided>
+          )}
+        </Card>
+      )}
+      {open ? (
+        <RoleSheet
+          key={open === "new" ? "new" : open.id}
+          role={open === "new" ? null : open}
+          canEdit={isOwner}
+          onClose={() => setOpen(null)}
+        />
+      ) : null}
+    </Screen>
   )
 }

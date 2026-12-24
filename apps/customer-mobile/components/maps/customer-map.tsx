@@ -3,6 +3,7 @@ import { ComponentType, useMemo } from "react"
 import { Platform } from "react-native"
 
 import { CustomerMapWeb } from "@/components/maps/customer-map-web"
+import type { CoverageMapProps } from "@/components/maps/map-data"
 
 /**
  * Expo Go cannot load @maplibre/maplibre-react-native (no native module).
@@ -13,7 +14,7 @@ import { CustomerMapWeb } from "@/components/maps/customer-map-web"
  * Important: do not statically import the native map — Expo Router eagerly
  * evaluates every route module and would crash the whole app in Expo Go.
  */
-export function CustomerMap() {
+export function CustomerMap(props: CoverageMapProps) {
   const isExpoGo =
     Constants.executionEnvironment === ExecutionEnvironment.StoreClient
 
@@ -23,15 +24,15 @@ export function CustomerMap() {
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       return require("@/components/maps/customer-map-native")
-        .CustomerMapNative as ComponentType
+        .CustomerMapNative as ComponentType<CoverageMapProps>
     } catch {
       return null
     }
   }, [isExpoGo])
 
   if (NativeMap) {
-    return <NativeMap />
+    return <NativeMap {...props} />
   }
 
-  return <CustomerMapWeb />
+  return <CustomerMapWeb {...props} />
 }

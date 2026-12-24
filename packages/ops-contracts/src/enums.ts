@@ -363,6 +363,22 @@ export const ADVERTISER_PERMISSIONS = [
 ] as const
 export type AdvertiserPermission = (typeof ADVERTISER_PERMISSIONS)[number]
 
+export const ADVERTISER_PERMISSION_LABELS: Record<AdvertiserPermission, string> = {
+  "campaigns:read": "View campaigns",
+  "campaigns:write": "Edit campaigns",
+  "campaigns:submit": "Submit campaigns",
+  "creatives:write": "Upload creatives",
+  "media:read": "View Media Manager",
+  "media:write": "Manage Media Manager",
+  "reports:read": "View reports",
+  "billing:read": "View billing",
+  "billing:write": "Manage billing",
+  "team:manage": "Manage team",
+  "org:manage": "Manage organization",
+  "activity:read": "View activity",
+  "support:read_all": "See all support cases",
+}
+
 /** Seeded once (org_id = null) by apps/web/prisma/seed-advertiser-roles.ts.
  * "Owner" is not a role row — `is_owner` members bypass permission checks
  * entirely and are unique per org (billing, deleting the org, and

@@ -213,7 +213,7 @@ export default function CampaignDetailScreen() {
           ) : booked ? (
             <>
               <Button label="Proof of play" icon="file-text" loading={download.isPending} onPress={proof} style={{ flex: 1 }} />
-              <IconButton icon="map" label="See on the map" size={56} onPress={() => router.push("/map")} />
+              <IconButton icon="map" label="See on the map" size={56} onPress={() => router.push(`/map?campaign=${c.id}`)} />
             </>
           ) : undefined
         }

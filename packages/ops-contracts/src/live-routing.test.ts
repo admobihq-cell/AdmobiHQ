@@ -16,6 +16,14 @@ describe("customerKeysForEvent", () => {
     }
   })
 
+  it("refreshes the conversation when support replies", () => {
+    expect(customerKeysForEvent({ topic: "notification", type: "support_reply" })).toEqual([
+      ["customer-notifications"],
+      ["customer-support-case"],
+      ["customer-support-cases"],
+    ])
+  })
+
   it("refreshes only the inbox for other notifications", () => {
     expect(customerKeysForEvent({ topic: "notification", type: "invite_declined" })).toEqual([["customer-notifications"]])
   })

@@ -366,6 +366,10 @@ The marketing site's shared `useLeadForm` hook gets the token from an invisible 
 
 `GET /v1/customer/support-links?category=campaign|billing` (customer Clerk JWT) returns `{ items: [{ type, id, label, hint }] }`: what the caller can tag, scoped to their org and permissions. `POST /v1/public/support` takes an optional `related: { type, id }` and accepts it only if it appears in that list for the case's category; otherwise `400`. Anonymous and driver callers can't tag.
 
+## Replying to a support case
+
+`POST /v1/support/[id]/messages` (ops, `support`) emails the reply to the case's contact. When the case belongs to a signed-in advertiser it also adds a `support_reply` notification, with a push and a live event, linking to `/settings/support/[id]`. It carries the subject, not the reply. Internal notes send nothing. A failed email or notification never fails the reply.
+
 ## Support case listing (identity token retired)
 
 `GET /v1/public/support` lists the caller's own cases by account: `Authorization: Bearer <Clerk JWT>` from the customer or driver instance, no query params. Every app puts support behind sign-in and sends the account token when it creates a case, so the case carries `customer_id` (and `org_id`) or `driver_clerk_user_id` and shows up on any device.

@@ -17,6 +17,7 @@ import { AuthGate } from "@/components/AuthGate"
 import { BrandedSplashScreen } from "@/components/BrandedSplashScreen"
 import { OnboardingScreen } from "@/components/onboarding/onboarding-screen"
 import { useOtaUpdates, useSplashBootstrap } from "@/lib/bootstrap-splash"
+import { LiveUpdates } from "@/components/live-updates"
 import { CLERK_PUBLISHABLE_KEY } from "@/lib/env"
 import { useOnboarding } from "@/lib/onboarding"
 import { QUERY_CACHE_BUSTER, queryClient, queryPersister } from "@/lib/query-client"
@@ -77,6 +78,7 @@ function AuthenticatedApp({
 }) {
   return (
     <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
+      <LiveUpdates />
       <PushRegistrationBridge>
         <AuthGate>{children}</AuthGate>
       </PushRegistrationBridge>
@@ -153,9 +155,9 @@ function RootNavigator({
         <Stack.Screen name="settings/activity" options={{ title: "Activity" }} />
         <Stack.Screen name="settings/notifications" options={{ title: "Notification settings" }} />
         <Stack.Screen name="settings/billing" options={{ headerShown: false }} />
-        <Stack.Screen name="settings/support/index" options={{ title: "Support" }} />
+        <Stack.Screen name="settings/support/index" options={{ title: "Help and support" }} />
         <Stack.Screen name="settings/support/new" options={{ title: "New request" }} />
-        <Stack.Screen name="settings/support/[id]" options={{ title: "Request" }} />
+        <Stack.Screen name="settings/support/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="settings/data" options={{ title: "Your data" }} />
         <Stack.Screen name="settings/billing-details" options={{ title: "Billing details" }} />
       </Stack>

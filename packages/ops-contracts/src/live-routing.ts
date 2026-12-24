@@ -13,6 +13,7 @@ export function customerKeysForEvent(event: LiveEvent): unknown[][] {
       const keys: unknown[][] = [["customer-notifications"]]
       if (type.startsWith("campaign_")) keys.push(["customer-campaigns"], ["customer-campaign"])
       if (MONEY_PREFIXES.some((prefix) => type.startsWith(prefix))) keys.push(["customer-analytics"])
+      if (type.startsWith("support_")) keys.push(["customer-support-case"], ["customer-support-cases"])
       return keys
     }
     case "payment":

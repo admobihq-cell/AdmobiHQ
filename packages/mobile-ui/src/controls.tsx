@@ -90,19 +90,23 @@ export function IconButton({
   badge = 0,
   tone = "fill",
   size = 48,
+  disabled = false,
 }: {
   icon: IconName
   /** Read out by screen readers; the button shows only its icon. */
   label: string
   onPress?: () => void
   badge?: number
-  tone?: "fill" | "onMoney" | "card"
+  tone?: "fill" | "onMoney" | "card" | "ink"
   size?: number
+  disabled?: boolean
 }) {
   const ui = useUi()
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
+      accessibilityState={{ disabled }}
       accessibilityRole="button"
       accessibilityLabel={badge > 0 ? `${label}, ${badge} new` : label}
       hitSlop={size < 44 ? (44 - size) / 2 : undefined}
@@ -113,12 +117,18 @@ export function IconButton({
           borderRadius: radii.button,
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: tone === "onMoney" ? "rgba(255, 255, 255, 0.16)" : tone === "card" ? ui.card : ui.fill,
+          backgroundColor: {
+            fill: ui.fill,
+            card: ui.card,
+            ink: ui.ink,
+            onMoney: "rgba(255, 255, 255, 0.16)",
+          }[tone],
+          opacity: disabled ? 0.4 : 1,
         },
         pressedStyle(pressed),
       ]}
     >
-      <Icon name={icon} size={20} color={tone === "onMoney" ? ui.onMoney : ui.text} />
+      <Icon name={icon} size={20} color={tone === "onMoney" ? ui.onMoney : tone === "ink" ? ui.onInk : ui.text} />
       {badge > 0 ? (
         <View
           style={{

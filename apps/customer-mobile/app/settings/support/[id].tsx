@@ -1,277 +1,202 @@
-import { useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Stack, useLocalSearchParams } from "expo-router"
+import { useLocalSearchParams, useRouter, type Href } from "expo-router"
+import { useEffect, useRef, useState } from "react"
+import { View, type ScrollView } from "react-native"
 import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  View,
-  type View as ViewType,
-} from "react-native"
-import { Text, TextInput } from "@workspace/mobile-ui"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
+  Button,
+  Card,
+  EmptyState,
+  IconButton,
+  LoadError,
+  Screen,
+  StackHeader,
+  Text,
+  TextInput,
+  radii,
+  type,
+  useUi,
+} from "@workspace/mobile-ui"
+import type { SupportLink } from "@workspace/ops-contracts"
 
-import { Send } from "@/components/icons"
-import { CategoryIcon, SupportStatusPill } from "@/components/support/support-ui"
-import { getSupportCase, replyToSupportCase } from "@/lib/support"
-import { radius, spacing, typography, useThemeColors, useThemedStyles } from "@/lib/theme"
+import { SkeletonListRows } from "@/components/app/skeleton"
+import { SupportStatusPill, isSettled } from "@/components/support/support-ui"
+import { useTokenGetter } from "@/lib/auth/use-token-getter"
+import { getSupportCase, replyToSupportCase, type SupportMessage } from "@/lib/support"
 
-const POLL_INTERVAL_MS = 30_000
+const POLL_MS = 60_000
 
-export default function SupportCaseScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>()
-  const caseId = Number(id)
-  const insets = useSafeAreaInsets()
-  const colors = useThemeColors()
+function relatedHref({ type: kind, id }: Omit<SupportLink, "hint">): Href {
+  if (kind === "campaign") return `/campaigns/${id}`
+  return kind === "payment" ? "/wallet/transactions" : "/wallet/invoices"
+}
 
-  const [reply, setReply] = useState("")
-  const [replyError, setReplyError] = useState<string | null>(null)
-  const screenRef = useRef<ViewType>(null)
-  const [keyboardOffset, setKeyboardOffset] = useState(0)
+const dayOf = (iso: string) => {
+  const at = new Date(iso)
+  return at.toDateString() === new Date().toDateString()
+    ? "Today"
+    : at.toLocaleDateString("en-KE", { weekday: "short", day: "numeric", month: "short" })
+}
 
-  const queryClient = useQueryClient()
-
-  const caseQuery = useQuery({
-    queryKey: ["customer-support-case", caseId],
-    queryFn: () => getSupportCase(caseId),
-    enabled: Number.isFinite(caseId),
-    refetchInterval: POLL_INTERVAL_MS,
-  })
-  const caseData = caseQuery.data
-  const subject = caseData?.subject ?? null
-  const status = caseData?.status ?? null
-  const category = caseData?.category ?? null
-  const messages = caseData?.messages ?? []
-  const loading = caseQuery.isLoading
-  const loadError = caseQuery.isError
-    ? "Couldn't load this request. Check your connection."
-    : caseQuery.isSuccess && caseData === null
-      ? "This request isn't available on this device."
-      : null
-  const error = replyError ?? loadError
-
-  const scrollRef = useRef<ScrollView>(null)
-
-  const styles = useThemedStyles((c) => ({
-    scroll: { flex: 1, backgroundColor: c.bg },
-    container: { padding: spacing.lg, paddingBottom: spacing.md },
-    header: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      gap: spacing.sm,
-      marginBottom: spacing.lg,
-    },
-    headerMeta: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      gap: 6,
-      flex: 1,
-    },
-    metaText: { ...typography.caption, color: c.mutedForeground },
-    bubbleRow: {
-      flexDirection: "row" as const,
-      alignItems: "flex-end" as const,
-      gap: spacing.xs,
-    },
-    bubble: {
-      maxWidth: "78%" as const,
-      paddingHorizontal: spacing.md,
-      paddingVertical: 10,
-      borderRadius: radius.lg,
-      gap: 4,
-      shadowColor: "#000",
-      shadowOpacity: 0.06,
-      shadowRadius: 6,
-      shadowOffset: { width: 0, height: 2 },
-      elevation: 1,
-    },
-    bubbleCustomer: {
-      alignSelf: "flex-end" as const,
-      backgroundColor: c.primary,
-      borderBottomRightRadius: radius.sm,
-    },
-    bubbleOps: {
-      alignSelf: "flex-start" as const,
-      backgroundColor: c.surface,
-      borderWidth: 1,
-      borderColor: c.border,
-      borderBottomLeftRadius: radius.sm,
-      shadowOpacity: 0,
-      elevation: 0,
-    },
-    bubbleTextCustomer: { ...typography.body, color: c.primaryForeground },
-    bubbleTextOps: { ...typography.body, color: c.text },
-    bubbleMeta: { ...typography.caption, color: c.mutedForeground, paddingHorizontal: 4 },
-    composer: {
-      flexDirection: "row" as const,
-      alignItems: "flex-end" as const,
-      gap: spacing.sm,
-      padding: spacing.md,
-      borderTopWidth: 1,
-      borderTopColor: c.border,
-      backgroundColor: c.bg,
-    },
-    input: {
-      flex: 1,
-      ...typography.body,
-      color: c.text,
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: radius.md,
-      paddingHorizontal: spacing.md,
-      paddingVertical: 10,
-      maxHeight: 120,
-      backgroundColor: c.surface,
-    },
-    sendButton: {
-      width: 44,
-      height: 44,
-      borderRadius: radius.full,
-      backgroundColor: c.primary,
-      alignItems: "center" as const,
-      justifyContent: "center" as const,
-    },
-    sendButtonDisabled: { opacity: 0.5 },
-    errorText: { ...typography.bodySm, color: c.danger, padding: spacing.lg },
-  }))
-
-  const replyMutation = useMutation({
-    mutationFn: (body: string) => replyToSupportCase(caseId, body),
-    onSuccess: () => {
-      setReply("")
-      setReplyError(null)
-      void queryClient.invalidateQueries({ queryKey: ["customer-support-case", caseId] })
-      scrollRef.current?.scrollToEnd({ animated: true })
-    },
-    onError: () => setReplyError("Couldn't send your reply. Try again."),
-  })
-  const sending = replyMutation.isPending
-
-  function handleSend() {
-    if (sending || !reply.trim()) return
-    replyMutation.mutate(reply.trim())
-  }
-
+function Bubble({ message, last }: { message: SupportMessage; last: boolean }) {
+  const ui = useUi()
+  const mine = message.author_type === "customer"
   return (
-    <>
-      <Stack.Screen options={{ title: subject ?? "Request" }} />
+    <View style={{ alignItems: mine ? "flex-end" : "flex-start", gap: 4 }}>
       <View
-        ref={screenRef}
-        style={{ flex: 1 }}
-        onLayout={() => {
-          // The persistent AppBar above the tab navigator plus this
-          // screen's own Stack header both add to the space above this
-          // view, and their combined height varies by device (safe-area
-          // insets) — a hardcoded offset left the composer under the
-          // keyboard on most phones. Measuring the real on-screen position
-          // works for every device and header/AppBar height.
-          screenRef.current?.measureInWindow((_x, y) => setKeyboardOffset(y))
+        style={{
+          maxWidth: "84%",
+          paddingHorizontal: 14,
+          paddingVertical: 10,
+          borderRadius: radii.card,
+          borderWidth: 1,
+          borderColor: mine ? ui.ink : ui.border,
+          backgroundColor: mine ? ui.ink : ui.card,
+          [mine ? "borderBottomRightRadius" : "borderBottomLeftRadius"]: 4,
         }}
       >
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={keyboardOffset}
-      >
-        {loading ? (
-          <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-            <ActivityIndicator />
-          </View>
-        ) : error && messages.length === 0 ? (
-          <Text style={styles.errorText}>{error}</Text>
-        ) : (
-          <>
-            <ScrollView
-              ref={scrollRef}
-              style={styles.scroll}
-              contentContainerStyle={styles.container}
-              onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
-            >
-              <View style={styles.header}>
-                <View style={styles.headerMeta}>
-                  {category ? (
-                    <CategoryIcon category={category} size={14} color={colors.mutedForeground} />
-                  ) : null}
-                  <Text style={styles.metaText}>#{caseId}</Text>
-                </View>
-                {status ? <SupportStatusPill status={status} /> : null}
-              </View>
+        <Text selectable style={{ ...type.body, color: mine ? ui.onInk : ui.text }}>
+          {message.body}
+        </Text>
+      </View>
+      {last ? (
+        <Text style={{ ...type.meta, color: ui.muted }}>
+          {mine ? "You" : "Admobi support"} ·{" "}
+          {new Date(message.created_at).toLocaleTimeString("en-KE", { hour: "numeric", minute: "2-digit" })}
+        </Text>
+      ) : null}
+    </View>
+  )
+}
 
-              {messages.map((message, index) => {
-                const isCustomer = message.author_type === "customer"
-                const next = messages[index + 1]
-                const endsGroup = next?.author_type !== message.author_type
-                const prev = messages[index - 1]
-                const grouped = prev?.author_type === message.author_type
-                return (
-                  <View key={message.id}>
-                    <View
-                      style={[
-                        styles.bubbleRow,
-                        { justifyContent: isCustomer ? "flex-end" : "flex-start" },
-                        { marginTop: index === 0 ? 0 : grouped ? spacing.xs : spacing.md },
-                      ]}
-                    >
-                      <View
-                        style={[
-                          styles.bubble,
-                          isCustomer ? styles.bubbleCustomer : styles.bubbleOps,
-                        ]}
-                      >
-                        <Text style={isCustomer ? styles.bubbleTextCustomer : styles.bubbleTextOps}>
-                          {message.body}
-                        </Text>
-                      </View>
-                    </View>
-                    {endsGroup ? (
-                      <Text
-                        style={[
-                          styles.bubbleMeta,
-                          { alignSelf: isCustomer ? "flex-end" : "flex-start", marginTop: 4 },
-                        ]}
-                      >
-                        {new Date(message.created_at).toLocaleString(undefined, {
-                          month: "short",
-                          day: "numeric",
-                          hour: "numeric",
-                          minute: "2-digit",
-                        })}
-                      </Text>
-                    ) : null}
-                  </View>
-                )
-              })}
-            </ScrollView>
+export default function SupportCaseScreen() {
+  const ui = useUi()
+  const router = useRouter()
+  const caseId = Number(useLocalSearchParams<{ id: string }>().id)
+  const getToken = useTokenGetter()
+  const queryClient = useQueryClient()
+  const scroll = useRef<ScrollView>(null)
+  const [reply, setReply] = useState("")
+  const queryKey = ["customer-support-case", caseId]
 
-            <View style={[styles.composer, { paddingBottom: insets.bottom + spacing.sm }]}>
+  const query = useQuery({
+    queryKey,
+    queryFn: async () => getSupportCase(caseId, await getToken()),
+    enabled: Number.isFinite(caseId),
+    refetchInterval: (q) => (isSettled(q.state.data?.status) ? false : POLL_MS),
+  })
+  const data = query.data
+  const messages = data?.messages ?? []
+  const settled = isSettled(data?.status)
+
+  const send = useMutation({
+    mutationFn: async (body: string) => replyToSupportCase(caseId, body, await getToken()),
+    onSuccess: async () => {
+      setReply("")
+      await queryClient.invalidateQueries({ queryKey })
+    },
+  })
+
+  useEffect(() => {
+    // After layout, so the newest message is really there to scroll to.
+    const timer = setTimeout(() => scroll.current?.scrollToEnd({ animated: false }), 50)
+    return () => clearTimeout(timer)
+  }, [messages.length])
+
+  return (
+    <Screen
+      scrollRef={scroll}
+      header={
+        <StackHeader
+          title={data?.subject ?? "Request"}
+          onBack={() => (router.canGoBack() ? router.back() : router.replace("/settings/support"))}
+        />
+      }
+      footer={
+        data ? (
+          <View style={{ flex: 1, gap: 8 }}>
+            {settled ? (
+              <Text style={{ ...type.meta, color: ui.muted }}>This request is {data.status}. Replying reopens it.</Text>
+            ) : null}
+            {send.error ? (
+              <Text style={{ ...type.meta, color: ui.onBadSoft }} accessibilityLiveRegion="polite">
+                Not sent. {send.error.message}
+              </Text>
+            ) : null}
+            <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
               <TextInput
-                style={styles.input}
                 value={reply}
                 onChangeText={setReply}
-                placeholder="Write a reply…"
-                placeholderTextColor={colors.mutedForeground}
                 multiline
+                placeholder="Write a reply"
+                placeholderTextColor={ui.muted}
+                accessibilityLabel="Your reply"
+                style={{
+                  flex: 1,
+                  minHeight: 52,
+                  maxHeight: 140,
+                  paddingHorizontal: 16,
+                  paddingVertical: 14,
+                  fontSize: 17,
+                  borderRadius: radii.button,
+                  borderWidth: 1,
+                  borderColor: ui.border,
+                  backgroundColor: ui.card,
+                  color: ui.text,
+                }}
               />
-              <Pressable
-                style={[styles.sendButton, (sending || !reply.trim()) && styles.sendButtonDisabled]}
-                onPress={handleSend}
-                disabled={sending || !reply.trim()}
-                accessibilityRole="button"
-                accessibilityLabel="Send reply"
-              >
-                {sending ? (
-                  <ActivityIndicator color={colors.primaryForeground} size="small" />
-                ) : (
-                  <Send size={18} color={colors.primaryForeground} />
-                )}
-              </Pressable>
+              <IconButton
+                icon="arrow-up"
+                label="Send reply"
+                tone="ink"
+                size={52}
+                disabled={!reply.trim() || send.isPending}
+                onPress={() => send.mutate(reply.trim())}
+              />
             </View>
-          </>
-        )}
-      </KeyboardAvoidingView>
-      </View>
-    </>
+          </View>
+        ) : undefined
+      }
+    >
+      {data ? (
+        <>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <SupportStatusPill status={data.status} />
+            <Text style={{ ...type.meta, color: ui.muted }}>Request #{data.id}</Text>
+          </View>
+          {data.related ? (
+            <Button
+              kind="secondary"
+              size="medium"
+              icon="link"
+              label={data.related.label}
+              onPress={() => router.push(relatedHref(data.related!))}
+            />
+          ) : null}
+          {messages.map((m, i) => {
+            const day = dayOf(m.created_at)
+            const previous = messages[i - 1]
+            const next = messages[i + 1]
+            return (
+              <View key={m.id} style={{ gap: 12 }}>
+                {previous && dayOf(previous.created_at) === day ? null : (
+                  <Text style={{ ...type.meta, color: ui.muted, textAlign: "center" }}>{day}</Text>
+                )}
+                <Bubble message={m} last={next?.author_type !== m.author_type || dayOf(next.created_at) !== day} />
+              </View>
+            )
+          })}
+        </>
+      ) : query.isError ? (
+        <LoadError message={query.error.message} onRetry={() => void query.refetch()} />
+      ) : query.isPending && Number.isFinite(caseId) ? (
+        <Card flush>
+          <SkeletonListRows count={3} />
+        </Card>
+      ) : (
+        <Card>
+          <EmptyState icon="message-circle" title="We can't find this request" detail="It may belong to another account." />
+        </Card>
+      )}
+    </Screen>
   )
 }
