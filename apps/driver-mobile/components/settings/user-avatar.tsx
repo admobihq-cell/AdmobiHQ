@@ -1,19 +1,8 @@
-import { Image, Text, View } from "react-native"
+import { Image, View } from "react-native"
+import { Icon, Text, useUi } from "@workspace/mobile-ui"
 
-import { Person } from "@/components/icons"
-import { useThemeColors, useThemedStyles } from "@/lib/theme"
-
-type UserAvatarProps = {
-  imageUrl?: string | null
-  name?: string | null
-  size?: number
-  /** Use the primary accent as the ring color instead of the surface border — for placement on a colored hero. */
-  onPrimary?: boolean
-}
-
-function getInitials(name?: string | null): string {
-  if (!name) return ""
-  return name
+export function initialsOf(name?: string | null): string {
+  return (name ?? "")
     .trim()
     .split(/\s+/)
     .slice(0, 2)
@@ -21,37 +10,39 @@ function getInitials(name?: string | null): string {
     .join("")
 }
 
-export function UserAvatar({ imageUrl, name, size = 56, onPrimary = false }: UserAvatarProps) {
-  const colors = useThemeColors()
-  const initials = getInitials(name)
-  const bg = onPrimary ? colors.primaryForeground : colors.secondary
-
-  const styles = useThemedStyles(() => ({
-    circle: {
-      width: size,
-      height: size,
-      borderRadius: size / 2,
-      backgroundColor: bg,
-      alignItems: "center" as const,
-      justifyContent: "center" as const,
-      overflow: "hidden" as const,
-    },
-    image: { width: size, height: size },
-    initials: {
-      fontSize: size * 0.36,
-      fontWeight: "700" as const,
-      color: colors.primary,
-    },
-  }))
-
+/** People are circles; `solid` marks you. Decorative, since the name is always next to it. */
+export function UserAvatar({
+  imageUrl,
+  name,
+  size = 40,
+  solid = false,
+}: {
+  imageUrl?: string | null
+  name?: string | null
+  size?: number
+  solid?: boolean
+}) {
+  const ui = useUi()
+  const fg = solid ? ui.onInk : ui.text
+  const initials = initialsOf(name)
   return (
-    <View style={styles.circle}>
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        overflow: "hidden",
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: solid ? ui.ink : ui.fill,
+      }}
+    >
       {imageUrl ? (
-        <Image source={{ uri: imageUrl }} style={styles.image} />
+        <Image source={{ uri: imageUrl }} style={{ width: size, height: size }} accessibilityIgnoresInvertColors />
       ) : initials ? (
-        <Text style={styles.initials}>{initials}</Text>
+        <Text style={{ fontSize: size * 0.34, fontWeight: "700", color: fg }}>{initials}</Text>
       ) : (
-        <Person color={colors.primary} size={size * 0.6} />
+        <Icon name="user" size={size * 0.5} color={fg} />
       )}
     </View>
   )

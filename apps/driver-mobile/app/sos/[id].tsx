@@ -2,21 +2,24 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { useAuth } from "@clerk/expo"
 import { useLocalSearchParams } from "expo-router"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Alert, Linking, View } from "react-native"
 import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
+  Button,
+  Card,
+  IconButton,
+  LoadError,
+  Pill,
+  Screen,
   Text,
   TextInput,
-  View,
-} from "react-native"
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
-
+  radii,
+  type,
+  useUi,
+} from "@workspace/mobile-ui"
 import { formatLabel, SAFETY_TERMINAL_STATUSES } from "@workspace/ops-contracts"
 
-import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { Send } from "@/components/icons"
+import { SkeletonListRows } from "@/components/app/skeleton"
+import { incidentLabel } from "@/components/sos/incident-types"
 import {
   cancelIncident,
   getIncident,
@@ -25,8 +28,8 @@ import {
   type PendingPhoto,
 } from "@/lib/sos"
 import { useIncidentPing } from "@/lib/use-incident-ping"
-import { radius, spacing, typography, useThemeColors, useThemedStyles } from "@/lib/theme"
 
+const CLOSED: Record<string, string> = { resolved: "Resolved", cancelled: "Cancelled" }
 const TERMINAL = new Set<string>(SAFETY_TERMINAL_STATUSES)
 
 function relativeTime(iso: string): string {
@@ -42,20 +45,20 @@ function relativeTime(iso: string): string {
 function statusLine(status: string, acknowledgedAt: string | null): string {
   if (status === "cancelled") return "You cancelled this report."
   if (status === "resolved") return "This report has been resolved."
-  if (acknowledgedAt) return `Ops acknowledged ${relativeTime(acknowledgedAt)}`
+  if (acknowledgedAt) return `The Admobi team picked this up ${relativeTime(acknowledgedAt)}`
   return "Sent. Waiting for someone to pick this up…"
 }
+
+const CallButton = () => <Button kind="danger" icon="phone-call" label="Call 999" onPress={() => void Linking.openURL("tel:999")} />
 
 export default function SosTrackingScreen() {
   const params = useLocalSearchParams<{ id: string; pending?: string }>()
   const id = Number(params.id)
-  const insets = useSafeAreaInsets()
-  const colors = useThemeColors()
+  const ui = useUi()
   const { getToken } = useAuth()
   const queryClient = useQueryClient()
 
   const [reply, setReply] = useState("")
-  const [confirmCancel, setConfirmCancel] = useState(false)
   const [uploading, setUploading] = useState(0)
 
   const authedToken = useCallback(async () => {
@@ -121,7 +124,7 @@ export default function SosTrackingScreen() {
       setReply("")
       void queryClient.invalidateQueries({ queryKey: ["sos", id] })
     },
-    onError: () => Alert.alert("Not sent", "Couldn't send that message. Try again."),
+    onError: () => Alert.alert("Not sent", "That message didn't go through. Try again, or call 999 if you're in danger."),
   })
 
   const cancelMutation = useMutation({
@@ -130,186 +133,135 @@ export default function SosTrackingScreen() {
     onError: () => Alert.alert("Not cancelled", "Couldn't cancel the report. Try again."),
   })
 
-  const styles = useThemedStyles((c) => ({
-    screen: { flex: 1, backgroundColor: c.background },
-    content: { padding: spacing.md, gap: spacing.lg },
-    banner: {
-      backgroundColor: c.card,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      borderColor: c.border,
-      padding: spacing.md,
-      gap: spacing.xs,
-    },
-    bannerLive: { borderColor: c.destructive, backgroundColor: c.destructiveMuted },
-    eyebrow: { ...typography.eyebrow, color: c.mutedForeground },
-    status: { ...typography.headline, color: c.foreground },
-    meta: { ...typography.caption, color: c.mutedForeground },
-    sectionTitle: { ...typography.section, color: c.foreground },
-    bubble: {
-      borderRadius: radius.lg,
-      padding: spacing.md,
-      maxWidth: "88%" as const,
-      gap: 2,
-    },
-    fromOps: { backgroundColor: c.card, borderWidth: 1, borderColor: c.border, alignSelf: "flex-start" as const },
-    fromDriver: { backgroundColor: c.primary, alignSelf: "flex-end" as const },
-    fromSystem: { backgroundColor: c.muted, alignSelf: "center" as const, maxWidth: "100%" as const },
-    bubbleText: { ...typography.body, color: c.foreground },
-    bubbleTextOwn: { ...typography.body, color: c.primaryForeground },
-    bubbleMeta: { ...typography.caption, color: c.mutedForeground },
-    systemText: { ...typography.caption, color: c.mutedForeground, textAlign: "center" as const },
-    replyRow: { flexDirection: "row" as const, gap: spacing.sm, alignItems: "flex-end" as const },
-    replyInput: {
-      flex: 1,
-      ...typography.body,
-      color: c.foreground,
-      backgroundColor: c.card,
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: radius.md,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      maxHeight: 120,
-    },
-    sendButton: {
-      backgroundColor: c.primary,
-      borderRadius: radius.full,
-      width: 44,
-      height: 44,
-      alignItems: "center" as const,
-      justifyContent: "center" as const,
-    },
-    cancelButton: {
-      borderWidth: 1,
-      borderColor: c.destructive,
-      borderRadius: radius.md,
-      paddingVertical: spacing.md,
-      alignItems: "center" as const,
-    },
-    cancelText: { ...typography.label, color: c.destructive },
-  }))
-
-  if (incidentQuery.isPending) {
-    return (
-      <View style={[styles.screen, { alignItems: "center", justifyContent: "center" }]}>
-        <ActivityIndicator color={colors.primary} />
-      </View>
-    )
-  }
+  const confirmCancel = () =>
+    Alert.alert("Cancel this report?", "The team will stop responding to it. You can always send a new one.", [
+      { text: "Keep it open", style: "cancel" },
+      { text: "Cancel report", style: "destructive", onPress: () => cancelMutation.mutate() },
+    ])
 
   if (!incident) {
     return (
-      <View style={[styles.screen, { padding: spacing.md }]}>
-        <Text style={styles.status}>We couldn&apos;t load this report.</Text>
-        <Text style={styles.meta}>Pull down to retry, or file a new one from the SOS button.</Text>
-      </View>
+      <Screen>
+        {incidentQuery.isPending && Number.isFinite(id) ? (
+          <Card flush>
+            <SkeletonListRows count={3} />
+          </Card>
+        ) : (
+          <>
+            <LoadError
+              message="We couldn't load this report. If you sent it, the team still has it."
+              onRetry={() => void incidentQuery.refetch()}
+            />
+            <CallButton />
+          </>
+        )}
+      </Screen>
     )
   }
 
   const live = !TERMINAL.has(incident.status)
 
   return (
-    <>
-      <KeyboardAwareScrollView
-        bottomOffset={24}
-        style={styles.screen}
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xl }]}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View style={[styles.banner, live && styles.bannerLive]}>
-          <Text style={styles.eyebrow}>{formatLabel(incident.type)}</Text>
-          <Text style={styles.status}>{statusLine(incident.status, incident.acknowledged_at)}</Text>
-          <Text style={styles.meta}>
-            Filed {relativeTime(incident.created_at)}
-            {incident.photo_count > 0 ? ` · ${incident.photo_count} photo(s)` : ""}
-            {uploading > 0 ? ` · uploading ${uploading}…` : ""}
-          </Text>
-          {incident.reported_lat === null ? (
-            <Text style={styles.meta}>
-              Location wasn&apos;t available — tell us where you are in a message below.
-            </Text>
-          ) : null}
+    <Screen
+      refreshing={incidentQuery.isRefetching}
+      onRefresh={() => void incidentQuery.refetch()}
+      footer={
+        live ? (
+          <View style={{ flex: 1, flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
+            <TextInput
+              value={reply}
+              onChangeText={setReply}
+              multiline
+              maxLength={4000}
+              placeholder="Message the Admobi team"
+              placeholderTextColor={ui.muted}
+              accessibilityLabel="Message to the Admobi team"
+              style={{
+                flex: 1,
+                minHeight: 52,
+                maxHeight: 140,
+                paddingHorizontal: 16,
+                paddingVertical: 14,
+                fontSize: 17,
+                borderRadius: radii.button,
+                borderWidth: 1,
+                borderColor: ui.border,
+                backgroundColor: ui.card,
+                color: ui.text,
+              }}
+            />
+            <IconButton
+              icon="arrow-up"
+              label="Send message"
+              tone="ink"
+              size={52}
+              disabled={!reply.trim() || replyMutation.isPending}
+              onPress={() => replyMutation.mutate(reply.trim())}
+            />
+          </View>
+        ) : undefined
+      }
+    >
+      {live ? <CallButton /> : null}
+      <Card>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+          <Text style={type.section}>{incidentLabel(incident.type)}</Text>
+          <Pill
+            tone={live ? (incident.acknowledged_at ? "good" : "review") : "neutral"}
+            label={live ? (incident.acknowledged_at ? "Team is on it" : "Sent") : CLOSED[incident.status] ?? formatLabel(incident.status)}
+          />
         </View>
-
-        <View style={{ gap: spacing.sm }}>
-          <Text style={styles.sectionTitle}>Updates</Text>
-          {incident.updates.length === 0 ? (
-            <Text style={styles.meta}>No updates yet.</Text>
-          ) : (
-            incident.updates.map((update) =>
-              update.author_type === "system" ? (
-                <View key={update.id} style={[styles.bubble, styles.fromSystem]}>
-                  <Text style={styles.systemText}>{update.body}</Text>
-                </View>
-              ) : (
-                <View
-                  key={update.id}
-                  style={[
-                    styles.bubble,
-                    update.author_type === "driver" ? styles.fromDriver : styles.fromOps,
-                  ]}
-                >
-                  <Text
-                    style={
-                      update.author_type === "driver" ? styles.bubbleTextOwn : styles.bubbleText
-                    }
-                  >
-                    {update.body}
-                  </Text>
-                  <Text style={styles.bubbleMeta}>{relativeTime(update.created_at)}</Text>
-                </View>
-              ),
-            )
-          )}
-        </View>
-
+        <Text style={type.body}>{statusLine(incident.status, incident.acknowledged_at)}</Text>
+        <Text style={{ ...type.meta, color: ui.muted }}>
+          Sent {relativeTime(incident.created_at)}
+          {incident.photo_count > 0 ? ` · ${incident.photo_count} photo${incident.photo_count === 1 ? "" : "s"}` : ""}
+          {uploading > 0 ? ` · uploading ${uploading}…` : ""}
+        </Text>
         {live ? (
-          <>
-            <View style={styles.replyRow}>
-              <TextInput
-                style={styles.replyInput}
-                value={reply}
-                onChangeText={setReply}
-                placeholder="Add detail for the team…"
-                placeholderTextColor={colors.mutedForeground}
-                multiline
-                maxLength={4000}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Send message"
-                disabled={!reply.trim() || replyMutation.isPending}
-                onPress={() => replyMutation.mutate(reply.trim())}
-                style={[styles.sendButton, (!reply.trim() || replyMutation.isPending) && { opacity: 0.5 }]}
-              >
-                <Send color={colors.primaryForeground} size={20} />
-              </Pressable>
-            </View>
-
-            <Pressable
-              accessibilityRole="button"
-              style={styles.cancelButton}
-              onPress={() => setConfirmCancel(true)}
-            >
-              <Text style={styles.cancelText}>This was a false alarm — cancel</Text>
-            </Pressable>
-          </>
+          <Text style={{ ...type.meta, color: ui.muted }}>
+            {incident.reported_lat === null
+              ? "Your location wasn't available. Tell the team where you are in a message below."
+              : "Keep this screen open: replies show up here, and your location keeps updating for the team."}
+          </Text>
         ) : null}
-      </KeyboardAwareScrollView>
+      </Card>
 
-      <ConfirmDialog
-        visible={confirmCancel}
-        title="Cancel this report?"
-        message="The team will stop responding to it. You can always file a new one."
-        confirmLabel="Cancel report"
-        destructive
-        onConfirm={() => {
-          setConfirmCancel(false)
-          cancelMutation.mutate()
-        }}
-        onCancel={() => setConfirmCancel(false)}
-      />
-    </>
+      {incident.updates.map((update) => {
+        if (update.author_type === "system") {
+          return (
+            <Text key={update.id} style={{ ...type.meta, color: ui.muted, textAlign: "center" }}>
+              {update.body}
+            </Text>
+          )
+        }
+        const mine = update.author_type === "driver"
+        return (
+          <View key={update.id} style={{ alignItems: mine ? "flex-end" : "flex-start", gap: 4 }}>
+            <View
+              style={{
+                maxWidth: "84%",
+                paddingHorizontal: 14,
+                paddingVertical: 10,
+                borderRadius: radii.card,
+                borderWidth: 1,
+                borderColor: mine ? ui.ink : ui.border,
+                backgroundColor: mine ? ui.ink : ui.card,
+              }}
+            >
+              <Text selectable style={{ ...type.body, color: mine ? ui.onInk : ui.text }}>
+                {update.body}
+              </Text>
+            </View>
+            <Text style={{ ...type.meta, color: ui.muted }}>
+              {mine ? "You" : "Admobi team"} · {relativeTime(update.created_at)}
+            </Text>
+          </View>
+        )
+      })}
+
+      {live ? (
+        <Button kind="text" size="medium" label="This was a false alarm" loading={cancelMutation.isPending} onPress={confirmCancel} />
+      ) : null}
+    </Screen>
   )
 }

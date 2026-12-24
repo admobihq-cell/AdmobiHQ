@@ -16,7 +16,7 @@ type SkeletonBlockProps = {
   borderRadius?: number
 }
 
-export function SkeletonBlock({
+function SkeletonBlock({
   width = "100%",
   height = 16,
   style,
@@ -49,35 +49,17 @@ export function SkeletonBlock({
   )
 }
 
-/**
- * Bordered card row — icon tile, two-line copy, trailing status chip —
- * matches the support case rows in `app/(tabs)/support/index.tsx`.
- */
-export function SkeletonCaseRows({ count = 5 }: { count?: number }) {
-  const styles = useThemedStyles((c) => ({
-    row: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      gap: spacing.md,
-      paddingVertical: spacing.md,
-      paddingHorizontal: spacing.md,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surface,
-    },
-  }))
-
+/** Icon tile and two lines, the shape of most rows in the app. */
+export function SkeletonListRows({ count = 6 }: { count?: number }) {
   return (
-    <View style={staticStyles.caseList}>
+    <View style={staticStyles.list}>
       {Array.from({ length: count }).map((_, index) => (
-        <View key={index} style={styles.row}>
-          <SkeletonBlock width={34} height={34} borderRadius={radius.sm} />
+        <View key={index} style={staticStyles.row}>
+          <SkeletonBlock width={36} height={36} borderRadius={radius.md} />
           <View style={staticStyles.rowContent}>
-            <SkeletonBlock width="55%" height={14} />
-            <SkeletonBlock width="30%" height={12} style={staticStyles.rowGap} />
+            <SkeletonBlock width="65%" height={14} />
+            <SkeletonBlock width="40%" height={12} style={staticStyles.rowGap} />
           </View>
-          <SkeletonBlock width={54} height={20} borderRadius={radius.full} />
         </View>
       ))}
     </View>
@@ -85,13 +67,20 @@ export function SkeletonCaseRows({ count = 5 }: { count?: number }) {
 }
 
 const staticStyles = StyleSheet.create({
+  list: {
+    gap: 0,
+  },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+  },
   rowContent: {
     flex: 1,
   },
   rowGap: {
     marginTop: 8,
-  },
-  caseList: {
-    gap: spacing.md,
   },
 })

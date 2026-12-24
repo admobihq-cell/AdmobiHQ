@@ -1,15 +1,15 @@
 import { useMemo, useState } from "react"
-import { Platform, StyleSheet, View, useColorScheme } from "react-native"
+import { Platform, StyleSheet, View } from "react-native"
 import { WebView } from "react-native-webview"
 
 import { DEFAULT_BASEMAP, type BasemapId } from "@workspace/geo"
 import { RoutesMapHeader } from "@/components/maps/routes-map-header"
 import { buildMapHtml } from "@/components/maps/routes-map-html"
-import { spacing, useThemedStyles } from "@/lib/theme"
+import { useThemedStyles, useResolvedTheme } from "@/lib/theme"
 
 /** MapLibre GL JS in a WebView — works in Expo Go without native MapLibre. */
 export function RoutesMapWeb() {
-  const scheme = useColorScheme()
+  const scheme = useResolvedTheme()
   const [basemap, setBasemap] = useState<BasemapId>(DEFAULT_BASEMAP)
   const styles = useThemedStyles((c) => ({
     root: {
@@ -18,7 +18,6 @@ export function RoutesMapWeb() {
     },
     mapWrap: {
       flex: 1,
-      minHeight: 280,
       overflow: "hidden" as const,
       backgroundColor: c.muted,
     },
@@ -36,7 +35,6 @@ export function RoutesMapWeb() {
   return (
     <View style={styles.root}>
       <RoutesMapHeader
-        paddingTop={spacing.sm}
         basemap={basemap}
         onBasemapChange={setBasemap}
       />

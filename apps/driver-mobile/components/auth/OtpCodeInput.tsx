@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react"
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native"
+import { Pressable, StyleSheet, View, type TextInput as NativeTextInput } from "react-native"
+import { Text, TextInput } from "@workspace/mobile-ui"
 
 import { radius, spacing, typography, useThemedStyles } from "@/lib/theme"
 
@@ -22,7 +23,7 @@ export function OtpCodeInput({
   autoFocus = true,
   onComplete,
 }: OtpCodeInputProps) {
-  const inputRef = useRef<TextInput>(null)
+  const inputRef = useRef<NativeTextInput>(null)
   const digits = Array.from({ length }, (_, index) => value[index] ?? "")
   const activeIndex = Math.min(value.length, length - 1)
   const styles = useThemedStyles((c) => ({

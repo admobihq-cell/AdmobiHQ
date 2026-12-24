@@ -16,14 +16,13 @@ import {
   InteractionManager,
   StyleSheet,
   View,
-  useColorScheme,
 } from "react-native"
 
 import { RoutesMapHeader } from "@/components/maps/routes-map-header"
-import { spacing, useThemeColors, useThemedStyles } from "@/lib/theme"
+import { useThemeColors, useThemedStyles, useResolvedTheme } from "@/lib/theme"
 
 export function RoutesMapNative() {
-  const scheme = useColorScheme()
+  const scheme = useResolvedTheme()
   const dark = scheme === "dark"
   const colors = useThemeColors()
   const [basemap, setBasemap] = useState<BasemapId>(DEFAULT_BASEMAP)
@@ -37,7 +36,6 @@ export function RoutesMapNative() {
     },
     mapWrap: {
       flex: 1,
-      minHeight: 280,
       overflow: "hidden" as const,
     },
     placeholder: {
@@ -60,7 +58,6 @@ export function RoutesMapNative() {
   return (
     <View style={styles.root}>
       <RoutesMapHeader
-        paddingTop={spacing.sm}
         basemap={basemap}
         onBasemapChange={setBasemap}
       />

@@ -1,45 +1,21 @@
-import { Gift, Megaphone, Receipt, Send, Warning, type AppIcon } from "@/components/icons"
-
-export type NotificationCategory = "campaign" | "billing" | "announcement" | "promo" | "system"
-export type NotificationGroup = "today" | "earlier"
+import type { DriverNotificationDto } from "@workspace/ops-contracts"
+import type { IconName } from "@workspace/mobile-ui"
 
 export type NotificationItem = {
   id: string
-  category: NotificationCategory
+  /** Which feed it came from: only account updates can be marked read one at a time. */
+  source: "announcement" | "account"
+  sourceId: number
   title: string
   body: string
+  label: string
+  icon: IconName
   imageUrl: string | null
-  /** ISO timestamp — formatted at render so relative labels stay current. */
+  /** The screen that shows what it's about. */
+  href: string | null
   createdAt: string
   read: boolean
-  group: NotificationGroup
 }
-
-export const NOTIFICATION_CATEGORY_ICONS: Record<NotificationCategory, AppIcon> = {
-  campaign: Megaphone,
-  billing: Receipt,
-  announcement: Send,
-  promo: Gift,
-  system: Warning,
-}
-
-export const NOTIFICATION_CATEGORY_LABELS: Record<NotificationCategory, string> = {
-  campaign: "Campaigns",
-  billing: "Billing",
-  announcement: "Announcements",
-  promo: "Offers",
-  system: "System",
-}
-
-export const NOTIFICATION_CATEGORY_ORDER: NotificationCategory[] = [
-  "campaign",
-  "billing",
-  "announcement",
-  "promo",
-  "system",
-]
-
-export const NOTIFICATION_CATEGORIES = NOTIFICATION_CATEGORY_ORDER
 
 export type AnnouncementDeliveryDto = {
   id: number
@@ -83,22 +59,45 @@ export function formatRelativeTime(iso: string, now = Date.now()): string {
   })
 }
 
-function parseCategory(value: string | null | undefined): NotificationCategory {
-  if (value && NOTIFICATION_CATEGORY_ORDER.includes(value as NotificationCategory)) {
-    return value as NotificationCategory
-  }
-  return "announcement"
-}
+const CATEGORY_LABEL: Record<string, string> = { billing: "Payouts", promo: "Offer", system: "Service news" }
 
-export function announcementDeliveryToNotificationItem(dto: AnnouncementDeliveryDto): NotificationItem {
+export function announcementToItem(dto: AnnouncementDeliveryDto): NotificationItem {
   return {
     id: `announcement-${dto.id}`,
-    category: parseCategory(dto.category),
+    source: "announcement",
+    sourceId: dto.id,
     title: dto.title,
     body: dto.body,
+    label: CATEGORY_LABEL[dto.category ?? ""] ?? "Announcement",
+    icon: "volume-2",
     imageUrl: dto.image_url ?? null,
+    href: null,
     createdAt: dto.created_at,
     read: Boolean(dto.read_at),
-    group: dayDiff(dto.created_at) <= 0 ? "today" : "earlier",
+  }
+}
+
+/** By the type's prefix, so a new kind of payout or SOS update still lands somewhere sensible. */
+const ACCOUNT_KINDS: { prefix: string; label: string; icon: IconName; href: string }[] = [
+  { prefix: "application_", label: "Account", icon: "shield", href: "/settings/account" },
+  { prefix: "payout_", label: "Payout", icon: "credit-card", href: "/earnings" },
+  { prefix: "support_", label: "Help", icon: "message-circle", href: "/settings/support" },
+  { prefix: "sos_", label: "Safety", icon: "alert-triangle", href: "/sos" },
+]
+
+export function accountNotificationToItem(dto: DriverNotificationDto): NotificationItem {
+  const kind = ACCOUNT_KINDS.find((k) => dto.type.startsWith(k.prefix))
+  return {
+    id: `account-${dto.id}`,
+    source: "account",
+    sourceId: dto.id,
+    title: dto.title,
+    body: dto.body,
+    label: kind?.label ?? "Update",
+    icon: kind?.icon ?? "info",
+    imageUrl: null,
+    href: kind?.href ?? null,
+    createdAt: dto.created_at,
+    read: Boolean(dto.read_at),
   }
 }

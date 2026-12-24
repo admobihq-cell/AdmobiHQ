@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/react-native"
 import { Component, type ReactNode } from "react"
-import { Pressable, StyleSheet, Text, useColorScheme, View } from "react-native"
+import { Pressable, StyleSheet, useColorScheme, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 
 import { darkColors, lightColors } from "@/lib/theme/palettes"
 import { radius, spacing, typography } from "@/lib/theme/tokens"

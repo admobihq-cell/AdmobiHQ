@@ -1,37 +1,30 @@
 import type { ComponentType } from "react"
-import { ActivityIndicator, View } from "react-native"
+import { Card, Screen as Page, TabHeader } from "@workspace/mobile-ui"
 
-import { CompleteProfilePlaceholder } from "@/components/profile-setup/CompleteProfilePlaceholder"
+import { SkeletonListRows } from "@/components/app/skeleton"
+import { VerificationStatus } from "@/components/profile-setup/verification-status"
 import { useDriverProfile } from "@/lib/driver-profile"
-import { useThemedStyles } from "@/lib/theme"
 
-/** Wraps a tab screen so it shows the "complete your profile" placeholder
- * instead of real content until the driver is approved — applied to every
- * tab except Settings, which always renders normally (it's where the
- * status/stepper trigger live). */
+/** Shows how to get verified in place of a tab until the driver is approved. Account always opens. */
 export function withProfileGate<P extends object>(Screen: ComponentType<P>) {
   return function GatedScreen(props: P) {
-    const { profile, loading, error } = useDriverProfile()
-    const styles = useThemedStyles((c) => ({
-      center: {
-        flex: 1,
-        alignItems: "center" as const,
-        justifyContent: "center" as const,
-        backgroundColor: c.background,
-      },
-    }))
-
+    const { profile, loading, refetch, refreshing } = useDriverProfile()
     if (loading) {
       return (
-        <View style={styles.center}>
-          <ActivityIndicator />
-        </View>
+        <Page header={<TabHeader title="Admobi Driver" />}>
+          <Card flush>
+            <SkeletonListRows count={5} />
+          </Card>
+        </Page>
       )
     }
-    if (!error && profile && profile.status !== "approved") {
-      return <CompleteProfilePlaceholder status={profile.status} />
+    if (profile && profile.status !== "approved") {
+      return (
+        <Page header={<TabHeader title="Getting verified" />} refreshing={refreshing} onRefresh={() => void refetch()}>
+          <VerificationStatus profile={profile} />
+        </Page>
+      )
     }
-
     return <Screen {...props} />
   }
 }

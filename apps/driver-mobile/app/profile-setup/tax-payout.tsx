@@ -1,23 +1,22 @@
-import { useRouter } from "expo-router"
+import { Redirect, useRouter } from "expo-router"
 import { useEffect, useState } from "react"
-import { ActivityIndicator, Pressable, Text, View } from "react-native"
+import { View } from "react-native"
+import { Card, Chip, Divided, Row, Text, type } from "@workspace/mobile-ui"
 import type { DriverPayoutMethod } from "@workspace/ops-contracts"
 
 import { DocumentUploadField } from "@/components/profile-setup/DocumentUploadField"
-import { FormInput } from "@/components/profile-setup/FormInput"
 import { StepScreen } from "@/components/profile-setup/StepScreen"
-import { FilterChips } from "@/components/ui/filter-chips"
+import { Field } from "@/components/ui/field"
 import { fetchPayoutBanks, patchDriverProfile, useDriverProfile } from "@/lib/driver-profile"
-import { spacing, typography, useThemedStyles } from "@/lib/theme"
 
-const PAYOUT_METHOD_OPTIONS = [
+const METHODS: { key: DriverPayoutMethod; label: string }[] = [
   { key: "mpesa", label: "M-Pesa" },
-  { key: "bank", label: "Bank transfer" },
+  { key: "bank", label: "Bank account" },
 ]
 
 export default function TaxPayoutStep() {
   const router = useRouter()
-  const { profile, loading, refetch, getToken } = useDriverProfile()
+  const { profile, refetch, getToken } = useDriverProfile()
   const [kraPin, setKraPin] = useState("")
   const [method, setMethod] = useState<DriverPayoutMethod | null>(null)
   const [mpesaMsisdn, setMpesaMsisdn] = useState("")
@@ -28,14 +27,6 @@ export default function TaxPayoutStep() {
   const [hydrated, setHydrated] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const styles = useThemedStyles((c) => ({
-    center: { flex: 1, alignItems: "center" as const, justifyContent: "center" as const },
-    gap: { gap: spacing.lg },
-    chips: { marginHorizontal: -spacing.lg },
-    suggestion: { paddingVertical: spacing.sm },
-    suggestionText: { ...typography.body, color: c.text },
-    hint: { ...typography.caption, color: c.mutedForeground },
-  }))
 
   useEffect(() => {
     if (method !== "bank" || banks) return
@@ -59,22 +50,26 @@ export default function TaxPayoutStep() {
     setHydrated(true)
   }, [hydrated, profile])
 
-  if (loading || !profile) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator />
-      </View>
-    )
-  }
+  if (!profile) return <Redirect href="/profile-setup" />
 
   const certificateDoc = profile.documents.find((d) => d.type === "kra_pin_certificate")
-  const canContinue =
-    kraPin.trim() &&
-    (method === "mpesa"
-      ? mpesaMsisdn.trim().length > 0
-      : method === "bank"
-        ? bankName.trim().length > 0 && bankAccount.trim().length > 0
-        : false)
+  const missing = !kraPin.trim()
+    ? "Add your KRA PIN to continue"
+    : !method
+      ? "Choose how you want to be paid"
+      : method === "mpesa"
+        ? mpesaMsisdn.trim()
+          ? null
+          : "Add your M-Pesa number to continue"
+        : !bankName.trim()
+          ? "Add your bank to continue"
+          : !bankAccount.trim()
+            ? "Add your account number to continue"
+            : null
+  const matches =
+    banks && !bankCode && bankName.trim().length >= 2
+      ? banks.filter((b) => b.name.toLowerCase().includes(bankName.trim().toLowerCase())).slice(0, 6)
+      : []
 
   async function handleNext() {
     if (!method) return
@@ -92,9 +87,10 @@ export default function TaxPayoutStep() {
               ...(bankCode ? { payout_bank_code: bankCode } : {}),
             }),
       })
+      void refetch()
       router.push("/profile-setup/review")
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't save — try again")
+      setError(err instanceof Error ? err.message : "That didn't save. Try again.")
     } finally {
       setSaving(false)
     }
@@ -103,90 +99,79 @@ export default function TaxPayoutStep() {
   return (
     <StepScreen
       stepIndex={1}
-      title="Tax & payout"
-      description="Needed for tax compliance and to know where to send your earnings."
-      onBack={() => router.back()}
+      title="Where should we pay you?"
+      description="Your monthly payout goes here. Check it carefully: once you're approved, only the Admobi team can change it."
       onNext={handleNext}
-      nextDisabled={!canContinue}
+      missing={missing}
       nextLoading={saving}
       error={error}
     >
-      <View style={styles.gap}>
-        <FormInput
-          label="KRA PIN"
-          value={kraPin}
-          onChangeText={setKraPin}
-          autoCapitalize="characters"
-          placeholder="A012345678B"
-        />
-        <DocumentUploadField
-          type="kra_pin_certificate"
-          label="KRA PIN certificate (optional)"
-          hint="A photo of your KRA PIN certificate speeds up review, but isn't required."
-          document={certificateDoc}
-          onUploaded={() => void refetch()}
-        />
-
-        <View style={styles.chips}>
-          <FilterChips
-            options={PAYOUT_METHOD_OPTIONS}
-            selected={method}
-            onSelect={(key) => setMethod(key as DriverPayoutMethod | null)}
-            showAll={false}
-          />
+      <View style={{ gap: 8 }}>
+        <Text style={type.label}>Payout method</Text>
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          {METHODS.map((m) => (
+            <Chip key={m.key} check label={m.label} selected={method === m.key} onPress={() => setMethod(m.key)} />
+          ))}
         </View>
-
-        {method === "mpesa" ? (
-          <FormInput
-            label="M-Pesa number"
-            value={mpesaMsisdn}
-            onChangeText={setMpesaMsisdn}
-            keyboardType="phone-pad"
-            placeholder="07XXXXXXXX"
-          />
-        ) : null}
-
-        {method === "bank" ? (
-          <>
-            <FormInput
-              label="Bank"
-              value={bankName}
-              onChangeText={(text) => {
-                setBankName(text)
-                setBankCode("")
-              }}
-              placeholder="Start typing your bank"
-            />
-            {banks && !bankCode && bankName.trim().length >= 2 ? (
-              <View>
-                {banks
-                  .filter((b) => b.name.toLowerCase().includes(bankName.trim().toLowerCase()))
-                  .slice(0, 6)
-                  .map((b) => (
-                    <Pressable
-                      key={b.code}
-                      style={styles.suggestion}
-                      onPress={() => {
-                        setBankName(b.name)
-                        setBankCode(b.code)
-                      }}
-                      accessibilityRole="button"
-                    >
-                      <Text style={styles.suggestionText}>{b.name}</Text>
-                    </Pressable>
-                  ))}
-                <Text style={styles.hint}>Pick your bank from the list so payouts reach it.</Text>
-              </View>
-            ) : null}
-            <FormInput
-              label="Account number"
-              value={bankAccount}
-              onChangeText={setBankAccount}
-              keyboardType="number-pad"
-            />
-          </>
-        ) : null}
       </View>
+      {method === "mpesa" ? (
+        <Field
+          label="M-Pesa number"
+          hint="The number registered to M-Pesa in your own name"
+          value={mpesaMsisdn}
+          onChangeText={setMpesaMsisdn}
+          keyboardType="phone-pad"
+          placeholder="07XX XXX XXX"
+        />
+      ) : null}
+      {method === "bank" ? (
+        <>
+          <Field
+            label="Bank"
+            hint={banks && !bankCode ? "Pick your bank from the list, so payouts reach it" : undefined}
+            value={bankName}
+            onChangeText={(text) => {
+              setBankName(text)
+              setBankCode("")
+            }}
+            autoCorrect={false}
+            placeholder="Start typing your bank"
+          />
+          {matches.length ? (
+            <Card flush>
+              <Divided inset={14}>
+                {matches.map((b) => (
+                  <Row
+                    key={b.code}
+                    title={b.name}
+                    onPress={() => {
+                      setBankName(b.name)
+                      setBankCode(b.code)
+                    }}
+                  />
+                ))}
+              </Divided>
+            </Card>
+          ) : null}
+          <Field label="Account number" value={bankAccount} onChangeText={setBankAccount} keyboardType="number-pad" />
+        </>
+      ) : null}
+      <Field
+        label="KRA PIN"
+        value={kraPin}
+        onChangeText={setKraPin}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        placeholder="A012345678B"
+      />
+      <DocumentUploadField
+        type="kra_pin_certificate"
+        label="KRA PIN certificate"
+        hint="Not required, but it speeds up the check"
+        optional
+        document={certificateDoc}
+        onUploaded={() => void refetch()}
+      />
     </StepScreen>
   )
 }

@@ -1,150 +1,102 @@
+import { useAuth } from "@clerk/expo"
 import * as ImagePicker from "expo-image-picker"
 import { useState } from "react"
-import { useQuery } from "@tanstack/react-query"
-import { useAuth } from "@clerk/expo"
-import { ActivityIndicator, Image, Pressable, Text, View } from "react-native"
+import { View } from "react-native"
+import { Button, Card, Pill, Text, type as textType, useUi } from "@workspace/mobile-ui"
 import type { DriverDocumentDto, DriverDocumentType } from "@workspace/ops-contracts"
 
-import { CloudUpload } from "@/components/icons"
-import { driverDocumentFileUrl, uploadDriverDocument } from "@/lib/driver-profile"
-import { radius, spacing, typography, useThemedStyles } from "@/lib/theme"
-
-async function fetchAsDataUri(getToken: () => Promise<string | null>, url: string) {
-  const token = await getToken()
-  const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
-  if (!res.ok) throw new Error("Failed to load preview")
-  const blob = await res.blob()
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(reader.result as string)
-    reader.onerror = reject
-    reader.readAsDataURL(blob)
-  })
-}
+import { DocumentThumb } from "@/components/profile-setup/document-thumb"
+import { uploadDriverDocument } from "@/lib/driver-profile"
 
 export function DocumentUploadField({
   type,
   label,
   hint,
+  optional = false,
   document,
   onUploaded,
 }: {
   type: DriverDocumentType
   label: string
-  hint?: string
+  hint: string
+  optional?: boolean
   document: DriverDocumentDto | undefined
   onUploaded: (doc: DriverDocumentDto) => void
 }) {
+  const ui = useUi()
   const { getToken } = useAuth()
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const previewQuery = useQuery({
-    queryKey: ["driver-document-preview", document?.id],
-    queryFn: () => fetchAsDataUri(getToken, driverDocumentFileUrl(document!.id)),
-    enabled: Boolean(document),
-  })
-  const previewUri = previewQuery.data ?? null
-
-  const styles = useThemedStyles((c) => ({
-    label: { ...typography.label, color: c.text },
-    hint: { ...typography.caption, color: c.mutedText, marginTop: 2 },
-    row: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      gap: spacing.md,
-      marginTop: spacing.sm,
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: radius.lg,
-      padding: spacing.sm,
-    },
-    thumb: {
-      width: 56,
-      height: 56,
-      borderRadius: radius.md,
-      backgroundColor: c.mutedSurface,
-      alignItems: "center" as const,
-      justifyContent: "center" as const,
-    },
-    thumbImage: { width: 56, height: 56, borderRadius: radius.md },
-    actions: { flexDirection: "row" as const, gap: spacing.sm },
-    actionButton: {
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: radius.md,
-      paddingVertical: 8,
-      paddingHorizontal: 12,
-    },
-    actionLabel: { ...typography.bodySm, fontWeight: "600" as const, color: c.text },
-    error: { ...typography.caption, color: c.danger, marginTop: 4 },
-  }))
-
-  async function upload(asset: ImagePicker.ImagePickerAsset) {
+  async function pick(from: "camera" | "library") {
     setError(null)
+    const permission =
+      from === "camera"
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync()
+    if (!permission.granted) {
+      setError(`Allow ${from === "camera" ? "camera" : "photo"} access in your phone's settings, then try again.`)
+      return
+    }
+    const result =
+      from === "camera"
+        ? await ImagePicker.launchCameraAsync({ quality: 0.8 })
+        : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 })
+    const asset = result.canceled ? null : result.assets[0]
+    if (!asset) return
     setUploading(true)
     try {
-      const doc = await uploadDriverDocument(getToken, type, {
-        uri: asset.uri,
-        name: asset.fileName ?? "photo.jpg",
-        type: asset.mimeType ?? "image/jpeg",
-      })
-      onUploaded(doc)
+      onUploaded(
+        await uploadDriverDocument(getToken, type, {
+          uri: asset.uri,
+          name: asset.fileName ?? "photo.jpg",
+          type: asset.mimeType ?? "image/jpeg",
+        }),
+      )
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Upload failed")
+      setError(err instanceof Error ? err.message : "That didn't upload. Try again.")
     } finally {
       setUploading(false)
     }
   }
 
-  async function pickFromCamera() {
-    const permission = await ImagePicker.requestCameraPermissionsAsync()
-    if (!permission.granted) {
-      setError("Camera access is needed to take a photo")
-      return
-    }
-    const result = await ImagePicker.launchCameraAsync({ quality: 0.8 })
-    if (!result.canceled && result.assets[0]) void upload(result.assets[0])
-  }
-
-  async function pickFromLibrary() {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync()
-    if (!permission.granted) {
-      setError("Photo library access is needed to choose a file")
-      return
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      quality: 0.8,
-    })
-    if (!result.canceled && result.assets[0]) void upload(result.assets[0])
-  }
-
   return (
-    <View>
-      <Text style={styles.label}>{label}</Text>
-      {hint ? <Text style={styles.hint}>{hint}</Text> : null}
-
-      <View style={styles.row}>
-        <View style={styles.thumb}>
-          {uploading ? (
-            <ActivityIndicator />
-          ) : previewUri ? (
-            <Image source={{ uri: previewUri }} style={styles.thumbImage} />
-          ) : (
-            <CloudUpload size={22} />
-          )}
+    <Card>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <DocumentThumb id={document?.id} busy={uploading} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={textType.row}>{label}</Text>
+          <Text style={{ ...textType.meta, color: ui.muted }}>{hint}</Text>
         </View>
-        <View style={styles.actions}>
-          <Pressable style={styles.actionButton} onPress={pickFromCamera} disabled={uploading}>
-            <Text style={styles.actionLabel}>Take photo</Text>
-          </Pressable>
-          <Pressable style={styles.actionButton} onPress={pickFromLibrary} disabled={uploading}>
-            <Text style={styles.actionLabel}>Choose file</Text>
-          </Pressable>
-        </View>
+        {document ? <Pill tone="good" label="Added" /> : optional ? <Pill label="Optional" /> : null}
       </View>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-    </View>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <Button
+          kind="secondary"
+          size="medium"
+          icon="camera"
+          label={document ? "Retake" : "Take photo"}
+          accessibilityHint={label}
+          disabled={uploading}
+          onPress={() => void pick("camera")}
+          style={{ flex: 1 }}
+        />
+        <Button
+          kind="secondary"
+          size="medium"
+          icon="image"
+          label="Choose"
+          accessibilityHint={label}
+          disabled={uploading}
+          onPress={() => void pick("library")}
+          style={{ flex: 1 }}
+        />
+      </View>
+      {error ? (
+        <Text style={{ ...textType.meta, color: ui.onBadSoft }} accessibilityLiveRegion="polite">
+          {error}
+        </Text>
+      ) : null}
+    </Card>
   )
 }
