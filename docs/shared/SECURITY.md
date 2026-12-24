@@ -153,7 +153,7 @@ Every app sends, via `headers()` in its `next.config.mjs`:
 ## 10. Supply chain & CI/CD
 
 - **Dependabot** opens weekly npm and GitHub Actions update PRs (`.github/dependabot.yml`); major bumps of Zod, TypeScript and ESLint are held for dedicated migrations.
-- **Security overrides** for packages we only get through others are in the root `package.json`. npm ignores a root override when the package is only reached through a workspace, so its parent is also a root dev dependency: `prisma`, `exceljs`, `html-to-text`, `react-native-svg` and `react-native-worklets`. Keep those versions the same as in the apps.
+- **Security overrides** for packages we only get through others are in the root `package.json`. Write the key without a version range where you can: CI uses npm 10, which skips some keys like `mysql2@<3.25.0` that npm 11 applies, and `npm ci` then fails. npm ignores a root override when the package is only reached through a workspace, so its parent is also a root dev dependency: `prisma`, `exceljs`, `html-to-text`, `react-native-svg` and `react-native-worklets`. Keep those versions the same as in the apps.
 - **Two patches go with them** (`patches/`): `query-string` loads the ESM-only `decode-uri-component` 0.5, and `@expo/cli` unpacks the `expo prebuild` template with `tar` 8. After an Expo upgrade, drop whichever override and patch it no longer needs, or run `npx patch-package <name>` again.
 - **Third-party Actions are pinned to commit SHAs** (with the version as a comment); first-party `actions/*` use major tags.
 - Workflows trigger on `pull_request` (not `pull_request_target`), so PRs from forks never see secrets. Release workflows run only on version tags or manual dispatch.
