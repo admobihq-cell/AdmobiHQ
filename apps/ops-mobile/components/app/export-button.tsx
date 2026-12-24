@@ -1,32 +1,25 @@
 import { useState } from "react"
-import { ActivityIndicator, Pressable, StyleSheet } from "react-native"
-import { Text } from "@workspace/mobile-ui"
+import { Button, IconButton } from "@workspace/mobile-ui"
+import { Alert } from "react-native"
 
 import type { DocumentExportRequest } from "@workspace/ops-contracts"
 
-import { ApiErrorBanner } from "@/components/ui/api-error-banner"
 import { BottomSheetPicker } from "@/components/ui/bottom-sheet-picker"
-import { Receipt } from "@/components/icons"
 import { formatOpsError } from "@/lib/format-error"
 import { API_URL, useOpsClient } from "@/lib/ops-client"
-import { radius, useThemeColors } from "@/lib/theme"
 import { exportRows, tableCells, type ExportColumn, type ExportKind } from "@/lib/export-list"
 
 /**
- * "Export" for a list: pick CSV or PDF, then the file goes to the share sheet. `onExport` does the work;
- * a failure is shown under the button's label rather than lost. `label` says what is exported
- * ("Export 3 selected", "Export").
+ * "Export" for a list: pick CSV or PDF, then the file goes to the share sheet. An icon beside a search box
+ * when it says just "Export", a worded button otherwise.
  */
 export function ExportButton({
   label = "Export",
   onExport,
-  onError,
 }: {
   label?: string
   onExport: (kind: ExportKind) => Promise<void>
-  onError?: (message: string) => void
 }) {
-  const colors = useThemeColors()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -37,7 +30,7 @@ export function ExportButton({
     try {
       await onExport(kind)
     } catch (e) {
-      onError?.(formatOpsError(e, API_URL))
+      Alert.alert("Couldn't export", formatOpsError(e, API_URL))
     } finally {
       setBusy(false)
     }
@@ -45,16 +38,11 @@ export function ExportButton({
 
   return (
     <>
-      <Pressable
-        onPress={() => setOpen(true)}
-        disabled={busy}
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        style={({ pressed }) => [styles.button, { borderColor: colors.border, backgroundColor: colors.muted }, pressed && { opacity: 0.8 }]}
-      >
-        {busy ? <ActivityIndicator size="small" /> : <Receipt color={colors.text} size={16} />}
-        <Text style={[styles.text, { color: colors.text }]}>{label}</Text>
-      </Pressable>
+      {label === "Export" ? (
+        <IconButton icon="share" label={busy ? "Exporting" : "Export"} size={44} disabled={busy} onPress={() => setOpen(true)} />
+      ) : (
+        <Button size="medium" kind="secondary" icon="share" label={label} loading={busy} onPress={() => setOpen(true)} />
+      )}
       <BottomSheetPicker
         visible={open}
         onClose={() => setOpen(false)}
@@ -70,46 +58,31 @@ export function ExportButton({
   )
 }
 
-const styles = StyleSheet.create({
-  button: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    minHeight: 44,
-    paddingHorizontal: 12,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignSelf: "flex-start",
-  },
-  text: { fontSize: 14, fontWeight: "600" },
-})
-
-/** Export for a screen that already holds its rows (Team, Roles): columns in, share sheet out, errors shown inline. */
-export function ListExportButton<T>({
+/** Export for a list that holds its rows: just the selected ones while any are selected, up to 500. */
+export function ListExportButton<T extends object>({
   entity,
   title,
   columns,
   rows,
+  selectedIds,
 }: {
   entity: DocumentExportRequest["entity"]
   title: string
   columns: ExportColumn<T>[]
   rows: T[]
+  selectedIds?: Set<number>
 }) {
   const client = useOpsClient()
-  const [error, setError] = useState<string | null>(null)
+  const selected = (selectedIds?.size ?? 0) > 0
   if (rows.length === 0) return null
   return (
-    <>
-      <ExportButton
-        onError={setError}
-        onExport={async (kind) => {
-          setError(null)
-          const { headers, cells } = tableCells(columns, rows.slice(0, 500))
-          await exportRows({ client, kind, entity, title, headers, rows: cells })
-        }}
-      />
-      {error ? <ApiErrorBanner message={error} onRetry={() => setError(null)} /> : null}
-    </>
+    <ExportButton
+      label={selected ? "Export selected" : "Export"}
+      onExport={async (kind) => {
+        const wanted = selected ? rows.filter((row) => "id" in row && selectedIds!.has(row.id as number)) : rows
+        const { headers, cells } = tableCells(columns, wanted.slice(0, 500))
+        await exportRows({ client, kind, entity, title, headers, rows: cells, selected })
+      }}
+    />
   )
 }

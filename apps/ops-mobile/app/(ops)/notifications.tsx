@@ -1,104 +1,111 @@
-import { useCallback } from "react"
-import { Pressable, RefreshControl, SectionList, StyleSheet, View } from "react-native"
-import { Text } from "@workspace/mobile-ui"
+import { Card, Chip, Divided, EmptyState, IconTile, LoadError, Row, Screen, SkeletonRows, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
 import { useFocusEffect } from "expo-router"
-import { StatusPill } from "@workspace/mobile-charts"
-import type { ActionQueueItem } from "@workspace/ops-contracts"
+import { useCallback, useState } from "react"
+import { ScrollView, View } from "react-native"
 
-import { ChevronRight, ShieldCheck } from "@/components/icons"
-import { EmptyState } from "@/components/ui"
-import { ApiErrorBanner } from "@/components/ui/api-error-banner"
-import { useChartPalette } from "@/lib/chart-palette"
+import { SectionLabel } from "@/components/app/section-label"
 import { formatOpsError } from "@/lib/format-error"
-import { API_URL } from "@/lib/ops-client"
-import { usePageHeader } from "@/lib/page-header"
-import { spacing, useThemedStyles } from "@/lib/theme"
 import { useOpenHref } from "@/lib/open-href"
+import { API_URL, useCan } from "@/lib/ops-client"
+import { usePageHeader } from "@/lib/page-header"
+import { ago } from "@/lib/respond"
 import { useActionQueue } from "@/lib/use-action-queue"
+import { useNeedsYou, type NeedGroup } from "@/lib/use-needs-you"
 
-const GROUPS: { tone: ActionQueueItem["tone"]; title: string; pill: string }[] = [
-  { tone: "serious", title: "Act now", pill: "Urgent" },
-  { tone: "warning", title: "Waiting on someone", pill: "Waiting" },
-  { tone: "neutral", title: "Worth a look", pill: "Info" },
+const SHOWN = 3
+const SECTIONS: { title: string; has: (g: NeedGroup) => boolean }[] = [
+  { title: "Now", has: (g) => g.key === "sos" || g.key === "failed" },
+  { title: "To review", has: (g) => g.area === "Review" },
+  { title: "Respond", has: (g) => g.key === "cases" },
+  { title: "Money", has: (g) => g.info === true },
 ]
 
-/**
- * The attention queue the header bell opens: the same rows as the ops Overview, filtered by the API
- * to this person's permissions. Each opens the dashboard or tab that explains it.
- */
-export default function AttentionQueueScreen() {
-  usePageHeader("Needs attention")
-  const palette = useChartPalette()
+/** Everything waiting on this person, item by item. The bell opens it. */
+export default function NeedsYouScreen() {
+  usePageHeader("Needs you")
   const open = useOpenHref()
-  const queue = useActionQueue()
-  const { refetch } = queue
+  const can = useCan()
+  const needs = useNeedsYou()
+  const atRisk = useActionQueue(can(["campaigns"])).data?.find((item) => item.href.includes("tab=delivery"))
+  const [area, setArea] = useState<NeedGroup["area"] | null>(null)
+  const { refetch } = needs
 
-  // Counts go stale the moment someone acts on one; coming back to the screen re-asks.
+  // Counts go stale the moment someone acts on one, so coming back asks again.
   useFocusEffect(
     useCallback(() => {
-      void refetch()
-    }, [refetch]),
+      refetch()
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- on focus only; refetch is new every render
+    }, []),
   )
 
-  const styles = useThemedStyles((c) => ({
-    container: { flex: 1, backgroundColor: c.bg },
-    content: { padding: spacing.lg, paddingBottom: spacing.xl, gap: 8, flexGrow: 1 },
-    section: { fontSize: 12, fontWeight: "600" as const, color: c.mutedForeground, textTransform: "uppercase" as const, marginTop: 8 },
-    row: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      gap: 12,
-      padding: spacing.md,
-      minHeight: 56,
-      borderRadius: 12,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: c.border,
-      backgroundColor: c.surface,
-    },
-    count: { fontSize: 22, fontWeight: "700" as const, color: c.text, minWidth: 36, fontVariant: ["tabular-nums" as const] },
-    copy: { flex: 1, gap: 2 },
-    title: { fontSize: 15, fontWeight: "600" as const, color: c.text },
-    meta: { fontSize: 12, color: c.mutedForeground },
-    action: { fontSize: 12, fontWeight: "600" as const, color: c.primary },
-  }))
-
-  const items = queue.data ?? []
-  const sections = GROUPS.map((g) => ({ ...g, data: items.filter((i) => i.tone === g.tone) })).filter((s) => s.data.length > 0)
+  const counted = needs.groups.filter((g) => !g.info)
+  const areas = [...new Set(counted.map((g) => g.area))]
+  const shown = area ? needs.groups.filter((g) => g.area === area) : needs.groups
+  const total = (a: NeedGroup["area"]) => counted.filter((g) => g.area === a).reduce((sum, g) => sum + g.count, 0)
 
   return (
-    <SectionList
-      style={styles.container}
-      contentContainerStyle={styles.content}
-      sections={sections}
-      keyExtractor={(item) => item.title}
-      stickySectionHeadersEnabled={false}
-      refreshControl={<RefreshControl refreshing={queue.isRefetching} onRefresh={() => void refetch()} />}
-      ListHeaderComponent={
-        queue.isError ? <ApiErrorBanner message={formatOpsError(queue.error, API_URL)} onRetry={() => void refetch()} /> : null
-      }
-      ListEmptyComponent={
-        queue.isPending || queue.isError ? null : (
-          <EmptyState icon={ShieldCheck} title="Nothing needs attention" description="Reviews, applications, urgent cases and payouts that need someone show up here." />
-        )
-      }
-      renderSectionHeader={({ section }) => <Text style={styles.section}>{section.title}</Text>}
-      renderItem={({ item, section }) => (
-        <Pressable
-          onPress={() => open(item.href)}
-          accessibilityRole="button"
-          accessibilityLabel={`${item.count} ${item.title}. ${item.action}`}
-          style={({ pressed }) => [styles.row, pressed && { opacity: 0.75 }]}
-        >
-          <Text style={styles.count}>{item.count}</Text>
-          <View style={styles.copy}>
-            <Text style={styles.title}>{item.title}</Text>
-            <Text style={styles.meta}>{item.meta}</Text>
-            <Text style={styles.action}>{item.action}</Text>
+    <Screen onRefresh={refetch} refreshing={needs.refreshing}>
+      {areas.length > 1 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
+          <Chip label={`All · ${needs.total}`} selected={area === null} onPress={() => setArea(null)} />
+          {areas.map((a) => (
+            <Chip key={a} label={`${a} · ${total(a)}`} selected={area === a} onPress={() => setArea(a)} />
+          ))}
+        </ScrollView>
+      ) : null}
+      {needs.error ? <LoadError message={formatOpsError(needs.error, API_URL)} onRetry={refetch} /> : null}
+      {needs.loading && needs.groups.length === 0 ? (
+        <Card flush>
+          <SkeletonRows count={5} end="time" />
+        </Card>
+      ) : needs.groups.length === 0 && !needs.error && !atRisk ? (
+        <EmptyState icon="check" title="Nothing needs you" detail="Reviews, applications, cases and payouts that need someone show up here." />
+      ) : null}
+      {SECTIONS.map(({ title, has }) => {
+        const groups = shown.filter(has)
+        if (groups.length === 0) return null
+        return (
+          <View key={title} style={{ gap: 8 }}>
+            <SectionLabel title={title} />
+            <Card flush>
+              <Divided inset={62}>
+                {groups.flatMap((group) => {
+                  if (group.info) return [<Row key={group.key} icon={group.icon} tone={group.tone} title={group.title} detail={group.summary} onPress={() => open(group.href)} />]
+                  const items = group.items.slice(0, SHOWN)
+                  const more = group.count - items.length
+                  return [
+                    ...items.map((item) => (
+                      <Row
+                        key={item.key}
+                        tile={<IconTile icon={group.icon} tone={group.tone} />}
+                        title={item.title}
+                        detail={item.detail}
+                        detailTone={group.key === "sos" ? "bad" : undefined}
+                        trailing={item.at ? <Time iso={item.at} /> : undefined}
+                        onPress={() => open(item.href)}
+                      />
+                    )),
+                    more > 0 ? <Row key={`${group.key}-more`} title={`Show ${more} more`} onPress={() => open(group.href)} /> : null,
+                  ]
+                })}
+              </Divided>
+            </Card>
           </View>
-          <StatusPill label={section.pill} tone={item.tone} palette={palette} />
-          <ChevronRight size={16} color={palette.muted} />
-        </Pressable>
-      )}
-    />
+        )
+      })}
+      {atRisk && (area === null || area === "Review") ? (
+        <View style={{ gap: 8 }}>
+          <SectionLabel title="Worth a look" />
+          <Card flush>
+            <Row icon="activity" tone="review" title={`${atRisk.count} ${atRisk.count === 1 ? "campaign" : "campaigns"} at risk`} detail={atRisk.meta} onPress={() => open(atRisk.href)} />
+          </Card>
+        </View>
+      ) : null}
+    </Screen>
   )
+}
+
+function Time({ iso }: { iso: string }) {
+  const ui = useUi()
+  return <Text style={{ ...typeScale.meta, color: ui.muted }}>{ago(iso)}</Text>
 }

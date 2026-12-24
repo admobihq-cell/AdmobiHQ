@@ -1,52 +1,44 @@
-import { useMemo, useState } from "react"
-import { FlatList, RefreshControl, View } from "react-native"
-import { Text } from "@workspace/mobile-ui"
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Notice, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
+import {
+  CAMPAIGN_STAGE_LABELS,
+  campaignStage,
+  formatDateTime,
+  formatKes,
+  formatLabel,
+  formatRelativeTime,
+  type CampaignListItemDto,
+  type CampaignStage,
+} from "@workspace/ops-contracts"
 import { useRouter } from "expo-router"
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query"
-import { formatDateTime, formatLabel } from "@workspace/ops-contracts"
-import type { CampaignListItemDto } from "@workspace/ops-contracts"
+import { useState } from "react"
+import { View } from "react-native"
 
+import { ListExportButton } from "@/components/app/export-button"
 import { FilterChips } from "@/components/app/filter-chips"
-import { ExportButton } from "@/components/app/export-button"
-import { SelectionBar } from "@/components/app/selection-bar"
 import { ListRow } from "@/components/app/list-row"
-import { SkeletonTriageRows } from "@/components/app/skeleton"
+import { pagedSource, RecordList } from "@/components/app/record-list"
+import { SelectionBar } from "@/components/app/selection-bar"
+import { SkeletonListRows } from "@/components/app/skeleton"
 import type { StatusChipVariant } from "@/components/app/status-chip"
-import { CheckboxOff, CheckboxOn, MonitorPlay } from "@/components/icons"
-import { ApiErrorBanner } from "@/components/ui/api-error-banner"
-import { EmptyState } from "@/components/ui"
-import { PageHero } from "@/components/ui/page-hero"
-import { useChartPalette } from "@/lib/chart-palette"
-import { exportRows, tableCells, type ExportColumn } from "@/lib/export-list"
-import { formatOpsError } from "@/lib/format-error"
-import { API_URL, useOpsClient } from "@/lib/ops-client"
+import { SearchBox } from "@/components/ui/search-box"
+import type { ExportColumn } from "@/lib/export-list"
+import { useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
+import { useSearch } from "@/lib/use-search"
 import { useSelection } from "@/lib/use-selection"
-import { radius, spacing, useThemeColors, useThemedStyles } from "@/lib/theme"
 
-const STATUS_FILTERS = [
-  { key: "submitted", label: "Submitted" },
-  { key: "approved", label: "Approved" },
-  { key: "changes_requested", label: "Changes requested" },
-  { key: "rejected", label: "Rejected" },
-  { key: "cancelled", label: "Cancelled" },
-]
+/** The web board's columns, in the order a reviewer needs them. */
+const STAGES: CampaignStage[] = ["in_review", "live", "scheduled", "needs_changes", "completed", "closed"]
 
-const STATUS_VARIANTS: Record<string, StatusChipVariant> = {
-  submitted: "progress",
-  approved: "success",
-  rejected: "muted",
-  changes_requested: "attention",
-  cancelled: "muted",
+const STAGE_VARIANT: Record<CampaignStage, StatusChipVariant> = {
   draft: "muted",
-}
-
-/** Flight window and creative count are what a reviewer triages on, so they
- * go in the row rather than only on the detail screen. */
-function subtitleFor(item: CampaignListItemDto): string | undefined {
-  const flight = item.starts_on && item.ends_on ? `${item.starts_on} → ${item.ends_on}` : null
-  const creatives = `${item.creative_count} creative${item.creative_count === 1 ? "" : "s"}`
-  return [item.contact_email, item.market, flight, creatives].filter(Boolean).join(" · ") || undefined
+  in_review: "progress",
+  needs_changes: "attention",
+  scheduled: "muted",
+  live: "success",
+  completed: "muted",
+  closed: "muted",
 }
 
 const EXPORT_COLUMNS: ExportColumn<CampaignListItemDto>[] = [
@@ -63,105 +55,49 @@ const EXPORT_COLUMNS: ExportColumn<CampaignListItemDto>[] = [
   { header: "Creatives", value: (r) => r.creative_count },
 ]
 
+/** Every campaign past draft. Opens on what's waiting for a decision, longest wait first. */
 export default function CampaignsScreen() {
   usePageHeader("Campaigns")
+  const ui = useUi()
   const router = useRouter()
   const client = useOpsClient()
-  const colors = useThemeColors()
-  const [status, setStatus] = useState<string | null>(null)
   const queryClient = useQueryClient()
-  const palette = useChartPalette()
-  const selection = useSelection(status)
-  const [exportError, setExportError] = useState<string | null>(null)
+  const search = useSearch()
+  const [chosen, setChosen] = useState<CampaignStage | null>("in_review")
+  // A search looks through everything, whichever stage was open.
+  const stage = search.query ? null : chosen
+  const paged = stage === null || stage === "in_review"
+  const selection = useSelection(`${stage}:${search.query}`)
   const [result, setResult] = useState<{ text: string; ok: boolean } | null>(null)
 
-  const query = useInfiniteQuery({
-    queryKey: ["campaigns", "list", status],
+  const board = useQuery({ queryKey: ["campaigns", "board"], queryFn: () => client.campaigns.board() })
+  const list = useInfiniteQuery({
+    queryKey: ["campaigns", "list", stage, search.query],
     queryFn: ({ pageParam }) =>
-      client.campaigns.list({ page: pageParam, status: status ?? undefined }),
+      client.campaigns.list({
+        page: pageParam,
+        search: search.query || undefined,
+        ...(stage === "in_review" ? { status: "submitted", sort: "oldest" as const } : null),
+      }),
     initialPageParam: 1,
-    getNextPageParam: (lastPage) =>
-      lastPage.page < lastPage.totalPages ? lastPage.page + 1 : undefined,
+    getNextPageParam: (last) => (last.page < last.totalPages ? last.page + 1 : undefined),
+    enabled: paged,
   })
 
-  const items = useMemo(
-    () => query.data?.pages.flatMap((page) => page.items) ?? [],
-    [query.data],
-  )
-  const error = query.error ? formatOpsError(query.error, API_URL) : null
-
-  const styles = useThemedStyles((c) => ({
-    container: { flex: 1, backgroundColor: c.bg },
-    header: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm, gap: spacing.sm },
-    list: { paddingBottom: spacing.xl },
-    grouped: {
-      marginHorizontal: spacing.lg,
-      backgroundColor: c.surface,
-      borderRadius: radius.lg,
-      overflow: "hidden" as const,
-    },
-    rowWrapper: {
-      marginHorizontal: spacing.lg,
-      backgroundColor: c.surface,
-      borderLeftWidth: 1,
-      borderRightWidth: 1,
-      borderColor: c.border,
-    },
-    rowFirst: { borderTopWidth: 1, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
-    rowLast: { borderBottomWidth: 1, borderBottomLeftRadius: radius.lg, borderBottomRightRadius: radius.lg, marginBottom: spacing.md },
-    separator: { height: 1, backgroundColor: c.border, marginLeft: spacing.md },
-  }))
-
-  const listHeader = (
-    <View style={styles.header}>
-      <PageHero
-        icon={MonitorPlay}
-        title="Campaigns"
-        compact
-        description="Review advertiser campaigns and their creative before they run."
-      />
-      <FilterChips options={STATUS_FILTERS} selected={status} onSelect={setStatus} embedded />
-      {result ? (
-        <Text
-          accessibilityRole="alert"
-          onPress={() => setResult(null)}
-          style={{ color: result.ok ? palette.good : palette.warning, fontSize: 14, fontWeight: "600" }}
-        >
-          {result.text}
-        </Text>
-      ) : null}
-      {items.length > 0 ? (
-        <ExportButton
-          label={selection.active ? `Export ${selection.ids.size} selected` : "Export"}
-          onError={setExportError}
-          onExport={async (kind) => {
-            setExportError(null)
-            const rows = (selection.active ? items.filter((i) => selection.ids.has(i.id)) : items).slice(0, 500)
-            const { headers, cells } = tableCells(EXPORT_COLUMNS, rows)
-            await exportRows({ client, kind, entity: "campaigns", title: "Campaigns", headers, rows: cells, selected: selection.active })
-          }}
-        />
-      ) : null}
-      {exportError ? <ApiErrorBanner message={exportError} onRetry={() => setExportError(null)} /> : null}
-      {error ? (
-        <ApiErrorBanner message={error} onRetry={() => void query.refetch()} />
-      ) : null}
-    </View>
-  )
-
-  if (query.isPending) {
-    return (
-      <View style={styles.container}>
-        {listHeader}
-        <View style={styles.grouped}>
-          <SkeletonTriageRows count={6} />
-        </View>
-      </View>
-    )
-  }
+  const column = board.data?.columns.find((c) => c.stage === stage)
+  const source = paged
+    ? pagedSource(list)
+    : {
+        items: (column?.items ?? []) as CampaignListItemDto[],
+        loading: board.isLoading,
+        refreshing: board.isRefetching,
+        error: board.error,
+        refetch: () => void board.refetch(),
+      }
+  const capped = !paged && column && column.total > column.items.length
 
   return (
-    <View style={styles.container}>
+    <View style={{ flex: 1 }}>
       {selection.active ? (
         <SelectionBar
           count={selection.ids.size}
@@ -176,62 +112,78 @@ export default function CampaignsScreen() {
           }}
         />
       ) : null}
-      <FlatList
-        data={items}
-        keyExtractor={(item) => String(item.id)}
-        ListHeaderComponent={listHeader}
-        refreshControl={
-          <RefreshControl
-            refreshing={query.isRefetching && !query.isFetchingNextPage}
-            onRefresh={() => void query.refetch()}
-            tintColor={colors.primary}
-          />
-        }
-        onEndReached={() => {
-          if (!query.isFetchingNextPage && query.hasNextPage) void query.fetchNextPage()
+      <RecordList
+        source={{
+          ...source,
+          refetch: () => {
+            source.refetch()
+            if (paged) void board.refetch()
+          },
         }}
-        onEndReachedThreshold={0.4}
-        contentContainerStyle={styles.list}
-        ListEmptyComponent={
-          error ? null : (
-            <EmptyState
-              icon={MonitorPlay}
-              title="No campaigns"
-              description={status ? "No campaigns with this status." : "Submitted campaigns will appear here."}
+        selection={paged ? selection : undefined}
+        skeleton={<SkeletonListRows lead="company" />}
+        header={
+          <>
+            <SearchBox value={search.text} onChange={search.setText} placeholder="Search name, email or market">
+              <ListExportButton entity="campaigns" title="Campaigns" columns={EXPORT_COLUMNS} rows={source.items} selectedIds={selection.ids} />
+            </SearchBox>
+            <FilterChips
+              options={STAGES.map((key) => {
+                const total = board.data?.columns.find((c) => c.stage === key)?.total
+                return { key, label: total ? `${CAMPAIGN_STAGE_LABELS[key]} · ${total}` : CAMPAIGN_STAGE_LABELS[key] }
+              })}
+              selected={stage}
+              onSelect={(key) => {
+                search.setText("")
+                setChosen(key as CampaignStage | null)
+              }}
+              embedded
             />
-          )
+            {result ? <Notice tone={result.ok ? "good" : "review"} title={result.text} onPress={() => setResult(null)} /> : null}
+            {stage === "in_review" && source.items.length > 1 ? (
+              <Text style={{ ...typeScale.meta, color: ui.muted }}>Longest wait first. Hold one to select several.</Text>
+            ) : null}
+          </>
         }
-        renderItem={({ item, index }: { item: CampaignListItemDto; index: number }) => (
-          <View
-            style={[
-              styles.rowWrapper,
-              index === 0 && styles.rowFirst,
-              index === items.length - 1 && styles.rowLast,
-            ]}
-          >
+        empty={
+          search.query
+            ? { icon: "search", title: "No matches", detail: "Try the campaign's name, email or market." }
+            : stage === "in_review"
+              ? { icon: "check", title: "Nothing to review", detail: "Campaigns show up here as advertisers send them in." }
+              : { icon: "monitor", title: "No campaigns here" }
+        }
+        footer={
+          capped ? (
+            <Text style={{ ...typeScale.meta, color: ui.muted, textAlign: "center", paddingTop: 12 }}>
+              Showing the newest {column.items.length} of {column.total}. Search to find an older one.
+            </Text>
+          ) : undefined
+        }
+        renderRow={(item, selecting) => {
+          const itemStage = campaignStage(item.status, item.flight_phase)
+          const waiting = itemStage === "in_review"
+          return (
             <ListRow
               title={item.name}
-              subtitle={subtitleFor(item)}
-              meta={formatDateTime(item.submitted_at ?? item.created_at)}
-              initials={item.name}
-              statusLabel={formatLabel(item.status)}
-              statusVariant={STATUS_VARIANTS[item.status] ?? "muted"}
-              onPress={() => (selection.active ? selection.toggle(item.id) : router.push(`/(ops)/campaigns/${item.id}`))}
-              onLongPress={() => selection.toggle(item.id)}
-              showChevron={!selection.active}
-              rightElement={
-                selection.active ? (
-                  selection.ids.has(item.id) ? (
-                    <CheckboxOn color={palette.good} size={22} />
-                  ) : (
-                    <CheckboxOff color={palette.muted} size={22} />
-                  )
-                ) : undefined
-              }
+              subtitle={item.advertiser_org_name || item.contact_email || undefined}
+              meta={[
+                item.budget_kes ? formatKes(Number(item.budget_kes)) : null,
+                `${item.creative_count} ${item.creative_count === 1 ? "creative" : "creatives"}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              initials={item.advertiser_org_name || item.name}
+              company
+              // In the queue, whether it's paid for matters more than the status they all share.
+              statusLabel={stage === "in_review" && item.funded_at !== undefined ? (item.funded_at ? "Funded" : "Not funded") : CAMPAIGN_STAGE_LABELS[itemStage]}
+              statusVariant={stage === "in_review" && item.funded_at !== undefined ? (item.funded_at ? "success" : "muted") : STAGE_VARIANT[itemStage]}
+              time={formatRelativeTime(item.submitted_at ?? item.created_at)}
+              onPress={() => (selecting ? selection.toggle(item.id) : router.push(`/(ops)/campaigns/${item.id}`))}
+              onLongPress={paged && waiting ? () => selection.toggle(item.id) : undefined}
+              showChevron={false}
             />
-            {index < items.length - 1 ? <View style={styles.separator} /> : null}
-          </View>
-        )}
+          )
+        }}
       />
     </View>
   )

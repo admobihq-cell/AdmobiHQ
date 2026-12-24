@@ -1,17 +1,15 @@
+import { Button, Icon, Screen, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { groupFormFieldsBySection, splitCsv, type FormFieldDef } from "@workspace/ops-contracts"
 import { useMemo, useState } from "react"
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native"
-import { Text, TextInput } from "@workspace/mobile-ui"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
-import type { FormFieldDef } from "@workspace/ops-contracts"
-import { formatLabel, groupFormFieldsBySection, splitCsv } from "@workspace/ops-contracts"
+import { Pressable, View } from "react-native"
 
-import { KeyboardView } from "@/components/app/keyboard-view"
+import { SectionLabel } from "@/components/app/section-label"
+import { Field, Label, inputStyle } from "@/components/ui"
 import { ApiErrorBanner } from "@/components/ui/api-error-banner"
 import { BottomSheetPicker } from "@/components/ui/bottom-sheet-picker"
-import { radius, spacing, typography, useThemeColors, useThemedStyles } from "@/lib/theme"
+import { sentence } from "@/lib/sentence"
 
 type EntityFormScreenProps = {
-  title: string
   fields: FormFieldDef[]
   initialValues?: Record<string, string>
   submitLabel?: string
@@ -23,7 +21,6 @@ type EntityFormScreenProps = {
 }
 
 export function EntityFormScreen({
-  title,
   fields,
   initialValues = {},
   submitLabel = "Save",
@@ -33,8 +30,7 @@ export function EntityFormScreen({
   onDismissError,
   onSubmit,
 }: EntityFormScreenProps) {
-  const insets = useSafeAreaInsets()
-  const colors = useThemeColors()
+  const ui = useUi()
   const [values, setValues] = useState<Record<string, string>>(() => {
     const next: Record<string, string> = {}
     for (const field of fields) {
@@ -44,105 +40,6 @@ export function EntityFormScreen({
   })
   const [selectField, setSelectField] = useState<FormFieldDef | null>(null)
   const [submitAttempted, setSubmitAttempted] = useState(false)
-
-  const styles = useThemedStyles((c) => ({
-    container: {
-      flex: 1,
-      backgroundColor: c.bg,
-    },
-    content: {
-      padding: spacing.lg,
-      paddingBottom: spacing.lg,
-      gap: spacing.md,
-    },
-    title: {
-      ...typography.section,
-      color: c.text,
-      marginBottom: spacing.xs,
-    },
-    section: {
-      gap: spacing.md,
-    },
-    sectionTitle: {
-      ...typography.caption,
-      fontWeight: "700" as const,
-      color: c.mutedForeground,
-      textTransform: "uppercase" as const,
-      letterSpacing: 0.8,
-      marginLeft: spacing.xs,
-    },
-    field: {
-      gap: spacing.xs,
-    },
-    label: {
-      ...typography.caption,
-      fontWeight: "600" as const,
-      color: c.mutedForeground,
-      textTransform: "uppercase" as const,
-      letterSpacing: 0.4,
-    },
-    input: {
-      ...typography.body,
-      color: c.text,
-      backgroundColor: c.surface,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: c.border,
-      borderRadius: radius.md,
-      paddingHorizontal: spacing.md,
-      paddingVertical: 12,
-      minHeight: 48,
-    },
-    inputError: {
-      borderColor: c.danger,
-    },
-    fieldError: {
-      ...typography.caption,
-      color: c.danger,
-    },
-    multiline: {
-      minHeight: 120,
-      textAlignVertical: "top" as const,
-      paddingTop: 12,
-    },
-    select: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      justifyContent: "space-between" as const,
-    },
-    selectValue: {
-      ...typography.body,
-      color: c.text,
-      flex: 1,
-    },
-    selectPlaceholder: {
-      color: c.mutedForeground,
-    },
-    footer: {
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: c.border,
-      backgroundColor: c.bg,
-      paddingHorizontal: spacing.lg,
-      paddingTop: spacing.md,
-      gap: spacing.sm,
-    },
-    submit: {
-      backgroundColor: c.primary,
-      borderRadius: radius.md,
-      paddingVertical: 14,
-      alignItems: "center" as const,
-    },
-    submitPressed: {
-      opacity: 0.85,
-    },
-    submitDisabled: {
-      opacity: 0.6,
-    },
-    submitText: {
-      ...typography.body,
-      fontWeight: "700" as const,
-      color: c.primaryForeground,
-    },
-  }))
 
   const sections = useMemo(() => groupFormFieldsBySection(fields), [fields])
 
@@ -165,123 +62,60 @@ export function EntityFormScreen({
 
   const renderField = (field: FormFieldDef) => {
     const value = values[field.name] ?? ""
-    const requiredError =
-      submitAttempted && missingFieldNames.has(field.name)
-        ? `${field.label} is required.`
-        : null
-    const serverError = fieldErrors[field.name]
-    const showError = requiredError ?? serverError
-    const hasError = Boolean(showError)
-
-    if (field.options?.length) {
-      const selectedValues = field.multi ? splitCsv(value) : value ? [value] : []
-      const selectedLabels = selectedValues.map(
-        (v) => field.options?.find((option) => option.value === v)?.label ?? formatLabel(v),
-      )
-      return (
-        <View key={field.name} style={styles.field}>
-          <Text style={styles.label}>
-            {field.label}
-            {field.required ? " *" : ""}
-          </Text>
+    const problem = submitAttempted && missingFieldNames.has(field.name) ? `${field.label} is required.` : fieldErrors[field.name]
+    const chosen = (field.multi ? splitCsv(value) : value ? [value] : []).map((v) => field.options?.find((option) => option.value === v)?.label ?? sentence(v))
+    return (
+      <View key={field.name}>
+        <Label>{field.required ? field.label : `${field.label} (optional)`}</Label>
+        {field.options?.length ? (
           <Pressable
-            style={[styles.input, styles.select, hasError && styles.inputError]}
+            style={{ ...inputStyle(ui, { error: !!problem }), flexDirection: "row", alignItems: "center", gap: 8 }}
             onPress={() => setSelectField(field)}
             accessibilityRole="button"
-            accessibilityLabel={field.label}
+            accessibilityLabel={`${field.label}: ${chosen.join(", ") || "not chosen"}`}
           >
-            <Text
-              style={[
-                styles.selectValue,
-                selectedLabels.length === 0 && styles.selectPlaceholder,
-              ]}
-              numberOfLines={1}
-            >
-              {selectedLabels.length > 0
-                ? selectedLabels.join(", ")
-                : `Select ${field.label.toLowerCase()}`}
-            </Text>
-            <Text style={styles.selectPlaceholder}>▾</Text>
+            <Text style={{ fontSize: 16, flex: 1, color: chosen.length > 0 ? ui.text : ui.faint }}>{chosen.join(", ") || "Choose"}</Text>
+            <Icon name="chevron-down" size={18} color={ui.muted} />
           </Pressable>
-          {showError ? <Text style={styles.fieldError}>{showError}</Text> : null}
-        </View>
-      )
-    }
-
-    return (
-      <View key={field.name} style={styles.field}>
-        <Text style={styles.label}>
-          {field.label}
-          {field.required ? " *" : ""}
-        </Text>
-        <TextInput
-          value={value}
-          onChangeText={(text) =>
-            setValues((current) => ({ ...current, [field.name]: text }))
-          }
-          placeholder={field.placeholder ?? field.label}
-          placeholderTextColor={colors.mutedForeground}
-          keyboardType={field.type === "email" ? "email-address" : "default"}
-          autoCapitalize={field.type === "email" ? "none" : "sentences"}
-          autoCorrect={field.type !== "email"}
-          multiline={field.type === "multiline"}
-          style={[
-            styles.input,
-            field.type === "multiline" && styles.multiline,
-            hasError && styles.inputError,
-          ]}
-        />
-        {showError ? <Text style={styles.fieldError}>{showError}</Text> : null}
+        ) : (
+          <Field
+            value={value}
+            onChangeText={(text) => setValues((current) => ({ ...current, [field.name]: text }))}
+            placeholder={field.placeholder}
+            accessibilityLabel={field.label}
+            error={!!problem}
+            keyboardType={field.type === "email" ? "email-address" : /phone/i.test(field.name) ? "phone-pad" : "default"}
+            autoCapitalize={field.type === "email" ? "none" : "sentences"}
+            autoCorrect={field.type !== "email"}
+            multiline={field.type === "multiline"}
+          />
+        )}
+        {problem ? <Text style={{ ...typeScale.meta, color: ui.bad, marginTop: 4 }}>{problem}</Text> : null}
       </View>
     )
   }
 
   return (
-    <KeyboardView style={styles.container}>
-      <ScrollView
-        style={styles.container}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={styles.content}
-      >
-        <Text style={styles.title}>{title}</Text>
-
-        {error ? (
-          <ApiErrorBanner message={error} onDismiss={onDismissError} />
-        ) : null}
-
-        {submitAttempted && missingFields.length > 0 ? (
-          <ApiErrorBanner
-            message={`Please fill in: ${missingFields.map((field) => field.label).join(", ")}.`}
-          />
-        ) : null}
-
-        {sections.map((section, index) => (
-          <View key={`${section.title ?? "fields"}-${index}`} style={styles.section}>
-            {section.title ? (
-              <Text style={styles.sectionTitle}>{section.title}</Text>
+    <>
+      <Screen
+        footer={
+          <View style={{ flex: 1, gap: 8 }}>
+            {/* Beside the button, because the field at fault can be scrolled out of sight. */}
+            {submitAttempted && missingFields.length > 0 ? (
+              <Text style={{ ...typeScale.meta, color: ui.bad }}>Still needed: {missingFields.map((field) => field.label).join(", ")}</Text>
             ) : null}
+            <Button label={submitLabel} loading={saving} onPress={handleSubmit} />
+          </View>
+        }
+      >
+        {error ? <ApiErrorBanner message={error} onDismiss={onDismissError} /> : null}
+        {sections.map((section, index) => (
+          <View key={`${section.title ?? "fields"}-${index}`} style={{ gap: 14 }}>
+            {section.title ? <SectionLabel title={section.title} /> : null}
             {section.fields.map(renderField)}
           </View>
         ))}
-      </ScrollView>
-
-      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
-        <Pressable
-          style={({ pressed }) => [
-            styles.submit,
-            (pressed || saving) && styles.submitPressed,
-            saving && styles.submitDisabled,
-          ]}
-          disabled={saving}
-          onPress={handleSubmit}
-        >
-          {saving ? (
-            <ActivityIndicator color={colors.primaryForeground} />
-          ) : (
-            <Text style={styles.submitText}>{submitLabel}</Text>
-          )}
-        </Pressable>
-      </View>
+      </Screen>
 
       <BottomSheetPicker
         visible={selectField != null}
@@ -310,6 +144,6 @@ export function EntityFormScreen({
           }
         }}
       />
-    </KeyboardView>
+    </>
   )
 }

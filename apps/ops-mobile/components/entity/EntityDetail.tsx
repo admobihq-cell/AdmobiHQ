@@ -1,36 +1,25 @@
-import { useCallback, useState } from "react"
-import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native"
-import { Text } from "@workspace/mobile-ui"
-import { useLocalSearchParams, useRouter } from "expo-router"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Card, CardHeader, Divided, EmptyState, IconButton, Screen, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { formatDate, formatDateTime, type FormFieldOption } from "@workspace/ops-contracts"
 import * as Clipboard from "expo-clipboard"
 import * as Haptics from "expo-haptics"
-import { Platform } from "react-native"
-import { formatDateTime, formatLabel } from "@workspace/ops-contracts"
-import type { FormFieldOption } from "@workspace/ops-contracts"
+import { useLocalSearchParams, useRouter } from "expo-router"
+import { useCallback, useState } from "react"
+import { Linking, Platform, View } from "react-native"
 
+import { Avatar, initialsOf } from "@/components/app/header-actions"
+import { CompanyTile } from "@/components/app/list-row"
 import { SkeletonDetailRecord } from "@/components/app/skeleton"
-import { GroupedSection } from "@/components/app/grouped-list"
-import { AvatarInitials } from "@/components/app/list-row"
-import {
-  StatusChip,
-  type StatusChipVariant,
-} from "@/components/app/status-chip"
+import { StatusChip, type StatusChipVariant } from "@/components/app/status-chip"
+import { StatusPicker } from "@/components/entity/StatusPicker"
 import { ApiErrorBanner } from "@/components/ui/api-error-banner"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { Pencil, Trash } from "@/components/icons"
-import { StatusPicker } from "@/components/entity/StatusPicker"
-import type { EntityKey } from "@/lib/entity-form-config"
+import { getEntityFormConfig, type EntityKey } from "@/lib/entity-form-config"
 import { formatOpsError } from "@/lib/format-error"
 import { API_URL } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
 import { entityKeys } from "@/lib/query-keys"
-import {
-  spacing,
-  typography,
-  useThemeColors,
-  useThemedStyles,
-} from "@/lib/theme"
+import { sentence } from "@/lib/sentence"
 
 type DetailField = {
   label: string
@@ -44,8 +33,11 @@ export type DetailSection = {
   fields: DetailField[]
 }
 
-/** A section titled exactly this renders as a quiet footnote instead of a boxed group — timestamps aren't worth the same visual weight as real record data. */
+/** A section titled exactly this is a line of small print rather than a card: timestamps aren't the record. */
 const FOOTNOTE_SECTION_TITLE = "Metadata"
+
+/** Round initials are for people, a square for companies. */
+const COMPANIES: EntityKey[] = ["leads", "fleet"]
 
 type EntityDetailProps<T> = {
   entity: EntityKey
@@ -78,113 +70,13 @@ export function EntityDetail<T>({
   getStatusVariant,
 }: EntityDetailProps<T>) {
   const router = useRouter()
-  const colors = useThemeColors()
-  const styles = useThemedStyles((c) => ({
-    container: {
-      flex: 1,
-      backgroundColor: c.bg,
-    },
-    content: {
-      padding: spacing.lg,
-      paddingBottom: spacing.xl,
-      gap: spacing.lg,
-    },
-    identityHeader: {
-      flexDirection: "row" as const,
-      gap: spacing.md,
-    },
-    identityCopy: {
-      flex: 1,
-      minWidth: 0,
-      gap: spacing.sm,
-    },
-    identityTopRow: {
-      flexDirection: "row" as const,
-      alignItems: "flex-start" as const,
-      justifyContent: "space-between" as const,
-      gap: spacing.sm,
-    },
-    identityActions: {
-      flexDirection: "row" as const,
-      gap: spacing.sm,
-      marginTop: -spacing.xs,
-    },
-    identityActionButton: {
-      padding: spacing.xs,
-    },
-    title: {
-      fontSize: 20,
-      fontWeight: "700" as const,
-      color: c.text,
-      letterSpacing: -0.3,
-      flexShrink: 1,
-    },
-    statusRow: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      flexWrap: "wrap" as const,
-      gap: spacing.sm,
-    },
-    chips: {
-      flexDirection: "row" as const,
-      flexWrap: "wrap" as const,
-      gap: spacing.sm,
-    },
-    fieldRow: {
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.md,
-    },
-    fieldList: {
-      overflow: "hidden" as const,
-    },
-    fieldSeparator: {
-      height: StyleSheet.hairlineWidth,
-      backgroundColor: c.border,
-      marginLeft: spacing.md,
-    },
-    fieldLabel: {
-      ...typography.label,
-      color: c.mutedForeground,
-      marginBottom: spacing.xs,
-    },
-    fieldValue: {
-      ...typography.body,
-      color: c.text,
-      fontWeight: "500" as const,
-    },
-    fieldActions: {
-      flexDirection: "row" as const,
-      gap: spacing.md,
-      marginTop: spacing.sm,
-    },
-    actionButton: {
-      paddingVertical: 4,
-    },
-    actionText: {
-      ...typography.caption,
-      fontWeight: "600" as const,
-      color: c.primary,
-    },
-    footnote: {
-      ...typography.caption,
-      color: c.mutedForeground,
-      textAlign: "center" as const,
-    },
-    placeholder: {
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.lg,
-    },
-    placeholderText: {
-      ...typography.bodySm,
-      color: c.mutedForeground,
-      textAlign: "center" as const,
-    },
-  }))
+  const ui = useUi()
   const { id: rawId } = useLocalSearchParams<{ id: string }>()
   const id = Number.parseInt(rawId ?? "", 10)
   const validId = Number.isFinite(id) && id > 0
   const queryClient = useQueryClient()
   const [dismissedError, setDismissedError] = useState<string | null>(null)
+  const [copied, setCopied] = useState<string | null>(null)
   const [confirmDeleteVisible, setConfirmDeleteVisible] = useState(false)
 
   const itemQuery = useQuery({
@@ -194,7 +86,7 @@ export function EntityDetail<T>({
   })
   const item = itemQuery.data ?? null
   const loading = validId ? itemQuery.isPending : false
-  usePageHeader(item ? title(item) : "Details")
+  usePageHeader(getEntityFormConfig(entity)?.singular ?? "Details")
 
   const statusMutation = useMutation({
     mutationFn: (status: string) => {
@@ -245,6 +137,7 @@ export function EntityDetail<T>({
 
   const handleCopy = async (value: string) => {
     await Clipboard.setStringAsync(value)
+    setCopied(value)
     if (Platform.OS !== "web") {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
     }
@@ -254,169 +147,83 @@ export function EntityDetail<T>({
     void Linking.openURL(`tel:${value}`)
   }
 
-  if (loading && !item) {
-    return <SkeletonDetailRecord />
-  }
+  if (loading && !item) return <SkeletonDetailRecord actions={(editHref ? 1 : 0) + (remove ? 1 : 0)} />
 
-  const chipItems = item ? (chips?.(item) ?? []) : []
+  const name = item ? title(item) : ""
   const detailSections = item ? sections(item) : []
-  const primarySections = detailSections.filter(
-    (section) => section.title !== FOOTNOTE_SECTION_TITLE
-  )
-  const footnoteSection = detailSections.find(
-    (section) => section.title === FOOTNOTE_SECTION_TITLE
-  )
-  const footnoteText = footnoteSection?.fields
-    .filter((field) => field.value)
-    .map((field) => `${field.label}: ${field.value}`)
-    .join("   ·   ")
+  const footnote = detailSections
+    .find((section) => section.title === FOOTNOTE_SECTION_TITLE)
+    ?.fields.filter((field) => field.value)
+    .map((field) => `${field.label} ${field.value}`)
+    .join("  ·  ")
 
   return (
     <>
-      <ScrollView
-        style={styles.container}
-        contentContainerStyle={styles.content}
-      >
-        {activeError ? (
-          <ApiErrorBanner
-            message={activeError}
-            onRetry={handleRetry}
-            onDismiss={() => setDismissedError(activeError)}
-          />
-        ) : null}
-
-        <View style={styles.identityHeader}>
-          <AvatarInitials name={item ? title(item) : "—"} size={52} />
-          <View style={styles.identityCopy}>
-            <View style={styles.identityTopRow}>
-              <Text style={styles.title} numberOfLines={2}>
-                {item ? title(item) : "—"}
-              </Text>
-              {item && (editHref || remove) ? (
-                <View style={styles.identityActions}>
-                  {editHref ? (
-                    <Pressable
-                      onPress={() => router.push(editHref(id) as never)}
-                      hitSlop={12}
-                      style={({ pressed }) => [
-                        styles.identityActionButton,
-                        pressed && { opacity: 0.6 },
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityLabel="Edit record"
-                    >
-                      <Pencil
-                        color={colors.primary}
-                        size={20}
-                        strokeWidth={2}
-                      />
-                    </Pressable>
-                  ) : null}
-                  {remove ? (
-                    <Pressable
-                      onPress={handleDelete}
-                      disabled={deleteMutation.isPending}
-                      hitSlop={12}
-                      style={({ pressed }) => [
-                        styles.identityActionButton,
-                        pressed && { opacity: 0.6 },
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityLabel="Delete record"
-                    >
-                      <Trash
-                        color={colors.destructive}
-                        size={20}
-                        strokeWidth={2}
-                      />
-                    </Pressable>
-                  ) : null}
-                </View>
-              ) : null}
-            </View>
-            <View style={styles.statusRow}>
-              {statusOptions?.length && item && onStatusChange ? (
-                <StatusPicker
-                  label="Status"
-                  value={getStatus?.(item) ?? null}
-                  options={statusOptions}
-                  onChange={(status) => statusMutation.mutateAsync(status)}
-                  getVariant={getStatusVariant}
-                />
-              ) : null}
-              {chipItems.map((chip) => (
-                <StatusChip
-                  key={chip.label}
-                  label={chip.label}
-                  variant={chip.variant}
-                />
-              ))}
-            </View>
-          </View>
-        </View>
-
-        {item ? (
-          primarySections.map((section) => (
-            <GroupedSection key={section.title} title={section.title}>
-              <View style={styles.fieldList}>
-                {section.fields.map((field, index) => {
-                  const value = field.value || "—"
-                  const hasCopy = field.copyable && field.value
-                  const hasCall = field.callable && field.value
-
-                  return (
-                    <View key={field.label}>
-                      <View style={styles.fieldRow}>
-                        <Text style={styles.fieldLabel}>{field.label}</Text>
-                        <Text style={styles.fieldValue}>{value}</Text>
-                        {hasCopy || hasCall ? (
-                          <View style={styles.fieldActions}>
-                            {hasCopy ? (
-                              <Pressable
-                                onPress={() => void handleCopy(field.value!)}
-                                style={styles.actionButton}
-                              >
-                                <Text style={styles.actionText}>Copy</Text>
-                              </Pressable>
-                            ) : null}
-                            {hasCall ? (
-                              <Pressable
-                                onPress={() => handleCall(field.value!)}
-                                style={styles.actionButton}
-                              >
-                                <Text style={styles.actionText}>Call</Text>
-                              </Pressable>
-                            ) : null}
-                          </View>
-                        ) : null}
-                      </View>
-                      {index < section.fields.length - 1 ? (
-                        <View style={styles.fieldSeparator} />
-                      ) : null}
-                    </View>
-                  )
-                })}
-              </View>
-            </GroupedSection>
-          ))
+      <Screen refreshing={itemQuery.isRefetching} onRefresh={handleRetry}>
+        {activeError ? <ApiErrorBanner message={activeError} onRetry={handleRetry} onDismiss={() => setDismissedError(activeError)} /> : null}
+        {!item ? (
+          activeError ? null : <EmptyState icon="file" title="Nothing to show" detail="This record isn't available right now." />
         ) : (
-          <GroupedSection title="Details">
-            <View style={styles.placeholder}>
-              <Text style={styles.placeholderText}>
-                Record details are unavailable right now.
-              </Text>
+          <>
+            <View style={{ flexDirection: "row", gap: 12 }}>
+              {COMPANIES.includes(entity) ? <CompanyTile name={name} size={48} /> : <Avatar initials={initialsOf(name)} size={48} soft />}
+              <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+                <Text style={typeScale.section} accessibilityRole="header">
+                  {name}
+                </Text>
+                <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                  {statusOptions?.length && onStatusChange ? (
+                    <StatusPicker
+                      value={getStatus?.(item) ?? null}
+                      options={statusOptions}
+                      onChange={(status) => statusMutation.mutateAsync(status)}
+                      getVariant={getStatusVariant}
+                    />
+                  ) : null}
+                  {chips?.(item).map((chip) => (
+                    <StatusChip key={chip.label} label={chip.label} variant={chip.variant} />
+                  ))}
+                </View>
+              </View>
+              {editHref ? <IconButton icon="edit-2" label="Edit record" onPress={() => router.push(editHref(id) as never)} /> : null}
+              {remove ? <IconButton icon="trash-2" label="Delete record" disabled={deleteMutation.isPending} onPress={handleDelete} /> : null}
             </View>
-          </GroupedSection>
-        )}
 
-        {footnoteText ? (
-          <Text style={styles.footnote}>{footnoteText}</Text>
-        ) : null}
-      </ScrollView>
+            {detailSections
+              .filter((section) => section.title !== FOOTNOTE_SECTION_TITLE)
+              .map((section) => (
+                <Card key={section.title} flush>
+                  <CardHeader title={section.title} />
+                  <Divided>
+                    {section.fields.map((field) => (
+                      <View key={field.label} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, minHeight: 56 }}>
+                        <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+                          <Text style={{ ...typeScale.meta, color: ui.muted }}>{field.label}</Text>
+                          <Text style={typeScale.row} selectable>
+                            {field.value || "Not given"}
+                          </Text>
+                        </View>
+                        {field.copyable && field.value ? (
+                          <IconButton
+                            icon={copied === field.value ? "check" : "copy"}
+                            label={copied === field.value ? `${field.label} copied` : `Copy ${field.label.toLowerCase()}`}
+                            onPress={() => void handleCopy(field.value!)}
+                          />
+                        ) : null}
+                        {field.callable && field.value ? <IconButton icon="phone" label={`Call ${field.value}`} onPress={() => handleCall(field.value!)} /> : null}
+                      </View>
+                    ))}
+                  </Divided>
+                </Card>
+              ))}
+            {footnote ? <Text style={{ ...typeScale.small, color: ui.muted, textAlign: "center" }}>{footnote}</Text> : null}
+          </>
+        )}
+      </Screen>
       <ConfirmDialog
         visible={confirmDeleteVisible}
-        title="Delete record"
-        message="This action cannot be undone."
+        title="Delete this record?"
+        message={`${name || "It"} will be removed for everyone. This can't be undone.`}
         confirmLabel="Delete"
         destructive
         onConfirm={() => {
@@ -429,12 +236,14 @@ export function EntityDetail<T>({
   )
 }
 
+/** A field's value for reading. Empty is null, and the row says so in words. */
 export function detailValue(value: unknown): string {
-  if (value == null) return "—"
-  if (Array.isArray(value)) return value.map(formatLabel).join(", ") || "—"
+  if (value == null) return "Not given"
+  if (Array.isArray(value)) return value.map((v) => sentence(String(v))).join(", ") || "Not given"
   if (typeof value === "string") {
-    if (/^\d{4}-\d{2}-\d{2}/.test(value)) return formatDateTime(value)
-    return formatLabel(value)
+    // A date with no time isn't midnight in some other timezone.
+    if (/^\d{4}-\d{2}-\d{2}(T00:00:00(\.000)?Z)?$/.test(value)) return formatDate(value)
+    return /^\d{4}-\d{2}-\d{2}/.test(value) ? formatDateTime(value) : sentence(value)
   }
   return String(value)
 }

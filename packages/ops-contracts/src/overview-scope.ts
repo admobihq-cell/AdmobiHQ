@@ -1,6 +1,7 @@
-import { delta, type OpsPermission } from "@workspace/ops-contracts"
+import { delta } from "./analytics"
+import type { OpsPermission } from "./enums"
 
-import type { OverviewForm } from "@/components/overview/overview-dashboard"
+export type OverviewForm = "leads" | "fleet" | "drivers" | "waitlist" | "mediaKit"
 
 type Named = Array<{ name: string; value: number }>
 

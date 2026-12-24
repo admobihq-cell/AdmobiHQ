@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Pressable, StyleSheet, View } from "react-native"
 import Svg, { G, Line, Rect, Text as SvgText } from "react-native-svg"
+import { familyFor } from "@workspace/mobile-ui"
 import { formatCompact } from "@workspace/ops-contracts"
 
 import { barGeometry, niceMax, slotIndexAt } from "../geometry"
@@ -57,7 +58,7 @@ export function StackedBars({
       <View onLayout={onLayout}>
         <Svg width={width} height={height}>
           <Line x1={0} x2={width} y1={plotH} y2={plotH} stroke={palette.grid} strokeWidth={1} />
-          <SvgText x={0} y={10} fontSize={10} fill={palette.muted}>
+          <SvgText x={0} y={10} fontSize={10} fontFamily={familyFor({ display: false, weight: 400 })} fill={palette.muted}>
             {format(max)}
           </SvgText>
           {width > 0
@@ -84,7 +85,7 @@ export function StackedBars({
                       ) : null
                     })}
                     {i % labelEvery === 0 ? (
-                      <SvgText x={x + barW / 2} y={height - 3} fontSize={10} fill={palette.muted} textAnchor="middle">
+                      <SvgText x={x + barW / 2} y={height - 3} fontSize={10} fontFamily={familyFor({ display: false, weight: 400 })} fill={palette.muted} textAnchor="middle">
                         {bar.label}
                       </SvgText>
                     ) : null}

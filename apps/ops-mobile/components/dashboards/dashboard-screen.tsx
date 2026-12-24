@@ -82,7 +82,7 @@ export function DashboardScreen<T>({
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
     >
       {header?.(palette)}
-      <RangeToolbar palette={palette} value={range} onChange={setRange} />
+      <RangeToolbar value={range} onChange={setRange} />
       {query.isPending ? (
         <>
           <KpiStripSkeleton palette={palette} />

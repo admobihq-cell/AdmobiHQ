@@ -45,7 +45,6 @@ export default function CampaignsDashboardScreen() {
     permission: "campaigns" as const,
     header: (palette: ChartPalette) => (
       <SegmentTabs<Tab>
-        palette={palette}
         value={tab}
         onChange={setTab}
         tabs={[
@@ -187,7 +186,6 @@ function Delivery({ data, palette, open }: TabProps<DeliveryDto>) {
         palette={palette}
       >
         <SegmentTabs<"all" | "attention">
-          palette={palette}
           value={filter}
           onChange={setFilter}
           tabs={[

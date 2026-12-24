@@ -125,7 +125,6 @@ export function EntityFormRoute({ entity, mode }: EntityFormRouteProps) {
 
   return (
     <EntityFormScreen
-      title={mode === "create" ? `Add ${config.singular.toLowerCase()}` : `Edit ${config.singular.toLowerCase()}`}
       fields={config.fields}
       initialValues={initialValues}
       submitLabel={mode === "create" ? "Create" : "Save changes"}

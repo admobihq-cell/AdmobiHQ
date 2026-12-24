@@ -2,7 +2,7 @@ import { IconButton, Text, type as typeScale, useUi } from "@workspace/mobile-ui
 import { useRouter } from "expo-router"
 import { Pressable, View } from "react-native"
 
-import { useActionQueue } from "@/lib/use-action-queue"
+import { useNeedsYou } from "@/lib/use-needs-you"
 import { useStaff } from "@/lib/use-staff"
 
 /** A person's initials on ink. Circles are for people only. */
@@ -40,7 +40,7 @@ export const initialsOf = (name: string | null | undefined) =>
 export function HeaderActions() {
   const router = useRouter()
   const { initials } = useStaff()
-  const waiting = (useActionQueue().data ?? []).reduce((sum, item) => sum + item.count, 0)
+  const waiting = useNeedsYou().total
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       <IconButton icon="bell" label="Needs you" badge={waiting} onPress={() => router.push("/(ops)/notifications")} />

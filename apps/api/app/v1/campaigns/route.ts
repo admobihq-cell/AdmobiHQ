@@ -35,7 +35,8 @@ export async function GET(req: Request) {
   const [rows, total] = await Promise.all([
     prisma.campaign.findMany({
       where,
-      orderBy: { created_at: "desc" },
+      // The review queue asks for the longest wait first.
+      orderBy: searchParams.get("sort") === "oldest" ? { submitted_at: "asc" } : { created_at: "desc" },
       skip: (page - 1) * pageSize,
       take: pageSize,
       include: { _count: { select: { creatives: true } }, org: { select: { name: true, deleted_at: true } } },

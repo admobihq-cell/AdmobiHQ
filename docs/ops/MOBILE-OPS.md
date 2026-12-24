@@ -81,7 +81,9 @@ Download the APK from the EAS dashboard when the build completes. See [MOBILE-BU
 
 ## Campaigns review
 
-`/(ops)/campaigns` — list + detail, gated on the `campaigns` permission (label already in `permission-labels.ts`). Uses `client.campaigns.*` from `@workspace/ops-api-client`. Same decisions as ops web (Approve / Request changes / Reject / Unapprove); reason required for non-approve and is **advertiser-visible**. Image creatives load via the authenticated proxy; video uses a play affordance. Ops push for a new submission uses alert type `campaign_submission` and deep-links to `/(ops)/campaigns/:id`.
+`/(ops)/campaigns` is a tab. Chips pick a stage (In review, Live, Scheduled, Needs changes and so on, the same stages and counts as the web board, from `GET /v1/campaigns/board`). It opens on In review, longest wait first (`GET /v1/campaigns?sort=oldest`), and each row says Funded or Not funded. An API without those fields still works: the word is hidden and the order is newest first.
+
+List + detail, gated on the `campaigns` permission (label already in `permission-labels.ts`). Uses `client.campaigns.*` from `@workspace/ops-api-client`. Same decisions as ops web (Approve / Request changes / Reject / Unapprove); reason required for non-approve and is **advertiser-visible**. Image creatives load via the authenticated proxy; video uses a play affordance. Ops push for a new submission uses alert type `campaign_submission` and deep-links to `/(ops)/campaigns/:id`.
 
 ## Advertiser orgs
 
@@ -122,13 +124,25 @@ appears. Full design: `docs/shared/SAFETY-SOS.md`.
 
 The **Dashboards** group in Browse opens `/(ops)/dashboards/{campaigns,fleet,advertisers,support}`, the four ops-console dashboards on `GET /v1/ops/dashboards/*` (same SQL as the web, from `@workspace/ops-queries`). Each entry shows only with the web's permission: Campaigns and Advertisers need `campaigns`, Fleet `drivers`, Support `support`. Money (booked budget, budget by format, payout figures, spend and balances) is **absent from the API response** unless the user also holds `finances`, and the Support safety cards need `safety`; the screens draw only what arrived. Campaigns has the Pipeline / Delivery / Inventory mix tabs and opens on the one named by `?tab=`. Every dashboard has the 7d / 30d / 90d / All range toolbar and pull to refresh. Labels, health tones and wait wording are shared with web through `@workspace/ops-contracts` (`dashboard-format.ts`). Funnels draw as ranked bars on mobile, and the delivery gauge is a percentage.
 
-## Attention queue (header bell)
+## Needs you (header bell)
 
-The bell at the top of every tab opens `/(ops)/notifications`: the same "needs attention" rows as the ops Overview (reviews waiting, campaigns at risk, driver applications, urgent cases, critical incidents, payouts pending or failed) from `GET /v1/ops/action-queue`. Any ops user can open it; the API drops each row the user has no permission for, and every row with a count of zero. The badge on the bell is the sum of the counts. Rows are grouped by urgency and open the matching dashboard or Finances tab. The screen refetches when you come back to it and on pull to refresh. Activity, which the bell used to open, is in Browse (`activity` permission). The push-style QA preview moved to `/(ops)/notification-preview` (Profile → Developer tools).
+The bell at the top of every tab opens `/(ops)/notifications`, **Needs you**: the actual things waiting, in groups. **Now** (SOS not acknowledged, failed payouts), **To review** (campaigns, driver applications), **Respond** (open support cases) and **Money** (payouts ready to send, new payments). Chips filter to one kind.
+
+`lib/use-needs-you.ts` is the one source for the bell, the tab badges, the card on Overview and this screen, so their numbers always agree. Each part is only requested when the person holds its permission. Activity is in Browse (`activity` permission). The push previews are at `/(ops)/notification-preview` (Account → Alert previews).
+
+## Overview
+
+Built from what the person may open: the Needs you card first, then the period's figures for their areas. `scopeSubmissions` in `@workspace/ops-contracts` (`overview-scope.ts`, shared with ops web) decides which form figures a permission allows, and no request is sent for a figure the person can't see.
+
+## Shared list, record and form screens
+
+- Lists use `RecordList` (`components/app/record-list.tsx`): search, filter chips, rows, paging, pull to refresh, and loading rows shaped like the real ones.
+- Records and forms use `components/entity/*`.
+- Controls come from `@workspace/mobile-ui`. Charts in `@workspace/mobile-charts` use the same fonts.
 
 ## Users
 
-`/(ops)/users`, from **Browse → Users**, ops admins only (as on web, where `/users` needs `requireOpsAdmin`; `GET /v1/users` is `requireOpsAdminAccess`). Anyone else gets a no-access screen and no request is made. **Customers** and **Drivers** come from `GET /v1/users?type=` with a debounced search (name, email, phone) and 25-row pages loaded as you scroll; each row shows name, company (customers), email, phone, joined date and status (Active / Banned / Locked). **Admins** is the ops team list (`GET /v1/team`), searched on the phone by email or role. There is no per-user detail screen: the web has no detail page and there is no detail endpoint.
+`/(ops)/users`, from **Browse → Users**, ops admins only (as on web, where `/users` needs `requireOpsAdmin`; `GET /v1/users` is `requireOpsAdminAccess`). Anyone else gets a no-access screen and no request is made. **Advertisers** and **Drivers** come from `GET /v1/users?type=` with a debounced search (name, email, phone) and 25-row pages loaded as you scroll; each row shows name, company (customers), email, phone, joined date and status (Active / Banned / Locked). **Staff** is the ops team list (`GET /v1/team`), searched on the phone by email or role. There is no per-user detail screen: the web has no detail page and there is no detail endpoint.
 
 ## Bulk approve and reject
 
@@ -144,7 +158,7 @@ The campaign detail screen's **Funding** row reads **Funded · KES 12,500 held**
 
 ## Integrations ledger
 
-Profile → **Integrations** (ops admins only) opens `/(ops)/settings/integrations`: every tool and subscription the company pays for, from `GET /v1/ops/integrations`. The header shows the monthly cost in KES and USD, annual cost, active and free counts, and a donut by category; the totals are computed on the server with the ops console's own `totals()`, so the two always agree. Tap a row to edit it, or **Add integration**; **Delete** is inside the edit sheet and asks first. The form validates with `integrationInputSchema` (`@workspace/ops-contracts/integration-costs`), the same schema the console's server actions and the API use. Seeding the starter list stays web-only. Every create, update and delete writes an audit event (entity `integration`).
+**Browse → Integrations** (ops admins only) opens `/(ops)/settings/integrations`: every tool and subscription the company pays for, from `GET /v1/ops/integrations`. The header shows the monthly cost in KES and USD, annual cost, active and free counts, and a donut by category; the totals are computed on the server with the ops console's own `totals()`, so the two always agree. Tap a row to edit it, or **Add integration**; **Delete** is inside the edit sheet and asks first. The form validates with `integrationInputSchema` (`@workspace/ops-contracts/integration-costs`), the same schema the console's server actions and the API use. Seeding the starter list stays web-only. Every create, update and delete writes an audit event (entity `integration`).
 
 ## Push notifications (ops staff)
 

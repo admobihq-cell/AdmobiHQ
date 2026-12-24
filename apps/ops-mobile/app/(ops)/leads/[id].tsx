@@ -4,6 +4,7 @@ import { LEAD_STATUS_OPTIONS } from "@workspace/ops-contracts"
 import { leadStatusVariant } from "@/components/app/entity-list-rows"
 import { detailValue, EntityDetail } from "@/components/entity/EntityDetail"
 import { useOpsClient } from "@/lib/ops-client"
+import { budgetLabel } from "@/lib/sentence"
 
 export default function LeadDetailScreen() {
   const client = useOpsClient()
@@ -27,7 +28,7 @@ export default function LeadDetailScreen() {
         ...(item.budget_range
           ? [
               {
-                label: detailValue(item.budget_range),
+                label: budgetLabel(item.budget_range),
                 variant: "muted" as const,
               },
             ]
@@ -59,7 +60,7 @@ export default function LeadDetailScreen() {
               value: detailValue(item.campaign_start_date),
             },
             { label: "Objective", value: detailValue(item.objective) },
-            { label: "Industry", value: item.industry },
+            { label: "Industry", value: detailValue(item.industry) },
             { label: "Creative status", value: detailValue(item.creative_status) },
             { label: "Target audience", value: item.target_audience },
             { label: "Notes", value: item.additional_info },

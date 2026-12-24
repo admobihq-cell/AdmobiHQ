@@ -305,7 +305,8 @@ export type OpsClient = {
   }
   campaigns: {
     list: (
-      params?: Partial<PaginationParams> & { status?: string },
+      /** `sort: "oldest"` puts the longest wait first; otherwise newest first. */
+      params?: Partial<PaginationParams> & { status?: string; sort?: "oldest" },
     ) => Promise<PaginatedResponse<CampaignListItemDto>>
     get: (id: number) => Promise<CampaignDto>
     /** Every non-draft campaign grouped by board stage, 50 per column. */
@@ -883,6 +884,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
           search: params.search,
           status: "status" in params ? params.status : undefined,
         })
+        if (params.sort) query.set("sort", params.sort)
         const qs = query.toString()
         return request<PaginatedResponse<CampaignListItemDto>>(
           `${apiPrefix}/campaigns${qs ? `?${qs}` : ""}`,

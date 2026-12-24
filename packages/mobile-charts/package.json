@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@workspace/mobile-ui": "*",
     "@workspace/ops-contracts": "*"
   },
   "peerDependencies": {

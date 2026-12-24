@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
-import { StyleSheet, Text, View } from "react-native"
+import { StyleSheet, View } from "react-native"
+import { DISPLAY, Text } from "@workspace/mobile-ui"
 
 import type { ChartPalette } from "../palette"
 
@@ -51,10 +52,10 @@ export function ChartCard({
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: 1, borderRadius: 12, padding: 14, gap: 10 },
+  card: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 10 },
   head: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
   titles: { flex: 1, gap: 2 },
-  title: { fontSize: 15, fontWeight: "600" },
+  title: { fontFamily: DISPLAY, fontSize: 16, fontWeight: "700" },
   description: { fontSize: 12 },
   takeaway: { fontSize: 13, fontWeight: "500" },
   empty: { minHeight: 120, alignItems: "center", justifyContent: "center", borderWidth: 1, borderStyle: "dashed", borderRadius: 8, padding: 16 },

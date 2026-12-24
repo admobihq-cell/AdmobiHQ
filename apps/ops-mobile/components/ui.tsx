@@ -1,7 +1,7 @@
 import { useState } from "react"
 import type { AppIcon } from "@/components/icons"
 import { Pressable, StyleSheet, View, type TextInputProps, type ViewStyle } from "react-native"
-import { Text, TextInput } from "@workspace/mobile-ui"
+import { Button, Text, TextInput, radii, type as typeScale, useUi, type UiColors } from "@workspace/mobile-ui"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { ThemeToggleButton } from "@/components/settings/theme-toggle-button"
@@ -105,45 +105,7 @@ export function Subtitle({ children }: { children: React.ReactNode }) {
 }
 
 export function Label({ children }: { children: React.ReactNode }) {
-  const styles = useThemedStyles((c) => ({
-    label: {
-      ...typography.label,
-      color: c.mutedForeground,
-      marginBottom: spacing.xs,
-    },
-  }))
-  return <Text style={styles.label}>{children}</Text>
-}
-
-export function SectionHeader({
-  title,
-  description,
-}: {
-  title: string
-  description?: string
-}) {
-  const styles = useThemedStyles((c) => ({
-    sectionHeader: {
-      marginBottom: spacing.md,
-    },
-    sectionTitle: {
-      ...typography.section,
-      color: c.text,
-    },
-    sectionDescription: {
-      ...typography.bodySm,
-      color: c.mutedForeground,
-      marginTop: spacing.xs,
-    },
-  }))
-  return (
-    <View style={styles.sectionHeader}>
-      <Text style={styles.sectionTitle}>{title}</Text>
-      {description ? (
-        <Text style={styles.sectionDescription}>{description}</Text>
-      ) : null}
-    </View>
-  )
+  return <Text style={{ ...typeScale.label, marginBottom: 6 }}>{children}</Text>
 }
 
 export function Card({
@@ -270,28 +232,25 @@ export function ErrorText({ children }: { children: React.ReactNode }) {
   return <Text style={styles.error}>{children}</Text>
 }
 
-export function Field({ onFocus, onBlur, style, ...props }: TextInputProps) {
-  const colors = useThemeColors()
+/** The box around anything you type or choose. */
+export const inputStyle = (ui: UiColors, { focused = false, error = false } = {}): ViewStyle => ({
+  minHeight: 48,
+  paddingHorizontal: 14,
+  paddingVertical: 12,
+  borderRadius: radii.button,
+  borderWidth: focused || error ? 2 : 1,
+  borderColor: error ? ui.bad : focused ? ui.ink : ui.border,
+  backgroundColor: ui.card,
+})
+
+export function Field({ onFocus, onBlur, style, error = false, ...props }: TextInputProps & { error?: boolean }) {
+  const ui = useUi()
   const [focused, setFocused] = useState(false)
-  const styles = useThemedStyles((c) => ({
-    input: {
-      backgroundColor: c.surface,
-      borderWidth: 1.5,
-      borderRadius: radius.md,
-      color: c.text,
-      paddingHorizontal: spacing.md,
-      paddingVertical: 12,
-      marginBottom: spacing.md,
-      fontSize: 16,
-    },
-    inputFocused: { borderColor: c.ring },
-    inputBlurred: { borderColor: c.input },
-  }))
   return (
     <TextInput
-      placeholderTextColor={colors.mutedForeground}
-      style={[styles.input, focused ? styles.inputFocused : styles.inputBlurred, style]}
+      style={[inputStyle(ui, { focused, error }), { fontSize: 16 }, props.multiline ? { minHeight: 112, textAlignVertical: "top" } : null, style]}
       autoCapitalize="none"
+      {...props}
       onFocus={(event) => {
         setFocused(true)
         onFocus?.(event)
@@ -300,203 +259,20 @@ export function Field({ onFocus, onBlur, style, ...props }: TextInputProps) {
         setFocused(false)
         onBlur?.(event)
       }}
-      {...props}
     />
   )
 }
 
-export function EmailUsernameField({
-  value,
-  onChangeText,
-  domain,
-  autoFocus,
-  onSubmitEditing,
-}: {
-  value: string
-  onChangeText: (text: string) => void
-  domain: string
-  autoFocus?: boolean
-  onSubmitEditing?: () => void
-}) {
-  const colors = useThemeColors()
-  const [focused, setFocused] = useState(false)
-  const styles = useThemedStyles((c) => ({
-    row: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      backgroundColor: c.surface,
-      borderWidth: 1.5,
-      borderRadius: radius.md,
-      paddingHorizontal: spacing.md,
-      marginBottom: spacing.md,
-    },
-    rowFocused: { borderColor: c.ring },
-    rowBlurred: { borderColor: c.input },
-    input: {
-      flex: 1,
-      color: c.text,
-      paddingVertical: 12,
-      fontSize: 16,
-    },
-    domain: {
-      color: c.mutedForeground,
-      fontSize: 16,
-      fontWeight: "500" as const,
-    },
-  }))
-  return (
-    <View style={[styles.row, focused ? styles.rowFocused : styles.rowBlurred]}>
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        placeholder="username"
-        placeholderTextColor={colors.mutedForeground}
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoComplete="off"
-        keyboardType="email-address"
-        returnKeyType="go"
-        autoFocus={autoFocus}
-        onSubmitEditing={onSubmitEditing}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        style={styles.input}
-      />
-      <Text style={styles.domain}>{domain}</Text>
-    </View>
-  )
+type ActionButtonProps = { label: string; onPress: () => void; disabled?: boolean }
+
+export function PrimaryButton(props: ActionButtonProps) {
+  return <Button {...props} />
 }
 
-export function PrimaryButton({
-  label,
-  onPress,
-  disabled,
-  icon: Icon,
-}: {
-  label: string
-  onPress: () => void
-  disabled?: boolean
-  icon?: AppIcon
-}) {
-  const colors = useThemeColors()
-  const styles = useThemedStyles((c) => ({
-    button: {
-      backgroundColor: c.primary,
-      borderRadius: 999,
-      paddingVertical: 14,
-      alignItems: "center" as const,
-      justifyContent: "center" as const,
-      flexDirection: "row" as const,
-      gap: spacing.sm,
-      marginTop: spacing.sm,
-    },
-    buttonText: {
-      color: c.primaryForeground,
-      fontSize: 16,
-      fontWeight: "600" as const,
-    },
-  }))
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      style={({ pressed }) => [
-        styles.button,
-        disabled && layoutStyles.buttonDisabled,
-        pressed && !disabled && layoutStyles.pressed,
-      ]}
-    >
-      {Icon ? (
-        <Icon color={colors.primaryForeground} size={16} strokeWidth={2.25} />
-      ) : null}
-      <Text style={styles.buttonText}>{label}</Text>
-    </Pressable>
-  )
+export function SecondaryButton(props: ActionButtonProps) {
+  return <Button {...props} kind="secondary" />
 }
 
-export function SecondaryButton({
-  label,
-  onPress,
-  disabled,
-  icon: Icon,
-}: {
-  label: string
-  onPress: () => void
-  disabled?: boolean
-  icon?: AppIcon
-}) {
-  const colors = useThemeColors()
-  const styles = useThemedStyles((c) => ({
-    secondaryButton: {
-      borderRadius: radius.md,
-      paddingVertical: 14,
-      alignItems: "center" as const,
-      justifyContent: "center" as const,
-      flexDirection: "row" as const,
-      gap: spacing.sm,
-      marginTop: spacing.sm,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surface,
-    },
-    secondaryButtonText: {
-      color: c.text,
-      fontSize: 15,
-      fontWeight: "600" as const,
-    },
-  }))
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      style={({ pressed }) => [
-        styles.secondaryButton,
-        disabled && layoutStyles.buttonDisabled,
-        pressed && !disabled && layoutStyles.pressed,
-      ]}
-    >
-      {Icon ? <Icon color={colors.text} size={16} strokeWidth={2.25} /> : null}
-      <Text style={styles.secondaryButtonText}>{label}</Text>
-    </Pressable>
-  )
-}
-
-export function DestructiveButton({
-  label,
-  onPress,
-  disabled,
-}: {
-  label: string
-  onPress: () => void
-  disabled?: boolean
-}) {
-  const styles = useThemedStyles((c) => ({
-    destructiveButton: {
-      borderRadius: radius.md,
-      paddingVertical: 14,
-      alignItems: "center" as const,
-      marginTop: spacing.lg,
-      backgroundColor: c.destructiveMuted,
-      borderWidth: 1,
-      borderColor: "rgba(192, 74, 47, 0.25)",
-    },
-    destructiveButtonText: {
-      color: c.destructive,
-      fontWeight: "600" as const,
-      fontSize: 15,
-    },
-  }))
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      style={({ pressed }) => [
-        styles.destructiveButton,
-        disabled && layoutStyles.buttonDisabled,
-        pressed && !disabled && layoutStyles.pressed,
-      ]}
-    >
-      <Text style={styles.destructiveButtonText}>{label}</Text>
-    </Pressable>
-  )
+export function DestructiveButton(props: ActionButtonProps) {
+  return <Button {...props} kind="danger" />
 }

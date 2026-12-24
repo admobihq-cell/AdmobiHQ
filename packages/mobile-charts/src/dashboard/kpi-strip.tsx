@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from "react-native"
+import { StyleSheet, View } from "react-native"
+import { DISPLAY, Text } from "@workspace/mobile-ui"
 import type { Delta } from "@workspace/ops-contracts"
 
 import type { DeltaGood } from "../delta"
@@ -65,10 +66,10 @@ export function KpiStrip({
 }
 
 const styles = StyleSheet.create({
-  card: { flexDirection: "row", flexWrap: "wrap", borderWidth: 1, borderRadius: 12, overflow: "hidden" },
-  cell: { padding: 12, gap: 4 },
-  label: { fontSize: 12 },
-  value: { fontSize: 22, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  card: { flexDirection: "row", flexWrap: "wrap", borderWidth: 1, borderRadius: 14, overflow: "hidden" },
+  cell: { padding: 14, gap: 4 },
+  label: { fontSize: 13 },
+  value: { fontFamily: DISPLAY, fontSize: 20, fontWeight: "800" },
   deltaRow: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
   vs: { fontSize: 11 },
   note: { fontSize: 12 },

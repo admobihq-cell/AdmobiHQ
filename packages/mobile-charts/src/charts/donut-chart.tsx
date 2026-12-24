@@ -1,5 +1,6 @@
 import { View } from "react-native"
 import Svg, { Path, Text as SvgText } from "react-native-svg"
+import { familyFor } from "@workspace/mobile-ui"
 import { formatCompact, type NamedValue } from "@workspace/ops-contracts"
 
 import { donutArcs } from "../geometry"
@@ -44,11 +45,11 @@ export function DonutChart({
         {arcs.map((a) => (
           <Path key={a.index} d={a.d} fill={seriesColor(palette, a.index)} />
         ))}
-        <SvgText x={size / 2} y={size / 2 + (centerLabel ? 0 : 5)} fontSize={18} fontWeight="600" fill={palette.text} textAnchor="middle">
+        <SvgText x={size / 2} y={size / 2 + (centerLabel ? 0 : 5)} fontSize={18} fontFamily={familyFor({ display: true, weight: 700 })} fill={palette.text} textAnchor="middle">
           {centerValue ?? format(total)}
         </SvgText>
         {centerLabel ? (
-          <SvgText x={size / 2} y={size / 2 + 16} fontSize={11} fill={palette.muted} textAnchor="middle">
+          <SvgText x={size / 2} y={size / 2 + 16} fontSize={11} fontFamily={familyFor({ display: false, weight: 400 })} fill={palette.muted} textAnchor="middle">
             {centerLabel}
           </SvgText>
         ) : null}

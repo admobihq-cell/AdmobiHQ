@@ -23,7 +23,8 @@ import { SectionLabel } from "@/components/app/section-label"
 import { formatOpsError } from "@/lib/format-error"
 import { API_URL, useCan, useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
-import { ackFirst, ago, caseFrom, caseLook, incidentLook, isLive, needsAck, sentence } from "@/lib/respond"
+import { sentence } from "@/lib/sentence"
+import { ackFirst, ago, caseFrom, caseLook, incidentLook, isLive, needsAck } from "@/lib/respond"
 
 /** Drivers' SOS reports, then support cases. Someone who handles only one of them sees only that one. */
 export default function RespondScreen() {

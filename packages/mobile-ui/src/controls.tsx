@@ -208,6 +208,53 @@ export function Chip({
   )
 }
 
+/** One of a few, side by side: a date range, light or dark. Up to four short words. */
+export function Segmented<T extends string>({
+  options,
+  value,
+  onChange,
+  fill = false,
+}: {
+  options: { value: T; label: string }[]
+  value: T
+  onChange: (value: T) => void
+  /** Stretches to the width it's given instead of hugging its words. */
+  fill?: boolean
+}) {
+  const ui = useUi()
+  return (
+    <View
+      accessibilityRole="tablist"
+      style={{ flexDirection: "row", alignSelf: fill ? "stretch" : "flex-start", padding: 3, borderRadius: radii.compact, backgroundColor: ui.fill }}
+    >
+      {options.map((option) => {
+        const selected = option.value === value
+        return (
+          <Pressable
+            key={option.value}
+            onPress={() => onChange(option.value)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected }}
+            hitSlop={{ top: 8, bottom: 8 }}
+            style={{
+              flex: fill ? 1 : undefined,
+              minHeight: 30,
+              minWidth: 44,
+              paddingHorizontal: 10,
+              borderRadius: 7,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: selected ? ui.card : "transparent",
+            }}
+          >
+            <Text style={{ ...type.label, fontSize: 13, color: selected ? ui.text : ui.muted }}>{option.label}</Text>
+          </Pressable>
+        )
+      })}
+    </View>
+  )
+}
+
 export function Pill({ label, tone = "neutral" }: { label: string; tone?: Tone }) {
   const c = toneColors(useUi(), tone)
   return (

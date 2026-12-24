@@ -67,7 +67,6 @@ export default function FinancesScreen() {
   const header = (
     <View style={stack.header}>
       <SegmentTabs<FinanceTab>
-        palette={palette}
         value={tab}
         onChange={setTab}
         tabs={[
@@ -78,7 +77,7 @@ export default function FinancesScreen() {
           { value: "tool-costs", label: "Tool costs" },
         ]}
       />
-      {RANGED.includes(tab) ? <RangeToolbar palette={palette} value={range} onChange={setRange} /> : null}
+      {RANGED.includes(tab) ? <RangeToolbar value={range} onChange={setRange} /> : null}
     </View>
   )
 

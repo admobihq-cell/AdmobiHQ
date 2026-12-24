@@ -214,6 +214,7 @@ export async function listCampaigns(
       creative_count: campaign._count.creatives,
       submitted_at: campaign.submitted_at?.toISOString() ?? null,
       created_at: campaign.created_at.toISOString(),
+      funded_at: campaign.funded_at?.toISOString() ?? null,
     })),
     total,
     page: parsed.page,

@@ -1,6 +1,4 @@
-// Run: npx tsx --test apps/ops/components/overview/overview-scope.test.ts
-import assert from "node:assert/strict"
-import { test } from "node:test"
+import { expect, test } from "vitest"
 
 import { scopeSubmissions } from "./overview-scope"
 
@@ -18,31 +16,30 @@ const overview = {
 }
 
 test("a support-only viewer sees no submissions at all", () => {
-  assert.equal(scopeSubmissions(overview, (p) => p === "support"), null)
+  expect(scopeSubmissions(overview, (p) => p === "support")).toBe(null)
 })
 
 test("a drivers-only viewer sees only driver numbers", () => {
   const scoped = scopeSubmissions(overview, (p) => p === "drivers")
-  assert.deepEqual(
+  expect(
     scoped?.forms.map((f) => ({ key: f.key, value: f.value })),
-    [{ key: "drivers", value: 4 }],
-  )
-  assert.equal(scoped?.total, 4)
-  assert.deepEqual(scoped?.byType, [{ name: "Drivers", value: 4 }])
-  assert.equal(scoped?.budgetMix, null)
-  assert.deepEqual(scoped?.driversByCity, overview.driversByCity)
+  ).toEqual(    [{ key: "drivers", value: 4 }])
+  expect(scoped?.total).toBe(4)
+  expect(scoped?.byType).toEqual([{ name: "Drivers", value: 4 }])
+  expect(scoped?.budgetMix).toBe(null)
+  expect(scoped?.driversByCity).toEqual(overview.driversByCity)
 })
 
 test("a viewer with every form sees everything", () => {
   const scoped = scopeSubmissions(overview, () => true)
-  assert.equal(scoped?.total, 31)
-  assert.equal(scoped?.byType.length, 5)
+  expect(scoped?.total).toBe(31)
+  expect(scoped?.byType.length).toBe(5)
 })
 
 test("each form compares against the previous window when there is one", () => {
   const withPrev = { ...overview, previous: { leads: 2, fleet: 2, drivers: 2, waitlist: 8, mediaKit: 16 } }
   const scoped = scopeSubmissions(withPrev, () => true)
-  assert.equal(scoped?.forms.find((f) => f.key === "leads")?.delta.change, -50)
-  assert.equal(scoped?.forms.find((f) => f.key === "drivers")?.delta.change, 100)
-  assert.equal(scopeSubmissions(overview, () => true)?.forms[0]?.delta.change, null)
+  expect(scoped?.forms.find((f) => f.key === "leads")?.delta.change).toBe(-50)
+  expect(scoped?.forms.find((f) => f.key === "drivers")?.delta.change).toBe(100)
+  expect(scopeSubmissions(overview, () => true)?.forms[0]?.delta.change).toBe(null)
 })

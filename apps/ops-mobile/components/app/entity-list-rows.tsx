@@ -1,12 +1,3 @@
-import { ChevronRight } from "@/components/icons"
-import * as Haptics from "expo-haptics"
-import { Platform, Pressable, View } from "react-native"
-import { Text } from "@workspace/mobile-ui"
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated"
 import {
   formatLabel,
   formatRelativeTime,
@@ -15,13 +6,9 @@ import {
   type LeadDto,
 } from "@workspace/ops-contracts"
 
-import {
-  StatusChip,
-  type StatusChipVariant,
-} from "@/components/app/status-chip"
-import { typography, useThemeColors, useThemedStyles } from "@/lib/theme"
-
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable)
+import { ListRow } from "@/components/app/list-row"
+import type { StatusChipVariant } from "@/components/app/status-chip"
+import { budgetLabel, sentence } from "@/lib/sentence"
 
 function joinLabeled(parts: Array<string | null | undefined>): string {
   return parts.filter(Boolean).join(" · ")
@@ -31,7 +18,7 @@ function joinWithOverflow(
   values: string[],
   maxVisible = 2
 ): string | undefined {
-  const labels = values.map((v) => formatLabel(v)).filter((v) => v !== "—")
+  const labels = values.map((v) => sentence(v)).filter((v) => v !== "—")
   if (labels.length === 0) return undefined
   if (labels.length <= maxVisible) return labels.join(", ")
   return `${labels.slice(0, maxVisible).join(", ")} +${labels.length - maxVisible}`
@@ -85,134 +72,6 @@ export function driverStatusVariant(
   return fleetStatusVariant(status)
 }
 
-type TriageRowProps = {
-  title: string
-  subtitle?: string
-  meta?: string
-  statusLabel?: string
-  statusVariant?: StatusChipVariant
-  time?: string
-  onPress: () => void
-  onLongPress?: () => void
-}
-
-function TriageRow({
-  title,
-  subtitle,
-  meta,
-  statusLabel,
-  statusVariant = "muted",
-  time,
-  onPress,
-  onLongPress,
-}: TriageRowProps) {
-  const colors = useThemeColors()
-  const styles = useThemedStyles((c) => ({
-    row: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      gap: 12,
-      paddingHorizontal: 16,
-      paddingVertical: 14,
-      minHeight: 64,
-    },
-    content: {
-      flex: 1,
-      minWidth: 0,
-      gap: 2,
-    },
-    title: {
-      ...typography.headline,
-      fontSize: 16,
-      color: c.text,
-    },
-    subtitle: {
-      ...typography.bodySm,
-      color: c.mutedForeground,
-    },
-    meta: {
-      ...typography.caption,
-      color: c.mutedForeground,
-      marginTop: 2,
-    },
-    trailing: {
-      alignItems: "flex-end" as const,
-      gap: 6,
-      flexShrink: 0,
-    },
-    time: {
-      ...typography.caption,
-      color: c.mutedForeground,
-    },
-    chevronWrap: {
-      justifyContent: "center" as const,
-    },
-  }))
-  const scale = useSharedValue(1)
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }))
-
-  return (
-    <AnimatedPressable
-      onPress={() => {
-        if (Platform.OS !== "web") {
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
-        }
-        onPress()
-      }}
-      onLongPress={
-        onLongPress
-          ? () => {
-              if (Platform.OS !== "web") {
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
-              }
-              onLongPress()
-            }
-          : undefined
-      }
-      onPressIn={() => {
-        scale.value = withTiming(0.98, { duration: 100 })
-      }}
-      onPressOut={() => {
-        scale.value = withTiming(1, { duration: 150 })
-      }}
-      style={[styles.row, animatedStyle]}
-      accessibilityRole="button"
-      accessibilityLabel={title}
-    >
-      <View style={styles.content}>
-        <Text style={styles.title} numberOfLines={1}>
-          {title}
-        </Text>
-        {subtitle ? (
-          <Text style={styles.subtitle} numberOfLines={1}>
-            {subtitle}
-          </Text>
-        ) : null}
-        {meta ? (
-          <Text style={styles.meta} numberOfLines={1}>
-            {meta}
-          </Text>
-        ) : null}
-      </View>
-      <View style={styles.trailing}>
-        {statusLabel ? (
-          <StatusChip label={statusLabel} variant={statusVariant} />
-        ) : null}
-        {time ? <Text style={styles.time}>{time}</Text> : null}
-      </View>
-      <View style={styles.chevronWrap}>
-        <ChevronRight
-          color={colors.mutedForeground}
-          size={18}
-          strokeWidth={2}
-        />
-      </View>
-    </AnimatedPressable>
-  )
-}
-
 type EntityRowProps<T> = {
   item: T
   onPress: () => void
@@ -225,14 +84,16 @@ export function LeadListRow({
   onLongPress,
 }: EntityRowProps<LeadDto>) {
   const meta = joinLabeled([
-    item.budget_range ? formatLabel(item.budget_range) : null,
+    item.budget_range ? budgetLabel(item.budget_range) : null,
     joinWithOverflow(item.cities),
     joinWithOverflow(item.ad_formats),
   ])
 
   return (
-    <TriageRow
+    <ListRow
       title={item.company_name}
+      initials={item.company_name}
+      company
       subtitle={item.contact_name || undefined}
       meta={meta || undefined}
       statusLabel={item.status ? formatLabel(item.status) : undefined}
@@ -254,14 +115,16 @@ export function FleetListRow({
     item.phone || null,
   ])
   const meta = joinLabeled([
-    item.city ? formatLabel(item.city) : null,
+    item.city ? sentence(item.city) : null,
     item.fleet_size ? formatLabel(item.fleet_size) : null,
     joinWithOverflow(item.fleet_types),
   ])
 
   return (
-    <TriageRow
+    <ListRow
       title={item.company_name}
+      initials={item.company_name}
+      company
       subtitle={subtitle || undefined}
       meta={meta || undefined}
       statusLabel={item.status ? formatLabel(item.status) : undefined}
@@ -279,14 +142,15 @@ export function DriverListRow({
   onLongPress,
 }: EntityRowProps<DriverDto>) {
   const meta = joinLabeled([
-    item.city ? formatLabel(item.city) : null,
+    item.city ? sentence(item.city) : null,
     item.vehicle_type ? formatLabel(item.vehicle_type) : null,
     item.days_per_week ? formatLabel(item.days_per_week) : null,
   ])
 
   return (
-    <TriageRow
+    <ListRow
       title={item.name}
+      initials={item.name}
       subtitle={item.phone || undefined}
       meta={meta || undefined}
       statusLabel={item.status ? formatLabel(item.status) : undefined}

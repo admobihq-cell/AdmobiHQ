@@ -1,17 +1,12 @@
 import {
   SAFETY_TERMINAL_STATUSES,
-  formatLabel,
   formatRelativeTime,
   type SafetyIncidentDto,
   type SupportCaseDto,
 } from "@workspace/ops-contracts"
 import type { Tone } from "@workspace/mobile-ui"
 
-/** "in_progress" to "In progress". */
-export const sentence = (value: string) => {
-  const words = formatLabel(value)
-  return words.charAt(0).toUpperCase() + words.slice(1)
-}
+import { sentence } from "@/lib/sentence"
 
 const TERMINAL = new Set<string>(SAFETY_TERMINAL_STATUSES)
 

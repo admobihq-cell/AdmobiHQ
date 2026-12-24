@@ -1,105 +1,136 @@
-import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native"
-import { Text } from "@workspace/mobile-ui"
-import { announcementDelivery, formatDateTime, formatLabel, type AnnouncementDto } from "@workspace/ops-contracts"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { Button, Card, Divided, InfoRow, Notice, Sheet, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
+import {
+  announcementDelivery,
+  describeAnnouncementTargets,
+  formatDateTime,
+  type AnnouncementDto,
+  type AnnouncementTargetApp,
+} from "@workspace/ops-contracts"
+import { useState } from "react"
+import { View } from "react-native"
 
 import { AnnouncementPreview } from "@/components/announcements/announcement-preview"
-import { X } from "@/components/icons"
-import { SecondaryButton } from "@/components/ui"
 import { useChartPalette } from "@/lib/chart-palette"
-import { radius, spacing, typography, useThemeColors } from "@/lib/theme"
+import { formatOpsError } from "@/lib/format-error"
+import { API_URL, useOpsClient } from "@/lib/ops-client"
+import { sentence } from "@/lib/sentence"
 
 const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`
 
-/** One past broadcast: exactly what was sent (merge tags rendered with sample values), how it went, and who sent it. */
+/** One past announcement: what was sent (with sample names filled in), how it went, and sending it again or deleting it. */
 export function AnnouncementDetailSheet({ announcement: a, onClose }: { announcement: AnnouncementDto | null; onClose: () => void }) {
-  const colors = useThemeColors()
+  const ui = useUi()
   const palette = useChartPalette()
+  const client = useOpsClient()
+  const queryClient = useQueryClient()
+  // Asked in this sheet, not a second one on top of it.
+  const [asking, setAsking] = useState<"resend" | "delete" | null>(null)
+  const act = useMutation({
+    mutationFn: async ({ kind, target }: { kind: "resend" | "delete"; target: AnnouncementDto }) => {
+      if (kind === "delete") return client.notifications.delete(target.id)
+      return client.notifications.broadcast({
+        title: target.title,
+        body: target.body,
+        category: (target.category ?? "announcement") as "announcement" | "campaign" | "billing" | "promo" | "system",
+        target_apps: target.target_apps as AnnouncementTargetApp[],
+      })
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["announcements", "list"] })
+      onClose()
+    },
+  })
+  const close = () => {
+    if (!act.isPending) onClose()
+  }
   const d = a ? announcementDelivery(a) : null
+  const targets = a ? describeAnnouncementTargets(a.target_apps) : ""
 
   return (
-    <Modal visible={a !== null} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={[styles.root, { backgroundColor: colors.bg }]}>
-        <View style={styles.top}>
-          <Text style={[typography.headline, { color: colors.text, flex: 1 }]} numberOfLines={1}>
-            {a?.title}
+    <Sheet
+      visible={a !== null}
+      onClose={close}
+      title={asking === "resend" ? "Send it again?" : asking === "delete" ? "Delete this?" : "Announcement"}
+      footer={
+        !a ? undefined : asking ? (
+          <>
+            <Button
+              kind={asking === "delete" ? "danger" : "primary"}
+              label={asking === "delete" ? "Delete" : "Send again"}
+              loading={act.isPending}
+              onPress={() => act.mutate({ kind: asking, target: a })}
+            />
+            <Button kind="text" label="Back" disabled={act.isPending} onPress={() => setAsking(null)} />
+          </>
+        ) : (
+          <>
+            {/* Sent to chosen advertisers: the list of who isn't kept, so it can't be repeated. */}
+            {a.audience === "orgs" ? null : <Button kind="secondary" icon="refresh-cw" label="Send again" onPress={() => setAsking("resend")} />}
+            {a.deleted_at ? null : <Button kind="text" label="Delete" onPress={() => setAsking("delete")} />}
+          </>
+        )
+      }
+    >
+      {!a || !d ? null : asking ? (
+        <>
+          <Text style={{ ...typeScale.body, color: ui.muted }}>
+            {asking === "resend"
+              ? `“${a.title}” goes out as a new push to everyone with the ${targets} app. It can't be called back.`
+              : `“${a.title}” disappears from people's apps. It stays in this list, marked as deleted.`}
           </Text>
-          <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close">
-            <X color={colors.mutedForeground} size={24} />
-          </Pressable>
-        </View>
-        {a && d ? (
-          <ScrollView contentContainerStyle={styles.content}>
-            <AnnouncementPreview title={a.title} body={a.body} imageUri={a.image_url} targetApps={a.target_apps} timestamp={formatDateTime(a.created_at)} />
-
-            <View style={{ gap: spacing.sm }}>
-              <View style={styles.deliveryHead}>
-                <Text style={[styles.heading, { color: colors.text }]}>Delivery</Text>
-                {d.target > 0 ? (
-                  <Text style={{ color: colors.text, fontVariant: ["tabular-nums"] }}>
-                    <Text style={{ fontWeight: "700" }}>{Math.round(d.deliveredPct)}%</Text>
-                    <Text style={{ color: colors.mutedForeground }}>{`  ${d.delivered.toLocaleString()} of ${d.target.toLocaleString()}`}</Text>
-                  </Text>
-                ) : null}
-              </View>
-              {d.target === 0 ? (
-                <Text style={{ color: colors.mutedForeground }}>No one had the selected apps installed.</Text>
-              ) : (
-                <>
-                  <View
-                    style={[styles.bar, { backgroundColor: colors.muted }]}
-                    accessible
-                    accessibilityRole="image"
-                    accessibilityLabel={`${d.delivered} of ${d.target} delivered, ${d.invalid} unreachable, ${d.unconfirmed} unconfirmed`}
-                  >
-                    <View style={{ width: `${d.deliveredPct}%`, backgroundColor: palette.series[0] }} />
-                    <View style={{ width: `${d.invalidPct}%`, backgroundColor: palette.bad }} />
-                  </View>
-                  <Legend color={palette.series[0]!} text={`${plural(d.delivered, "recipient")} reached`} />
-                  {d.invalid > 0 ? <Legend color={palette.bad} text={`${plural(d.invalid, "device")} no longer registered, removed`} /> : null}
-                  {d.unconfirmed > 0 ? <Legend color={palette.grid} text={`${plural(d.unconfirmed, "push")} awaiting a receipt`} /> : null}
-                </>
-              )}
+          {act.error ? <Notice title={formatOpsError(act.error, API_URL)} /> : null}
+        </>
+      ) : (
+        <>
+          <AnnouncementPreview title={a.title} body={a.body} imageUri={a.image_url} targetApps={a.target_apps} timestamp={formatDateTime(a.created_at)} />
+          <Card>
+            <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
+              <Text style={typeScale.card}>Delivery</Text>
+              {d.target > 0 ? (
+                <Text style={{ ...typeScale.meta, color: ui.muted }}>
+                  {d.delivered.toLocaleString()} of {d.target.toLocaleString()}
+                </Text>
+              ) : null}
             </View>
-
-            <View style={{ gap: 6 }}>
-              {[
-                ["Category", formatLabel(a.category)],
-                ["Sent by", a.sent_by_email],
-                ["Sent", formatDateTime(a.created_at)],
-                ["Status", a.deleted_at ? `Deleted ${formatDateTime(a.deleted_at)}` : formatLabel(a.status)],
-              ].map(([label, value]) => (
-                <View key={label} style={styles.fact}>
-                  <Text style={{ color: colors.mutedForeground }}>{label}</Text>
-                  <Text style={{ color: colors.text, fontWeight: "600", flexShrink: 1, textAlign: "right" }}>{value}</Text>
+            {d.target === 0 ? (
+              <Text style={{ ...typeScale.meta, color: ui.muted }}>No one had the chosen apps installed.</Text>
+            ) : (
+              <>
+                <View
+                  style={{ height: 8, borderRadius: 4, overflow: "hidden", flexDirection: "row", backgroundColor: ui.track }}
+                  accessible
+                  accessibilityRole="image"
+                  accessibilityLabel={`${d.delivered} of ${d.target} delivered, ${d.invalid} unreachable, ${d.unconfirmed} unconfirmed`}
+                >
+                  <View style={{ width: `${d.deliveredPct}%`, backgroundColor: palette.series[0] }} />
+                  <View style={{ width: `${d.invalidPct}%`, backgroundColor: palette.bad }} />
                 </View>
-              ))}
-            </View>
-            <SecondaryButton label="Close" onPress={onClose} />
-          </ScrollView>
-        ) : null}
-      </View>
-    </Modal>
+                <Legend color={palette.series[0]!} text={`${plural(d.delivered, "person").replace("persons", "people")} reached`} />
+                {d.invalid > 0 ? <Legend color={palette.bad} text={`${plural(d.invalid, "phone")} no longer registered`} /> : null}
+                {d.unconfirmed > 0 ? <Legend color={palette.grid} text={`${plural(d.unconfirmed, "push").replace("pushs", "pushes")} not confirmed yet`} /> : null}
+              </>
+            )}
+          </Card>
+          <Card flush>
+            <Divided>
+              <InfoRow label="Category" value={sentence(a.category ?? "announcement")} />
+              <InfoRow label="Sent by" value={a.sent_by_email ?? "Unknown"} />
+              <InfoRow label="Status" value={a.deleted_at ? `Deleted ${formatDateTime(a.deleted_at)}` : sentence(a.status)} />
+            </Divided>
+          </Card>
+        </>
+      )}
+    </Sheet>
   )
 }
 
 function Legend({ color, text }: { color: string; text: string }) {
-  const colors = useThemeColors()
+  const ui = useUi()
   return (
-    <View style={styles.legend}>
-      <View style={[styles.dot, { backgroundColor: color }]} />
-      <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>{text}</Text>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
+      <Text style={{ ...typeScale.meta, color: ui.muted }}>{text}</Text>
     </View>
   )
 }
-
-const styles = StyleSheet.create({
-  root: { flex: 1 },
-  top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, padding: spacing.lg },
-  content: { padding: spacing.lg, paddingTop: 0, gap: spacing.lg },
-  heading: { fontSize: 14, fontWeight: "600" },
-  deliveryHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" },
-  bar: { height: 8, borderRadius: radius.full, overflow: "hidden", flexDirection: "row" },
-  legend: { flexDirection: "row", alignItems: "center", gap: 8 },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-  fact: { flexDirection: "row", justifyContent: "space-between", gap: 16 },
-})

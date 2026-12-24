@@ -1,3 +1,4 @@
+import { Bone, BoneText, Card, Screen, Skeleton, radii } from "@workspace/mobile-ui"
 import { useEffect } from "react"
 import { StyleSheet, View, type ViewStyle } from "react-native"
 import Animated, {
@@ -49,56 +50,39 @@ export function SkeletonBlock({
   )
 }
 
-/** Two-line rows: `ListRow`. `lead` and `end` say what the real row has on each side. */
+/** Stands in for `ListRow`: who, one or two lines about them, then a status and when. */
 export function SkeletonListRows({
-  count = 6,
+  count = 7,
   lead = "person",
-  end = "none",
+  lines = 3,
+  end = "status",
 }: {
   count?: number
-  lead?: "person" | "icon" | "none"
-  end?: "chip" | "chevron" | "buttons" | "none"
+  lead?: "person" | "company" | "none"
+  lines?: 2 | 3
+  end?: "status" | "time" | "chevron" | "none"
 }) {
   return (
-    <View style={staticStyles.list} accessible accessibilityLabel="Loading">
-      {Array.from({ length: count }).map((_, index) => (
-        <View key={index} style={staticStyles.row}>
-          {lead === "person" ? <SkeletonBlock width={40} height={40} borderRadius={20} /> : null}
-          {lead === "icon" ? <SkeletonBlock width={36} height={36} borderRadius={radius.md} /> : null}
-          <View style={staticStyles.rowContent}>
-            <SkeletonBlock width={index % 2 ? "56%" : "70%"} height={14} />
-            <SkeletonBlock width="45%" height={12} style={staticStyles.rowGap} />
+    <Skeleton>
+      {Array.from({ length: count }, (_, i) => (
+        <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 10, minHeight: 56 }}>
+          {lead === "none" ? null : <Bone w={36} h={36} r={lead === "person" ? 18 : radii.tile} />}
+          <View style={{ flex: 1, gap: 1 }}>
+            <BoneText w={i % 2 ? "56%" : "72%"} />
+            <BoneText w={i % 3 ? "64%" : "48%"} line={18} />
+            {lines === 3 ? <BoneText w={i % 2 ? "44%" : "58%"} line={18} /> : null}
           </View>
-          {end === "chip" ? <SkeletonBlock width={64} height={22} borderRadius={999} /> : null}
-          {end === "chevron" ? <SkeletonBlock width={12} height={12} /> : null}
-          {end === "buttons" ? (
-            <>
-              <SkeletonBlock width={32} height={32} borderRadius={radius.md} />
-              <SkeletonBlock width={32} height={32} borderRadius={radius.md} />
-            </>
+          {end === "status" ? (
+            <View style={{ alignItems: "flex-end", gap: 6 }}>
+              <Bone w={68} h={22} />
+              <Bone w={40} h={11} r={4} />
+            </View>
           ) : null}
+          {end === "time" ? <Bone w={40} h={11} r={4} /> : null}
+          {end === "chevron" ? <Bone w={12} h={12} r={4} /> : null}
         </View>
       ))}
-    </View>
-  )
-}
-
-/** Avatar, three lines and a status chip: `ListRow` as the long lists use it. */
-export function SkeletonTriageRows({ count = 6 }: { count?: number }) {
-  return (
-    <View style={staticStyles.list} accessible accessibilityLabel="Loading">
-      {Array.from({ length: count }).map((_, index) => (
-        <View key={index} style={staticStyles.row}>
-          <SkeletonBlock width={40} height={40} borderRadius={20} />
-          <View style={staticStyles.rowContent}>
-            <SkeletonBlock width={index % 2 ? "56%" : "72%"} height={15} />
-            <SkeletonBlock width="64%" height={12} style={staticStyles.rowGap} />
-            <SkeletonBlock width="40%" height={11} style={staticStyles.rowGap} />
-          </View>
-          <SkeletonBlock width={64} height={22} borderRadius={999} />
-        </View>
-      ))}
-    </View>
+    </Skeleton>
   )
 }
 
@@ -196,166 +180,63 @@ export function SkeletonIncident() {
   )
 }
 
-function SkeletonFieldRows({ count }: { count: number }) {
-  const styles = useThemedStyles((c) => ({
-    separator: {
-      height: StyleSheet.hairlineWidth,
-      backgroundColor: c.border,
-      marginLeft: spacing.md,
-    },
-  }))
-
+/** Who or what, its buttons, then cards of labelled values: `EntityDetail`. */
+export function SkeletonDetailRecord({ sections = [3, 5], actions = 2 }: { sections?: number[]; actions?: number }) {
   return (
-    <>
-      {Array.from({ length: count }).map((_, index) => (
-        <View key={index}>
-          <View style={staticStyles.detailField}>
-            <SkeletonBlock width={72} height={10} />
-            <SkeletonBlock
-              width={index % 2 === 0 ? "78%" : "58%"}
-              height={15}
-              style={staticStyles.detailFieldValue}
-            />
+    <Screen>
+      <Skeleton style={{ gap: 12 }}>
+        <View style={{ flexDirection: "row", gap: 12 }}>
+          <Bone w={48} h={48} r={radii.tile} />
+          <View style={{ flex: 1, gap: 6 }}>
+            <BoneText w="72%" line={26} />
+            <Bone w={76} h={22} />
           </View>
-          {index < count - 1 ? <View style={styles.separator} /> : null}
-        </View>
-      ))}
-    </>
-  )
-}
-
-/** Hero card + grouped field sections — matches `EntityDetail`. */
-export function SkeletonDetailRecord({
-  sections = 2,
-  fieldsPerSection = 4,
-}: {
-  sections?: number
-  fieldsPerSection?: number
-}) {
-  const styles = useThemedStyles((c) => ({
-    root: {
-      flex: 1,
-      backgroundColor: c.bg,
-      padding: spacing.lg,
-      gap: spacing.md,
-    },
-    hero: {
-      gap: spacing.sm,
-      marginBottom: spacing.sm,
-      padding: spacing.lg,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surface,
-    },
-    chips: {
-      flexDirection: "row" as const,
-      gap: spacing.sm,
-      marginTop: spacing.xs,
-    },
-    section: {
-      marginBottom: spacing.sm,
-    },
-    sectionTitle: {
-      marginBottom: spacing.sm,
-      marginLeft: spacing.xs,
-    },
-    group: {
-      backgroundColor: c.surface,
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: c.border,
-      overflow: "hidden" as const,
-    },
-  }))
-
-  return (
-    <View style={styles.root}>
-      <View style={styles.hero}>
-        <SkeletonBlock width={56} height={10} />
-        <SkeletonBlock width="72%" height={24} style={staticStyles.heroTitle} />
-        <View style={styles.chips}>
-          <SkeletonBlock width={64} height={24} borderRadius={999} />
-          <SkeletonBlock width={72} height={24} borderRadius={999} />
-        </View>
-      </View>
-
-      {Array.from({ length: sections }).map((_, sectionIndex) => (
-        <View key={sectionIndex} style={styles.section}>
-          <SkeletonBlock
-            width={sectionIndex === 0 ? 88 : 104}
-            height={10}
-            style={styles.sectionTitle}
-          />
-          <View style={styles.group}>
-            <SkeletonFieldRows
-              count={
-                sectionIndex === sections - 1
-                  ? Math.max(2, fieldsPerSection - 1)
-                  : fieldsPerSection
-              }
-            />
-          </View>
-        </View>
-      ))}
-    </View>
-  )
-}
-
-/** Sectioned inputs — matches `EntityFormScreen` edit loading. */
-export function SkeletonFormRecord({
-  sections = 2,
-  fieldsPerSection = 3,
-}: {
-  sections?: number
-  fieldsPerSection?: number
-}) {
-  const styles = useThemedStyles((c) => ({
-    root: {
-      flex: 1,
-      backgroundColor: c.bg,
-      padding: spacing.lg,
-      gap: spacing.lg,
-    },
-    title: {
-      marginBottom: spacing.xs,
-    },
-    section: {
-      gap: spacing.md,
-    },
-    field: {
-      gap: spacing.xs,
-    },
-  }))
-
-  return (
-    <View style={styles.root}>
-      <SkeletonBlock width="48%" height={16} style={styles.title} />
-      {Array.from({ length: sections }).map((_, sectionIndex) => (
-        <View key={sectionIndex} style={styles.section}>
-          <SkeletonBlock
-            width={sectionIndex === 0 ? 96 : 112}
-            height={10}
-            style={staticStyles.formSectionTitle}
-          />
-          {Array.from({ length: fieldsPerSection }).map((__, fieldIndex) => (
-            <View key={fieldIndex} style={styles.field}>
-              <SkeletonBlock width={64 + fieldIndex * 12} height={10} />
-              <SkeletonBlock
-                width="100%"
-                height={
-                  fieldIndex === fieldsPerSection - 1 && sectionIndex === 1
-                    ? 120
-                    : 48
-                }
-                borderRadius={radius.md}
-              />
-            </View>
+          {Array.from({ length: actions }, (_, i) => (
+            <Bone key={i} w={36} h={36} r={radii.compact} />
           ))}
         </View>
-      ))}
-      <SkeletonBlock width="100%" height={48} borderRadius={radius.md} />
-    </View>
+        {sections.map((fields, i) => (
+          <Card key={i} flush>
+            <View style={{ paddingHorizontal: 14, paddingTop: 14, paddingBottom: 6 }}>
+              <BoneText w={92} />
+            </View>
+            {Array.from({ length: fields }, (_, j) => (
+              <View key={j} style={{ paddingHorizontal: 14, paddingVertical: 10, minHeight: 56, gap: 3 }}>
+                <BoneText w={64 + (j % 3) * 14} line={16} />
+                <BoneText w={j % 2 ? "46%" : "62%"} />
+              </View>
+            ))}
+          </Card>
+        ))}
+      </Skeleton>
+    </Screen>
+  )
+}
+
+/** Labelled inputs under their section names, and the save button: `EntityFormScreen`. */
+export function SkeletonFormRecord() {
+  return (
+    <Screen
+      footer={
+        <Skeleton style={{ flex: 1 }}>
+          <Bone h={48} r={radii.button} />
+        </Skeleton>
+      }
+    >
+      <Skeleton style={{ gap: 14 }}>
+        {[3, 3].map((fields, i) => (
+          <View key={i} style={{ gap: 14 }}>
+            <Bone w={84} h={11} style={{ marginTop: 10 }} />
+            {Array.from({ length: fields }, (_, j) => (
+              <View key={j} style={{ gap: 6 }}>
+                <BoneText w={84 + j * 16} line={18} />
+                <Bone h={48} r={radii.button} />
+              </View>
+            ))}
+          </View>
+        ))}
+      </Skeleton>
+    </Screen>
   )
 }
 

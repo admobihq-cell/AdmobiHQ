@@ -1,24 +1,18 @@
-import { useQuery } from "@tanstack/react-query"
 import { Card, Divided, EmptyState, Icon, Row, Screen, SkeletonRows, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
 import { opsAllows, opsScreenRule } from "@workspace/ops-contracts"
 import { useRouter } from "expo-router"
 import { View } from "react-native"
 
 import { SectionLabel } from "@/components/app/section-label"
-import { useCan, useOpsAccess, useOpsClient } from "@/lib/ops-client"
+import { useOpsAccess } from "@/lib/ops-client"
 import { SECTION_GROUPS } from "@/lib/sections"
+import { useNeedsYou } from "@/lib/use-needs-you"
 
 /** Every section this person may open that isn't already one of their tabs' own screens. */
 export default function BrowseScreen() {
   const router = useRouter()
-  const client = useOpsClient()
   const access = useOpsAccess()
-  const can = useCan()
-  const waiting = useQuery({
-    queryKey: ["driver-applications", "waiting"],
-    queryFn: async () => (await client.driverApplications.list({ status: "submitted", pageSize: 1 })).total,
-    enabled: can(["driver_applications"]),
-  }).data
+  const waiting = useNeedsYou().count("applications")
 
   const groups = SECTION_GROUPS.map((group) => ({
     ...group,

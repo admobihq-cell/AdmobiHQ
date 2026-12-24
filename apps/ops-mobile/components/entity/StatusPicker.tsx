@@ -1,123 +1,60 @@
-import { useState } from "react"
-import { ActivityIndicator, Pressable, View } from "react-native"
-import { Text } from "@workspace/mobile-ui"
-import * as Haptics from "expo-haptics"
-import { Platform } from "react-native"
+import { Icon, useUi } from "@workspace/mobile-ui"
 import type { FormFieldOption } from "@workspace/ops-contracts"
+import * as Haptics from "expo-haptics"
+import { useState } from "react"
+import { ActivityIndicator, Platform, Pressable } from "react-native"
 
-import {
-  StatusChip,
-  type StatusChipVariant,
-} from "@/components/app/status-chip"
+import { StatusChip, type StatusChipVariant } from "@/components/app/status-chip"
 import { BottomSheetPicker } from "@/components/ui/bottom-sheet-picker"
-import {
-  spacing,
-  typography,
-  useThemeColors,
-  useThemedStyles,
-} from "@/lib/theme"
 
-type StatusPickerProps = {
-  label: string
-  value: string | null | undefined
-  options: FormFieldOption[]
-  onChange: (value: string) => Promise<unknown> | void
-  disabled?: boolean
-  /** Maps a status value to the same semantic chip color used in list rows, so status color-coding stays consistent between list and detail. Defaults to "primary" if not provided. */
-  getVariant?: (value: string | null | undefined) => StatusChipVariant
-}
-
+/** The record's status, tapped to change it. */
 export function StatusPicker({
-  label,
   value,
   options,
   onChange,
-  disabled = false,
   getVariant,
-}: StatusPickerProps) {
-  const colors = useThemeColors()
+}: {
+  value: string | null | undefined
+  options: FormFieldOption[]
+  onChange: (value: string) => Promise<unknown> | void
+  /** The same colours the list rows use. */
+  getVariant?: (value: string | null | undefined) => StatusChipVariant
+}) {
+  const ui = useUi()
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
+  const label = options.find((option) => option.value === value)?.label ?? value ?? "Set status"
 
-  const styles = useThemedStyles((c) => ({
-    row: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      justifyContent: "space-between" as const,
-      gap: spacing.sm,
-    },
-    label: {
-      ...typography.caption,
-      color: c.mutedForeground,
-      textTransform: "uppercase" as const,
-      letterSpacing: 0.4,
-    },
-  }))
-
-  const current = options.find((option) => option.value === value)
-
-  const handleSelect = (next: string) => {
-    if (disabled || saving || next === value) {
-      setOpen(false)
-      return
-    }
-
+  const select = async (next: string) => {
+    // Closes either way: when it fails the page behind says why, and the sheet would cover it.
+    setOpen(false)
+    if (saving || next === value) return
     setSaving(true)
-    void Promise.resolve(onChange(next))
-      .then(() => {
-        if (Platform.OS !== "web") {
-          void Haptics.notificationAsync(
-            Haptics.NotificationFeedbackType.Success
-          )
-        }
-        setOpen(false)
-      })
-      .catch(() => {
-        // Failure surfaces via the caller's own error state (e.g. an
-        // ApiErrorBanner reading the mutation's error) — keep the sheet open
-        // here so the user can see that and retry, rather than silently
-        // closing as if it had succeeded.
-      })
-      .finally(() => setSaving(false))
+    try {
+      await onChange(next)
+      if (Platform.OS !== "web") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+    } catch {
+      // The caller shows its mutation's error.
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
     <>
-      <View style={styles.row}>
-        <Text style={styles.label}>{label}</Text>
-        <Pressable
-          disabled={disabled || saving}
-          onPress={() => setOpen(true)}
-          style={({ pressed }) => [
-            {
-              flexDirection: "row" as const,
-              alignItems: "center" as const,
-              gap: spacing.xs,
-            },
-            pressed && { opacity: 0.7 },
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel={label}
-          accessibilityState={{ disabled: disabled || saving, busy: saving }}
-        >
-          {saving ? (
-            <ActivityIndicator size="small" color={colors.primary} />
-          ) : null}
-          <StatusChip
-            label={current?.label ?? value ?? "Set status"}
-            variant={getVariant ? getVariant(value) : "primary"}
-          />
-        </Pressable>
-      </View>
-
-      <BottomSheetPicker
-        visible={open}
-        onClose={() => setOpen(false)}
-        title="Change status"
-        options={options}
-        value={value ?? ""}
-        onSelect={handleSelect}
-      />
+      <Pressable
+        disabled={saving}
+        onPress={() => setOpen(true)}
+        hitSlop={12}
+        accessibilityRole="button"
+        accessibilityLabel={`Status: ${label}. Change it`}
+        accessibilityState={{ busy: saving }}
+        style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 4, opacity: pressed ? 0.7 : 1 })}
+      >
+        <StatusChip label={label} variant={getVariant ? getVariant(value) : "primary"} />
+        {saving ? <ActivityIndicator size="small" color={ui.muted} /> : <Icon name="chevron-down" size={16} color={ui.muted} />}
+      </Pressable>
+      <BottomSheetPicker visible={open} onClose={() => setOpen(false)} title="Change status" options={options} value={value ?? ""} onSelect={(next) => void select(next)} />
     </>
   )
 }

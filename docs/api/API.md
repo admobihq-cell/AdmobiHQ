@@ -283,7 +283,7 @@ telemetry reaches the platform yet, so the document claims no play volume and
 says so in its footnote. Every string written into a PDF stays inside Latin-1
 — the bundled font has no glyph for `→` and Takumi throws on an uncovered
 codepoint rather than substituting one.
-| `GET` | `/v1/campaigns` | Ops `campaigns` | Paginated review queue |
+| `GET` | `/v1/campaigns` | Ops `campaigns` | Paginated review queue, newest first. `?sort=oldest` puts the longest wait (`submitted_at`) first. Rows carry `funded_at` |
 | `GET` | `/v1/campaigns/[id]` | Ops `campaigns` | Detail + creatives |
 | `PATCH` | `/v1/campaigns/[id]/review` | Ops `campaigns` | `{ decision: "approved" | "rejected" | "changes_requested", reason? }`. Reason required except approved; reason is **advertiser-visible** |
 | `POST` | `/v1/campaigns/bulk-review` | Ops `campaigns` | `{ ids (1–100), decision: "approved" \| "rejected", reason? }` — reason required to reject, one reason for every row. Each id runs the same review as the single route (audit, inbox, email, credit release). Only `submitted` campaigns change; the rest are skipped, never walked back. Returns `{ updated: number[], skipped: { id, error }[] }` |
