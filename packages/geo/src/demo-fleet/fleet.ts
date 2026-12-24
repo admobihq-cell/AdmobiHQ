@@ -1,5 +1,5 @@
 /**
- * Demo fleet for the ops network map — every vehicle, screen, ad and number
+ * Demo fleet for the ops network map, on the website and in the phone app — every vehicle, screen, ad and number
  * here is made up. Nothing reads a live API: positions, the ad on each screen
  * and the play log are all pure functions of wall-clock time, so the marker,
  * its popup and the detail panel always agree with each other, and a reload
@@ -8,12 +8,16 @@
  * Route geometry (routes.json) is real Nairobi road centrelines, fetched once
  * from the public OSRM router and trimmed to the named road.
  */
-import { MARKET_KEYS, marketAt, type MarketKey } from "@workspace/geo/markets"
 import { DEMO_ADS, type DemoAd, type DemoAdId } from "@workspace/ops-contracts"
 
+import { MARKET_KEYS, type MarketKey } from "../market-areas"
+import type { LngLat } from "../types"
+
+import { marketAt } from "./market-shapes"
 import ROUTE_COORDS from "./routes.json"
 
-export type LngLat = [number, number]
+export { MARKET_SHAPES } from "./market-shapes"
+export type { LngLat }
 export type CorridorId = keyof typeof ROUTE_COORDS
 
 export const CORRIDOR_NAMES: Record<CorridorId, string> = {
@@ -276,28 +280,37 @@ export function targetZones(ad: AdId): ZoneId[] {
 
 const EAT_OFFSET = 3 * 3600
 /** Screens switch on at 06:00 Nairobi time. */
-function opsDayStart(t: number): number {
+export function opsDayStart(t: number): number {
   return Math.floor((t + EAT_OFFSET) / 86_400) * 86_400 - EAT_OFFSET + 6 * 3600
 }
 
 export type CampaignTally = { plays: number; views: number }
 
-/** Every spot played across the fleet since 06:00 today, per campaign.
- * ~2k slots per vehicle by evening — recompute at most once a minute. */
+// Kept between calls, so each one only walks the slots played since the last: a full day is ~50k,
+// which a phone would feel. `next` is each vehicle's first slot not yet counted.
+let counted: { from: number; next: number[]; tally: Record<AdId, CampaignTally> } | null = null
+
+/** Every spot played across the fleet since 06:00 today, per campaign. */
 export function tallyToday(t: number): Record<AdId, CampaignTally> {
-  const tally = Object.fromEntries(
-    DEMO_ADS.map((a) => [a.id, { plays: 0, views: 0 }]),
-  ) as Record<AdId, CampaignTally>
   const from = opsDayStart(t)
-  for (const v of VEHICLES) {
-    const until = liveUntil(v, t)
-    for (let s = from; s + SLOT_SECONDS <= until; s += SLOT_SECONDS) {
-      const p = playAt(v, s)
+  const untils = VEHICLES.map((v) => liveUntil(v, t))
+  // A new day, or an earlier time than last asked for: count again from the start.
+  if (counted?.from !== from || counted.next.some((next, i) => next > Math.max(from, untils[i]!))) {
+    counted = {
+      from,
+      next: VEHICLES.map(() => from),
+      tally: Object.fromEntries(DEMO_ADS.map((a) => [a.id, { plays: 0, views: 0 }])) as Record<AdId, CampaignTally>,
+    }
+  }
+  const { next, tally } = counted
+  VEHICLES.forEach((v, i) => {
+    for (; next[i]! + SLOT_SECONDS <= untils[i]!; next[i]! += SLOT_SECONDS) {
+      const p = playAt(v, next[i]!)
       tally[p.ad.id].plays += 1
       tally[p.ad.id].views += VIEWS_PER_PLAY[p.zone.id]
     }
-  }
-  return tally
+  })
+  return Object.fromEntries(Object.entries(tally).map(([id, c]) => [id, { ...c }])) as Record<AdId, CampaignTally>
 }
 
 /** Vehicles whose screen is showing this campaign at time t. */
@@ -357,4 +370,18 @@ export const plateSlug = (v: DemoVehicle) => v.plate.replace(" ", "-")
 
 export function vehicleBySlug(slug: string): DemoVehicle | undefined {
   return VEHICLES.find((v) => plateSlug(v).toLowerCase() === slug.toLowerCase())
+}
+
+// ----------------------------------------------------------------- wording
+
+export function formatCountdown(seconds: number) {
+  const s = Math.max(0, Math.ceil(seconds))
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
+}
+
+const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+
+/** "NE 47°" */
+export function formatHeading(degrees: number) {
+  return `${COMPASS[Math.round(degrees / 45) % 8]} ${Math.round(degrees)}°`
 }

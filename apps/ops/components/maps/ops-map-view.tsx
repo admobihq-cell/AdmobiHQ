@@ -23,7 +23,7 @@ import {
   zoneAt,
   type AdId,
   type FleetAlert,
-} from "./demo-fleet/fleet"
+} from "@workspace/geo/demo-fleet"
 import { VehicleDetails } from "./demo-fleet/vehicle-details"
 
 const counts = fleetCounts()

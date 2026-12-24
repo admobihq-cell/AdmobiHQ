@@ -186,3 +186,7 @@
 ## Addendum, 2026-12-24
 
 The ops app was rebuilt on the approved redesign (`feat/mobile-redesign`), which replaced many of the screens described here. Current behaviour is in `docs/ops/MOBILE-OPS.md`; what is left before release is in `2026-12-24-mobile-redesign-handoff.md`. Left out: the simulated demo vehicles on the phone map, and loading the starter list of integrations (web only).
+
+## Addendum, 2026-12-25
+
+Task 12, the demo fleet on the phone map, is now built. The simulation went to `packages/geo/src/demo-fleet/` rather than `ops-contracts`. See "Network map" in `docs/ops/MOBILE-OPS.md`.

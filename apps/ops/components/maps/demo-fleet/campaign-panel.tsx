@@ -11,6 +11,7 @@ import { useSimNow } from "./clock"
 import {
   ADS,
   ZONE_IDS,
+  formatCountdown,
   nextAiring,
   poseAt,
   screensShowing,
@@ -19,8 +20,8 @@ import {
   zoneAt,
   zoneName,
   type AdId,
-} from "./fleet"
-import { CopyLinkButton, formatCountdown } from "./vehicle-details"
+} from "@workspace/geo/demo-fleet"
+import { CopyLinkButton } from "./vehicle-details"
 
 const compact = new Intl.NumberFormat("en-KE", { notation: "compact", maximumFractionDigits: 1 })
 

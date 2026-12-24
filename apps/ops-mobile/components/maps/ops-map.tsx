@@ -1,7 +1,7 @@
 import Constants, { ExecutionEnvironment } from "expo-constants"
 import { ComponentType, useMemo } from "react"
-import { Platform } from "react-native"
 
+import type { OpsMapProps } from "@/components/maps/fleet-map-model"
 import { OpsMapWeb } from "@/components/maps/ops-map-web"
 
 /**
@@ -10,24 +10,20 @@ import { OpsMapWeb } from "@/components/maps/ops-map-web"
  *
  * Expo web uses `ops-map.web.tsx` (iframe) — this file is native-only.
  */
-export function OpsMap() {
+export function OpsMap(props: OpsMapProps) {
   const isExpoGo =
     Constants.executionEnvironment === ExecutionEnvironment.StoreClient
 
   const NativeMap = useMemo(() => {
-    if (Platform.OS === "web" || isExpoGo) return null
+    if (isExpoGo) return null
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       return require("@/components/maps/ops-map-native")
-        .OpsMapNative as ComponentType
+        .OpsMapNative as ComponentType<OpsMapProps>
     } catch {
       return null
     }
   }, [isExpoGo])
 
-  if (NativeMap) {
-    return <NativeMap />
-  }
-
-  return <OpsMapWeb />
+  return NativeMap ? <NativeMap {...props} /> : <OpsMapWeb {...props} />
 }

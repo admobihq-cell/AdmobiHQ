@@ -4,7 +4,7 @@ import { useEffect, useRef, type CSSProperties } from "react"
 
 import { cn } from "@workspace/ui/lib/utils"
 
-import type { DemoAd } from "./fleet"
+import type { DemoAd } from "@workspace/geo/demo-fleet"
 
 // Faint P2.5-style dot matrix over the creative so it reads as an LED face,
 // not a video player.
