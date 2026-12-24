@@ -29,7 +29,6 @@ export function OtpCodeInput({
   const styles = useThemedStyles((c) => ({
     wrap: {
       position: "relative" as const,
-      marginBottom: spacing.md,
     },
     row: {
       flexDirection: "row" as const,

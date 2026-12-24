@@ -91,6 +91,8 @@ export default function AccountScreen() {
             <Row icon="bell" title="Push alerts" detail="Turn them on or off in your phone's settings" onPress={() => void Linking.openSettings()} />
             <Row icon="refresh-cw" title="App updates" detail={checking ? "Checking…" : `Version ${Constants.expoConfig?.version ?? "unknown"}`} onPress={() => void checkForUpdates()} />
             <Row icon="play-circle" title="Replay the tour" detail="See the introduction again" onPress={() => router.push("/onboarding-replay")} />
+            <Row icon="file-text" title="Privacy policy" onPress={() => router.push("/legal/privacy")} />
+            <Row icon="file-text" title="Terms of use" onPress={() => router.push("/legal/terms")} />
             {admin ? <Row icon="eye" title="Alert previews" detail="How each push looks on this phone" onPress={() => router.push("/(ops)/notification-preview")} /> : null}
           </Divided>
         </Card>

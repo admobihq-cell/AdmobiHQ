@@ -30,7 +30,7 @@ npm run dev -w ops-mobile        # Metro on port 8081
 npm run dev:clear -w ops-mobile  # same, clears Metro cache
 ```
 
-Staff must sign in with an **`@admobihq.com`** Clerk account (same restriction as the ops web console).
+Staff must sign in with an **`@admobihq.com`** Clerk account (same restriction as the ops web console). Sign-in is an emailed code only; the first screen takes the name before `@admobihq.com`. The privacy policy and terms open before signing in, and from Account.
 
 ---
 
@@ -128,7 +128,7 @@ appears. Full design: `docs/shared/SAFETY-SOS.md`.
 
 The Ledger badge counts settled payments nobody has looked at; opening the Ledger clears it (`POST /v1/ops/payments/unseen`).
 
-**New payout run** (`/(ops)/finances/payout-run?month=`) lists approved drivers with method and last 4 digits only, takes an amount for each and saves them as pending (`finances`). Rows already sent are read-only. Nothing is paid there.
+**New payout run** (`/(ops)/finances/payout-run?month=`) lists approved drivers with method and last 4 digits only, takes an amount for each and saves them as pending (`finances`). Rows already sent are read-only. Nothing is paid there. When a driver changed where their money goes in the last 30 days, unsent rows say "Payout details changed 12 Dec", here and on the web, and the send sheet names them.
 
 **Sending** (`components/finances/send-sheet.tsx`):
 

@@ -7,7 +7,7 @@ import * as SplashScreen from "expo-splash-screen"
 import { StatusBar } from "expo-status-bar"
 import { useEffect, useRef, useState } from "react"
 import { StyleSheet, useColorScheme, View } from "react-native"
-import { Text } from "@workspace/mobile-ui"
+import { StackHeader, Text } from "@workspace/mobile-ui"
 import Animated, { FadeIn } from "react-native-reanimated"
 import { KeyboardProvider } from "react-native-keyboard-controller"
 import { SafeAreaProvider } from "react-native-safe-area-context"
@@ -16,6 +16,7 @@ import { AppErrorBoundary } from "@/components/AppErrorBoundary"
 import { LoadingScreen } from "@/components/LoadingScreen"
 import { OnboardingScreen } from "@/components/onboarding/onboarding-screen"
 import { getPrimaryEmail, isOpsStaffEmail } from "@/lib/auth"
+import { authRedirect } from "@/lib/auth-route"
 import { useOtaUpdates, useSplashBootstrap } from "@/lib/bootstrap-splash"
 import { useOnboarding } from "@/lib/onboarding"
 import { ThemeProvider, useNavigationTheme } from "@/lib/theme"
@@ -97,19 +98,9 @@ function AuthGate({ children }: { children: React.ReactNode }) {
 
   useOpsPushNotifications(Boolean(isSignedIn && isStaff))
 
-  const inAuthGroup = segments[0] === "sign-in" || segments[0] === "sign-up"
-  const inCustomerGroup = segments[0] === "(customer)"
-  const inOpsGroup = segments[0] === "(ops)"
-  const inOnboardingReplay = segments[0] === "onboarding-replay"
-
-  const needsOpsRedirect = Boolean(
-    isSignedIn &&
-      isStaff &&
-      (inAuthGroup || inCustomerGroup || (!inOpsGroup && !inOnboardingReplay)),
-  )
-  const needsCustomerRedirect =
-    Boolean(isSignedIn && !isStaff && (inAuthGroup || inOpsGroup || !inCustomerGroup))
-  const isRedirecting = needsOpsRedirect || needsCustomerRedirect
+  const section: string | undefined = segments[0]
+  const inOpsGroup = section === "(ops)"
+  const redirect = authRedirect({ signedIn: Boolean(isSignedIn), staff: isStaff, section })
 
   useEffect(() => {
     if (isLoaded) claimQueryCache(userId ?? null)
@@ -121,50 +112,25 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if (!isSignedIn) {
       handoffStarted.current = false
       setHandoffVisible(false)
-      if (!inAuthGroup) {
-        router.replace("/sign-in")
-      }
-      return
-    }
-
-    if (isStaff) {
+    } else if (isStaff && redirect) {
       // First-time staff onboarding takes over rendering below; hold off on
       // the dashboard redirect until it's been checked and cleared.
       if (!onboardingChecked || !onboardingCompleted) return
-
-      if (inAuthGroup || inCustomerGroup || (!inOpsGroup && !inOnboardingReplay)) {
-        if (!handoffStarted.current) {
-          handoffStarted.current = true
-          setHandoffVisible(true)
-        }
-        router.replace("/(ops)/dashboard")
+      if (!handoffStarted.current) {
+        handoffStarted.current = true
+        setHandoffVisible(true)
       }
-      return
     }
-
-    if (inAuthGroup || inOpsGroup || !inCustomerGroup) {
-      router.replace("/(customer)")
-    }
-  }, [
-    authReady,
-    isSignedIn,
-    isStaff,
-    inAuthGroup,
-    inCustomerGroup,
-    inOpsGroup,
-    inOnboardingReplay,
-    onboardingChecked,
-    onboardingCompleted,
-    router,
-  ])
+    if (redirect) router.replace(redirect)
+  }, [authReady, isSignedIn, isStaff, redirect, onboardingChecked, onboardingCompleted, router])
 
   useEffect(() => {
     if (!handoffVisible) return
-    if (inOpsGroup && !inAuthGroup) {
+    if (inOpsGroup) {
       const timer = setTimeout(() => setHandoffVisible(false), 280)
       return () => clearTimeout(timer)
     }
-  }, [handoffVisible, inOpsGroup, inAuthGroup])
+  }, [handoffVisible, inOpsGroup])
 
   if (DESIGN_PREVIEW) return <>{children}</>
 
@@ -183,7 +149,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   }
 
   // Returning staff session: skip auth UI, brief cream handoff into dashboard.
-  if (isSignedIn && isStaff && (isRedirecting || handoffVisible)) {
+  if (isSignedIn && isStaff && (redirect || handoffVisible)) {
     return (
       <LoadingScreen splash={false} message="Opening Ops…" />
     )
@@ -211,6 +177,7 @@ const styles = StyleSheet.create({
 
 function RootNavigator() {
   const { screenOptions, statusBarStyle } = useNavigationTheme()
+  const router = useRouter()
 
   return (
     <>
@@ -228,6 +195,15 @@ function RootNavigator() {
           />
           <Stack.Screen name="(ops)" options={{ headerShown: false }} />
           <Stack.Screen name="(customer)" options={{ headerShown: false }} />
+          <Stack.Screen
+            name="legal/[doc]"
+            options={{
+              animation: "default",
+              header: ({ options, navigation, back }) => (
+                <StackHeader title={options.title} onBack={() => (back ? navigation.goBack() : router.replace("/"))} />
+              ),
+            }}
+          />
           <Stack.Screen
             name="onboarding-replay"
             options={{ headerShown: false, presentation: "fullScreenModal" }}

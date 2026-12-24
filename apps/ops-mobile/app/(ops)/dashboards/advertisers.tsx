@@ -18,7 +18,7 @@ export default function AdvertisersDashboardScreen() {
   const router = useRouter()
   const canMessage = useCan()(["announcements"])
   return (
-    <DashboardScreen<AdvertiserDashboardDto> title="Advertisers" permission="campaigns" name="advertisers" load={(c, range) => c.dashboards.advertisers(range)}>
+    <DashboardScreen<AdvertiserDashboardDto> title="Advertisers" name="advertisers" load={(c, range) => c.dashboards.advertisers(range)}>
       {(data, palette) => {
         const { kpis, counts } = data
         const money = kpis.liveSpenders !== undefined

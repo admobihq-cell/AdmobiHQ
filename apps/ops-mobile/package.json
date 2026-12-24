@@ -14,6 +14,7 @@
     "web": "expo start --port 8081 --web --host lan",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "env:pull": "node ./scripts/pull-env.mjs dev",
     "env:pull:staging": "node ./scripts/pull-env.mjs staging",
     "env:check": "node ./scripts/check-env.mjs",

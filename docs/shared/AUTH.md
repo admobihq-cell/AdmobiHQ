@@ -222,7 +222,7 @@ On Android the IDs can arrive in an over-the-air update. The iOS URL scheme need
 
 ### Ops-mobile — always-on ClerkProvider
 
-[apps/ops-mobile/app/_layout.tsx](../../apps/ops-mobile/app/_layout.tsx) mounts `<ClerkProvider>` **unconditionally** (same as customer/driver mobile now). Its `AuthGate` branches by email via `isOpsStaffEmail()` into a staff `(ops)` route group or a non-staff `(customer)` group — a dormant surface, separate from the dedicated `apps/customer-mobile` app.
+[apps/ops-mobile/app/_layout.tsx](../../apps/ops-mobile/app/_layout.tsx) mounts `<ClerkProvider>` **unconditionally** (same as customer/driver mobile now). Its `AuthGate` sends staff (`isOpsStaffEmail()`) to `(ops)`, and anyone else to `(customer)`: one screen saying the app is for staff, with Sign out. Signed out, only the sign-in screens and `/legal/*` open. The rule is `lib/auth-route.ts`, with a test. Sign-in is one screen (`components/auth/email-auth-screen.tsx`): the name before the fixed `@admobihq.com`, then the emailed code. `/sign-up` is the same screen creating an account.
 
 ---
 

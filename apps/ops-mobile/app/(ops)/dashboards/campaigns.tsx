@@ -42,7 +42,6 @@ export default function CampaignsDashboardScreen() {
   const open = (id: number) => () => router.push(`/(ops)/campaigns/${id}`)
   const frame = {
     title: "Campaigns",
-    permission: "campaigns" as const,
     header: (palette: ChartPalette) => (
       <SegmentTabs<Tab>
         value={tab}

@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
-import { Modal, Pressable, ScrollView } from "react-native"
-import { Text } from "@workspace/mobile-ui"
-import { KeyboardAvoidingView } from "react-native-keyboard-controller"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { View } from "react-native"
+import { Button, Notice, Sheet } from "@workspace/mobile-ui"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import type { IntegrationDto } from "@workspace/ops-contracts"
 import {
@@ -16,11 +14,10 @@ import {
 import { createInFlightGuard } from "@workspace/ops-contracts"
 
 import { PickerField } from "@/components/finances/picker-field"
-import { DestructiveButton, Field, Label, PrimaryButton, SecondaryButton } from "@/components/ui"
+import { Field, Label } from "@/components/ui"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { formatOpsError } from "@/lib/format-error"
 import { API_URL, useOpsClient } from "@/lib/ops-client"
-import { radius, spacing, typography, useThemedStyles } from "@/lib/theme"
 
 export const integrationsKey = ["ops-integrations"] as const
 
@@ -70,7 +67,6 @@ export function IntegrationSheet({
   onClose: () => void
 }) {
   const client = useOpsClient()
-  const insets = useSafeAreaInsets()
   const queryClient = useQueryClient()
   const guard = useMemo(() => createInFlightGuard(), [])
   const [form, setForm] = useState<Form>(EMPTY)
@@ -119,88 +115,84 @@ export function IntegrationSheet({
   }
 
   const busy = save.isPending || remove.isPending
-  const styles = useThemedStyles((c) => ({
-    backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" as const },
-    sheet: {
-      backgroundColor: c.surface,
-      borderTopLeftRadius: radius.lg,
-      borderTopRightRadius: radius.lg,
-      padding: spacing.lg,
-      paddingBottom: insets.bottom + spacing.lg,
-      maxHeight: "92%" as const,
-    },
-    title: { ...typography.headline, color: c.text, marginBottom: spacing.md },
-    error: { ...typography.bodySm, color: c.danger, marginBottom: spacing.sm },
-  }))
-
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={busy ? undefined : onClose}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-        <Pressable style={styles.backdrop} onPress={busy ? undefined : onClose}>
-          <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()} accessibilityViewIsModal>
-            <ScrollView keyboardShouldPersistTaps="handled">
-              <Text style={styles.title}>{integration ? "Edit integration" : "Add integration"}</Text>
-
-              <Label>Name</Label>
-              <Field value={form.name} onChangeText={set("name")} placeholder="e.g. Resend" editable={!busy} maxLength={120} />
-
-              <PickerField
-                label="Category"
-                placeholder="Choose a category"
-                options={CATEGORIES.map((c) => ({ value: c.value, label: c.label }))}
-                value={form.category}
-                onSelect={set("category")}
-                disabled={busy}
-              />
-
-              <Label>Cost</Label>
-              <Field value={form.cost} onChangeText={set("cost")} keyboardType="decimal-pad" editable={!busy} />
-
-              <PickerField
-                label="Currency"
-                placeholder="Currency"
-                options={CURRENCIES.map((c) => ({ value: c, label: c }))}
-                value={form.currency}
-                onSelect={set("currency")}
-                disabled={busy}
-              />
-              <PickerField
-                label="Billing"
-                placeholder="Billing cycle"
-                options={BILLING_CYCLES.map((c) => ({ value: c, label: CYCLE_LABEL[c] ?? c }))}
-                value={form.billing_cycle}
-                onSelect={set("billing_cycle")}
-                disabled={busy}
-              />
-              <PickerField
-                label="Status"
-                placeholder="Status"
-                options={STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] ?? s }))}
-                value={form.status}
-                onSelect={set("status")}
-                disabled={busy}
-              />
-
-              <Label>Plan (optional)</Label>
-              <Field value={form.plan} onChangeText={set("plan")} editable={!busy} maxLength={120} />
-              <Label>What it is for (optional)</Label>
-              <Field value={form.purpose} onChangeText={set("purpose")} editable={!busy} maxLength={300} />
-              <Label>Website (optional)</Label>
-              <Field value={form.url} onChangeText={set("url")} autoCapitalize="none" keyboardType="url" editable={!busy} />
-              <Label>Owner (optional)</Label>
-              <Field value={form.owner} onChangeText={set("owner")} editable={!busy} maxLength={120} />
-              <Label>Notes (optional)</Label>
-              <Field value={form.notes} onChangeText={set("notes")} multiline editable={!busy} maxLength={500} />
-
-              {error ? <Text style={styles.error}>{error}</Text> : null}
-
-              <PrimaryButton label={save.isPending ? "Saving…" : integration ? "Save changes" : "Add integration"} onPress={submit} disabled={busy} />
-              <SecondaryButton label="Cancel" onPress={onClose} disabled={busy} />
-              {integration ? <DestructiveButton label="Delete" onPress={() => setConfirmDelete(true)} disabled={busy} /> : null}
-            </ScrollView>
-          </Pressable>
-        </Pressable>
-      </KeyboardAvoidingView>
+    <>
+      <Sheet
+        // Two sheets at once don't show on iOS, so this one steps aside for the question.
+        visible={visible && !confirmDelete}
+        onClose={() => {
+          if (!busy) onClose()
+        }}
+        title={integration ? "Edit integration" : "Add an integration"}
+        footer={
+          <>
+            {error ? <Notice title={error} /> : null}
+            <Button label={integration ? "Save changes" : "Add integration"} loading={save.isPending} disabled={remove.isPending} onPress={submit} />
+            {integration ? <Button kind="dangerSoft" label="Delete" disabled={busy} onPress={() => setConfirmDelete(true)} /> : null}
+          </>
+        }
+      >
+        <View>
+          <Label>Name</Label>
+          <Field value={form.name} onChangeText={set("name")} placeholder="e.g. Resend" editable={!busy} maxLength={120} accessibilityLabel="Name" />
+        </View>
+        <PickerField
+          label="Category"
+          placeholder="Choose a category"
+          options={CATEGORIES.map((c) => ({ value: c.value, label: c.label }))}
+          value={form.category}
+          onSelect={set("category")}
+          disabled={busy}
+        />
+        <View>
+          <Label>Cost</Label>
+          <Field value={form.cost} onChangeText={set("cost")} keyboardType="decimal-pad" editable={!busy} accessibilityLabel="Cost" />
+        </View>
+        <PickerField
+          label="Currency"
+          placeholder="Currency"
+          options={CURRENCIES.map((c) => ({ value: c, label: c }))}
+          value={form.currency}
+          onSelect={set("currency")}
+          disabled={busy}
+        />
+        <PickerField
+          label="Billing"
+          placeholder="Billing cycle"
+          options={BILLING_CYCLES.map((c) => ({ value: c, label: CYCLE_LABEL[c] ?? c }))}
+          value={form.billing_cycle}
+          onSelect={set("billing_cycle")}
+          disabled={busy}
+        />
+        <PickerField
+          label="Status"
+          placeholder="Status"
+          options={STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] ?? s }))}
+          value={form.status}
+          onSelect={set("status")}
+          disabled={busy}
+        />
+        <View>
+          <Label>Plan (optional)</Label>
+          <Field value={form.plan} onChangeText={set("plan")} editable={!busy} maxLength={120} accessibilityLabel="Plan" />
+        </View>
+        <View>
+          <Label>What it is for (optional)</Label>
+          <Field value={form.purpose} onChangeText={set("purpose")} editable={!busy} maxLength={300} accessibilityLabel="What it is for" />
+        </View>
+        <View>
+          <Label>Website (optional)</Label>
+          <Field value={form.url} onChangeText={set("url")} autoCapitalize="none" keyboardType="url" editable={!busy} accessibilityLabel="Website" />
+        </View>
+        <View>
+          <Label>Owner (optional)</Label>
+          <Field value={form.owner} onChangeText={set("owner")} editable={!busy} maxLength={120} accessibilityLabel="Owner" />
+        </View>
+        <View>
+          <Label>Notes (optional)</Label>
+          <Field value={form.notes} onChangeText={set("notes")} multiline editable={!busy} maxLength={500} accessibilityLabel="Notes" />
+        </View>
+      </Sheet>
 
       <ConfirmDialog
         visible={confirmDelete}
@@ -213,6 +205,6 @@ export function IntegrationSheet({
         }}
         onCancel={() => setConfirmDelete(false)}
       />
-    </Modal>
+    </>
   )
 }

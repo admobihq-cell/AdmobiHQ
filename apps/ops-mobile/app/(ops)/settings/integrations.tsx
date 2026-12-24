@@ -1,16 +1,6 @@
-import { useState } from "react"
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native"
-import { Text } from "@workspace/mobile-ui"
 import { useQuery } from "@tanstack/react-query"
-import {
-  ChartCard,
-  DonutChart,
-  HeroMetric,
-  KpiStrip,
-  KpiStripSkeleton,
-  ChartSkeleton,
-  ListSkeleton,
-} from "@workspace/mobile-charts"
+import { ChartCard, ChartSkeleton, DonutChart, HeroMetric, KpiStrip, KpiStripSkeleton } from "@workspace/mobile-charts"
+import { Button, Card, Divided, EmptyState, LoadError, Row, Screen, SkeletonRows, Text, type, useUi } from "@workspace/mobile-ui"
 import type { IntegrationDto } from "@workspace/ops-contracts"
 import {
   CATEGORY_LABEL,
@@ -21,105 +11,47 @@ import {
   formatUsd,
   monthlyUsd,
 } from "@workspace/ops-contracts/integration-costs"
+import { useState } from "react"
 
-import { ListRow } from "@/components/app/list-row"
-import { Plus, Wallet } from "@/components/icons"
+import { SectionLabel } from "@/components/app/section-label"
 import { IntegrationSheet, integrationsKey } from "@/components/settings/integration-sheet"
-import { EmptyState } from "@/components/ui"
-import { ApiErrorBanner } from "@/components/ui/api-error-banner"
 import { useChartPalette } from "@/lib/chart-palette"
 import { formatOpsError } from "@/lib/format-error"
-import { API_URL, useOpsAccess, useOpsAuthReady, useOpsClient } from "@/lib/ops-client"
+import { API_URL, useOpsAuthReady, useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
-import { radius, spacing, useThemeColors, useThemedStyles } from "@/lib/theme"
 
 /**
  * The integrations ledger: every tool and subscription the company pays for, with the monthly USD and
- * KES totals the ops console shows (computed by the API with the console's own function). Ops admin only.
+ * KES totals the ops console shows (computed by the API with the console's own function). Ops admin only,
+ * which `AccessGate` checks before this mounts.
  */
 export default function IntegrationsScreen() {
   usePageHeader("Integrations")
+  const ui = useUi()
   const palette = useChartPalette()
-  const colors = useThemeColors()
   const client = useOpsClient()
   const authReady = useOpsAuthReady()
-  const { role, loading } = useOpsAccess()
-  const isAdmin = role === "admin"
   const [editing, setEditing] = useState<IntegrationDto | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
-
-  const query = useQuery({
-    queryKey: integrationsKey,
-    queryFn: () => client.integrations.list(),
-    enabled: authReady && isAdmin,
-  })
-
-  const styles = useThemedStyles((c) => ({
-    container: { flex: 1, backgroundColor: c.bg },
-    centered: { flex: 1, backgroundColor: c.bg, alignItems: "center" as const, justifyContent: "center" as const },
-    content: { padding: spacing.lg, gap: 12, paddingBottom: spacing.xl },
-    add: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      justifyContent: "center" as const,
-      gap: 8,
-      minHeight: 44,
-      borderRadius: radius.md,
-      backgroundColor: c.primary,
-    },
-    addText: { color: c.primaryForeground, fontWeight: "600" as const, fontSize: 15 },
-    list: { backgroundColor: c.surface, borderRadius: radius.lg, overflow: "hidden" as const },
-    separator: { height: StyleSheet.hairlineWidth, backgroundColor: c.border, marginLeft: 16 },
-    note: { fontSize: 12, lineHeight: 17, color: c.mutedForeground },
-  }))
-
-  if (loading) {
-    return (
-      <View style={[styles.container, styles.content]}>
-        <KpiStripSkeleton palette={palette} />
-        <ChartSkeleton palette={palette} />
-        <ListSkeleton palette={palette} />
-      </View>
-    )
-  }
-  if (!isAdmin) {
-    return (
-      <View style={styles.centered}>
-        <EmptyState icon={Wallet} title="You don't have access to Integrations" description="Only ops admins can see what the company pays for." />
-      </View>
-    )
-  }
+  const query = useQuery({ queryKey: integrationsKey, queryFn: () => client.integrations.list(), enabled: authReady })
+  const { data } = query
 
   const open = (item: IntegrationDto | null) => {
     setEditing(item)
     setSheetOpen(true)
   }
-  const data = query.data
 
   return (
     <>
-      <ScrollView
-        style={styles.container}
-        contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
+      <Screen
+        refreshing={query.isRefetching}
+        onRefresh={() => void query.refetch()}
+        footer={data ? <Button icon="plus" label="Add an integration" onPress={() => open(null)} style={{ flex: 1 }} /> : undefined}
       >
-        <Pressable style={styles.add} onPress={() => open(null)} accessibilityRole="button" accessibilityLabel="Add integration">
-          <Plus color={colors.primaryForeground} size={18} strokeWidth={2.5} />
-          <Text style={styles.addText}>Add integration</Text>
-        </Pressable>
-
-        {query.isPending ? (
-          <>
-            <KpiStripSkeleton palette={palette} />
-            <ChartSkeleton palette={palette} />
-            <ListSkeleton palette={palette} />
-          </>
-        ) : query.isError ? (
-          <ApiErrorBanner message={formatOpsError(query.error, API_URL)} onRetry={() => void query.refetch()} />
-        ) : data ? (
+        {data ? (
           <>
             <HeroMetric label="Monthly cost" value={formatKes(data.totals.monthlyKes)} palette={palette} />
-            <Text style={styles.note}>
+            <Text style={{ ...type.meta, color: ui.muted }}>
               {`${formatUsd(data.totals.monthlyUsd)} a month at 1 USD = KES ${USD_KES} (as of ${RATES_AS_OF}).`}
               {data.totals.usageNames.length > 0 ? ` Usage-based tools count at their typical spend: ${data.totals.usageNames.join(", ")}.` : ""}
             </Text>
@@ -146,29 +78,43 @@ export default function IntegrationsScreen() {
                 palette={palette}
               />
             </ChartCard>
-
             {data.items.length === 0 ? (
-              <EmptyState icon={Wallet} title="No integrations yet" description="Add the tools and subscriptions the company pays for." />
+              <Card>
+                <EmptyState icon="layers" title="No integrations yet" detail="Add the tools and subscriptions the company pays for." />
+              </Card>
             ) : (
-              <View style={styles.list}>
-                {data.items.map((item, i) => (
-                  <View key={item.id}>
-                    {i > 0 ? <View style={styles.separator} /> : null}
-                    <ListRow
-                      title={item.name}
-                      subtitle={[CATEGORY_LABEL[item.category] ?? item.category, item.plan].filter(Boolean).join(" · ")}
-                      meta={item.billing_cycle === "free" ? "Free" : `${formatUsd(monthlyUsd(item), true)} a month`}
-                      statusLabel={STATUS_LABEL[item.status] ?? item.status}
-                      statusVariant={item.status === "active" ? "success" : item.status === "canceled" ? "muted" : "attention"}
-                      onPress={() => open(item)}
-                    />
-                  </View>
-                ))}
-              </View>
+              <>
+                <SectionLabel title="Everything we pay for" />
+                <Card flush>
+                  <Divided>
+                    {data.items.map((item) => (
+                      <Row
+                        key={item.id}
+                        title={item.name}
+                        detail={[CATEGORY_LABEL[item.category] ?? item.category, item.plan, item.status === "active" ? null : (STATUS_LABEL[item.status] ?? item.status)]
+                          .filter(Boolean)
+                          .join(" · ")}
+                        value={item.billing_cycle === "free" ? "Free" : `${formatUsd(monthlyUsd(item), true)}/mo`}
+                        onPress={() => open(item)}
+                      />
+                    ))}
+                  </Divided>
+                </Card>
+              </>
             )}
           </>
-        ) : null}
-      </ScrollView>
+        ) : query.isError ? (
+          <LoadError message={formatOpsError(query.error, API_URL)} onRetry={() => void query.refetch()} />
+        ) : (
+          <>
+            <KpiStripSkeleton palette={palette} />
+            <ChartSkeleton palette={palette} />
+            <Card flush>
+              <SkeletonRows count={5} />
+            </Card>
+          </>
+        )}
+      </Screen>
       <IntegrationSheet visible={sheetOpen} integration={editing} onClose={() => setSheetOpen(false)} />
     </>
   )

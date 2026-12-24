@@ -1,5 +1,1 @@
-import { SignInForm } from "@/components/auth/SignInForm"
-
-export default function SignInScreen() {
-  return <SignInForm />
-}
+export { EmailAuthScreen as default } from "@/components/auth/email-auth-screen"
