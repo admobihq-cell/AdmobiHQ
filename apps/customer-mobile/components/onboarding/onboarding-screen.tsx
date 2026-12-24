@@ -12,6 +12,7 @@ import {
   type TextStyle,
 } from "react-native"
 import { Text } from "@workspace/mobile-ui"
+import { StatusBar } from "expo-status-bar"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import Animated, {
   Extrapolation,
@@ -23,7 +24,7 @@ import Animated, {
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg"
 
 import { ChevronRight } from "@/components/icons"
-import { lightColors } from "@/lib/theme/palettes"
+import { darkColors } from "@/lib/theme/palettes"
 import { radius, spacing, typography } from "@/lib/theme/tokens"
 
 type Slide = {
@@ -34,9 +35,9 @@ type Slide = {
   image: ImageSourcePropType
 }
 
-const TAXI_STREET_IMAGE = require("@/assets/images/taxi-street-night.jpg")
-const HAND_PHONE_MAP_IMAGE = require("@/assets/images/hand-phone-map.jpg")
-const AERIAL_ROUTES_IMAGE = require("@/assets/images/aerial-city-routes.jpg")
+const TAXI_STREET_IMAGE = require("@/assets/images/tour-taxi.jpg")
+const HAND_PHONE_MAP_IMAGE = require("@/assets/images/tour-streets.jpg")
+const AERIAL_ROUTES_IMAGE = require("@/assets/images/tour-campaign.jpg")
 
 const SLIDES: Slide[] = [
   {
@@ -50,7 +51,7 @@ const SLIDES: Slide[] = [
     key: "target",
     eyebrow: "Precision targeting",
     title: "Target the routes that matter",
-    body: "Choose neighborhoods, set your schedule, and reach the exact audience your campaign needs.",
+    body: "Choose neighbourhoods, set your schedule, and reach the exact audience your campaign needs.",
     image: HAND_PHONE_MAP_IMAGE,
   },
   {
@@ -62,14 +63,11 @@ const SLIDES: Slide[] = [
   },
 ]
 
-// Brand's committed brick/terracotta primary — deliberately the darker, more
-// saturated light-theme value (not the dark-theme variant) because it needs
-// to read as a decisive control against warm, bright photography, not a
-// deep app surface. darkColors.primary is close to the sunset highlights it
-// sits on and disappears into them.
-const ACCENT = lightColors.primary
-const ACCENT_FOREGROUND = lightColors.primaryForeground
-const SCRIM = "20,16,13"
+// The photos are always dark, so the tour uses the dark palette whatever the phone's theme.
+const ACCENT = darkColors.primary
+const ACCENT_FOREGROUND = darkColors.primaryForeground
+const EYEBROW = "#F0A287"
+const SCRIM = "17,21,31"
 const CHROME_RESERVE = 172
 
 // react-native-web wants the unified CSS `textShadow` string and warns on the
@@ -131,6 +129,7 @@ export function OnboardingScreen({ onDone }: OnboardingScreenProps) {
 
   return (
     <View style={styles.container}>
+      <StatusBar style="light" />
       <Animated.FlatList
         ref={listRef}
         data={SLIDES}
@@ -165,7 +164,12 @@ export function OnboardingScreen({ onDone }: OnboardingScreenProps) {
         {isLast ? (
           <View style={styles.skipSpacer} />
         ) : (
-          <Pressable onPress={onDone} hitSlop={12} style={styles.skipButton}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={onDone}
+            hitSlop={12}
+            style={styles.skipButton}
+          >
             <Text style={styles.skipLabel}>Skip</Text>
           </Pressable>
         )}
@@ -189,6 +193,7 @@ export function OnboardingScreen({ onDone }: OnboardingScreenProps) {
         <View style={styles.footer}>
           {isLast ? (
             <Pressable
+              accessibilityRole="button"
               onPress={handleNext}
               style={({ pressed }) => [styles.ctaButton, pressed && styles.pressed]}
             >
@@ -197,6 +202,8 @@ export function OnboardingScreen({ onDone }: OnboardingScreenProps) {
           ) : (
             <View style={styles.nextRow}>
               <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Next"
                 onPress={handleNext}
                 style={({ pressed }) => [styles.nextButton, pressed && styles.pressed]}
               >
@@ -266,7 +273,7 @@ function SlideItem({ item, itemIndex, width, height, scrollX, bottomReserve }: S
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#14100D",
+    backgroundColor: darkColors.background,
   },
   page: {
     flex: 1,
@@ -308,7 +315,7 @@ const styles = StyleSheet.create({
   },
   eyebrow: {
     ...typography.eyebrow,
-    color: ACCENT,
+    color: EYEBROW,
     marginBottom: spacing.xs,
     ...textShadow("rgba(0,0,0,0.55)", 1, 6),
   },
