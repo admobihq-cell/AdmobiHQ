@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode, type Ref } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react"
 import {
   KeyboardAvoidingView,
   Modal,
@@ -109,10 +109,29 @@ export function Screen({
 }) {
   const ui = useUi()
   const insets = useSafeAreaInsets()
+
+  // The navigator may draw its header above this view. Keyboard positions count from the top of the
+  // window, so without this the keyboard would cover a header's worth of the screen's bottom.
+  const root = useRef<View>(null)
+  const [top, setTop] = useState(0)
+
+  // `refreshing` is true for any refetch. The spinner is only for one they pulled for.
+  const [pulled, setPulled] = useState(false)
+  const [wasRefreshing, setWasRefreshing] = useState(refreshing)
+  if (wasRefreshing !== refreshing) {
+    setWasRefreshing(refreshing)
+    if (!refreshing) setPulled(false)
+  }
+
   return (
-    <View style={{ flex: 1, backgroundColor: ui.ground }}>
+    <View
+      ref={root}
+      onLayout={() => root.current?.measureInWindow((_x, y) => setTop(y))}
+      style={{ flex: 1, backgroundColor: ui.ground }}
+    >
       {header}
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
+      {/* Where Android already shrinks the window for the keyboard, the overlap is zero and this adds nothing. */}
+      <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={top} style={{ flex: 1 }}>
         <ScrollView
           ref={scrollRef}
           style={{ flex: 1 }}
@@ -126,14 +145,22 @@ export function Screen({
           showsVerticalScrollIndicator={false}
           refreshControl={
             onRefresh ? (
-              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={ui.muted} colors={[ui.ink]} />
+              <RefreshControl
+                refreshing={pulled && refreshing}
+                onRefresh={() => {
+                  setPulled(true)
+                  onRefresh()
+                }}
+                tintColor={ui.muted}
+                colors={[ui.ink]}
+              />
             ) : undefined
           }
         >
           {children}
         </ScrollView>
+        {footer ? <FooterBar>{footer}</FooterBar> : null}
       </KeyboardAvoidingView>
-      {footer ? <FooterBar>{footer}</FooterBar> : null}
     </View>
   )
 }
@@ -251,23 +278,28 @@ export function Sheet({
     if (visible) drag.value = 0
   }, [visible, drag])
   const dragStyle = useAnimatedStyle(() => ({ transform: [{ translateY: drag.value }] }))
-  const handle = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && g.dy > Math.abs(g.dx),
-        onPanResponderMove: (_, g) => {
-          drag.value = Math.max(0, g.dy)
-        },
-        onPanResponderRelease: (_, g) => {
-          if (g.dy < 90 && g.vy < 0.6) drag.value = withTiming(0, { duration: 160 })
-          else drag.value = withTiming(height, { duration: 180 }, () => runOnJS(onClose)())
-        },
-        onPanResponderTerminate: () => {
-          drag.value = withTiming(0, { duration: 160 })
-        },
-      }),
-    [drag, height, onClose]
-  )
+  const handle = useMemo(() => {
+    const dismiss = () => {
+      onClose()
+      // A sheet may refuse, to ask about unsaved changes or because it's saving: bring it back.
+      setTimeout(() => {
+        drag.value = withTiming(0, { duration: 180 })
+      }, 60)
+    }
+    return PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && g.dy > Math.abs(g.dx),
+      onPanResponderMove: (_, g) => {
+        drag.value = Math.max(0, g.dy)
+      },
+      onPanResponderRelease: (_, g) => {
+        if (g.dy < 90 && g.vy < 0.6) drag.value = withTiming(0, { duration: 160 })
+        else drag.value = withTiming(height, { duration: 180 }, () => runOnJS(dismiss)())
+      },
+      onPanResponderTerminate: () => {
+        drag.value = withTiming(0, { duration: 160 })
+      },
+    })
+  }, [drag, height, onClose])
 
   return (
     <Modal visible={shown} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>

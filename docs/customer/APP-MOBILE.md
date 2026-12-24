@@ -42,6 +42,9 @@ back work without extra code. Three places need more, and follow these rules:
   `usePreventRemove`, so a swipe goes back one step. Leaving the wizard's first step saves the draft.
 - Sheets (`Sheet` in mobile-ui) close with Android's back or by dragging the handle or title down.
   Opening one right after closing another is safe: iOS would drop it, so `Sheet` waits its turn.
+  `onClose` may refuse (unsaved changes, still saving): a dragged sheet then slides back.
+- `Screen` keeps its content and footer above the keyboard, whoever draws the header, and shows the
+  refresh spinner only when someone pulled for it.
 - Tapping the tab you're on scrolls it to the top (`useScrollToTop` with `Screen`'s `scrollRef`).
 
 `@react-navigation/native` is a direct dependency at **the same range Expo Router uses**. A newer
