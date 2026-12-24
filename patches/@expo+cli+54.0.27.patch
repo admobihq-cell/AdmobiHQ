@@ -1,0 +1,29 @@
+diff --git a/node_modules/@expo/cli/build/src/utils/npm.js b/node_modules/@expo/cli/build/src/utils/npm.js
+index 3b13756..5801ab3 100644
+--- a/node_modules/@expo/cli/build/src/utils/npm.js
++++ b/node_modules/@expo/cli/build/src/utils/npm.js
+@@ -180,16 +180,19 @@ async function extractNpmTarballAsync(stream, props) {
+     const { cwd, strip, name, fileList = [], filter } = props;
+     await (0, _dir.ensureDirectoryAsync)(cwd);
+     const hash = _crypto().default.createHash(props.checksumAlgorithm ?? 'md5');
+-    const transformStream = new (_stream()).PassThrough();
+-    transformStream.on('data', (chunk)=>{
++    // tar 8 reads from `input` and no longer returns a stream to pipe into.
++    const chunks = [];
++    for await (const chunk of stream){
+         hash.update(chunk);
+-    });
+-    await pipeline(stream, transformStream, (0, _tar().extract)({
++        chunks.push(chunk);
++    }
++    await (0, _tar().extract)({
++        input: Buffer.concat(chunks),
+         cwd,
+         filter,
+         onentry: (0, _createFileTransform.createEntryResolver)(name),
+         strip: strip ?? 1
+-    }, fileList));
++    }, fileList);
+     return hash.digest('hex');
+ }
+ 

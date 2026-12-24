@@ -17,6 +17,7 @@ updates:
       - dependency-name: "expo*"
       - dependency-name: "@expo/*"
       - dependency-name: "react-native*"
+      - dependency-name: "@react-native-async-storage/*"
       - dependency-name: "react"
       - dependency-name: "react-dom"
       - dependency-name: "@types/react"
