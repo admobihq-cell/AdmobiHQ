@@ -221,7 +221,7 @@ const campaignFieldsSchema = z.object({
 
 /** Day strings sort lexicographically, so a plain string compare is a correct
  * date compare here — no Date parsing needed. */
-function flightWindowIsOrdered(data: { starts_on?: string; ends_on?: string }): boolean {
+function flightWindowIsOrdered(data: { starts_on?: string | null; ends_on?: string | null }): boolean {
   if (!data.starts_on || !data.ends_on) return true
   return data.ends_on >= data.starts_on
 }
@@ -238,9 +238,17 @@ export const campaignCreateSchema = campaignFieldsSchema.refine(
 )
 
 /** Every field optional — the campaign wizard PATCHes one step at a time, so
- * a partial body is the normal case, not a degenerate one. */
+ * a partial body is the normal case, not a degenerate one. A missing field is
+ * left alone; `null` clears one the advertiser emptied. */
 export const campaignUpdateSchema = campaignFieldsSchema
   .partial()
+  .extend({
+    objective: campaignFieldsSchema.shape.objective.nullable(),
+    market: campaignFieldsSchema.shape.market.nullable(),
+    budget_kes: campaignFieldsSchema.shape.budget_kes.nullable(),
+    starts_on: campaignFieldsSchema.shape.starts_on.nullable(),
+    ends_on: campaignFieldsSchema.shape.ends_on.nullable(),
+  })
   .refine(flightWindowIsOrdered, FLIGHT_WINDOW_ISSUE)
 
 /** Mirrors driverProfileReviewSchema. `reason` is optional here and required

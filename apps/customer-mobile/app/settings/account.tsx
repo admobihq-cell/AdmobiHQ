@@ -24,6 +24,8 @@ import { TypeDeleteSheet } from "@/components/settings/type-delete-sheet"
 import { UserAvatar } from "@/components/settings/user-avatar"
 import { Field } from "@/components/ui/field"
 import { clerkErrorMessage } from "@/lib/auth/clerk-error"
+import { goToTab } from "@/lib/navigation"
+import { resetQueryCache } from "@/lib/query-client"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
 import { authedFetch } from "@/lib/campaigns-client"
 import { deleteOrganization, getOrgDeletionStatus, leaveOrganization } from "@/lib/org-client"
@@ -88,18 +90,12 @@ export default function ProfileScreen() {
     onError: () => Alert.alert("Couldn't sign out that device", "Check your connection and try again."),
   })
 
-  const orgChanged = async () => {
-    await Promise.all(
-      ["customer-org", "customer-org-members", "customer-org-deletion-status"].map((key) =>
-        queryClient.invalidateQueries({ queryKey: [key] }),
-      ),
-    )
-  }
   const leave = useMutation({
     mutationFn: () => leaveOrganization(getToken),
-    onSuccess: async () => {
-      await orgChanged()
-      router.replace("/(tabs)")
+    onSuccess: () => {
+      // The campaigns, wallet and media on screen all belonged to it.
+      void resetQueryCache()
+      goToTab(router, "/(tabs)")
     },
     onError: (err: Error) => Alert.alert("Couldn't leave", err.message),
   })
@@ -108,8 +104,8 @@ export default function ProfileScreen() {
   }
   const deleteOrg = useMutation({
     mutationFn: async () => deleteOrganization(await confirm()),
-    onSuccess: async () => {
-      await orgChanged()
+    onSuccess: () => {
+      void resetQueryCache()
       Alert.alert("Organization deleted", "You can now delete your own account too, if you want to.")
     },
     onError: onDeleteError,

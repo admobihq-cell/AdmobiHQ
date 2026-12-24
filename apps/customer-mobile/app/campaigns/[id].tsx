@@ -37,6 +37,7 @@ import { HEALTH_LABEL, HEALTH_TONE, compactOrDash, percentOrDash } from "@worksp
 import { SkeletonCampaignDetail } from "@/components/app/skeleton"
 import { CreativePicker } from "@/components/campaigns/creative-picker"
 import { FORMAT_NAMES, budgetOf, campaignJourney, campaignPill, sentBack, uiTone } from "@/lib/campaign-view"
+import { goToTab } from "@/lib/navigation"
 import { useFinanceSummary, useReportCampaigns } from "@/lib/use-analytics"
 import {
   formatCampaignError,
@@ -153,7 +154,7 @@ export default function CampaignDetailScreen() {
         {
           text: "Delete draft",
           style: "destructive",
-          onPress: () => remove.mutate(c.id, { onSuccess: () => router.replace("/campaigns") }),
+          onPress: () => remove.mutate(c.id, { onSuccess: () => goToTab(router, "/campaigns") }),
         },
       ],
     )

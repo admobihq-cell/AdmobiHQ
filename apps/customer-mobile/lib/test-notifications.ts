@@ -13,19 +13,19 @@ export async function getNotificationPermissionStatus(): Promise<Notifications.P
   return status
 }
 
-export async function requestTestNotificationPermissions(): Promise<boolean> {
-  if (!isNotificationsSupported()) return false
+/** `"blocked"` when the phone won't show its dialog any more, so only its settings can change it. */
+export async function requestTestNotificationPermissions(): Promise<"granted" | "denied" | "blocked"> {
+  if (!isNotificationsSupported()) return "denied"
 
   configureNotificationHandler()
   await ensureAndroidChannel()
 
-  const { status: existing } = await Notifications.getPermissionsAsync()
-  if (existing === "granted") {
-    return true
-  }
+  const existing = await Notifications.getPermissionsAsync()
+  if (existing.status === "granted") return "granted"
+  if (!existing.canAskAgain) return "blocked"
 
   const { status } = await Notifications.requestPermissionsAsync()
-  return status === "granted"
+  return status === "granted" ? "granted" : "denied"
 }
 
 export type NotificationStyleKey = "campaign_update" | "billing" | "system" | "promo"
@@ -69,7 +69,7 @@ export async function sendTestNotification(
 ): Promise<boolean> {
   if (!isNotificationsSupported()) return false
 
-  const granted = await requestTestNotificationPermissions()
+  const granted = (await requestTestNotificationPermissions()) === "granted"
   if (!granted) return false
 
   await Notifications.scheduleNotificationAsync({

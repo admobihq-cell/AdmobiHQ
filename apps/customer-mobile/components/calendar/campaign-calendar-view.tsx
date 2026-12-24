@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { useRouter } from "expo-router"
-import { View } from "react-native"
+import { Alert, View } from "react-native"
 import { Card, CardHeader, GAP, LoadError, Row, Text, type, useUi } from "@workspace/mobile-ui"
 import { formatKes, type CampaignDto } from "@workspace/ops-contracts"
 import { flightRange } from "@workspace/ops-contracts/campaign-flight"
@@ -78,7 +78,13 @@ export function CampaignCalendarView({ campaigns }: { campaigns: CampaignDto[] }
     [flights, rangeEnd, rangeStart],
   )
 
+  const refusePast = () => Alert.alert("Those dates have passed", "Pick today or a later day.")
+
   function reschedule(id: number, startsOn: DayIso, endsOn: DayIso) {
+    const today = toDayIso(new Date())
+    // A flight that has already begun keeps its start; it just can't be given one in the past.
+    const begun = flights.find((f) => f.id === id)?.startsOn === startsOn
+    if (endsOn < today || (startsOn < today && !begun)) return refusePast()
     update.mutate({ id, data: { starts_on: startsOn, ends_on: endsOn } })
   }
 
@@ -109,10 +115,13 @@ export function CampaignCalendarView({ campaigns }: { campaigns: CampaignDto[] }
 
   function planRange(range: FlightPlanRange) {
     if (!canPlan) return
-    setSelectedIso(range.startsOn)
+    const today = toDayIso(new Date())
+    if (range.endsOn < today) return refusePast()
+    const startsOn = range.startsOn < today ? today : range.startsOn
+    setSelectedIso(startsOn)
     router.push({
       pathname: "/campaigns/new",
-      params: { startsOn: range.startsOn, endsOn: range.endsOn },
+      params: { startsOn, endsOn: range.endsOn },
     })
   }
 

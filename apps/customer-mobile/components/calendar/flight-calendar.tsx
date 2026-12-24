@@ -101,7 +101,7 @@ export function FlightCalendar({
   function shift(direction: -1 | 1) {
     setAnchor((current) => {
       const next = new Date(current)
-      if (view === "month") next.setMonth(next.getMonth() + direction)
+      if (view === "month") next.setMonth(next.getMonth() + direction, 1) // the 1st: "31 February" would skip on to March
       else if (view === "week") next.setDate(next.getDate() + 7 * direction)
       else next.setDate(next.getDate() + direction)
       return next
@@ -386,15 +386,15 @@ function WeekRow({
   const rangeGesture = Gesture.Pan()
     .activateAfterLongPress(200)
     .onStart((e) => {
-      const col = Math.floor(e.x / colWidth)
+      const col = Math.max(0, Math.min(6, Math.floor(e.x / colWidth)))
       selStart.value = col
       selEnd.value = col
     })
     .onUpdate((e) => {
       selEnd.value = Math.max(0, Math.min(6, Math.floor(e.x / colWidth)))
     })
-    .onEnd(() => {
-      if (selStart.value >= 0) runOnJS(commitRange)(selStart.value, selEnd.value)
+    .onEnd((_e, finished) => {
+      if (finished && selStart.value >= 0) runOnJS(commitRange)(selStart.value, selEnd.value)
       selStart.value = -1
       selEnd.value = -1
     })
@@ -414,58 +414,55 @@ function WeekRow({
 
   return (
     <View style={[styles.weekRow, { height: rowHeight }]}>
-      {/* Day-cell backgrounds + tap targets */}
-      <View style={StyleSheet.absoluteFill}>
-        <View style={styles.cellRow}>
-          {week.map((iso) => {
-            const outside = dimOutside && !inMonth(iso, anchor)
-            const today = isToday(iso)
-            const selected = iso === selectedIso
-            return (
-              <Pressable
-                key={iso}
-                onPress={() => onSelectDay(iso)}
-                style={[
-                  styles.cell,
-                  { width: colWidth },
-                  selected && styles.cellSelected,
-                ]}
-              >
-                <View
+      {/* Day cells: tap to select, or long-press-drag across them to plan a new flight */}
+      <GestureDetector gesture={rangeGesture}>
+        <Animated.View style={StyleSheet.absoluteFill}>
+          <View style={styles.cellRow}>
+            {week.map((iso) => {
+              const outside = dimOutside && !inMonth(iso, anchor)
+              const today = isToday(iso)
+              const selected = iso === selectedIso
+              return (
+                <Pressable
+                  key={iso}
+                  onPress={() => onSelectDay(iso)}
                   style={[
-                    styles.dayNumberWrap,
-                    today && { backgroundColor: colors.primary },
+                    styles.cell,
+                    { width: colWidth },
+                    selected && styles.cellSelected,
                   ]}
                 >
-                  <Text
+                  <View
                     style={[
-                      styles.dayNumber,
-                      outside && styles.dayNumberOutside,
-                      today && { color: colors.primaryForeground },
+                      styles.dayNumberWrap,
+                      today && { backgroundColor: colors.primary },
                     ]}
                   >
-                    {parseDayIso(iso).getDate()}
-                  </Text>
-                </View>
-              </Pressable>
-            )
-          })}
-        </View>
-      </View>
-
-      {/* Long-press-drag to plan a new flight range */}
-      <GestureDetector gesture={rangeGesture}>
-        <Animated.View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-          <Animated.View
-            style={[
-              styles.rangeOverlay,
-              { top: MONTH_HEADER_HEIGHT, height: rowHeight - MONTH_HEADER_HEIGHT },
-              rangeStyle,
-            ]}
-            pointerEvents="none"
-          />
+                    <Text
+                      style={[
+                        styles.dayNumber,
+                        outside && styles.dayNumberOutside,
+                        today && { color: colors.primaryForeground },
+                      ]}
+                    >
+                      {parseDayIso(iso).getDate()}
+                    </Text>
+                  </View>
+                </Pressable>
+              )
+            })}
+          </View>
         </Animated.View>
       </GestureDetector>
+
+      <Animated.View
+        style={[
+          styles.rangeOverlay,
+          { top: MONTH_HEADER_HEIGHT, height: rowHeight - MONTH_HEADER_HEIGHT },
+          rangeStyle,
+        ]}
+        pointerEvents="none"
+      />
 
       {/* Flight bars */}
       {visibleSegments.map((seg) => (
@@ -474,6 +471,7 @@ function WeekRow({
           segment={seg}
           colWidth={colWidth}
           top={laneTop(seg.lane)}
+          acrossWeeks={dimOutside}
           onMoveFlight={onMoveFlight}
           onResizeFlight={onResizeFlight}
         />
@@ -516,12 +514,15 @@ function FlightBar({
   segment,
   colWidth,
   top,
+  acrossWeeks,
   onMoveFlight,
   onResizeFlight,
 }: {
   segment: import("@/components/calendar/calendar-model").FlightSegment
   colWidth: number
   top: number
+  /** Dragging up or down moves by whole weeks. Only the month has other weeks to move to. */
+  acrossWeeks: boolean
   onMoveFlight: (id: number, dayDelta: number) => void
   onResizeFlight: (id: number, edge: "start" | "end", dayDelta: number) => void
 }) {
@@ -555,12 +556,12 @@ function FlightBar({
     })
     .onUpdate((e) => {
       dragX.value = e.translationX
-      dragY.value = e.translationY
+      dragY.value = acrossWeeks ? e.translationY : 0
     })
-    .onEnd(() => {
+    .onEnd((_e, finished) => {
       const dayDelta =
         Math.round(dragX.value / colWidth) + Math.round(dragY.value / MONTH_ROW_HEIGHT) * 7
-      runOnJS(move)(dayDelta)
+      if (finished) runOnJS(move)(dayDelta)
       dragX.value = withTiming(0, { duration: 140 })
       dragY.value = withTiming(0, { duration: 140 })
       active.value = withTiming(0, { duration: 140 })
@@ -570,8 +571,8 @@ function FlightBar({
     .onUpdate((e) => {
       leftPad.value = e.translationX
     })
-    .onEnd(() => {
-      runOnJS(resize)("start", Math.round(leftPad.value / colWidth))
+    .onEnd((_e, finished) => {
+      if (finished) runOnJS(resize)("start", Math.round(leftPad.value / colWidth))
       leftPad.value = withTiming(0, { duration: 140 })
     })
 
@@ -579,8 +580,8 @@ function FlightBar({
     .onUpdate((e) => {
       rightPad.value = e.translationX
     })
-    .onEnd(() => {
-      runOnJS(resize)("end", Math.round(rightPad.value / colWidth))
+    .onEnd((_e, finished) => {
+      if (finished) runOnJS(resize)("end", Math.round(rightPad.value / colWidth))
       rightPad.value = withTiming(0, { duration: 140 })
     })
 

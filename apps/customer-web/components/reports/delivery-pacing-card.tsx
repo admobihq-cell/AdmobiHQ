@@ -18,7 +18,7 @@ export function DeliveryPacingCard({ pacing, hasRows }: { pacing: ReportOverview
       takeaway={
         pacing.rate === null
           ? undefined
-          : `${pct(pacing.rate)} of scheduled plays have run${pacing.remaining > 0 ? `; ${pacing.remaining.toLocaleString("en-KE")} are still to play` : ""}.`
+          : `${pct(pacing.rate)} of scheduled plays have run${pacing.remaining > 0 ? `; ${pacing.remaining.toLocaleString("en-KE")} haven't run` : ""}.`
       }
       isEmpty={!hasRows}
       emptyMessage={NO_DELIVERY_MESSAGE}
@@ -29,7 +29,7 @@ export function DeliveryPacingCard({ pacing, hasRows }: { pacing: ReportOverview
     >
       <div className="grid gap-2 sm:grid-cols-3">
         <MetricTile label="Delivered" value={pacing.delivered.toLocaleString("en-KE")} note="Plays on schedule" />
-        <MetricTile label="Remaining" value={pacing.remaining.toLocaleString("en-KE")} note="Scheduled, not yet played" />
+        <MetricTile label="Remaining" value={pacing.remaining.toLocaleString("en-KE")} note="Scheduled, not played" />
         <MetricTile label="Rate" value={percentOrDash(pacing.rate)} note="Delivered ÷ scheduled" />
       </div>
       <PacingBars data={bars} />

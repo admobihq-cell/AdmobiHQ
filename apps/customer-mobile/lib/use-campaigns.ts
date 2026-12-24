@@ -63,12 +63,14 @@ export function useCampaigns() {
   })
 }
 
-export function useCampaign(id: number | null) {
+/** `fresh` reloads on opening even when the saved copy looks recent, for a screen that edits it. */
+export function useCampaign(id: number | null, { fresh = false } = {}) {
   const getToken = useTokenGetter()
   return useQuery({
     queryKey: detailKey(id ?? 0),
     queryFn: () => getCampaign(getToken, id!),
     enabled: id != null,
+    refetchOnMount: fresh ? "always" : true,
   })
 }
 

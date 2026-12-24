@@ -227,6 +227,9 @@ export default function MediaScreen() {
 
   const atTop = !folderId && filter === "all" && !q
   const items = query.data?.items ?? []
+  // Deleting or moving the last file on the last page leaves it empty: step back to one that isn't.
+  const lastPage = Math.max(1, query.data?.totalPages ?? page)
+  if (page > lastPage) setPage(lastPage)
 
   function reset(update: () => void) {
     update()

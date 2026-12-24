@@ -32,9 +32,8 @@ export type PickedCreative = {
 export type CampaignApiError = Error & { issues?: unknown; status?: number; body?: unknown }
 
 /**
- * Deliberately not built on lib/api-client.ts: that module throws
- * `Request to /path failed with status 400`, which discards the server's
- * message. Campaign routes answer with a real explanation ("A reason is
+ * Deliberately not built on lib/api-client.ts: that module keeps only the
+ * server's message, not its status or `issues`. Campaign routes answer with a real explanation ("A reason is
  * required", or `issues.missingFields` naming what a submit still needs), and
  * those strings are what the UI shows the advertiser.
  *
@@ -216,9 +215,9 @@ export function creativeFileUrl(campaignId: number, creativeId: number): string 
  * sharing is how a file leaves an app on both platforms, so the share sheet
  * is the destination rather than a silent write the advertiser can't find.
  *
- * The first-bytes check matters: a download helper writes whatever the server
- * sent, so a 401 or the 409 an unapproved campaign returns would otherwise be
- * saved as a "PDF" or "CSV" that is really a JSON error body.
+ * A refusal (a 401, or the 409 an unapproved campaign returns) makes the native
+ * download throw with technical text, hence the catch. The first-bytes check
+ * covers a 200 that isn't the document.
  */
 export async function downloadFile(getToken: GetToken, path: string, filename: string): Promise<string> {
   const csv = filename.endsWith(".csv")
@@ -229,6 +228,8 @@ export async function downloadFile(getToken: GetToken, path: string, filename: s
   const file = await File.downloadFileAsync(`${API_URL}${path}`, target, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
     idempotent: true,
+  }).catch(() => {
+    throw new Error("We couldn't get that document. It may not be ready yet. Check your connection and try again.")
   })
 
   const head = String.fromCharCode(...(await file.bytes()).subarray(0, 4))

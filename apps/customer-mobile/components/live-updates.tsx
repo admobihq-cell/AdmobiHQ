@@ -14,6 +14,7 @@ const LIVE_KEYS = [
   ["customer-notifications"],
   ["customer-analytics"],
   ["customer-campaigns"],
+  ["customer-campaign"],
   ["customer-payment"],
   ["customer-support-case"],
   ["customer-support-cases"],

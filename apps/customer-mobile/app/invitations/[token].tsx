@@ -23,6 +23,7 @@ import type { AdvertiserInvitationPreviewDto } from "@workspace/ops-contracts"
 import { SkeletonInvitation } from "@/components/app/skeleton"
 import { initialsOf } from "@/components/settings/user-avatar"
 import { rememberInvitation } from "@/lib/auth/pending-invitation"
+import { goToTab } from "@/lib/navigation"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
 import { acceptOrgInvitation, declineOrgInvitation, getOrgInvitationPreview } from "@/lib/org-client"
 
@@ -63,7 +64,7 @@ export default function InvitationScreen() {
   const queryClient = useQueryClient()
   const [declined, setDeclined] = useState(false)
 
-  const home = () => router.replace(isSignedIn ? "/(tabs)" : "/sign-in")
+  const home = () => (isSignedIn ? goToTab(router, "/(tabs)") : router.replace("/sign-in"))
   const preview = useQuery({
     queryKey: ["org-invitation-preview", token, isSignedIn],
     queryFn: () => getOrgInvitationPreview(getToken, token),
@@ -75,7 +76,7 @@ export default function InvitationScreen() {
     onSuccess: async () => {
       // Another organization's campaigns, wallet and media: nothing loaded so far still applies.
       await queryClient.invalidateQueries()
-      router.replace("/(tabs)")
+      goToTab(router, "/(tabs)")
     },
   })
   const decline = useMutation({

@@ -98,6 +98,16 @@ describe.skipIf(!databaseUrl)("submit campaign funding", { timeout: 30_000 }, ()
     expect(await res.json()).toMatchObject({ dueKes: 98, owedKes: 97 })
   })
 
+  it("refuses a flight that is already over, and leaves the balance alone", async () => {
+    await topUp(60000)
+    const c = await campaign({ ends_on: new Date(Date.now() - 3 * 86_400_000) })
+    const res = await submit(c.id)
+    expect(res.status).toBe(400)
+    const after = await prisma.campaign.findUniqueOrThrow({ where: { id: c.id } })
+    expect(after.status).toBe("draft")
+    expect(after.funded_at).toBeNull()
+  })
+
   it("resubmits an already-funded campaign without a balance check", async () => {
     const c = await campaign({ status: "changes_requested", funded_at: new Date() })
     const res = await submit(c.id)

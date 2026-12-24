@@ -10,6 +10,7 @@ export function AmountField({
   hint,
   problem,
   decimals = false,
+  locked = false,
 }: {
   value: string
   onChange: (clean: string) => void
@@ -17,6 +18,7 @@ export function AmountField({
   hint: string
   problem?: string | null
   decimals?: boolean
+  locked?: boolean
 }) {
   const ui = useUi()
   return (
@@ -30,13 +32,15 @@ export function AmountField({
           paddingHorizontal: 18,
           borderRadius: radii.button,
           borderWidth: 1.5,
-          borderColor: problem ? ui.bad : ui.ink,
-          backgroundColor: ui.card,
+          borderColor: problem ? ui.bad : locked ? ui.border : ui.ink,
+          backgroundColor: locked ? ui.fill : ui.card,
         }}
       >
         <Text style={{ ...type.section, color: ui.muted }}>KES</Text>
         <TextInput
           value={groupKes(value)}
+          editable={!locked}
+          accessibilityState={{ disabled: locked }}
           onChangeText={(raw) => onChange(cleanKes(raw, decimals))}
           keyboardType={decimals ? "decimal-pad" : "number-pad"}
           placeholder="0"

@@ -11,6 +11,11 @@ export const HOLDING_STATUSES: ReadonlySet<string> = new Set(["submitted", "appr
 
 const roundKes = (value: number) => Math.round(value * 100) / 100
 
+/** The flight's last day (in Nairobi) is behind us. False when it has no end date. */
+export function flightEnded(c: Pick<Campaign, "ends_on">, today: Date = new Date()): boolean {
+  return c.ends_on != null && toDayIso(c.ends_on) < nairobiDay(today)
+}
+
 /** Funded, in a holding status, and the flight hasn't finished (its last day, in Nairobi, still holds). */
 export function holdsFunds(
   c: Pick<Campaign, "funded_at" | "status" | "starts_on" | "ends_on">,
@@ -19,7 +24,7 @@ export function holdsFunds(
   return (
     c.funded_at != null &&
     HOLDING_STATUSES.has(c.status) &&
-    (c.ends_on == null || toDayIso(c.ends_on) >= nairobiDay(today))
+    !flightEnded(c, today)
   )
 }
 

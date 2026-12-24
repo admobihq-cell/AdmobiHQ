@@ -33,6 +33,17 @@ export const queryPersister = createSyncStoragePersister({
   },
 })
 
+/**
+ * Forgets everything loaded so far, and reloads what's on screen. Not `clear()`: that also drops
+ * queries a mounted screen is waiting on, and nothing ever restarts those.
+ */
+export function resetQueryCache() {
+  queryClient.removeQueries({ predicate: (query) => query.getObserversCount() === 0 })
+  queryClient.getMutationCache().clear()
+  void queryPersister.removeClient()
+  return queryClient.resetQueries()
+}
+
 const OWNER_KEY = "owner"
 
 /**
@@ -47,6 +58,5 @@ export function claimQueryCache(userId: string | null) {
   if (owner === next) return
   storage.set(OWNER_KEY, next)
   if (owner === undefined) return
-  queryClient.clear()
-  void queryPersister.removeClient()
+  void resetQueryCache()
 }

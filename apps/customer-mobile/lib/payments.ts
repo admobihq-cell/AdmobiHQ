@@ -2,7 +2,7 @@ import * as WebBrowser from "expo-web-browser"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { Href, Router } from "expo-router"
 import { useEffect, useRef, useState } from "react"
-import { AppState } from "react-native"
+import { AppState, Linking } from "react-native"
 
 import { ANALYTICS_QUERY_KEY } from "@/lib/analytics-client"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
@@ -34,6 +34,17 @@ export async function startTopUp(getToken: GetToken, amountKes: number): Promise
   return (await authedFetch(getToken, "/v1/customer/payments/top-up", jsonInit("POST", { amountKes }))).json()
 }
 
+/** Paystack pages opened since launch, so the waiting screen can reopen one. Kept here and not in the
+ * link, which anyone could write. */
+const checkoutUrls = new Map<string, string>()
+
+export const checkoutUrlFor = (reference: string | undefined) => checkoutUrls.get(reference ?? "")
+
+/** The in-app browser, or the phone's own when that can't open. */
+export async function openPaystack(url: string) {
+  await WebBrowser.openBrowserAsync(url).catch(() => Linking.openURL(url).catch(() => {}))
+}
+
 /**
  * Puts the waiting screen up, then Paystack's hosted checkout over it in the in-app browser.
  * The waiting screen does the checking, so it doesn't matter how the browser gets closed, or
@@ -43,7 +54,10 @@ export async function openCheckout(router: Router, start: CheckoutStart, { repla
   const href = `/wallet/payment/${encodeURIComponent(start.reference)}?amount=${start.amountKes}` as Href
   if (replace) router.replace(href)
   else router.push(href)
-  await WebBrowser.openBrowserAsync(start.authorizationUrl)
+  checkoutUrls.set(start.reference, start.authorizationUrl)
+  // iOS drops a browser opened over a sheet that is still closing, so let it finish.
+  await new Promise((resolve) => setTimeout(resolve, 350))
+  await openPaystack(start.authorizationUrl)
 }
 
 /**

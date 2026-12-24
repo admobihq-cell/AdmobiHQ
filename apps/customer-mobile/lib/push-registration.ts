@@ -16,7 +16,11 @@ function getEasProjectId(): string | undefined {
   return Constants.expoConfig?.extra?.eas?.projectId as string | undefined
 }
 
-export async function requestPushPermissions(): Promise<boolean> {
+/** Asked once per launch. Coming back from the phone's own dialog counts as returning to the app,
+ * so asking on every return would ask again the moment someone says no. */
+let asked = false
+
+async function requestPushPermissions(prompt: boolean): Promise<boolean> {
   if (!isNotificationsSupported()) return false
 
   configureNotificationHandler()
@@ -26,6 +30,8 @@ export async function requestPushPermissions(): Promise<boolean> {
   if (existing === "granted") {
     return true
   }
+  if (!prompt || asked) return false
+  asked = true
 
   const { status } = await Notifications.requestPermissionsAsync()
   return status === "granted"
@@ -57,18 +63,23 @@ export async function getCustomerExpoPushToken(): Promise<string | null> {
   }
 }
 
-export async function registerCustomerPushToken(
-  getToken?: () => Promise<string | null>,
+/** One at a time and in order: a slow signed-out call landing after a sign-in would unlink the phone. */
+let queue: Promise<unknown> = Promise.resolve()
+
+export function registerCustomerPushToken(...args: Parameters<typeof register>): Promise<void> {
+  const run = queue.then(() => register(...args))
+  queue = run.catch(() => {})
+  return run
+}
+
+async function register(
+  getToken: () => Promise<string | null>,
+  /** `signedOut`: nobody is signed in, so the API stops sending this phone the last person's alerts. */
+  { signedOut, prompt }: { signedOut: boolean; prompt: boolean },
 ): Promise<void> {
   if (!isNotificationsSupported()) return
 
-  configureNotificationHandler()
-
-  const granted = await requestPushPermissions()
-  if (!granted) {
-    Sentry.captureMessage("[push] Registration aborted — permission not granted", "warning")
-    return
-  }
+  if (!(await requestPushPermissions(prompt))) return
 
   const expoPushToken = await getCustomerExpoPushToken()
   if (!expoPushToken) {
@@ -77,13 +88,14 @@ export async function registerCustomerPushToken(
 
   const platform = Platform.OS === "ios" || Platform.OS === "android" ? Platform.OS : undefined
   const anonymousDeviceId = await getOrCreateDeviceId()
-  const token = await getToken?.().catch(() => null)
+  const token = await getToken().catch(() => null)
 
   try {
     await postJson(
       "/v1/public/push-tokens",
-      { expoPushToken, platform, anonymousDeviceId },
+      { expoPushToken, platform, anonymousDeviceId, ...(signedOut ? { signedOut } : {}) },
       token ? { Authorization: `Bearer ${token}` } : undefined,
+      { retry: true },
     )
   } catch (error) {
     Sentry.captureException(error, { tags: { flow: "push-token-post" } })

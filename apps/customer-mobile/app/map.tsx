@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useState } from "react"
-import { useColorScheme, View } from "react-native"
+import { View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Chip, EDGE, IconButton, LoadError, Pill, Text, radii, type, useUi } from "@workspace/mobile-ui"
 import { marketsIn, MARKET_KEYS } from "@workspace/geo"
@@ -10,12 +10,13 @@ import { SkeletonMapPanel } from "@/components/app/skeleton"
 import { CustomerMap } from "@/components/maps/customer-map"
 import type { MapLayers } from "@/components/maps/map-data"
 import { campaignPill } from "@/lib/campaign-view"
+import { useResolvedTheme } from "@/lib/theme"
 import { formatCampaignError, useCampaigns } from "@/lib/use-campaigns"
 
 /** Every live campaign's areas, or one campaign's when opened from it (`?campaign=4`). */
 export default function MapScreen() {
   const ui = useUi()
-  const dark = useColorScheme() === "dark"
+  const dark = useResolvedTheme() === "dark"
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const id = Number(useLocalSearchParams<{ campaign?: string }>().campaign) || null

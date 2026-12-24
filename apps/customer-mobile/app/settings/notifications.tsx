@@ -25,9 +25,9 @@ export default function NotificationSettingsScreen() {
   }, [check])
 
   async function turnOn() {
-    // Once refused, the phone won't ask again: only its own settings can change it.
-    if (await requestTestNotificationPermissions()) setOn(true)
-    else await Linking.openSettings()
+    const answer = await requestTestNotificationPermissions()
+    if (answer === "granted") setOn(true)
+    else if (answer === "blocked") await Linking.openSettings()
   }
 
   return (

@@ -8,7 +8,8 @@ import { formatDate } from "@workspace/ops-contracts/billing-format"
 import { PAYMENT_CHANNELS } from "@workspace/ops-contracts/wallet"
 
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
-import { checkoutCampaign, openCheckout, usePayment } from "@/lib/payments"
+import { goToTab } from "@/lib/navigation"
+import { checkoutCampaign, checkoutUrlFor, openCheckout, openPaystack, usePayment } from "@/lib/payments"
 import { formatCampaignError } from "@/lib/use-campaigns"
 
 function Badge({ icon, tone, spinning }: { icon: IconName; tone: Tone; spinning: boolean }) {
@@ -73,13 +74,11 @@ export default function PaymentScreen() {
     onSuccess: (start) => void openCheckout(router, start, { replace: true }),
   })
 
-  const leave = (href: Href) => {
-    if (router.canDismiss()) router.dismissAll()
-    router.navigate(href)
-  }
+  const leave = (href: Href) => goToTab(router, href)
   const status = view?.status ?? "pending"
   const paid = status === "success"
   const stopped = status === "failed" || status === "abandoned"
+  const checkoutUrl = checkoutUrlFor(reference)
   const checking = status === "pending" && !payment.gaveUp && !payment.isError
 
   const copy = paid
@@ -114,7 +113,16 @@ export default function PaymentScreen() {
               }
             />
           ) : (
-            <Button label="Check again" loading={payment.isFetching && !checking} onPress={payment.checkAgain} />
+            <>
+              {/* The same Paystack payment, so opening it twice can't charge twice. */}
+              {checkoutUrl ? <Button label="Open payment page" onPress={() => void openPaystack(checkoutUrl)} /> : null}
+              <Button
+                kind={checkoutUrl ? "secondary" : "primary"}
+                label="Check again"
+                loading={payment.isFetching && !checking}
+                onPress={payment.checkAgain}
+              />
+            </>
           )}
           {paid ? (
             <Button kind="text" label="See the receipt" onPress={() => leave("/billing?tab=invoices")} />

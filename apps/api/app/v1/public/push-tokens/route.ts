@@ -13,7 +13,7 @@ export async function POST(req: Request) {
   const parsed = await parseJsonBody(req, customerPushTokenRegisterSchema)
   if ("error" in parsed) return parsed.error
 
-  const { expoPushToken, platform, anonymousDeviceId } = parsed.data
+  const { expoPushToken, platform, anonymousDeviceId, signedOut } = parsed.data
 
   // Auth is optional here on purpose: a request without a token (or with one
   // that fails to verify, e.g. mid-refresh) must still register the device
@@ -34,7 +34,9 @@ export async function POST(req: Request) {
       update: {
         platform: platform ?? null,
         anonymous_device_id: anonymousDeviceId ?? null,
-        ...(clerkUserId ? { clerk_user_id: clerkUserId } : {}),
+        // Unlink only when the app says it is signed out, so the last person's
+        // alerts stop. A request that just lost its token keeps the link.
+        ...(clerkUserId || signedOut ? { clerk_user_id: clerkUserId } : {}),
       },
     })
 

@@ -39,11 +39,14 @@ second line of a campaign come from `lib/campaign-view.ts`.
 back work without extra code. Three places need more, and follow these rules:
 
 - A screen that keeps steps in its own state (campaign wizard, email sign-in) uses
-  `usePreventRemove`, so a swipe goes back one step. Leaving the wizard's first step saves the draft.
+  `usePreventRemove`, so a swipe goes back one step. Leaving the wizard's first step saves the draft; if that
+  fails, the person can stay or leave without saving.
 - Sheets (`Sheet` in mobile-ui) close with Android's back or by dragging the handle or title down.
   Opening one right after closing another is safe: iOS would drop it, so `Sheet` waits its turn.
   `onClose` may refuse (unsaved changes, still saving): a dragged sheet then slides back.
 - `Screen` shows the refresh spinner only when someone pulled for it.
+- To leave pushed screens for a tab, use `goToTab` (`lib/navigation.ts`). `router.replace` on a tab
+  path stacks a second copy of the tabs.
 - Tapping the tab you're on scrolls it to the top (`useScrollToTop` with `Screen`'s `scrollRef`).
 
 **Keyboard.** Android draws the app edge to edge, so the window doesn't shrink for the keyboard and
@@ -185,8 +188,8 @@ unspent budget to the available balance. Details in [APP.md](APP.md).
 
 API-backed against `/v1/customer/campaigns` (same contracts as customer-web):
 
-- **List / detail / calendar** — real data; pills include derived flight phase (`scheduled` / `live` / `completed`). The list filters by All, Live, In review, Needs you, Scheduled, Drafts and Completed. The detail shows delivery against plan for people with `reports:read`. Moving or planning a flight on the calendar needs `campaigns:write`.
-- **Create / edit** — full-screen four-step wizard at `/campaigns/new` (resume with `id` param): Brief, Artwork, Budget, Review. Drafts save themselves 0.8 s after a change once they have a name; saves run one after another so a draft is never created twice. Artwork comes from the phone (`expo-image-picker`, images and video) or the **Media Library** (`media:read`); formats are PNG/JPG/GIF/MP4 only (from `CREATIVE_SPECS` in `@workspace/ops-contracts`).
+- **List / detail / calendar** — real data; pills include derived flight phase (`scheduled` / `live` / `completed`). The list filters by All, Live, In review, Needs you, Scheduled, Drafts and Completed. The detail shows delivery against plan for people with `reports:read`. Moving or planning a flight on the calendar needs `campaigns:write`, and neither can put a flight in the past.
+- **Create / edit** — full-screen four-step wizard at `/campaigns/new` (resume with `id` param): Brief, Artwork, Budget, Review. Drafts save themselves 0.8 s after a change once they have a name; saves run one after another so a draft is never created twice, and send only the fields changed here, so a teammate's edits survive. Editing always starts from a fresh copy. The budget is locked once the campaign is paid for. Artwork comes from the phone (`expo-image-picker`, images and video) or the **Media Library** (`media:read`); formats are PNG/JPG/GIF/MP4 only (from `CREATIVE_SPECS` in `@workspace/ops-contracts`).
 - **From our team** — shows ops `review_reason` verbatim when status is `changes_requested` or `rejected`.
 - **Multi-select brief** — Markets and Objectives are toggle chips (several can be on), stored as `", "`-joined lists with the first as primary; same contract as web, see `docs/customer/APP.md`.
 - **Wizard header + creative sections** — the step header (a labelled bar per step and "Step N of 4 · name") is rendered *above* the `ScrollView`, so it stays pinned while a long step scrolls. The creative step mirrors web: one section per panel (taxi top 3:1, bike box 1:1) with its own add button, checked against that panel's spec (`checkCreativeDimensions`), grouped by `creativesForPanel`; unfitting files get a "Doesn't fit this campaign" section. *Skip for now* is allowed without art; *Submit for review* is disabled until `missingPanels` is empty. Thumbnails use `resizeMode="contain"` so a 3:1 banner isn't cropped.
@@ -246,7 +249,7 @@ in-app toasts: the phone's own push banner is the alert. The hook, `useLiveEvent
 ## Notifications + push
 
 - **Merged inbox** (`useCustomerInbox`) — announcements + `/v1/customer/notifications`, newest-first; row tap marks read and follows `href` (e.g. `/campaigns/:id`). If either feed fails, the screen says so instead of "all caught up".
-- **Push deep links** — `usePushRegistration` reads `data.href` from cold start, background, and foreground taps; sign-in re-registers so `clerk_user_id` is linked immediately (`userId` in effect deps).
+- **Push deep links** — `usePushRegistration` reads `data.href` from cold start, background, and foreground taps; sign-in re-registers so `clerk_user_id` is linked immediately (`userId` in effect deps), and signing out sends `signedOut: true`, which stops the last account's alerts. Permission is asked for once per launch.
 
 ---
 

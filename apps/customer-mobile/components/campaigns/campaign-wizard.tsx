@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 import { usePreventRemove } from "@react-navigation/native"
 import { useMutation } from "@tanstack/react-query"
 import { useNavigation, useRouter } from "expo-router"
-import { Pressable, View } from "react-native"
+import { Alert, Pressable, View } from "react-native"
 import {
   Button,
   Card,
@@ -44,7 +44,7 @@ import { CreativePicker } from "@/components/campaigns/creative-picker"
 import { FlightPickerSheet } from "@/components/campaigns/flight-picker-sheet"
 import { AmountField } from "@/components/wallet/amount-field"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
-import { daysBetween, parseDayIso } from "@/lib/campaign-calendar"
+import { daysBetween, parseDayIso, toDayIso } from "@/lib/campaign-calendar"
 import { FORMAT_NAMES } from "@/lib/campaign-view"
 import { checkoutCampaign, dueKesOf, openCheckout, owedKesOf } from "@/lib/payments"
 import { useFinanceSummary } from "@/lib/use-analytics"
@@ -134,6 +134,9 @@ export function CampaignWizard({
 
   const market = joinCampaignList(markets)
   const budgetKes = kesValue(budget)
+  const ended = !!endsOn && endsOn < toDayIso(new Date())
+  // Paying for a campaign fixes its budget; the server refuses any other figure.
+  const budgetLocked = !!campaign?.funded_at
 
   // Uploads and removals refresh the detail query; the artwork shown here follows it.
   const live = useCampaign(campaign?.id ?? null)
@@ -143,35 +146,40 @@ export function CampaignWizard({
 
   // ---- Saving ---------------------------------------------------------------------------------
 
-  /** Only what's been filled in, so an early save doesn't wipe a later field. */
+  /** The whole form. Empty is null (or "" for the notes), which clears the field on the server. */
   function payload(): Record<string, unknown> {
+    const dated = startsOn && endsOn
     return {
       name: name.trim() || "Untitled campaign",
       format,
-      ...(market ? { market } : {}),
-      ...(objectives.length ? { objective: joinCampaignList(objectives) } : {}),
-      ...(corridors.trim() ? { corridors: corridors.trim() } : {}),
-      ...(budgetKes > 0 ? { budget_kes: budgetKes } : {}),
-      ...(startsOn && endsOn ? { starts_on: startsOn, ends_on: endsOn } : {}),
+      market: market || null,
+      objective: joinCampaignList(objectives) || null,
+      corridors: corridors.trim(),
+      budget_kes: budgetKes > 0 ? budgetKes : null,
+      starts_on: dated ? startsOn : null,
+      ends_on: dated ? endsOn : null,
     }
   }
 
   const idRef = useRef(initialCampaign?.id ?? null)
-  const savedRef = useRef(initialCampaign || initialStartsOn ? JSON.stringify(payload()) : "")
+  const savedRef = useRef<Record<string, unknown>>(initialCampaign ? payload() : {})
   const queue = useRef<Promise<unknown>>(Promise.resolve())
 
   /** Saves run one after another: two at once would create the draft twice, or land out of order. */
   function save(): Promise<boolean> {
     const run = async () => {
-      const data = payload()
-      const key = JSON.stringify(data)
-      if (idRef.current && key === savedRef.current) return true
+      const form = payload()
+      // Only what changed here, so a teammate's edits to the other fields survive.
+      const data = Object.fromEntries(
+        Object.entries(form).filter(([key, value]) => (idRef.current ? value !== savedRef.current[key] : value)),
+      )
+      if (idRef.current && Object.keys(data).length === 0) return true
       try {
         const saved = idRef.current
           ? await update.mutateAsync({ id: idRef.current, data: data as never })
           : await create.mutateAsync(data as never)
         idRef.current = saved.id
-        savedRef.current = key
+        savedRef.current = form
         setCampaign(saved)
         return true
       } catch {
@@ -191,7 +199,7 @@ export function CampaignWizard({
   const draft = JSON.stringify([name, market, format, objectives, corridors, budget, startsOn, endsOn])
   const [firstDraft] = useState(draft)
   useEffect(() => {
-    if (draft === firstDraft || (!name.trim() && !idRef.current)) return
+    if (!name.trim() && !idRef.current) return
     const timer = setTimeout(() => void saveRef.current(), AUTOSAVE_MS)
     return () => clearTimeout(timer)
   }, [draft, name])
@@ -221,11 +229,15 @@ export function CampaignWizard({
       if (await save()) leave()
     })
 
-  /** Closing never throws work away: a named draft is saved on the way out, or says why it couldn't. */
+  /** Closing never throws work away silently: a named draft is saved on the way out, or the person decides. */
   const close = () =>
     pressing(async () => {
-      if (draft === firstDraft || (!name.trim() && !campaign)) return leave()
-      if (await save()) leave()
+      if (!name.trim() && !campaign) return leave()
+      if (await save()) return leave()
+      Alert.alert("We couldn't save your changes", "You can stay and try again, or leave without them.", [
+        { text: "Keep editing", style: "cancel" },
+        { text: "Leave without saving", style: "destructive", onPress: leave },
+      ])
     })
 
   const goBack = () => {
@@ -247,6 +259,7 @@ export function CampaignWizard({
       if (step === 0 && !name.trim()) return setProblem("Give this campaign a name.")
       if (step === 0 && markets.length === 0) return setProblem("Pick at least one market.")
       if (step === 2 && (!startsOn || !endsOn)) return setProblem("Pick your dates.")
+      if (step === 2 && ended) return setProblem("Those dates have passed. Pick new ones.")
       if (step === 2 && !(budgetKes > 0)) return setProblem("Enter a budget.")
       setProblem(null)
       if (await save()) setStep(step + 1)
@@ -264,12 +277,12 @@ export function CampaignWizard({
   const send = () =>
     pressing(async () => {
       if (!campaign || !(await save())) return
-      if (due !== null && due > 0) return setPaying(true)
+      // Always ask the server: what we know about the wallet may be out of date either way.
       try {
         await submit.mutateAsync(campaign.id)
         router.replace(`/campaigns/${campaign.id}`)
       } catch (error) {
-        // The wallet didn't cover it after all: show what's due and offer to pay.
+        // The wallet doesn't cover it: show what's due and offer to pay.
         const dueNow = dueKesOf(error)
         if (dueNow === null || dueNow <= 0) return
         setServerDue({ due: dueNow, owed: owedKesOf(error) })
@@ -288,7 +301,7 @@ export function CampaignWizard({
   const saveError = create.error ?? update.error
   const submitError = submit.error && dueKesOf(submit.error) === null ? submit.error : null
   const days = startsOn && endsOn ? daysBetween(startsOn, endsOn) + 1 : 0
-  const ready = missing.length === 0 && budgetKes > 0 && days > 0 && !!market && !!name.trim()
+  const ready = missing.length === 0 && budgetKes > 0 && days > 0 && !ended && !!market && !!name.trim()
 
   const draftButton = (
     <Button kind="secondary" label="Save draft" disabled={busy} onPress={() => void saveAndClose()} />
@@ -520,22 +533,27 @@ export function CampaignWizard({
                   setBudget(v)
                   setServerDue(null)
                 }}
-                hint="What you want to spend on the whole flight."
+                locked={budgetLocked}
+                hint={budgetLocked ? "You've already paid for this campaign, so its budget can't change." : "What you want to spend on the whole flight."}
               />
             </Field>
-            <Text style={{ ...type.card, marginTop: 6 }} accessibilityRole="header">
-              Not sure what to budget?
-            </Text>
-            <CampaignBudgetEstimator
-              format={format}
-              market={market || null}
-              startsOn={startsOn}
-              endsOn={endsOn}
-              onApply={(total) => {
-                setBudget(String(Math.round(total)))
-                setServerDue(null)
-              }}
-            />
+            {budgetLocked ? null : (
+              <>
+                <Text style={{ ...type.card, marginTop: 6 }} accessibilityRole="header">
+                  Not sure what to budget?
+                </Text>
+                <CampaignBudgetEstimator
+                  format={format}
+                  market={market || null}
+                  startsOn={startsOn}
+                  endsOn={endsOn}
+                  onApply={(total) => {
+                    setBudget(String(Math.round(total)))
+                    setServerDue(null)
+                  }}
+                />
+              </>
+            )}
           </>
         ) : null}
 
@@ -556,8 +574,14 @@ export function CampaignWizard({
                 <InfoRow label="Goals" value={describeCampaignObjectives(joinCampaignList(objectives))} onPress={() => setStep(0)} />
                 <InfoRow
                   label="Flight"
-                  value={days > 0 ? `${flightRange(startsOn, endsOn)} · ${days} day${days === 1 ? "" : "s"}` : "Not set"}
-                  tone={days > 0 ? undefined : "bad"}
+                  value={
+                    ended
+                      ? "Dates have passed"
+                      : days > 0
+                        ? `${flightRange(startsOn, endsOn)} · ${days} day${days === 1 ? "" : "s"}`
+                        : "Not set"
+                  }
+                  tone={days > 0 && !ended ? undefined : "bad"}
                   onPress={() => setStep(2)}
                 />
                 <InfoRow

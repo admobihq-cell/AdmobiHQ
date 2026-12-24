@@ -108,7 +108,7 @@ export default function InvoicesScreen() {
             tone="review"
             title="Add your billing details"
             detail="Invoices carry your billing email and KRA PIN."
-            onPress={() => router.push("/settings/team")}
+            onPress={() => router.push("/settings/billing-details")}
           />
         ) : null}
         {error ? <LoadError message={formatCampaignError(error)} onRetry={retry} /> : null}

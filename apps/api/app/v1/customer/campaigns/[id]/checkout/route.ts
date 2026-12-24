@@ -7,7 +7,7 @@ import {
   missingCampaignCreatives,
   missingCampaignFields,
 } from "@/lib/campaigns/campaign-store"
-import { availableKes, dueNowKes } from "@/lib/payments/funding"
+import { availableKes, dueNowKes, flightEnded } from "@/lib/payments/funding"
 import { payerEmail, startCheckout } from "@/lib/payments/start-checkout"
 import { prisma } from "@/lib/prisma"
 import { checkoutErrorResponse } from "@/lib/payments/checkout-errors"
@@ -36,6 +36,9 @@ export async function POST(_req: Request, { params }: Params) {
   )
   if (missingFields.length > 0 || missingCreatives.length > 0) {
     return jsonError("Campaign is incomplete", 400, { missingFields, missingCreatives })
+  }
+  if (flightEnded(campaign)) {
+    return jsonError("This campaign's dates have already passed. Pick new dates to submit it.", 400)
   }
 
   // Display-grade read; settlePayment re-checks under the org lock.

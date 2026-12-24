@@ -1,14 +1,13 @@
 import * as Sentry from "@sentry/react-native"
 import { Component, type ReactNode } from "react"
-import { Pressable, StyleSheet, useColorScheme, View } from "react-native"
+import { Pressable, StyleSheet, View } from "react-native"
 import { Text } from "@workspace/mobile-ui"
 
-import { darkColors, lightColors } from "@/lib/theme/palettes"
+import { useThemeColors } from "@/lib/theme"
 import { radius, spacing, typography } from "@/lib/theme/tokens"
 
 function ErrorFallback({ error, onReset }: { error: Error; onReset: () => void }) {
-  const scheme = useColorScheme()
-  const colors = scheme === "dark" ? darkColors : lightColors
+  const colors = useThemeColors()
 
   return (
     <View style={[styles.container, { backgroundColor: colors.bg }]}>

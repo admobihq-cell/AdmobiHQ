@@ -22,20 +22,21 @@ import { CAMPAIGN_NOTIFICATIONS_KEY } from "@/lib/use-customer-inbox"
  */
 export function usePushRegistration() {
   const pushSupported = isNotificationsSupported()
-  const { getToken, userId } = useAuth()
+  const { getToken, userId, isLoaded } = useAuth()
   const router = useRouter()
   const queryClient = useQueryClient()
 
   useEffect(() => {
-    if (!pushSupported) return
+    if (!pushSupported || !isLoaded) return
+    const signedOut = !userId
 
-    void registerCustomerPushToken(getToken).catch((error) => {
+    void registerCustomerPushToken(getToken, { signedOut, prompt: true }).catch((error) => {
       console.warn("[push] register failed:", error)
     })
 
     const onAppState = (state: AppStateStatus) => {
       if (state !== "active") return
-      void registerCustomerPushToken(getToken).catch(() => {})
+      void registerCustomerPushToken(getToken, { signedOut, prompt: false }).catch(() => {})
     }
 
     const sub = AppState.addEventListener("change", onAppState)
@@ -43,11 +44,13 @@ export function usePushRegistration() {
     // userId is in here on purpose: Clerk's getToken keeps a stable identity
     // across sign-in, so without it a token registered before sign-in would
     // keep its null clerk_user_id until the app next went to the background —
-    // and notifyUserPush only finds tokens by clerk_user_id.
-  }, [pushSupported, getToken, userId])
+    // and notifyUserPush only finds tokens by clerk_user_id. Signing out runs it
+    // too, which is what unlinks this phone from the account.
+  }, [pushSupported, getToken, userId, isLoaded])
 
   useEffect(() => {
-    if (!pushSupported) return
+    // Until Clerk has loaded, AuthGate shows the splash and there is no navigator to push onto.
+    if (!pushSupported || !isLoaded) return
 
     void getColdStartPushDeepLink().then((link) => {
       if (link) router.push(link.href as never)
@@ -56,7 +59,7 @@ export function usePushRegistration() {
     return addPushResponseListener((link) => {
       router.push(link.href as never)
     })
-  }, [pushSupported, router])
+  }, [pushSupported, isLoaded, router])
 
   useEffect(() => {
     if (!pushSupported) return
@@ -66,6 +69,7 @@ export function usePushRegistration() {
       void queryClient.invalidateQueries({ queryKey: ["live-announcements"] })
       // Most pushes are about a campaign decision or a payment, so refresh what they changed.
       void queryClient.invalidateQueries({ queryKey: CAMPAIGNS_QUERY_KEY })
+      void queryClient.invalidateQueries({ queryKey: ["customer-campaign"] })
       void queryClient.invalidateQueries({ queryKey: ANALYTICS_QUERY_KEY })
     })
   }, [pushSupported, queryClient])

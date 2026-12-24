@@ -7,40 +7,49 @@ const API_URL = EXPO_PUBLIC_API_URL ?? "http://localhost:3003"
 // "Network request failed" (no response, nothing to retry on) in that window.
 // One short-delay retry rides out that gap without masking real HTTP errors,
 // which reject with a normal response and skip this path entirely.
-async function fetchWithRetry(url: string, init: RequestInit): Promise<Response> {
+//
+// Only for requests that are safe to repeat: the first attempt may have reached
+// the server and lost its answer, so repeating a support message posts it twice.
+async function send(path: string, init: RequestInit, retry: boolean): Promise<Response> {
+  const attempt = () => fetch(`${API_URL}${path}`, init)
+  let res: Response
   try {
-    return await fetch(url, init)
+    res = await attempt().catch(async (error) => {
+      if (!retry) throw error
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+      return attempt()
+    })
   } catch {
-    await new Promise((resolve) => setTimeout(resolve, 1000))
-    return fetch(url, init)
+    throw new Error("We couldn't reach Admobi. Check your connection and try again.")
   }
+  if (!res.ok) {
+    // Screens show this message, so prefer the server's own explanation.
+    const body = (await res.json().catch(() => null)) as { error?: unknown } | null
+    throw new Error(typeof body?.error === "string" ? body.error : "Something went wrong. Please try again.")
+  }
+  return res
 }
 
 export async function postJson<T>(
   path: string,
   body: unknown,
   headers?: Record<string, string>,
+  { retry = false } = {},
 ): Promise<T> {
-  const res = await fetchWithRetry(`${API_URL}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...headers },
-    body: JSON.stringify(body),
-  })
-
-  if (!res.ok) {
-    throw new Error(`Request to ${path} failed with status ${res.status}`)
-  }
-
+  const res = await send(
+    path,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    },
+    retry,
+  )
   return (await res.json()) as T
 }
 
 export async function getJson<T>(path: string, headers?: Record<string, string>): Promise<T> {
-  const res = await fetchWithRetry(`${API_URL}${path}`, { headers })
-
-  if (!res.ok) {
-    throw new Error(`Request to ${path} failed with status ${res.status}`)
-  }
-
+  const res = await send(path, { headers }, true)
   return (await res.json()) as T
 }
 
@@ -49,15 +58,15 @@ export async function patchJson<T>(
   body: unknown,
   headers?: Record<string, string>,
 ): Promise<T> {
-  const res = await fetchWithRetry(`${API_URL}${path}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json", ...headers },
-    body: JSON.stringify(body),
-  })
-
-  if (!res.ok) {
-    throw new Error(`Request to ${path} failed with status ${res.status}`)
-  }
-
+  // Every PATCH here marks something read, so sending it twice changes nothing.
+  const res = await send(
+    path,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    },
+    true,
+  )
   return (await res.json()) as T
 }

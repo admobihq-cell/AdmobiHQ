@@ -148,7 +148,7 @@ export function PacingPanel({
       takeaway={
         pacing.rate === null
           ? undefined
-          : `${pct(pacing.rate)} of scheduled plays have run${pacing.remaining > 0 ? `; ${count(pacing.remaining)} are still to play` : ""}.`
+          : `${pct(pacing.rate)} of scheduled plays have run${pacing.remaining > 0 ? `; ${count(pacing.remaining)} haven't run` : ""}.`
       }
     >
       <StackedBars

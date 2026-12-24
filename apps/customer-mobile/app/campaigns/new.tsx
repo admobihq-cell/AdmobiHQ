@@ -1,4 +1,6 @@
+import { useState } from "react"
 import { useLocalSearchParams, useRouter } from "expo-router"
+import type { CampaignDto } from "@workspace/ops-contracts"
 import { Card, EmptyState, LoadError, Screen, SkeletonFields, StackHeader } from "@workspace/mobile-ui"
 
 import { CampaignWizard } from "@/components/campaigns/campaign-wizard"
@@ -19,13 +21,18 @@ export default function NewCampaignScreen() {
   const params = useLocalSearchParams<{ id?: string; startsOn?: string; endsOn?: string }>()
   const parsedId = Number.parseInt(params.id ?? "", 10)
   const campaignId = Number.isFinite(parsedId) && parsedId > 0 ? parsedId : null
-  const query = useCampaign(campaignId)
+  const query = useCampaign(campaignId, { fresh: true })
   const campaign = query.data ?? null
+  // The form starts from the server's copy, never the one saved on the phone, or it would put back
+  // what a teammate has since changed. Once open it keeps going, whatever a later refetch says.
+  const loaded = query.isFetchedAfterMount && !query.isError
+  const [editing, setEditing] = useState<CampaignDto | null>(null)
+  if (!editing && loaded && campaign && EDITABLE_STATUSES.has(campaign.status)) setEditing(campaign)
 
-  if (campaignId === null || (campaign && EDITABLE_STATUSES.has(campaign.status))) {
+  if (campaignId === null || editing) {
     return (
       <CampaignWizard
-        initialCampaign={campaign}
+        initialCampaign={editing}
         initialStartsOn={typeof params.startsOn === "string" ? params.startsOn : null}
         initialEndsOn={typeof params.endsOn === "string" ? params.endsOn : null}
       />
@@ -35,9 +42,9 @@ export default function NewCampaignScreen() {
   const back = () => (router.canGoBack() ? router.back() : router.replace("/campaigns"))
   return (
     <Screen header={<StackHeader title="Edit campaign" close onBack={back} />}>
-      {query.isPending ? (
+      {query.isPending || !query.isFetchedAfterMount ? (
         <SkeletonFields count={4} />
-      ) : campaign ? (
+      ) : loaded && campaign ? (
         <Card>
           <EmptyState
             icon="lock"

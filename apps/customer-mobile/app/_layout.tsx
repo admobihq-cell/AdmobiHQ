@@ -7,8 +7,9 @@ import * as SplashScreen from "expo-splash-screen"
 import { StatusBar } from "expo-status-bar"
 import * as WebBrowser from "expo-web-browser"
 import { useEffect, useState } from "react"
-import { InteractionManager, StyleSheet, useColorScheme, View } from "react-native"
+import { InteractionManager, StyleSheet, View } from "react-native"
 import { StackHeader, Text } from "@workspace/mobile-ui"
+import { GestureHandlerRootView } from "react-native-gesture-handler"
 import { KeyboardProvider } from "react-native-keyboard-controller"
 import { SafeAreaProvider } from "react-native-safe-area-context"
 import { enableFreeze } from "react-native-screens"
@@ -23,8 +24,7 @@ import { CLERK_PUBLISHABLE_KEY } from "@/lib/env"
 import { useOnboarding } from "@/lib/onboarding"
 import { QUERY_CACHE_BUSTER, queryClient, queryPersister } from "@/lib/query-client"
 import { initSentry } from "@/lib/sentry"
-import { ThemeProvider, useNavigationTheme } from "@/lib/theme"
-import { darkColors, lightColors } from "@/lib/theme/palettes"
+import { ThemeProvider, useNavigationTheme, useThemeColors } from "@/lib/theme"
 import { usePushRegistration } from "@/lib/use-push-registration"
 
 /** A notification that cold-starts the app still gets Home behind it, so swiping back works. */
@@ -39,8 +39,7 @@ enableFreeze(true)
 WebBrowser.maybeCompleteAuthSession()
 
 function MissingConfigScreen({ message }: { message: string }) {
-  const scheme = useColorScheme()
-  const colors = scheme === "dark" ? darkColors : lightColors
+  const colors = useThemeColors()
 
   useEffect(() => {
     void SplashScreen.hideAsync()
@@ -188,29 +187,32 @@ function RootLayout() {
 
   // ThemeProvider must wrap every screen — including during splash — so hooks
   // like useThemeColors never run outside context (Expo Router / Fast Refresh).
+  // The calendar's drags and taps only work under a GestureHandlerRootView.
   return (
-    <SafeAreaProvider>
-      <KeyboardProvider>
-        <ThemeProvider>
-          <AppErrorBoundary>
-            <PersistQueryClientProvider
-              client={queryClient}
-              persistOptions={{
-                persister: queryPersister,
-                maxAge: 24 * 60 * 60 * 1000,
-                buster: QUERY_CACHE_BUSTER,
-              }}
-            >
-              <RootNavigator
-                ready={ready}
-                onboardingCompleted={onboardingCompleted}
-                onCompleteOnboarding={completeOnboarding}
-              />
-            </PersistQueryClientProvider>
-          </AppErrorBoundary>
-        </ThemeProvider>
-      </KeyboardProvider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <KeyboardProvider>
+          <ThemeProvider>
+            <AppErrorBoundary>
+              <PersistQueryClientProvider
+                client={queryClient}
+                persistOptions={{
+                  persister: queryPersister,
+                  maxAge: 24 * 60 * 60 * 1000,
+                  buster: QUERY_CACHE_BUSTER,
+                }}
+              >
+                <RootNavigator
+                  ready={ready}
+                  onboardingCompleted={onboardingCompleted}
+                  onCompleteOnboarding={completeOnboarding}
+                />
+              </PersistQueryClientProvider>
+            </AppErrorBoundary>
+          </ThemeProvider>
+        </KeyboardProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   )
 }
 

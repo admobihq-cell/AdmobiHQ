@@ -9,7 +9,7 @@ import {
   missingCampaignFields,
 } from "@/lib/campaigns/campaign-store"
 import { announceCampaignSubmitted, markCampaignSubmitted } from "@/lib/campaigns/submit-campaign"
-import { availableKes, dueNowKes } from "@/lib/payments/funding"
+import { availableKes, dueNowKes, flightEnded } from "@/lib/payments/funding"
 import { fundFromBalance } from "@/lib/payments/settle-payment"
 import { prisma } from "@/lib/prisma"
 
@@ -35,6 +35,9 @@ export async function POST(_req: Request, { params }: Params) {
   )
   if (missingFields.length > 0 || missingCreatives.length > 0) {
     return jsonError("Campaign is incomplete", 400, { missingFields, missingCreatives })
+  }
+  if (flightEnded(campaign)) {
+    return jsonError("This campaign's dates have already passed. Pick new dates to submit it.", 400)
   }
 
   // Pay at submission (spec §5.1): an unfunded campaign is funded from the

@@ -266,7 +266,8 @@ export function CampaignWizard({
   const saving = create.isPending || update.isPending
 
   /** Partial body the API accepts for create/PATCH — only include fields the
-   * advertiser has actually filled so an early draft doesn't wipe later ones. */
+   * advertiser has actually filled, plus any they emptied since the last save
+   * (null clears it; a create has nothing to clear). */
   function buildPayload(): Record<string, unknown> {
     const payload: Record<string, unknown> = {
       name: name.trim() || "Untitled campaign",
@@ -280,6 +281,14 @@ export function CampaignWizard({
     if (budgetKes > 0) payload.budget_kes = budgetKes
     if (startsOn) payload.starts_on = startsOn
     if (endsOn) payload.ends_on = endsOn
+    if (campaign) {
+      if (!market && campaign.market) payload.market = null
+      if (!objectives.length && campaign.objective) payload.objective = null
+      if (!corridors.trim() && campaign.corridors) payload.corridors = ""
+      if (!(budgetKes > 0) && campaign.budget_kes) payload.budget_kes = null
+      if (!startsOn && campaign.starts_on) payload.starts_on = null
+      if (!endsOn && campaign.ends_on) payload.ends_on = null
+    }
     return payload
   }
 
@@ -366,8 +375,12 @@ export function CampaignWizard({
       name: name.trim(),
       market,
       format,
-      ...(objectives.length ? { objective: joinCampaignList(objectives) } : {}),
-      ...(corridors.trim() ? { corridors: corridors.trim() } : {}),
+      ...(objectives.length
+        ? { objective: joinCampaignList(objectives) }
+        : campaign?.objective
+          ? { objective: null }
+          : {}),
+      ...(corridors.trim() || campaign?.corridors ? { corridors: corridors.trim() } : {}),
     })
     if (saved) setStepIndex(1)
   }

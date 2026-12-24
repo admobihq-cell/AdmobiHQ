@@ -43,15 +43,22 @@ export function readPushDeepLink(data: Record<string, unknown> | undefined): Pus
   return { href: data.href }
 }
 
+/** A tap that launches the app can be reported both as the last response and to the listener. */
+let handledId: string | null = null
+
+function linkOnce(response: Notifications.NotificationResponse): PushDeepLink | null {
+  const { identifier, content } = response.notification.request
+  if (identifier === handledId) return null
+  handledId = identifier
+  return readPushDeepLink(content.data as Record<string, unknown>)
+}
+
 /** The notification that launched the app from a cold start, if any. */
 export async function getColdStartPushDeepLink(): Promise<PushDeepLink | null> {
   if (!isNotificationsSupported()) return null
 
   const response = await Notifications.getLastNotificationResponseAsync()
-  if (!response) return null
-  return readPushDeepLink(
-    response.notification.request.content.data as Record<string, unknown>,
-  )
+  return response ? linkOnce(response) : null
 }
 
 /** Taps while the app is running — foreground or background. */
@@ -59,9 +66,7 @@ export function addPushResponseListener(onNavigate: (link: PushDeepLink) => void
   if (!isNotificationsSupported()) return () => {}
 
   const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-    const link = readPushDeepLink(
-      response.notification.request.content.data as Record<string, unknown>,
-    )
+    const link = linkOnce(response)
     if (link) onNavigate(link)
   })
 
