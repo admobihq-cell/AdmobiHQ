@@ -120,3 +120,18 @@ Emulator: `emulator -avd Pixel_9 -no-snapshot-load -no-snapshot-save -no-boot-an
 ## Cleanup
 
 `C:\Users\victo\AppData\Local\Temp\g` and `…\Temp\cx` are build folders this work created. They can go once no local Android build is needed.
+
+## Addendum, 2026-12-24 (evening)
+
+Everything under "Left to do in ops" and "Left to build in the driver app" is built and committed on the same local branch. Nothing was pushed or deployed.
+
+- **Driver payout details:** `PATCH /v1/driver/payout-details`, the form on the phone and on driver-web. Ops sees "Payout details changed 12 Dec" beside unsent payouts for 30 days. Also fixed: a retyped bank name used to keep the previous bank's code.
+- **Identity check:** the phone sheet asks for the second factor when someone has one, otherwise the emailed code.
+- **Ops:** new sign-in, `/legal/[doc]`, a sign-out for people who aren't staff, and Integrations, Alert previews, the dashboards' frame and Not found on the new look. The gate's rule is `lib/auth-route.ts`, with a test.
+- **Advertiser:** custom dates in Reports, a campaign's report, Wallet and Transactions; the area map in Audience.
+- **Tour replay** in the advertiser and driver apps.
+- **Admin roles** are locked on the web console too, so that was never a gap.
+
+Looked at in the browser preview: the screens above, plus driver onboarding, a legal document, support list, Reports footer and the payout `error`, `reversed` and `bank` states. Signed-out routing in ops was checked without the preview bypass.
+
+Still not looked at: the driver support thread, sign-in code step and delete-account sheet; the identity sheet's code and second-factor steps against real Clerk; the ops web billing, announcements and payouts pages; driver-web's payout form. Nothing here has run on a phone. "Before release" above still applies.

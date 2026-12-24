@@ -182,3 +182,7 @@
 ### Task 13: Docs
 
 - [ ] Update `docs/ops/MOBILE-OPS.md` (one section per new screen), `docs/ops/OPS-ADMIN.md` (mention the API endpoints now behind Finances / dashboards / queue and that the SQL lives in `@workspace/ops-queries`), `docs/shared/ARCHITECTURE.md` (the package). Commit `docs: ops-mobile parity`.
+
+## Addendum, 2026-12-24
+
+The ops app was rebuilt on the approved redesign (`feat/mobile-redesign`), which replaced many of the screens described here. Current behaviour is in `docs/ops/MOBILE-OPS.md`; what is left before release is in `2026-12-24-mobile-redesign-handoff.md`. Left out: the simulated demo vehicles on the phone map, and loading the starter list of integrations (web only).

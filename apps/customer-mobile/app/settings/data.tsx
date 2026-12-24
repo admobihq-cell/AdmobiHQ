@@ -79,7 +79,7 @@ export default function YourDataScreen() {
         }
       >
         <Text style={{ ...type.body, color: ui.muted }}>
-          Get a copy of the personal data we hold about you. We&apos;ll email you a code first, to check it&apos;s you.{" "}
+          Get a copy of the personal data we hold about you. We&apos;ll check it&apos;s you first.{" "}
           <Text accessibilityRole="link" style={{ ...type.body, fontWeight: "600" }} onPress={() => router.push("/legal/privacy")}>
             Read the privacy policy
           </Text>
