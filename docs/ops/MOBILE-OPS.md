@@ -156,6 +156,17 @@ The bell at the top of every tab opens `/(ops)/notifications`, **Needs you**: th
 
 Built from what the person may open: the Needs you card first, then the period's figures for their areas. `scopeSubmissions` in `@workspace/ops-contracts` (`overview-scope.ts`, shared with ops web) decides which form figures a permission allows, and no request is sent for a figure the person can't see.
 
+## Network map
+
+`app/(ops)/map.tsx` (More → Network map, needs the `drivers` permission) is the website's [network map](./OPS-ADMIN.md#network-map-demo-fleet) on a phone, with the same **simulated** fleet from `@workspace/geo/demo-fleet`; the foot of every list says it's demo data.
+
+- The map is on top and the list under it: vehicle counts, then **Vehicles** (needs attention, active vehicles by road, on screen now) or **Campaigns** (plays today, booked areas, vehicles showing it now).
+- Tapping a vehicle opens a short card; **Open details** adds location, play log, booked ads, screen health and driver, and follows it until you drag the map. Android's back button closes one step at a time.
+- `/map?vehicle=KDH-482T` and `/map?campaign=savanna-air` open the same view as on the website, and **Copy link** copies the website's address.
+- The buttons on the map hide the list for a bigger map, and show where you are (asks for location the first time).
+- **Different from the website:** ads are one still frame (`assets/demo-fleet/*.jpg`, from the same clips), because the app has no video player and adding one needs a new native build.
+- `components/maps/fleet-map-model.ts` holds what is drawn and how the camera moves, for both the native map (`ops-map-native.tsx`) and the web page used in Expo Go and the browser (`ops-map-html.ts`). Add a layer there once and both get it.
+
 ## Live updates
 
 While the app is open, `components/live-updates.tsx` listens to `GET /v1/ops/live`, the same stream as the web console, and refreshes the lists an event touches (`opsKeysForEvent` in `@workspace/ops-contracts`). It shows no message of its own; the push banner is the alert. The stream closes when the app leaves the screen, and coming back refreshes everything it covers.

@@ -1,6 +1,6 @@
-// Run: npx tsx --test apps/ops/components/maps/demo-fleet/fleet.test.ts
 import assert from "node:assert/strict"
-import { test } from "node:test"
+
+import { expect, test } from "vitest"
 
 import {
   SLOT_SECONDS,
@@ -48,4 +48,13 @@ test("one slot later, every vehicle has exactly one more play tallied", () => {
     Object.values(tallyToday(t)).reduce((n, c) => n + c.plays, 0)
   assert.equal(T % SLOT_SECONDS, 0)
   assert.equal(total(T + SLOT_SECONDS) - total(T), VEHICLES.length)
+})
+
+test("the running tally is the same as counting the day from scratch", () => {
+  tallyToday(T - 86_400) // another day, so the next call starts over
+  const fresh = tallyToday(T + 3600)
+  tallyToday(T - 86_400)
+  for (let t = T; t < T + 3600; t += 60) tallyToday(t)
+  expect(tallyToday(T + 3600)).toEqual(fresh)
+  expect(tallyToday(T)).not.toEqual(fresh)
 })

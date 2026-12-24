@@ -14,3 +14,6 @@ export function cmsAdminLabel(): string {
     return "admobihq.com/admin"
   }
 }
+
+/** The ops website, for links that open the same view there. */
+export const OPS_SITE_URL = "https://ops.admobihq.com"

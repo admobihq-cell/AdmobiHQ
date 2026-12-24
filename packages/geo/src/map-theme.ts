@@ -13,7 +13,7 @@ export type BasemapPreset = {
   dark: string
   pitch: number
   buildings: boolean
-  /** Glyph fonts that exist on that style's fontstack */
+  /** Must be a font, or pair, the style's own server has: one 404 hides every layer in that source. */
   textFont: string[]
 }
 
@@ -36,7 +36,7 @@ export const BASEMAP_PRESETS: Record<BasemapId, BasemapPreset> = {
     dark: "https://tiles.openfreemap.org/styles/dark",
     pitch: 0,
     buildings: false,
-    textFont: ["Noto Sans Bold", "Noto Sans Regular"],
+    textFont: ["Noto Sans Bold"],
   },
   streets3d: {
     id: "streets3d",
@@ -46,7 +46,7 @@ export const BASEMAP_PRESETS: Record<BasemapId, BasemapPreset> = {
     dark: "https://tiles.openfreemap.org/styles/dark",
     pitch: 52,
     buildings: true,
-    textFont: ["Noto Sans Bold", "Noto Sans Regular"],
+    textFont: ["Noto Sans Bold"],
   },
 }
 

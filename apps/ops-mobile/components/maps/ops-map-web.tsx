@@ -1,110 +1,31 @@
-import { useEffect, useMemo, useState } from "react"
-import {
-  ActivityIndicator,
-  Platform,
-  StyleSheet,
-  Text,
-  View,
-  useColorScheme,
-} from "react-native"
+import { useRef, useState } from "react"
+import { Image, StyleSheet } from "react-native"
 import { WebView } from "react-native-webview"
 
-import { DEFAULT_BASEMAP, type BasemapId } from "@workspace/geo"
-import { OpsMapHeader } from "@/components/maps/ops-map-header"
+import { VEHICLE_IMAGES, type OpsMapProps } from "@/components/maps/fleet-map-model"
 import { buildOpsMapHtml } from "@/components/maps/ops-map-html"
-import {
-  spacing,
-  typography,
-  useThemeColors,
-  useThemedStyles,
-} from "@/lib/theme"
+import { useMapPage } from "@/components/maps/use-map-page"
 
-export function OpsMapWeb() {
-  const scheme = useColorScheme()
-  const colors = useThemeColors()
-  const [basemap, setBasemap] = useState<BasemapId>(DEFAULT_BASEMAP)
-  const [loadError, setLoadError] = useState(false)
-  const styles = useThemedStyles((c) => ({
-    root: {
-      flex: 1,
-      backgroundColor: c.bg,
-    },
-    mapWrap: {
-      flex: 1,
-      minHeight: 280,
-      overflow: "hidden" as const,
-      backgroundColor: c.muted,
-    },
-    overlay: {
-      ...StyleSheet.absoluteFillObject,
-      alignItems: "center" as const,
-      justifyContent: "center" as const,
-      gap: spacing.sm,
-      backgroundColor: c.muted,
-    },
-    errorText: {
-      ...typography.bodySm,
-      color: c.mutedForeground,
-      textAlign: "center" as const,
-      paddingHorizontal: spacing.lg,
-    },
-  }))
+const images = () =>
+  Object.fromEntries(Object.entries(VEHICLE_IMAGES).map(([id, image]) => [id, Image.resolveAssetSource(image).uri]))
 
-  const html = useMemo(
-    () =>
-      buildOpsMapHtml({
-        dark: scheme === "dark",
-        basemap,
-      }),
-    [scheme, basemap]
+/** MapLibre GL JS in a WebView: works in Expo Go, which has no native map. */
+export function OpsMapWeb(props: OpsMapProps) {
+  const ref = useRef<WebView>(null)
+  // Built once: the screen remounts this when the map style or theme changes.
+  const [html] = useState(() => buildOpsMapHtml({ dark: props.dark, basemap: props.basemap, images: images() }))
+  const receive = useMapPage(props, (message) =>
+    ref.current?.injectJavaScript(`window.postMessage(${JSON.stringify(message)}, "*"); true;`),
   )
 
-  useEffect(() => {
-    setLoadError(false)
-  }, [basemap, scheme])
-
   return (
-    <View style={styles.root}>
-      <OpsMapHeader
-        paddingTop={spacing.sm}
-        basemap={basemap}
-        onBasemapChange={setBasemap}
-      />
-      <View style={styles.mapWrap}>
-        {loadError ? (
-          <View style={styles.overlay}>
-            <Text style={styles.errorText}>
-              Couldn&apos;t load the map. Check your connection and try again.
-            </Text>
-          </View>
-        ) : (
-          <WebView
-            key={`${basemap}-${scheme}`}
-            originWhitelist={["*"]}
-            source={{
-              html,
-              baseUrl: "https://basemaps.cartocdn.com/",
-            }}
-            style={StyleSheet.absoluteFillObject}
-            javaScriptEnabled
-            domStorageEnabled
-            allowFileAccess
-            mixedContentMode="always"
-            setSupportMultipleWindows={false}
-            androidLayerType={
-              Platform.OS === "android" ? "hardware" : undefined
-            }
-            startInLoadingState
-            renderLoading={() => (
-              <View style={styles.overlay}>
-                <ActivityIndicator color={colors.primary} />
-              </View>
-            )}
-            onError={() => setLoadError(true)}
-            onHttpError={() => setLoadError(true)}
-          />
-        )}
-      </View>
-    </View>
+    <WebView
+      ref={ref}
+      originWhitelist={["*"]}
+      source={{ html, baseUrl: "https://basemaps.cartocdn.com/" }}
+      style={StyleSheet.absoluteFill}
+      setSupportMultipleWindows={false}
+      onMessage={(event) => receive(event.nativeEvent.data)}
+    />
   )
 }

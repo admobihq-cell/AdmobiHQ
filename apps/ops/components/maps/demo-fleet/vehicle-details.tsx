@@ -11,6 +11,8 @@ import {
   CORRIDOR_NAMES,
   SLOT_SECONDS,
   brightnessAt,
+  formatCountdown,
+  formatHeading,
   liveUntil,
   panelTempAt,
   plateSlug,
@@ -22,7 +24,7 @@ import {
   zoneRotation,
   type DemoVehicle,
   type VehicleStatus,
-} from "./fleet"
+} from "@workspace/geo/demo-fleet"
 
 const STATUS: Record<VehicleStatus, { label: string; dot: string }> = {
   active: { label: "Live", dot: "bg-primary" },
@@ -68,11 +70,6 @@ export function CopyLinkButton({ query }: { query: string }) {
   )
 }
 
-export function formatCountdown(seconds: number) {
-  const s = Math.max(0, Math.ceil(seconds))
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
-}
-
 const clockTime = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Africa/Nairobi",
   hour: "2-digit",
@@ -80,8 +77,6 @@ const clockTime = new Intl.DateTimeFormat("en-GB", {
   second: "2-digit",
   hour12: false,
 })
-
-const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 
 export function VehicleDetails({
   vehicle: v,
@@ -192,7 +187,7 @@ export function VehicleDetails({
         <Row label="Speed" value={offline ? "—" : `${speedAt(v, t)} km/h`} />
         <Row
           label="Heading"
-          value={v.status === "active" ? `${COMPASS[Math.round(heading / 45) % 8]} ${Math.round(heading)}°` : "Stationary"}
+          value={v.status === "active" ? formatHeading(heading) : "Stationary"}
         />
         <Row
           label="Position"

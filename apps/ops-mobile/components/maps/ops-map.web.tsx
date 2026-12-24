@@ -1,96 +1,43 @@
-import { useEffect, useMemo, useState } from "react"
-import {
-  useWindowDimensions,
-  View,
-  useColorScheme,
-  type LayoutChangeEvent,
-} from "react-native"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { useEffect, useRef, useState } from "react"
 
-import { DEFAULT_BASEMAP, type BasemapId } from "@workspace/geo"
-import { OpsMapHeader } from "@/components/maps/ops-map-header"
+import { VEHICLE_IMAGES, type OpsMapProps } from "@/components/maps/fleet-map-model"
 import { buildOpsMapHtml } from "@/components/maps/ops-map-html"
-import { spacing, useThemedStyles } from "@/lib/theme"
+import { useMapPage } from "@/components/maps/use-map-page"
 
-export function OpsMap() {
-  const insets = useSafeAreaInsets()
-  const scheme = useColorScheme()
-  const { height: windowHeight } = useWindowDimensions()
-  const [basemap, setBasemap] = useState<BasemapId>(DEFAULT_BASEMAP)
-  const [headerHeight, setHeaderHeight] = useState(100)
-
-  const styles = useThemedStyles((c) => ({
-    root: {
-      flex: 1,
-      height: "100%" as unknown as number,
-      minHeight: windowHeight,
-      backgroundColor: c.bg,
-    },
-    mapWrap: {
-      width: "100%" as unknown as number,
-      overflow: "hidden" as const,
-      backgroundColor: c.muted,
-    },
-  }))
-
-  const html = useMemo(
-    () =>
-      buildOpsMapHtml({
-        dark: scheme === "dark",
-        basemap,
-      }),
-    [scheme, basemap]
+/** On the web a required image is `{ uri }`; the page has a blob address, so it needs the full one. */
+const images = () =>
+  Object.fromEntries(
+    Object.entries(VEHICLE_IMAGES).map(([id, image]) => [
+      id,
+      new URL((image as unknown as { uri: string }).uri, window.location.href).href,
+    ]),
   )
 
-  const iframeSrc = useMemo(() => {
-    if (typeof URL === "undefined" || typeof Blob === "undefined") return null
-    const blob = new Blob([html], { type: "text/html" })
-    return URL.createObjectURL(blob)
-  }, [html])
+/** Expo web has neither react-native-webview nor the native map, so it uses an iframe. It loads
+ * from a blob URL because MapLibre never fetches its tiles inside a `srcDoc` page. */
+export function OpsMap(props: OpsMapProps) {
+  const ref = useRef<HTMLIFrameElement>(null)
+  const [src] = useState(() =>
+    URL.createObjectURL(
+      new Blob([buildOpsMapHtml({ dark: props.dark, basemap: props.basemap, images: images() })], { type: "text/html" }),
+    ),
+  )
+  const receive = useMapPage(props, (message) => ref.current?.contentWindow?.postMessage(message, "*"))
 
   useEffect(() => {
-    return () => {
-      if (iframeSrc) URL.revokeObjectURL(iframeSrc)
+    const listen = (event: MessageEvent) => {
+      if (event.source === ref.current?.contentWindow) receive(event.data)
     }
-  }, [iframeSrc])
-
-  const mapHeight = Math.max(
-    320,
-    windowHeight - headerHeight - insets.bottom - 8
-  )
-
-  function onHeaderLayout(event: LayoutChangeEvent) {
-    const next = Math.ceil(event.nativeEvent.layout.height)
-    if (next > 0 && Math.abs(next - headerHeight) > 1) {
-      setHeaderHeight(next)
-    }
-  }
+    window.addEventListener("message", listen)
+    return () => window.removeEventListener("message", listen)
+  })
 
   return (
-    <View style={styles.root}>
-      <View onLayout={onHeaderLayout}>
-        <OpsMapHeader
-          paddingTop={spacing.sm}
-          basemap={basemap}
-          onBasemapChange={setBasemap}
-        />
-      </View>
-      <View style={[styles.mapWrap, { height: mapHeight }]}>
-        <iframe
-          key={`${basemap}-${scheme}`}
-          title="Admobi ops network map"
-          src={iframeSrc ?? undefined}
-          srcDoc={iframeSrc ? undefined : html}
-          style={{
-            width: "100%",
-            height: mapHeight,
-            border: "none",
-            display: "block",
-          }}
-          allow="fullscreen"
-          referrerPolicy="no-referrer-when-downgrade"
-        />
-      </View>
-    </View>
+    <iframe
+      ref={ref}
+      title="Network map"
+      src={src}
+      style={{ position: "absolute", width: "100%", height: "100%", border: "none" }}
+    />
   )
 }

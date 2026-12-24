@@ -20,6 +20,7 @@ import { useSimNow } from "./clock"
 import {
   ADS,
   VEHICLES,
+  formatCountdown,
   liveUntil,
   playAt,
   poseAt,
@@ -30,7 +31,7 @@ import {
   type AdId,
   type DemoVehicle,
   type ZoneId,
-} from "./fleet"
+} from "@workspace/geo/demo-fleet"
 import {
   MARKET_CELLS,
   MARKET_KEYS,
@@ -39,7 +40,7 @@ import {
   marketOutline,
   type MarketKey,
 } from "@workspace/geo/markets"
-import { StatusPill, formatCountdown } from "./vehicle-details"
+import { StatusPill } from "./vehicle-details"
 
 // Sprites are Blender renders (apps/ops/scripts/render-demo-vehicles.py) at
 // 64 px per metre; `screen` is the roof unit's footprint in % of the sprite,

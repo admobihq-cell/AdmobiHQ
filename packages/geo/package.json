@@ -25,11 +25,13 @@
     ".": "./src/index.ts",
     "./nairobi": "./src/nairobi.ts",
     "./markets": "./src/markets.ts",
+    "./demo-fleet": "./src/demo-fleet/fleet.ts",
     "./map-theme": "./src/map-theme.ts",
     "./types": "./src/types.ts",
     "./package.json": "./package.json"
   },
   "dependencies": {
+    "@workspace/ops-contracts": "*",
     "h3-js": "^4.5.0"
   }
 }
