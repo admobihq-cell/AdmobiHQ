@@ -110,7 +110,6 @@ function InviteSheet({ visible, onClose, roles }: { visible: boolean; onClose: (
           disabled={!email.includes("@") || roleId == null}
           loading={invite.isPending}
           onPress={() => invite.mutate(undefined)}
-          style={{ flex: 1 }}
         />
       }
     >
@@ -164,7 +163,6 @@ function MemberSheet({
           disabled={busy || roleId == null || roleId === member.roleId}
           loading={changeRole.isPending}
           onPress={() => changeRole.mutate(undefined)}
-          style={{ flex: 1 }}
         />
       }
     >
@@ -267,7 +265,6 @@ function RenameSheet({ visible, onClose, org }: { visible: boolean; onClose: () 
           disabled={!name.trim() || name.trim() === org.name}
           loading={rename.isPending}
           onPress={() => rename.mutate(undefined)}
-          style={{ flex: 1 }}
         />
       }
     >

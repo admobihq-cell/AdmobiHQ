@@ -127,7 +127,7 @@ export function Screen({
       {header}
       <KeyboardAwareScrollView
         ref={scrollRef}
-        bottomOffset={(footer ? footerHeight : 0) + 16}
+        bottomOffset={(footer ? footerHeight : 0) + 40}
         style={{ flex: 1 }}
         contentContainerStyle={{
           paddingHorizontal: flush ? 0 : EDGE,
@@ -263,7 +263,7 @@ export function Sheet({
   onClose: () => void
   title: string
   children: ReactNode
-  /** Stays in view while the content scrolls. */
+  /** Stays in view while the content scrolls. Stacks in a column, so no `flex: 1` on its buttons: that gives them no height. */
   footer?: ReactNode
 }) {
   const ui = useUi()
@@ -396,6 +396,8 @@ export function TabBar({ items }: { items: TabItem[] }) {
           style={{ flex: 1, alignItems: "center", gap: 4 }}
         >
           <View
+            // Drawn afresh on each change: Android squares the corners when only the colour changes.
+            key={item.active ? "on" : "off"}
             style={{
               width: 56,
               height: 30,

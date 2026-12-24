@@ -1,6 +1,6 @@
 import Feather from "@expo/vector-icons/Feather"
 import type { ReactNode } from "react"
-import { ActivityIndicator, Pressable, View, type StyleProp, type ViewStyle } from "react-native"
+import { ActivityIndicator, Keyboard, Pressable, View, type StyleProp, type ViewStyle } from "react-native"
 
 import { Text } from "./text"
 import { useUi } from "./theme"
@@ -54,7 +54,11 @@ export function Button({
   const off = disabled || loading
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        // An open keyboard would hide whatever the press brings up, such as why it failed.
+        Keyboard.dismiss()
+        onPress?.()
+      }}
       disabled={off}
       accessibilityRole="button"
       accessibilityLabel={label}

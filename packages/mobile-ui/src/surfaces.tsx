@@ -230,10 +230,11 @@ export function Notice({
 }
 
 /** A failed load, with a way to try again. */
+/** Something failed. With `onRetry` it was loading; without, it was something they tried to do. */
 export function LoadError({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <Card>
-      <Row icon="alert-circle" tone="bad" title="That didn't load" detail={message} />
+      <Row icon="alert-circle" tone="bad" title={onRetry ? "That didn't load" : "That didn't work"} detail={message} />
       {onRetry ? <Button kind="secondary" size="medium" label="Try again" onPress={onRetry} /> : null}
     </Card>
   )

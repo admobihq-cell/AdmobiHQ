@@ -75,7 +75,6 @@ function RoleSheet({
             disabled={!name.trim() || !changed || remove.isPending}
             loading={save.isPending}
             onPress={() => save.mutate()}
-            style={{ flex: 1 }}
           />
         ) : undefined
       }
