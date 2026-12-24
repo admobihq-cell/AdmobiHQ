@@ -155,6 +155,10 @@ The bell at the top of every tab opens `/(ops)/notifications`, **Needs you**: th
 
 Built from what the person may open: the Needs you card first, then the period's figures for their areas. `scopeSubmissions` in `@workspace/ops-contracts` (`overview-scope.ts`, shared with ops web) decides which form figures a permission allows, and no request is sent for a figure the person can't see.
 
+## Live updates
+
+While the app is open, `components/live-updates.tsx` listens to `GET /v1/ops/live`, the same stream as the web console, and refreshes the lists an event touches (`opsKeysForEvent` in `@workspace/ops-contracts`). It shows no message of its own; the push banner is the alert. The stream closes when the app leaves the screen, and coming back refreshes everything it covers.
+
 ## Search
 
 The magnifier at the top of every tab opens `/(ops)/search`, on the same `GET /v1/ops/search` as the web palette: SOS, support cases, campaigns, quotes and invoices, payments, payouts, advertisers, drivers, fleet, leads, waitlist and media kit. The API leaves out whatever the person's role doesn't include. A driver, fleet partner, lead, waitlist or media kit result opens that record rather than its list. Before anything is typed it lists the sections the person may open.

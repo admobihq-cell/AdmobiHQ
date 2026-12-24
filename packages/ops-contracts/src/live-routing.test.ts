@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { customerKeysForEvent, customerToastTone, driverKeysForEvent } from "./live-routing"
+import { customerKeysForEvent, customerToastTone, driverKeysForEvent, opsKeysForEvent } from "./live-routing"
 
 describe("customerKeysForEvent", () => {
   it("refreshes campaigns for campaign notifications", () => {
@@ -65,5 +65,19 @@ describe("driverKeysForEvent", () => {
 
   it("ignores topics a driver never receives", () => {
     expect(driverKeysForEvent({ topic: "payment" })).toEqual([])
+  })
+})
+
+describe("opsKeysForEvent", () => {
+  it("refreshes the lists an ops event touches", () => {
+    expect(opsKeysForEvent({ topic: "sos", id: 1 })).toContainEqual(["safety"])
+    expect(opsKeysForEvent({ topic: "payment" })).toContainEqual(["ops-unseen-payments"])
+    expect(opsKeysForEvent({ topic: "submission", type: "driver-lead" })).toEqual([["entities", "drivers"], ["stats"]])
+    expect(opsKeysForEvent({ topic: "submission", type: "media-kit" })).toContainEqual(["entities", "mediaKit"])
+  })
+
+  it("ignores submissions it doesn't know and other people's notifications", () => {
+    expect(opsKeysForEvent({ topic: "submission", type: "new-form" })).toEqual([])
+    expect(opsKeysForEvent({ topic: "notification", type: "payout_settled" })).toEqual([])
   })
 })

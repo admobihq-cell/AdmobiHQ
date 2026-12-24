@@ -2,6 +2,7 @@ import { StackHeader } from "@workspace/mobile-ui"
 import { Stack, useRouter } from "expo-router"
 
 import { AccessGate } from "@/components/app/access-gate"
+import { LiveUpdates } from "@/components/live-updates"
 import { useNavigationTheme } from "@/lib/theme"
 
 /** A notification that cold-starts the app still gets the tabs behind it, so swiping back works. */
@@ -12,6 +13,8 @@ export default function OpsLayout() {
   const { screenOptions } = useNavigationTheme()
   const router = useRouter()
   return (
+    <>
+    <LiveUpdates />
     <Stack
       screenOptions={{
         ...screenOptions,
@@ -23,5 +26,6 @@ export default function OpsLayout() {
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
     </Stack>
+    </>
   )
 }
