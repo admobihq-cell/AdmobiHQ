@@ -1,4 +1,4 @@
-import { useAuth, useSSO } from "@clerk/clerk-expo"
+import { useAuth } from "@clerk/expo"
 import { useRouter } from "expo-router"
 import { useState } from "react"
 import { Image, ScrollView, View } from "react-native"
@@ -9,15 +9,14 @@ import { AuthHandoff } from "@/components/AuthHandoff"
 import { AuthLegalLine } from "@/components/auth/AuthLegalLine"
 import { GoogleButton } from "@/components/auth/GoogleButton"
 import { clerkErrorMessage } from "@/lib/auth/clerk-error"
-import { useWarmUpBrowser } from "@/lib/auth/use-warm-up-browser"
+import { useGoogleSignIn } from "@/lib/auth/use-google-sign-in"
 
 /** The way in for new and returning people: pick Google or email, then only that path shows. */
 export function WelcomeScreen() {
-  useWarmUpBrowser()
   const ui = useUi()
   const router = useRouter()
   const { isLoaded } = useAuth()
-  const { startSSOFlow } = useSSO()
+  const signInWithGoogle = useGoogleSignIn()
   const [withGoogle, setWithGoogle] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -26,13 +25,10 @@ export function WelcomeScreen() {
     setError(null)
     setWithGoogle(true)
     try {
-      const flow = await startSSOFlow({ strategy: "oauth_google" })
-      if (flow.createdSessionId && flow.setActive) {
-        // Stays on the "Signing you in" screen until the gate moves on to Home.
-        return await flow.setActive({ session: flow.createdSessionId })
-      }
-      // Closing Google is a choice, not a failure.
-      if (flow.authSessionResult?.type === "success") {
+      const result = await signInWithGoogle()
+      // Stays on the "Signing you in" screen until the gate moves on to Home.
+      if (result === "signed-in") return
+      if (result === "incomplete") {
         setError("Google didn't finish signing you in. Try again, or use your email.")
       }
       setWithGoogle(false)

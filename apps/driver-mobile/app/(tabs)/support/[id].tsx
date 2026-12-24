@@ -1,10 +1,9 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Stack, useLocalSearchParams } from "expo-router"
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
+  Keyboard,
   Pressable,
   ScrollView,
   Text,
@@ -12,6 +11,7 @@ import {
   View,
   type View as ViewType,
 } from "react-native"
+import { KeyboardAvoidingView } from "react-native-keyboard-controller"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { Send } from "@/components/icons"
@@ -54,6 +54,11 @@ export default function SupportCaseScreen() {
   const error = replyError ?? loadError
 
   const scrollRef = useRef<ScrollView>(null)
+  useEffect(() => {
+    // The keyboard takes half the screen: keep the message they're answering in view.
+    const shown = Keyboard.addListener("keyboardDidShow", () => scrollRef.current?.scrollToEnd({ animated: true }))
+    return () => shown.remove()
+  }, [])
 
   const styles = useThemedStyles((c) => ({
     scroll: { flex: 1, backgroundColor: c.bg },
@@ -173,7 +178,7 @@ export default function SupportCaseScreen() {
       >
         <KeyboardAvoidingView
           style={{ flex: 1 }}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          behavior="padding"
           keyboardVerticalOffset={keyboardOffset}
         >
         {loading ? (

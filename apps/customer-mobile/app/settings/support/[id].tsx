@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useLocalSearchParams, useRouter, type Href } from "expo-router"
 import { useEffect, useRef, useState } from "react"
-import { View, type ScrollView } from "react-native"
+import { Keyboard, View, type ScrollView } from "react-native"
 import {
   Button,
   Card,
@@ -101,6 +101,12 @@ export default function SupportCaseScreen() {
     const timer = setTimeout(() => scroll.current?.scrollToEnd({ animated: false }), 50)
     return () => clearTimeout(timer)
   }, [messages.length])
+
+  useEffect(() => {
+    // The keyboard takes half the screen: keep the message they're answering in view.
+    const shown = Keyboard.addListener("keyboardDidShow", () => scroll.current?.scrollToEnd({ animated: true }))
+    return () => shown.remove()
+  }, [])
 
   return (
     <Screen

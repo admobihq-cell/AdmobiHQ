@@ -1,4 +1,4 @@
-import { useAuth } from "@clerk/clerk-expo"
+import { useAuth } from "@clerk/expo"
 import { useRouter, useSegments } from "expo-router"
 import { useEffect } from "react"
 import Animated, { FadeIn } from "react-native-reanimated"

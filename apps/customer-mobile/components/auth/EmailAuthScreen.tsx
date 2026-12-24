@@ -1,8 +1,9 @@
-import { useSignIn, useSignUp } from "@clerk/clerk-expo"
+import { useSignIn, useSignUp } from "@clerk/expo/legacy"
 import { usePreventRemove } from "@react-navigation/native"
 import { useNavigation, useRouter } from "expo-router"
 import { useState, type ReactNode } from "react"
-import { KeyboardAvoidingView, Platform, ScrollView, View, type TextInputProps } from "react-native"
+import { View, type TextInputProps } from "react-native"
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 import { SafeAreaView } from "react-native-safe-area-context"
 import { Button, EDGE, IconButton, LoadError, Text, TextInput, radii, type, useUi } from "@workspace/mobile-ui"
 
@@ -224,23 +225,22 @@ function FormStep({
   const ui = useUi()
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: ui.ground }}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ flexGrow: 1, paddingHorizontal: EDGE, paddingTop: 12, paddingBottom: 12, gap: 20 }}
-        >
-          <IconButton icon="chevron-left" label="Back" onPress={onBack} />
-          <View style={{ gap: 6 }}>
-            <Text accessibilityRole="header" style={type.heading}>
-              {title}
-            </Text>
-            <Text style={{ ...type.body, color: ui.muted }}>{detail}</Text>
-          </View>
-          {children}
-          {error ? <LoadError message={error} /> : null}
-          <View style={{ gap: 4 }}>{action}</View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+      <KeyboardAwareScrollView
+        bottomOffset={96}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ flexGrow: 1, paddingHorizontal: EDGE, paddingTop: 12, paddingBottom: 12, gap: 20 }}
+      >
+        <IconButton icon="chevron-left" label="Back" onPress={onBack} />
+        <View style={{ gap: 6 }}>
+          <Text accessibilityRole="header" style={type.heading}>
+            {title}
+          </Text>
+          <Text style={{ ...type.body, color: ui.muted }}>{detail}</Text>
+        </View>
+        {children}
+        {error ? <LoadError message={error} /> : null}
+        <View style={{ gap: 4 }}>{action}</View>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   )
 }

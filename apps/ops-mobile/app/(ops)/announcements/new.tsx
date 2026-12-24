@@ -3,8 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   Image,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -26,6 +24,7 @@ import {
   type AnnouncementTargetApp,
 } from "@workspace/ops-contracts"
 
+import { KeyboardView } from "@/components/app/keyboard-view"
 import { AnnouncementPreview } from "@/components/announcements/announcement-preview"
 import { CheckboxOff, CheckboxOn, ImageIcon, X } from "@/components/icons"
 import { ApiErrorBanner } from "@/components/ui/api-error-banner"
@@ -279,11 +278,7 @@ export default function NewAnnouncementScreen() {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 0}
-    >
+    <KeyboardView style={styles.container}>
       <ScrollView
         style={styles.container}
         keyboardShouldPersistTaps="handled"
@@ -479,6 +474,6 @@ export default function NewAnnouncementScreen() {
           setCategoryPickerOpen(false)
         }}
       />
-    </KeyboardAvoidingView>
+    </KeyboardView>
   )
 }

@@ -1,7 +1,8 @@
-import { useSignUp, useSSO } from "@clerk/clerk-expo"
+import { useSignUp } from "@clerk/expo/legacy"
 import { Link } from "expo-router"
 import { useState } from "react"
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native"
+import { Text, View } from "react-native"
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 import Animated, { FadeInDown } from "react-native-reanimated"
 import { SafeAreaView } from "react-native-safe-area-context"
 
@@ -18,7 +19,7 @@ import { AuthLogo } from "@/components/auth/AuthLogo"
 import { GoogleButton } from "@/components/auth/GoogleButton"
 import { OtpCodeInput } from "@/components/auth/OtpCodeInput"
 import { Mail } from "@/components/icons"
-import { useWarmUpBrowser } from "@/lib/auth/use-warm-up-browser"
+import { useGoogleSignIn } from "@/lib/auth/use-google-sign-in"
 import { spacing, typography } from "@/lib/theme/tokens"
 import { useThemedStyles } from "@/lib/theme"
 
@@ -34,9 +35,8 @@ function clerkErrorMessage(err: unknown, fallback: string) {
 }
 
 export function SignUpForm() {
-  useWarmUpBrowser()
   const { isLoaded, signUp, setActive } = useSignUp()
-  const { startSSOFlow } = useSSO()
+  const signInWithGoogle = useGoogleSignIn()
   const [email, setEmail] = useState("")
   const [code, setCode] = useState("")
   const [step, setStep] = useState<"email" | "code">("email")
@@ -96,16 +96,10 @@ export function SignUpForm() {
     setError(null)
     setGoogleSubmitting(true)
     try {
-      const { createdSessionId, setActive: setActiveFromSSO } = await startSSOFlow({
-        strategy: "oauth_google",
-      })
-      if (createdSessionId && setActiveFromSSO) {
-        await setActiveFromSSO({ session: createdSessionId })
-        return
+      // Closing Google is a choice, not a failure, so only an unfinished sign-in says anything.
+      if ((await signInWithGoogle()) === "incomplete") {
+        setError("Couldn't finish creating your account with Google. Try again.")
       }
-      // Google completed but Clerk didn't return a session — without this
-      // the screen just silently dropped the user back where they started.
-      setError("Couldn't finish creating your account with Google. Try again.")
     } catch (err) {
       setError(clerkErrorMessage(err, "Google sign-up failed."))
     } finally {
@@ -115,101 +109,99 @@ export function SignUpForm() {
 
   return (
     <SafeAreaView style={styles.root} edges={["top", "bottom"]}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-          <View style={styles.formArea}>
-            <AuthLogo />
-            {step === "code" ? (
-              <Animated.View entering={FadeInDown.duration(240)} style={{ gap: spacing.xl }}>
-                <AuthIllustration source={require("@/assets/images/otp-illustration.png")} />
-                <View style={{ gap: spacing.xs }}>
-                  <Text style={styles.title}>Check your email</Text>
-                  <Text style={styles.subtitle}>
-                    Enter the {CODE_LENGTH}-digit code sent to{" "}
-                    <Text style={styles.highlight}>{email.trim()}</Text>
-                  </Text>
-                </View>
-                <View style={{ gap: spacing.lg }}>
-                  <View style={{ gap: spacing.sm }}>
-                    <AuthLabel>Verification code</AuthLabel>
-                    <OtpCodeInput
-                      value={code}
-                      onChange={setCode}
-                      length={CODE_LENGTH}
-                      disabled={submitting}
-                      onComplete={(value) => void handleVerifyCode(value)}
-                    />
-                  </View>
-                  <AuthErrorText>{error}</AuthErrorText>
-                  <AuthPrimaryButton
-                    label={submitting ? "Verifying…" : "Verify and create account"}
-                    disabled={submitting || code.trim().length < CODE_LENGTH}
-                    onPress={() => void handleVerifyCode()}
-                  />
-                  <AuthSecondaryButton
-                    label="Use a different email"
+      <KeyboardAwareScrollView bottomOffset={24} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+        <View style={styles.formArea}>
+          <AuthLogo />
+          {step === "code" ? (
+            <Animated.View entering={FadeInDown.duration(240)} style={{ gap: spacing.xl }}>
+              <AuthIllustration source={require("@/assets/images/otp-illustration.png")} />
+              <View style={{ gap: spacing.xs }}>
+                <Text style={styles.title}>Check your email</Text>
+                <Text style={styles.subtitle}>
+                  Enter the {CODE_LENGTH}-digit code sent to{" "}
+                  <Text style={styles.highlight}>{email.trim()}</Text>
+                </Text>
+              </View>
+              <View style={{ gap: spacing.lg }}>
+                <View style={{ gap: spacing.sm }}>
+                  <AuthLabel>Verification code</AuthLabel>
+                  <OtpCodeInput
+                    value={code}
+                    onChange={setCode}
+                    length={CODE_LENGTH}
                     disabled={submitting}
-                    onPress={() => {
-                      setStep("email")
-                      setCode("")
-                      setError(null)
-                    }}
+                    onComplete={(value) => void handleVerifyCode(value)}
                   />
                 </View>
-              </Animated.View>
-            ) : (
-              <Animated.View entering={FadeInDown.duration(240)} style={{ gap: spacing.xl }}>
-                <View style={{ gap: spacing.xs }}>
-                  <Text style={styles.title}>Create your Admobi Driver account</Text>
-                  <Text style={styles.subtitle}>We&apos;ll email you a one-time code.</Text>
-                </View>
-                <View style={{ gap: spacing.lg }}>
-                  <View style={{ gap: spacing.sm }}>
-                    <AuthLabel>Email address</AuthLabel>
-                    <AuthTextField
-                      icon={Mail}
-                      value={email}
-                      onChangeText={setEmail}
-                      placeholder="you@example.com"
-                      keyboardType="email-address"
-                      autoCapitalize="none"
-                      autoComplete="email"
-                      editable={!submitting}
-                      autoFocus
-                      returnKeyType="go"
-                      onSubmitEditing={() => void handleSendCode()}
-                    />
-                  </View>
-                  <AuthErrorText>{error}</AuthErrorText>
-                  <AuthPrimaryButton
-                    label={submitting ? "Sending…" : "Send code"}
-                    disabled={submitting || !isLoaded || !email.trim()}
-                    onPress={() => void handleSendCode()}
+                <AuthErrorText>{error}</AuthErrorText>
+                <AuthPrimaryButton
+                  label={submitting ? "Verifying…" : "Verify and create account"}
+                  disabled={submitting || code.trim().length < CODE_LENGTH}
+                  onPress={() => void handleVerifyCode()}
+                />
+                <AuthSecondaryButton
+                  label="Use a different email"
+                  disabled={submitting}
+                  onPress={() => {
+                    setStep("email")
+                    setCode("")
+                    setError(null)
+                  }}
+                />
+              </View>
+            </Animated.View>
+          ) : (
+            <Animated.View entering={FadeInDown.duration(240)} style={{ gap: spacing.xl }}>
+              <View style={{ gap: spacing.xs }}>
+                <Text style={styles.title}>Create your Admobi Driver account</Text>
+                <Text style={styles.subtitle}>We&apos;ll email you a one-time code.</Text>
+              </View>
+              <View style={{ gap: spacing.lg }}>
+                <View style={{ gap: spacing.sm }}>
+                  <AuthLabel>Email address</AuthLabel>
+                  <AuthTextField
+                    icon={Mail}
+                    value={email}
+                    onChangeText={setEmail}
+                    placeholder="you@example.com"
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    autoComplete="email"
+                    editable={!submitting}
+                    autoFocus
+                    returnKeyType="go"
+                    onSubmitEditing={() => void handleSendCode()}
                   />
-
-                  <Text style={styles.dividerLabel}>or</Text>
-
-                  <GoogleButton
-                    label={googleSubmitting ? "Opening Google…" : "Continue with Google"}
-                    disabled={googleSubmitting}
-                    onPress={() => void handleGoogleSignUp()}
-                  />
                 </View>
+                <AuthErrorText>{error}</AuthErrorText>
+                <AuthPrimaryButton
+                  label={submitting ? "Sending…" : "Send code"}
+                  disabled={submitting || !isLoaded || !email.trim()}
+                  onPress={() => void handleSendCode()}
+                />
 
-                <View style={{ gap: spacing.md }}>
-                  <AuthLegalLine />
-                  <View style={styles.footerRow}>
-                    <Text style={styles.footerText}>Already have an account?</Text>
-                    <Link href="/sign-in">
-                      <Text style={styles.footerLink}>Sign in</Text>
-                    </Link>
-                  </View>
+                <Text style={styles.dividerLabel}>or</Text>
+
+                <GoogleButton
+                  label={googleSubmitting ? "Opening Google…" : "Continue with Google"}
+                  disabled={googleSubmitting}
+                  onPress={() => void handleGoogleSignUp()}
+                />
+              </View>
+
+              <View style={{ gap: spacing.md }}>
+                <AuthLegalLine />
+                <View style={styles.footerRow}>
+                  <Text style={styles.footerText}>Already have an account?</Text>
+                  <Link href="/sign-in">
+                    <Text style={styles.footerLink}>Sign in</Text>
+                  </Link>
                 </View>
-              </Animated.View>
-            )}
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+              </View>
+            </Animated.View>
+          )}
+        </View>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   )
 }

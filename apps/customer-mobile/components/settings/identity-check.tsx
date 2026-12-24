@@ -1,4 +1,4 @@
-import { useSession } from "@clerk/clerk-expo"
+import { useSession } from "@clerk/expo"
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Button, LoadError, Sheet, Text, type, useUi } from "@workspace/mobile-ui"
 

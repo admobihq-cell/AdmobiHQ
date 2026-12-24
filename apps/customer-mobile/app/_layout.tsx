@@ -1,5 +1,5 @@
-import { ClerkProvider } from "@clerk/clerk-expo"
-import { tokenCache } from "@clerk/clerk-expo/token-cache"
+import { ClerkProvider } from "@clerk/expo"
+import { tokenCache } from "@clerk/expo/token-cache"
 import * as Sentry from "@sentry/react-native"
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client"
 import { Stack, useRouter } from "expo-router"
@@ -9,6 +9,7 @@ import * as WebBrowser from "expo-web-browser"
 import { useEffect, useState } from "react"
 import { InteractionManager, StyleSheet, useColorScheme, View } from "react-native"
 import { StackHeader, Text } from "@workspace/mobile-ui"
+import { KeyboardProvider } from "react-native-keyboard-controller"
 import { SafeAreaProvider } from "react-native-safe-area-context"
 import { enableFreeze } from "react-native-screens"
 
@@ -189,24 +190,26 @@ function RootLayout() {
   // like useThemeColors never run outside context (Expo Router / Fast Refresh).
   return (
     <SafeAreaProvider>
-      <ThemeProvider>
-        <AppErrorBoundary>
-          <PersistQueryClientProvider
-            client={queryClient}
-            persistOptions={{
-              persister: queryPersister,
-              maxAge: 24 * 60 * 60 * 1000,
-              buster: QUERY_CACHE_BUSTER,
-            }}
-          >
-            <RootNavigator
-              ready={ready}
-              onboardingCompleted={onboardingCompleted}
-              onCompleteOnboarding={completeOnboarding}
-            />
-          </PersistQueryClientProvider>
-        </AppErrorBoundary>
-      </ThemeProvider>
+      <KeyboardProvider>
+        <ThemeProvider>
+          <AppErrorBoundary>
+            <PersistQueryClientProvider
+              client={queryClient}
+              persistOptions={{
+                persister: queryPersister,
+                maxAge: 24 * 60 * 60 * 1000,
+                buster: QUERY_CACHE_BUSTER,
+              }}
+            >
+              <RootNavigator
+                ready={ready}
+                onboardingCompleted={onboardingCompleted}
+                onCompleteOnboarding={completeOnboarding}
+              />
+            </PersistQueryClientProvider>
+          </AppErrorBoundary>
+        </ThemeProvider>
+      </KeyboardProvider>
     </SafeAreaProvider>
   )
 }

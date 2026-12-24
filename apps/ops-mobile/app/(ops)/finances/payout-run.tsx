@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native"
+import { ActivityIndicator, Alert, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native"
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 import { useMutation } from "@tanstack/react-query"
 import { StatusPill } from "@workspace/mobile-charts"
 import {
@@ -111,7 +112,8 @@ export default function PayoutRunScreen() {
 
   return (
     <>
-      <ScrollView
+      <KeyboardAwareScrollView
+        bottomOffset={24}
         style={styles.container}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
@@ -212,7 +214,7 @@ export default function PayoutRunScreen() {
             disabled={chosen.length === 0 || save.isPending}
           />
         ) : null}
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       <DisburseSheet
         visible={disburseOpen}

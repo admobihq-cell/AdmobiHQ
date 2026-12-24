@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { useAuth } from "@clerk/clerk-expo"
+import { useAuth } from "@clerk/expo"
 import * as ImagePicker from "expo-image-picker"
 import { useRouter } from "expo-router"
 import {
@@ -8,11 +8,11 @@ import {
   Image,
   Linking,
   Pressable,
-  ScrollView,
   Text,
   TextInput,
   View,
 } from "react-native"
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import {
@@ -206,7 +206,8 @@ export default function SosSubmitScreen() {
   }
 
   return (
-    <ScrollView
+    <KeyboardAwareScrollView
+      bottomOffset={24}
       style={styles.screen}
       contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xl }]}
       keyboardShouldPersistTaps="handled"
@@ -320,6 +321,6 @@ export default function SosSubmitScreen() {
           <Text style={styles.submitText}>Send SOS</Text>
         )}
       </Pressable>
-    </ScrollView>
+    </KeyboardAwareScrollView>
   )
 }

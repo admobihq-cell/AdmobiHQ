@@ -1,8 +1,6 @@
 import { useMemo, useState } from "react"
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,6 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import type { FormFieldDef } from "@workspace/ops-contracts"
 import { formatLabel, groupFormFieldsBySection, splitCsv } from "@workspace/ops-contracts"
 
+import { KeyboardView } from "@/components/app/keyboard-view"
 import { ApiErrorBanner } from "@/components/ui/api-error-banner"
 import { BottomSheetPicker } from "@/components/ui/bottom-sheet-picker"
 import { radius, spacing, typography, useThemeColors, useThemedStyles } from "@/lib/theme"
@@ -245,11 +244,7 @@ export function EntityFormScreen({
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 0}
-    >
+    <KeyboardView style={styles.container}>
       <ScrollView
         style={styles.container}
         keyboardShouldPersistTaps="handled"
@@ -322,6 +317,6 @@ export function EntityFormScreen({
           }
         }}
       />
-    </KeyboardAvoidingView>
+    </KeyboardView>
   )
 }

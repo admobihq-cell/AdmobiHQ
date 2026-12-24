@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { useAuth } from "@clerk/clerk-expo"
+import { useAuth } from "@clerk/expo"
 
 import { fetchDriverAnnouncements } from "@/lib/announcements-client"
 import { announcementDeliveryToNotificationItem, type NotificationItem } from "@/lib/notifications-data"

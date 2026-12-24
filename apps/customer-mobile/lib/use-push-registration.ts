@@ -1,6 +1,6 @@
 import { useEffect } from "react"
 import { AppState, type AppStateStatus } from "react-native"
-import { useAuth } from "@clerk/clerk-expo"
+import { useAuth } from "@clerk/expo"
 import { useRouter } from "expo-router"
 import { useQueryClient } from "@tanstack/react-query"
 

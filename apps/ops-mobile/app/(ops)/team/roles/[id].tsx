@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
-import { Pressable, ScrollView, Text, View } from "react-native"
+import { Pressable, Text, View } from "react-native"
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { OPS_PERMISSIONS, type OpsPermission } from "@workspace/ops-contracts"
@@ -122,7 +123,7 @@ export default function EditRoleScreen() {
   const canDelete = role.memberCount === 0
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <KeyboardAwareScrollView bottomOffset={24} style={styles.container} contentContainerStyle={styles.content}>
       <PageHero title={role.name} description="Edit role name and permissions." compact />
 
       {saveMutation.error ? (
@@ -186,6 +187,6 @@ export default function EditRoleScreen() {
         onConfirm={() => deleteMutation.mutate()}
         onCancel={() => setDeleteVisible(false)}
       />
-    </ScrollView>
+    </KeyboardAwareScrollView>
   )
 }

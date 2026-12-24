@@ -1,5 +1,6 @@
 import { useState } from "react"
-import { Pressable, ScrollView, Text, View } from "react-native"
+import { Pressable, Text, View } from "react-native"
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 import { useRouter } from "expo-router"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { OPS_PERMISSIONS, type OpsPermission } from "@workspace/ops-contracts"
@@ -71,7 +72,7 @@ export default function NewRoleScreen() {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <KeyboardAwareScrollView bottomOffset={24} style={styles.container} contentContainerStyle={styles.content}>
       <PageHero title="Add role" description="Name the role and choose which sections its members can access." compact />
 
       {createMutation.error ? (
@@ -120,6 +121,6 @@ export default function NewRoleScreen() {
         onPress={() => createMutation.mutate()}
         disabled={createMutation.isPending || !name.trim()}
       />
-    </ScrollView>
+    </KeyboardAwareScrollView>
   )
 }

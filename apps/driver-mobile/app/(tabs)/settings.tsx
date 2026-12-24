@@ -1,10 +1,11 @@
-import { useAuth, useUser } from "@clerk/clerk-expo"
+import { useAuth, useUser } from "@clerk/expo"
 import Constants from "expo-constants"
 import { useRouter } from "expo-router"
 import * as Updates from "expo-updates"
 import { useMemo, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native"
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native"
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import {
@@ -312,7 +313,8 @@ export default function SettingsScreen() {
 
   return (
     <>
-      <ScrollView
+      <KeyboardAwareScrollView
+        bottomOffset={24}
         style={[styles.scroll, { backgroundColor: colors.bg }]}
         contentContainerStyle={[
           styles.content,
@@ -590,7 +592,7 @@ export default function SettingsScreen() {
           <Text style={styles.footerValue}>{EXPO_PUBLIC_API_URL ?? "http://localhost:3003"}</Text>
           <Text style={styles.footerValue}>Driver app · v{version}</Text>
         </View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       <ConfirmDialog
         visible={signOutVisible}

@@ -8,6 +8,7 @@ import { StatusBar } from "expo-status-bar"
 import { useEffect, useRef, useState } from "react"
 import { StyleSheet, Text, useColorScheme, View } from "react-native"
 import Animated, { FadeIn } from "react-native-reanimated"
+import { KeyboardProvider } from "react-native-keyboard-controller"
 import { SafeAreaProvider } from "react-native-safe-area-context"
 
 import { AppErrorBoundary } from "@/components/AppErrorBoundary"
@@ -247,22 +248,24 @@ function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <ThemeProvider>
-        <AppErrorBoundary>
-          <ClerkProvider publishableKey={clerkKey} tokenCache={tokenCache}>
-            <PersistQueryClientProvider
-              client={queryClient}
-              persistOptions={{
-                persister: queryPersister,
-                maxAge: 24 * 60 * 60 * 1000,
-                buster: QUERY_CACHE_BUSTER,
-              }}
-            >
-              <RootNavigator />
-            </PersistQueryClientProvider>
-          </ClerkProvider>
-        </AppErrorBoundary>
-      </ThemeProvider>
+      <KeyboardProvider>
+        <ThemeProvider>
+          <AppErrorBoundary>
+            <ClerkProvider publishableKey={clerkKey} tokenCache={tokenCache}>
+              <PersistQueryClientProvider
+                client={queryClient}
+                persistOptions={{
+                  persister: queryPersister,
+                  maxAge: 24 * 60 * 60 * 1000,
+                  buster: QUERY_CACHE_BUSTER,
+                }}
+              >
+                <RootNavigator />
+              </PersistQueryClientProvider>
+            </ClerkProvider>
+          </AppErrorBoundary>
+        </ThemeProvider>
+      </KeyboardProvider>
     </SafeAreaProvider>
   )
 }

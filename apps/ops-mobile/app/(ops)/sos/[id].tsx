@@ -6,11 +6,11 @@ import {
   Alert,
   Linking,
   Pressable,
-  ScrollView,
   Text,
   TextInput,
   View,
 } from "react-native"
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import {
@@ -183,7 +183,8 @@ export default function SosDetailScreen() {
   const unacked = !incident.acknowledged_at && live
 
   return (
-    <ScrollView
+    <KeyboardAwareScrollView
+      bottomOffset={24}
       style={styles.root}
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
@@ -396,6 +397,6 @@ export default function SosDetailScreen() {
           <Text style={styles.actionPrimaryText}>Send</Text>
         </Pressable>
       </View>
-    </ScrollView>
+    </KeyboardAwareScrollView>
   )
 }

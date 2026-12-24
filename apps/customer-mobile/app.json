@@ -2,9 +2,9 @@
   "expo": {
     "name": "Admobi",
     "slug": "admobihq-app",
-    "version": "0.0.6",
+    "version": "0.0.7",
     "orientation": "portrait",
-    "runtimeVersion": "0.0.6",
+    "runtimeVersion": "0.0.7",
     "icon": "./assets/images/icon.png",
     "scheme": "admobihq-app",
     "userInterfaceStyle": "automatic",
@@ -63,6 +63,8 @@
       "expo-router",
       "expo-dev-client",
       "expo-secure-store",
+      ["@clerk/expo", { "appleSignIn": false }],
+      "@clerk/expo-google-signin",
       "@maplibre/maplibre-react-native",
       "expo-web-browser",
       [

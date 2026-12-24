@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native"
-import { useAuth } from "@clerk/clerk-expo"
+import { useAuth } from "@clerk/expo"
 
 import { SkeletonCaseRows } from "@/components/app/skeleton"
 import { Bell } from "@/components/icons"

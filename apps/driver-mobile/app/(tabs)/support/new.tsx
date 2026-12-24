@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react"
-import { useAuth, useUser } from "@clerk/clerk-expo"
+import { useAuth, useUser } from "@clerk/expo"
 import { useQueryClient } from "@tanstack/react-query"
 import { Stack, useRouter } from "expo-router"
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native"
+import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native"
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { SUPPORT_CATEGORIES } from "@/components/support/support-ui"
@@ -144,7 +145,8 @@ export default function NewSupportRequestScreen() {
   return (
     <>
       <Stack.Screen options={{ title: "New request" }} />
-      <ScrollView
+      <KeyboardAwareScrollView
+        bottomOffset={24}
         style={styles.scroll}
         contentContainerStyle={[styles.container, { paddingBottom: insets.bottom + spacing.xl }]}
         showsVerticalScrollIndicator={false}
@@ -244,7 +246,7 @@ export default function NewSupportRequestScreen() {
             <Text style={styles.submitText}>Send request</Text>
           )}
         </Pressable>
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </>
   )
 }

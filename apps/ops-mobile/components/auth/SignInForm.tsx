@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import {
   Image,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native"
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 import Animated, {
   Easing,
   FadeIn,
@@ -308,107 +306,103 @@ export function SignInForm() {
   if (step === "code") {
     return (
       <Screen>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-          <ScrollView contentContainerStyle={layoutStyles.scrollContent} keyboardShouldPersistTaps="handled">
-            <Animated.View entering={FadeInDown.duration(240)}>
-              <View style={layoutStyles.iconWrap}>
-                <AuthIllustration source={require("@/assets/images/otp-illustration.png")} />
-              </View>
-              <Title>Check your email</Title>
-              <Subtitle>
-                Enter the 6-digit code sent to{" "}
-                <Text style={styles.emailHighlight}>{email.trim()}</Text>
-              </Subtitle>
-              <View style={layoutStyles.formCard}>
-                <Label>Verification code</Label>
-                <OtpCodeInput
-                  value={code}
-                  onChange={setCode}
-                  length={CODE_LENGTH}
-                  disabled={submitting}
-                  onComplete={(value) => {
-                    void handleVerifyCode(value)
-                  }}
-                />
-                <ErrorText>{error}</ErrorText>
-                <AuthPrimaryButton
-                  label={submitting ? "Verifying…" : "Verify and sign in"}
-                  onPress={() => void handleVerifyCode()}
-                  disabled={submitting || code.trim().length < CODE_LENGTH}
-                />
-                <AuthSecondaryButton
-                  label={
-                    resendIn > 0
-                      ? `Resend code in ${resendIn}s`
-                      : submitting
-                        ? "Sending…"
-                        : "Resend code"
-                  }
-                  disabled={submitting || resendIn > 0}
-                  onPress={() => void handleResendCode()}
-                />
-                <AuthSecondaryButton
-                  label="Use a different email"
-                  disabled={submitting}
-                  onPress={() => {
-                    setStep("email")
-                    setCode("")
-                    setError(null)
-                    setEmailAddressId(null)
-                  }}
-                />
-              </View>
-            </Animated.View>
-          </ScrollView>
-        </KeyboardAvoidingView>
+        <KeyboardAwareScrollView bottomOffset={24} contentContainerStyle={layoutStyles.scrollContent} keyboardShouldPersistTaps="handled">
+          <Animated.View entering={FadeInDown.duration(240)}>
+            <View style={layoutStyles.iconWrap}>
+              <AuthIllustration source={require("@/assets/images/otp-illustration.png")} />
+            </View>
+            <Title>Check your email</Title>
+            <Subtitle>
+              Enter the 6-digit code sent to{" "}
+              <Text style={styles.emailHighlight}>{email.trim()}</Text>
+            </Subtitle>
+            <View style={layoutStyles.formCard}>
+              <Label>Verification code</Label>
+              <OtpCodeInput
+                value={code}
+                onChange={setCode}
+                length={CODE_LENGTH}
+                disabled={submitting}
+                onComplete={(value) => {
+                  void handleVerifyCode(value)
+                }}
+              />
+              <ErrorText>{error}</ErrorText>
+              <AuthPrimaryButton
+                label={submitting ? "Verifying…" : "Verify and sign in"}
+                onPress={() => void handleVerifyCode()}
+                disabled={submitting || code.trim().length < CODE_LENGTH}
+              />
+              <AuthSecondaryButton
+                label={
+                  resendIn > 0
+                    ? `Resend code in ${resendIn}s`
+                    : submitting
+                      ? "Sending…"
+                      : "Resend code"
+                }
+                disabled={submitting || resendIn > 0}
+                onPress={() => void handleResendCode()}
+              />
+              <AuthSecondaryButton
+                label="Use a different email"
+                disabled={submitting}
+                onPress={() => {
+                  setStep("email")
+                  setCode("")
+                  setError(null)
+                  setEmailAddressId(null)
+                }}
+              />
+            </View>
+          </Animated.View>
+        </KeyboardAwareScrollView>
       </Screen>
     )
   }
 
   return (
     <Screen>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView contentContainerStyle={layoutStyles.scrollContent} keyboardShouldPersistTaps="handled">
-          <Animated.View entering={FadeInDown.duration(240)}>
-            <View style={layoutStyles.iconWrap}>
-              <IconBox icon={ShieldCheck} size={22} />
-            </View>
-            <Title>Work email</Title>
-            <Subtitle>
-              Enter your Admobi username — we&apos;ll email a one-time code to{" "}
-              <Text style={styles.emailHighlight}>{ALLOWED_DOMAIN}</Text> to
-              verify it&apos;s you.
-            </Subtitle>
-            <View style={layoutStyles.formCard}>
-              <Label>Username</Label>
-              <AuthUsernameField
-                value={username}
-                onChangeText={setUsername}
-                domain={ALLOWED_DOMAIN}
-                autoFocus
-                onSubmitEditing={() => void handleSendCode()}
-              />
-              <ErrorText>{error}</ErrorText>
-              <AuthPrimaryButton
-                label={submitting ? "Sending…" : "Send code"}
-                onPress={() => void handleSendCode()}
-                disabled={submitting || !emailAllowed || !isLoaded}
-              />
-              <AuthSecondaryButton
-                label="Back"
-                disabled={submitting}
-                onPress={() => {
-                  setStep("welcome")
-                  setError(null)
-                }}
-              />
-            </View>
-            <Text style={styles.footerNote}>
-              Staff access only. Customer accounts use a separate experience.
-            </Text>
-          </Animated.View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+      <KeyboardAwareScrollView bottomOffset={24} contentContainerStyle={layoutStyles.scrollContent} keyboardShouldPersistTaps="handled">
+        <Animated.View entering={FadeInDown.duration(240)}>
+          <View style={layoutStyles.iconWrap}>
+            <IconBox icon={ShieldCheck} size={22} />
+          </View>
+          <Title>Work email</Title>
+          <Subtitle>
+            Enter your Admobi username — we&apos;ll email a one-time code to{" "}
+            <Text style={styles.emailHighlight}>{ALLOWED_DOMAIN}</Text> to
+            verify it&apos;s you.
+          </Subtitle>
+          <View style={layoutStyles.formCard}>
+            <Label>Username</Label>
+            <AuthUsernameField
+              value={username}
+              onChangeText={setUsername}
+              domain={ALLOWED_DOMAIN}
+              autoFocus
+              onSubmitEditing={() => void handleSendCode()}
+            />
+            <ErrorText>{error}</ErrorText>
+            <AuthPrimaryButton
+              label={submitting ? "Sending…" : "Send code"}
+              onPress={() => void handleSendCode()}
+              disabled={submitting || !emailAllowed || !isLoaded}
+            />
+            <AuthSecondaryButton
+              label="Back"
+              disabled={submitting}
+              onPress={() => {
+                setStep("welcome")
+                setError(null)
+              }}
+            />
+          </View>
+          <Text style={styles.footerNote}>
+            Staff access only. Customer accounts use a separate experience.
+          </Text>
+        </Animated.View>
+      </KeyboardAwareScrollView>
     </Screen>
   )
 }

@@ -28,7 +28,8 @@
     "update:production": "npx eas-cli update --channel production --environment production --non-interactive --auto"
   },
   "dependencies": {
-    "@clerk/clerk-expo": "^2.20.0",
+    "@clerk/expo": "^4.18.11",
+    "@clerk/expo-google-signin": "^1.1.2",
     "@maplibre/maplibre-react-native": "^10.4.2",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@sentry/react-native": "~7.2.0",
@@ -39,6 +40,7 @@
     "@workspace/mobile-charts": "*",
     "@workspace/ops-contracts": "*",
     "expo": "~54.0.36",
+    "expo-auth-session": "~7.0.11",
     "expo-constants": "~18.0.13",
     "expo-crypto": "~15.0.9",
     "expo-dev-client": "~6.0.20",
@@ -61,6 +63,7 @@
     "react-dom": "19.1.0",
     "react-native": "0.81.5",
     "react-native-gesture-handler": "~2.28.0",
+    "react-native-keyboard-controller": "1.18.5",
     "react-native-mmkv": "^4.3.2",
     "react-native-nitro-modules": "0.35.9",
     "react-native-reanimated": "~4.1.1",

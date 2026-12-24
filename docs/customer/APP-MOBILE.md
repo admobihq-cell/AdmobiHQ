@@ -43,16 +43,23 @@ back work without extra code. Three places need more, and follow these rules:
 - Sheets (`Sheet` in mobile-ui) close with Android's back or by dragging the handle or title down.
   Opening one right after closing another is safe: iOS would drop it, so `Sheet` waits its turn.
   `onClose` may refuse (unsaved changes, still saving): a dragged sheet then slides back.
-- `Screen` keeps its content and footer above the keyboard, whoever draws the header, and shows the
-  refresh spinner only when someone pulled for it.
+- `Screen` shows the refresh spinner only when someone pulled for it.
 - Tapping the tab you're on scrolls it to the top (`useScrollToTop` with `Screen`'s `scrollRef`).
+
+**Keyboard.** Android draws the app edge to edge, so the window doesn't shrink for the keyboard and
+React Native's own `KeyboardAvoidingView` can't be relied on. All three apps use
+`react-native-keyboard-controller`, with `KeyboardProvider` in the root layout. In this app `Screen`
+and `Sheet` do the work: the focused field scrolls clear and the footer rides on top of the keyboard.
+A form outside them uses `KeyboardAwareScrollView`. Don't put that inside a `KeyboardAvoidingView`:
+both make room, so the screen moves twice.
 
 `@react-navigation/native` is a direct dependency at **the same range Expo Router uses**. A newer
 range installs a second copy, and hooks from it can't see the app's navigator.
 
 **Signing in.** `/sign-in` offers two choices, Google or email; `/sign-up` is the same screen. Email
 opens `/sign-in/email`: an address with an account gets a code, a new one is asked for a name and an
-optional company first, as on the web. While Google is in progress the app shows "Signing you in with
+optional company first, as on the web. Google opens as an account picker over the app once its client IDs are set, and in the browser until
+then ([AUTH.md](../shared/AUTH.md#google-on-phones)). While it is in progress the app shows "Signing you in with
 Google" until Home is ready, and closing Google returns to the two choices without an error.
 
 **Legal documents.** `/legal/privacy` and `/legal/terms` show the published documents inside the app,
@@ -86,6 +93,7 @@ build, a WebView with MapLibre GL in Expo Go, an iframe on Expo web. All three d
 | `EXPO_PUBLIC_APP_URL` | Optional | Web customer origin (`http://localhost:3002`) |
 | `EXPO_PUBLIC_API_URL` | Yes (for support, announcements, flags, push) | Business API |
 | `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` | Required | Customer Clerk publishable key (mapped on `env:pull`) |
+| `EXPO_PUBLIC_CLERK_GOOGLE_*` | Optional | Google account picker, see [AUTH.md](../shared/AUTH.md#google-on-phones) |
 
 ---
 

@@ -1,4 +1,4 @@
-import { useUser } from "@clerk/clerk-expo"
+import { useUser } from "@clerk/expo"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useState } from "react"

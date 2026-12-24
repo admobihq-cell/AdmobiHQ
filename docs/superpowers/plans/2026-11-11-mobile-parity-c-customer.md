@@ -154,3 +154,6 @@ layouts (tabs are Home, Campaigns, Wallet, Account). Differences from the tasks 
   answers a support request.
 - Not built: Deliveries (still placeholder content behind a flag on the web) and tour replay.
 - Not checked on a device yet: sign-in, gestures, downloads and the native map.
+
+Later the same day: Google sign-in as an account picker (Clerk moved to `@clerk/expo` 4, in the driver app
+too), and keyboard handling through `react-native-keyboard-controller` in all three apps.

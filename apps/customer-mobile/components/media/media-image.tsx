@@ -24,7 +24,10 @@ export function MediaImage({
   const [token, setToken] = useState<string | null | undefined>(undefined)
   useEffect(() => {
     let live = true
-    void getToken().then((t) => live && setToken(t))
+    // Offline, Clerk throws when it has no saved token. The image can't load then anyway.
+    void getToken()
+      .catch(() => null)
+      .then((t) => live && setToken(t))
     return () => {
       live = false
     }

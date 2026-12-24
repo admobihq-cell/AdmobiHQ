@@ -41,6 +41,17 @@ Staff must sign in with an **`@admobihq.com`** Clerk account (same restriction a
 
 ---
 
+## Forms and the keyboard
+
+Android no longer shrinks the window for the keyboard, so every form uses
+`react-native-keyboard-controller`:
+
+- A scrolling form: `KeyboardAwareScrollView`.
+- A screen with a pinned footer or reply box: `KeyboardView` (`components/app/keyboard-view.tsx`), which measures where the screen really starts.
+- A sheet in a `Modal`: the library's `KeyboardAvoidingView` with `behavior="padding"`.
+
+Use one of them per screen. Two would make room twice.
+
 ## Building an APK for the team
 
 From **`apps/ops-mobile`** (not repo root):

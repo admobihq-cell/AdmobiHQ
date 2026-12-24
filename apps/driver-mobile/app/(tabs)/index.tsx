@@ -1,4 +1,4 @@
-import { useUser } from "@clerk/clerk-expo"
+import { useUser } from "@clerk/expo"
 import { Link } from "expo-router"
 import { useCallback, useState } from "react"
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native"

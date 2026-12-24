@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { Modal, Pressable, Text } from "react-native"
+import { KeyboardAvoidingView } from "react-native-keyboard-controller"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import type { OpsRoleDto, TeamRoleUpdateInput } from "@workspace/ops-contracts"
 
@@ -97,45 +98,47 @@ export function InviteSheet({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={submitting ? undefined : onClose}>
-        <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()} accessibilityViewIsModal>
-          <Text style={styles.title}>Invite someone</Text>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+        <Pressable style={styles.backdrop} onPress={submitting ? undefined : onClose}>
+          <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()} accessibilityViewIsModal>
+            <Text style={styles.title}>Invite someone</Text>
 
-          <Label>Email</Label>
-          <Field
-            value={email}
-            onChangeText={setEmail}
-            placeholder="name@admobihq.com"
-            keyboardType="email-address"
-            autoCorrect={false}
-            editable={!submitting}
-          />
+            <Label>Email</Label>
+            <Field
+              value={email}
+              onChangeText={setEmail}
+              placeholder="name@admobihq.com"
+              keyboardType="email-address"
+              autoCorrect={false}
+              editable={!submitting}
+            />
 
-          <Label>Role</Label>
-          <Pressable style={styles.picker} onPress={() => setPickerOpen(true)} disabled={submitting}>
-            <Text style={styles.pickerText}>{selectedLabel}</Text>
+            <Label>Role</Label>
+            <Pressable style={styles.picker} onPress={() => setPickerOpen(true)} disabled={submitting}>
+              <Text style={styles.pickerText}>{selectedLabel}</Text>
+            </Pressable>
+
+            <PrimaryButton
+              label={submitting ? "Inviting…" : "Invite"}
+              onPress={handleSubmit}
+              disabled={submitting || !email.trim()}
+            />
+            <SecondaryButton label="Cancel" onPress={onClose} disabled={submitting} />
           </Pressable>
-
-          <PrimaryButton
-            label={submitting ? "Inviting…" : "Invite"}
-            onPress={handleSubmit}
-            disabled={submitting || !email.trim()}
-          />
-          <SecondaryButton label="Cancel" onPress={onClose} disabled={submitting} />
         </Pressable>
-      </Pressable>
 
-      <BottomSheetPicker
-        visible={pickerOpen}
-        onClose={() => setPickerOpen(false)}
-        title="Choose a role"
-        options={options}
-        value={tierValue}
-        onSelect={(value) => {
-          setTierValue(value)
-          setPickerOpen(false)
-        }}
-      />
+        <BottomSheetPicker
+          visible={pickerOpen}
+          onClose={() => setPickerOpen(false)}
+          title="Choose a role"
+          options={options}
+          value={tierValue}
+          onSelect={(value) => {
+            setTierValue(value)
+            setPickerOpen(false)
+          }}
+        />
+      </KeyboardAvoidingView>
     </Modal>
   )
 }

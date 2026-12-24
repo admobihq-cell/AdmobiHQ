@@ -69,6 +69,14 @@ npm run env:pull -w driver-mobile
 npm run dev:mobile:driver          # Metro :8083, cleared cache
 ```
 
+### Signing in and forms
+
+Google opens as an account picker over the app once its client IDs are set, and in the browser until
+then: [AUTH.md](../shared/AUTH.md#google-on-phones). Closing Google returns to the form without an error.
+
+Forms use `KeyboardAwareScrollView` from `react-native-keyboard-controller`, and the support chat its
+`KeyboardAvoidingView`, because Android no longer shrinks the window for the keyboard.
+
 ### Persisted query cache
 
 `app/_layout.tsx` wraps the app in `PersistQueryClientProvider`, writing the

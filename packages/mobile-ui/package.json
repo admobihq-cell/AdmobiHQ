@@ -22,6 +22,7 @@
     "expo-font": "*",
     "react": "*",
     "react-native": "*",
+    "react-native-keyboard-controller": "*",
     "react-native-reanimated": "*",
     "react-native-safe-area-context": "*"
   },

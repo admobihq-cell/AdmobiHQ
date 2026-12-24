@@ -1,5 +1,5 @@
 import { useScrollToTop } from "@react-navigation/native"
-import { useUser } from "@clerk/clerk-expo"
+import { useUser } from "@clerk/expo"
 import { useRouter, type Href } from "expo-router"
 import { useRef } from "react"
 import { Pressable, type ScrollView, View } from "react-native"

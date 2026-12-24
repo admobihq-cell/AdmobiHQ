@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react"
 import {
-  KeyboardAvoidingView,
   Modal,
   PanResponder,
   Platform,
@@ -19,6 +18,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated"
+import { KeyboardAvoidingView, KeyboardAwareScrollView, KeyboardStickyView } from "react-native-keyboard-controller"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { Icon, IconButton, type IconName } from "./controls"
@@ -110,10 +110,9 @@ export function Screen({
   const ui = useUi()
   const insets = useSafeAreaInsets()
 
-  // The navigator may draw its header above this view. Keyboard positions count from the top of the
-  // window, so without this the keyboard would cover a header's worth of the screen's bottom.
-  const root = useRef<View>(null)
-  const [top, setTop] = useState(0)
+  // The body scrolls a focused field clear of the keyboard, and of the footer riding on top of it.
+  const [footerHeight, setFooterHeight] = useState(0)
+  const footerInset = Math.max(insets.bottom, 12)
 
   // `refreshing` is true for any refetch. The spinner is only for one they pulled for.
   const [pulled, setPulled] = useState(false)
@@ -124,43 +123,45 @@ export function Screen({
   }
 
   return (
-    <View
-      ref={root}
-      onLayout={() => root.current?.measureInWindow((_x, y) => setTop(y))}
-      style={{ flex: 1, backgroundColor: ui.ground }}
-    >
+    <View style={{ flex: 1, backgroundColor: ui.ground }}>
       {header}
-      {/* Where Android already shrinks the window for the keyboard, the overlap is zero and this adds nothing. */}
-      <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={top} style={{ flex: 1 }}>
-        <ScrollView
-          ref={scrollRef}
-          style={{ flex: 1 }}
-          contentContainerStyle={{
-            paddingHorizontal: flush ? 0 : EDGE,
-            paddingTop: flush ? 0 : 4,
-            paddingBottom: 24 + (footer ? 0 : insets.bottom),
-            gap: GAP,
-          }}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            onRefresh ? (
-              <RefreshControl
-                refreshing={pulled && refreshing}
-                onRefresh={() => {
-                  setPulled(true)
-                  onRefresh()
-                }}
-                tintColor={ui.muted}
-                colors={[ui.ink]}
-              />
-            ) : undefined
-          }
+      <KeyboardAwareScrollView
+        ref={scrollRef}
+        bottomOffset={(footer ? footerHeight : 0) + 16}
+        style={{ flex: 1 }}
+        contentContainerStyle={{
+          paddingHorizontal: flush ? 0 : EDGE,
+          paddingTop: flush ? 0 : 4,
+          paddingBottom: 24 + (footer ? 0 : insets.bottom),
+          gap: GAP,
+        }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          onRefresh ? (
+            <RefreshControl
+              refreshing={pulled && refreshing}
+              onRefresh={() => {
+                setPulled(true)
+                onRefresh()
+              }}
+              tintColor={ui.muted}
+              colors={[ui.ink]}
+            />
+          ) : undefined
+        }
+      >
+        {children}
+      </KeyboardAwareScrollView>
+      {footer ? (
+        // Opened, the keyboard covers the home indicator, so the footer drops the space it kept for it.
+        <KeyboardStickyView
+          offset={{ opened: footerInset - 12 }}
+          onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
         >
-          {children}
-        </ScrollView>
-        {footer ? <FooterBar>{footer}</FooterBar> : null}
-      </KeyboardAvoidingView>
+          <FooterBar>{footer}</FooterBar>
+        </KeyboardStickyView>
+      ) : null}
     </View>
   )
 }
@@ -304,7 +305,7 @@ export function Sheet({
   return (
     <Modal visible={shown} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior="padding"
         style={{ flex: 1, justifyContent: "flex-end" }}
       >
         <Animated.View
@@ -324,6 +325,8 @@ export function Sheet({
           style={[
             {
               maxHeight: height * 0.9,
+              // With the keyboard up there's less room: the content gives way, not the title.
+              flexShrink: 1,
               borderTopLeftRadius: radii.sheet,
               borderTopRightRadius: radii.sheet,
               backgroundColor: ui.ground,

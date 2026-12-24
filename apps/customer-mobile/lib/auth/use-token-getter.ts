@@ -1,4 +1,4 @@
-import { useAuth } from "@clerk/clerk-expo"
+import { useAuth } from "@clerk/expo"
 
 export type GetToken = () => Promise<string | null>
 

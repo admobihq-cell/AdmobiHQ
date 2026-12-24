@@ -1,5 +1,5 @@
 import { useCallback } from "react"
-import { useAuth } from "@clerk/clerk-expo"
+import { useAuth } from "@clerk/expo"
 import { useFocusEffect, useRouter } from "expo-router"
 import { useQuery } from "@tanstack/react-query"
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native"

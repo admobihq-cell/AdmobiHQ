@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text } from "react-native"
+import { Modal, Pressable, ScrollView, Text } from "react-native"
+import { KeyboardAvoidingView } from "react-native-keyboard-controller"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import type { IntegrationDto } from "@workspace/ops-contracts"
@@ -133,7 +134,7 @@ export function IntegrationSheet({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={busy ? undefined : onClose}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <Pressable style={styles.backdrop} onPress={busy ? undefined : onClose}>
           <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()} accessibilityViewIsModal>
             <ScrollView keyboardShouldPersistTaps="handled">

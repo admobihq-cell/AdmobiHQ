@@ -1,5 +1,5 @@
-import { ClerkProvider } from "@clerk/clerk-expo"
-import { tokenCache } from "@clerk/clerk-expo/token-cache"
+import { ClerkProvider } from "@clerk/expo"
+import { tokenCache } from "@clerk/expo/token-cache"
 import * as Sentry from "@sentry/react-native"
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client"
 import { Stack } from "expo-router"
@@ -8,6 +8,7 @@ import { StatusBar } from "expo-status-bar"
 import * as WebBrowser from "expo-web-browser"
 import { useEffect, useState } from "react"
 import { InteractionManager, StyleSheet, Text, useColorScheme, View } from "react-native"
+import { KeyboardProvider } from "react-native-keyboard-controller"
 import { SafeAreaProvider } from "react-native-safe-area-context"
 
 import { AppErrorBoundary } from "@/components/AppErrorBoundary"
@@ -153,39 +154,41 @@ function RootLayout() {
   // like useThemeColors never run outside context (Expo Router / Fast Refresh).
   return (
     <SafeAreaProvider>
-      <ThemeProvider>
-        <AppErrorBoundary>
-          <PersistQueryClientProvider
-            client={queryClient}
-            persistOptions={{
-              persister: queryPersister,
-              maxAge: 24 * 60 * 60 * 1000,
-              buster: QUERY_CACHE_BUSTER,
-              dehydrateOptions: {
-                // The persister round-trips query data through JSON. Any
-                // query holding a Date or a method (a Clerk resource's
-                // revoke(), say) comes back as a string / undefined and
-                // throws "undefined is not a function" the moment the
-                // screen renders it. Such queries opt out with
-                // `meta: { persist: false }`.
-                // (inlines TanStack's default success-only check rather than
-                // importing defaultShouldDehydrateQuery — the persist-client
-                // package resolves its own query-core copy, so the imported
-                // predicate's Query type doesn't match this one.)
-                shouldDehydrateQuery: (query) =>
-                  query.meta?.persist !== false &&
-                  query.state.status === "success",
-              },
-            }}
-          >
-            <RootNavigator
-              ready={ready}
-              onboardingCompleted={onboardingCompleted}
-              onCompleteOnboarding={completeOnboarding}
-            />
-          </PersistQueryClientProvider>
-        </AppErrorBoundary>
-      </ThemeProvider>
+      <KeyboardProvider>
+        <ThemeProvider>
+          <AppErrorBoundary>
+            <PersistQueryClientProvider
+              client={queryClient}
+              persistOptions={{
+                persister: queryPersister,
+                maxAge: 24 * 60 * 60 * 1000,
+                buster: QUERY_CACHE_BUSTER,
+                dehydrateOptions: {
+                  // The persister round-trips query data through JSON. Any
+                  // query holding a Date or a method (a Clerk resource's
+                  // revoke(), say) comes back as a string / undefined and
+                  // throws "undefined is not a function" the moment the
+                  // screen renders it. Such queries opt out with
+                  // `meta: { persist: false }`.
+                  // (inlines TanStack's default success-only check rather than
+                  // importing defaultShouldDehydrateQuery — the persist-client
+                  // package resolves its own query-core copy, so the imported
+                  // predicate's Query type doesn't match this one.)
+                  shouldDehydrateQuery: (query) =>
+                    query.meta?.persist !== false &&
+                    query.state.status === "success",
+                },
+              }}
+            >
+              <RootNavigator
+                ready={ready}
+                onboardingCompleted={onboardingCompleted}
+                onCompleteOnboarding={completeOnboarding}
+              />
+            </PersistQueryClientProvider>
+          </AppErrorBoundary>
+        </ThemeProvider>
+      </KeyboardProvider>
     </SafeAreaProvider>
   )
 }

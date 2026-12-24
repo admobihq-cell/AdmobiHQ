@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { useAuth } from "@clerk/clerk-expo"
+import { useAuth } from "@clerk/expo"
 import { useLocalSearchParams } from "expo-router"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   ActivityIndicator,
   Alert,
   Pressable,
-  ScrollView,
   Text,
   TextInput,
   View,
 } from "react-native"
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { formatLabel, SAFETY_TERMINAL_STATUSES } from "@workspace/ops-contracts"
@@ -211,7 +211,8 @@ export default function SosTrackingScreen() {
 
   return (
     <>
-      <ScrollView
+      <KeyboardAwareScrollView
+        bottomOffset={24}
         style={styles.screen}
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xl }]}
         keyboardShouldPersistTaps="handled"
@@ -295,7 +296,7 @@ export default function SosTrackingScreen() {
             </Pressable>
           </>
         ) : null}
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       <ConfirmDialog
         visible={confirmCancel}

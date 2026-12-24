@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
-import { Modal, Pressable, RefreshControl, ScrollView, Text, View } from "react-native"
+import { Modal, Pressable, RefreshControl, Text, View } from "react-native"
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 import { Image } from "expo-image"
 import { useLocalSearchParams } from "expo-router"
 import { useAuth } from "@clerk/clerk-expo"
@@ -164,7 +165,8 @@ export default function DriverApplicationDetailScreen() {
 
   return (
     <View style={styles.container}>
-      <ScrollView
+      <KeyboardAwareScrollView
+        bottomOffset={24}
         contentContainerStyle={styles.content}
         refreshControl={
           <RefreshControl
@@ -291,7 +293,7 @@ export default function DriverApplicationDetailScreen() {
             )}
           </Card>
         ) : null}
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       <ConfirmDialog
         visible={approveVisible}

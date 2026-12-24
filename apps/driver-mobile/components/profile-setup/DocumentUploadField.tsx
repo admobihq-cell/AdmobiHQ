@@ -1,7 +1,7 @@
 import * as ImagePicker from "expo-image-picker"
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { useAuth } from "@clerk/clerk-expo"
+import { useAuth } from "@clerk/expo"
 import { ActivityIndicator, Image, Pressable, Text, View } from "react-native"
 import type { DriverDocumentDto, DriverDocumentType } from "@workspace/ops-contracts"
 

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react"
-import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text } from "react-native"
+import { Alert, Modal, Pressable, ScrollView, Text } from "react-native"
+import { KeyboardAvoidingView } from "react-native-keyboard-controller"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useMutation } from "@tanstack/react-query"
 import { createInFlightGuard, formatKes, refundFormError, type RecordOptionsDto } from "@workspace/ops-contracts"
@@ -88,7 +89,7 @@ export function RefundSheet({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={refund.isPending ? undefined : close}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <Pressable style={styles.backdrop} onPress={refund.isPending ? undefined : close}>
           <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()} accessibilityViewIsModal>
             <ScrollView keyboardShouldPersistTaps="handled">

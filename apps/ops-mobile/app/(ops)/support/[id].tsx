@@ -4,8 +4,6 @@ import { useLocalSearchParams } from "expo-router"
 import { useUser } from "@clerk/clerk-expo"
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -21,6 +19,7 @@ import {
   SUPPORT_STATUSES,
 } from "@workspace/ops-contracts"
 
+import { KeyboardView } from "@/components/app/keyboard-view"
 import { Call, CheckboxOff, CheckboxOn, Lock, Send, UserCircle, X } from "@/components/icons"
 import { CategoryIcon } from "@/components/support/category-icon"
 import { StatusChip } from "@/components/app/status-chip"
@@ -292,11 +291,7 @@ export default function SupportCaseDetailScreen() {
 
   return (
     <>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
-      >
+      <KeyboardView>
         <ScrollView
           style={styles.scroll}
           contentContainerStyle={styles.container}
@@ -486,7 +481,7 @@ export default function SupportCaseDetailScreen() {
             )}
           </Pressable>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardView>
 
       <BottomSheetPicker
         visible={statusPickerOpen}
