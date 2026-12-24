@@ -5,13 +5,15 @@ import type {
   CampaignUpdateInput,
 } from "@workspace/ops-contracts"
 
+import { ANALYTICS_QUERY_KEY } from "@/lib/analytics-client"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
 import {
+  attachMediaAsset,
   createCampaign,
   deleteCampaign,
   withdrawCampaign,
   deleteCreative,
-  downloadCampaignPdf,
+  downloadFile,
   getCampaign,
   listCampaigns,
   submitCampaign,
@@ -20,6 +22,7 @@ import {
   type CampaignApiError,
   type PickedCreative,
 } from "@/lib/campaigns-client"
+import { MEDIA_QUERY_KEY } from "@/lib/media-client"
 
 /**
  * Single source of truth for the campaign list, the detail screen, and the
@@ -75,6 +78,9 @@ function useInvalidate() {
   const queryClient = useQueryClient()
   return (id?: number) => {
     void queryClient.invalidateQueries({ queryKey: LIST_KEY })
+    // Submitting holds budget and withdrawing frees it; creatives change a file's "used in".
+    void queryClient.invalidateQueries({ queryKey: ANALYTICS_QUERY_KEY })
+    void queryClient.invalidateQueries({ queryKey: MEDIA_QUERY_KEY })
     if (id != null) void queryClient.invalidateQueries({ queryKey: detailKey(id) })
   }
 }
@@ -134,6 +140,16 @@ export function useUploadCreative(campaignId: number) {
   })
 }
 
+/** Attaches a file from the Media Manager instead of uploading it again. */
+export function useAttachMedia(campaignId: number) {
+  const getToken = useTokenGetter()
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: (mediaAssetId: number) => attachMediaAsset(getToken, campaignId, mediaAssetId),
+    onSuccess: () => invalidate(campaignId),
+  })
+}
+
 export function useDeleteCreative(campaignId: number) {
   const getToken = useTokenGetter()
   const invalidate = useInvalidate()
@@ -143,15 +159,15 @@ export function useDeleteCreative(campaignId: number) {
   })
 }
 
-/** Generated PDFs — the calendar's budget statement and a campaign's proof of
- * play. One hook for both: only the path and the filename differ, and they
+/** Generated PDFs and CSV exports, shared through the OS sheet. One hook for
+ * all: only the path and the filename differ, and they
  * want the same pending/error handling. Errors render through
  * ApiErrorBanner at the call site, like every other mutation here. */
-export function useDownloadPdf() {
+export function useDownloadFile() {
   const getToken = useTokenGetter()
   return useMutation({
     mutationFn: ({ path, filename }: { path: string; filename: string }) =>
-      downloadCampaignPdf(getToken, path, filename),
+      downloadFile(getToken, path, filename),
   })
 }
 

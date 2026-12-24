@@ -39,6 +39,11 @@ export async function payWithPaystack(getToken: GetToken, start: CheckoutStart):
   }
 }
 
+/** Opens a billing support case for ops; the money moves once they approve it. */
+export async function requestRefund(getToken: GetToken, input: { amountKes: number; note?: string }): Promise<{ caseId: number }> {
+  return (await authedFetch(getToken, "/v1/customer/payments/refund-request", jsonInit("POST", input))).json()
+}
+
 export async function getFinanceSummary(getToken: GetToken): Promise<FinanceSummaryDto> {
   return (await authedFetch(getToken, "/v1/customer/finance/summary?range=30d")).json()
 }

@@ -21,7 +21,7 @@ import {
   toDayIso,
   type DayIso,
 } from "@/lib/campaign-calendar"
-import { formatCampaignError, useDownloadPdf, useUpdateCampaign } from "@/lib/use-campaigns"
+import { formatCampaignError, useDownloadFile, useUpdateCampaign } from "@/lib/use-campaigns"
 import { radius, spacing, typography, useThemeColors, useThemedStyles } from "@/lib/theme"
 
 /** The API answers 409 for anything else, so the calendar refuses the gesture
@@ -48,7 +48,7 @@ export function CampaignCalendarView({ campaigns }: { campaigns: CampaignDto[] }
   const colors = useThemeColors()
   const styles = useStyles()
   const update = useUpdateCampaign()
-  const downloadPdf = useDownloadPdf()
+  const downloadPdf = useDownloadFile()
 
   /** Money already committed: approved campaigns whose flight hasn't finished.
    * Mirrors isActive() in apps/api/lib/campaigns/campaign-statement.ts and the same tile

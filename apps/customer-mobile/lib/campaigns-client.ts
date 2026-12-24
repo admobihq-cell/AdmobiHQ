@@ -10,7 +10,7 @@ import type {
 
 import { EXPO_PUBLIC_API_URL } from "@/lib/env"
 
-const API_URL = EXPO_PUBLIC_API_URL ?? "http://localhost:3003"
+export const API_URL = EXPO_PUBLIC_API_URL ?? "http://localhost:3003"
 
 export type GetToken = () => Promise<string | null>
 
@@ -115,21 +115,19 @@ export async function submitCampaign(getToken: GetToken, id: number): Promise<Ca
   return res.json()
 }
 
+/** What storage hands back, ready to register with a campaign or the library. */
+export type DirectUpload = { uploadId: string; resourceType: MediaUploadTicketDto["resourceType"]; filename: string }
+
 /**
- * The file goes straight to storage with a ticket signed by the API, then is
- * registered with the campaign: Vercel refuses a function request body over
+ * The file goes straight to storage with a ticket signed by the API; the caller
+ * then registers it: Vercel refuses a function request body over
  * 4.5MB. React Native's FormData takes `{ uri, name, type }` in place of a
  * File — the native layer streams the file off disk from the uri, so a 50MB
  * video never has to sit in JS memory. Content-Type is left unset on purpose:
  * the runtime adds the multipart boundary, and setting it by hand produces a
  * body the server can't parse.
  */
-export async function uploadCreative(
-  getToken: GetToken,
-  campaignId: number,
-  file: PickedCreative,
-  slot = "all",
-): Promise<UploadedCreative> {
+export async function uploadToStorage(getToken: GetToken, file: PickedCreative): Promise<DirectUpload> {
   const ticketRes = await authedFetch(
     getToken,
     "/v1/customer/media/uploads",
@@ -153,16 +151,35 @@ export async function uploadCreative(
         : "Upload failed — check your connection and try again",
     )
   }
+  return { uploadId: ticket.uploadId, resourceType: ticket.resourceType, filename: file.name }
+}
 
+export async function uploadCreative(
+  getToken: GetToken,
+  campaignId: number,
+  file: PickedCreative,
+  slot = "all",
+): Promise<UploadedCreative> {
+  const upload = await uploadToStorage(getToken, file)
   const res = await authedFetch(
     getToken,
     `/v1/customer/campaigns/${campaignId}/creatives`,
-    jsonInit("POST", {
-      uploadId: ticket.uploadId,
-      resourceType: ticket.resourceType,
-      filename: file.name,
-      slot,
-    }),
+    jsonInit("POST", { ...upload, slot }),
+  )
+  return res.json()
+}
+
+/** Attaches a file already in the Media Manager. Same response as an upload. */
+export async function attachMediaAsset(
+  getToken: GetToken,
+  campaignId: number,
+  mediaAssetId: number,
+  slot = "all",
+): Promise<UploadedCreative> {
+  const res = await authedFetch(
+    getToken,
+    `/v1/customer/campaigns/${campaignId}/creatives`,
+    jsonInit("POST", { mediaAssetId, slot }),
   )
   return res.json()
 }
@@ -190,7 +207,8 @@ export function creativeFileUrl(campaignId: number, creativeId: number): string 
 }
 
 /**
- * Downloads a generated PDF and hands it to the OS share sheet.
+ * Downloads a PDF or CSV (told apart by the filename) and hands it to the OS
+ * share sheet.
  *
  * `File.downloadFileAsync` streams straight to disk with the bearer token on
  * the request, so a multi-page statement never sits in JS memory and no
@@ -198,15 +216,12 @@ export function creativeFileUrl(campaignId: number, creativeId: number): string 
  * sharing is how a file leaves an app on both platforms, so the share sheet
  * is the destination rather than a silent write the advertiser can't find.
  *
- * The magic-number check matters: a download helper writes whatever the
- * server sent, so a 401 or the 409 an unapproved campaign returns would
- * otherwise be saved as a "PDF" that is really a JSON error body.
+ * The first-bytes check matters: a download helper writes whatever the server
+ * sent, so a 401 or the 409 an unapproved campaign returns would otherwise be
+ * saved as a "PDF" or "CSV" that is really a JSON error body.
  */
-export async function downloadCampaignPdf(
-  getToken: GetToken,
-  path: string,
-  filename: string,
-): Promise<string> {
+export async function downloadFile(getToken: GetToken, path: string, filename: string): Promise<string> {
+  const csv = filename.endsWith(".csv")
   const token = await getToken()
   const target = new File(Paths.cache, filename)
   if (target.exists) target.delete()
@@ -216,15 +231,19 @@ export async function downloadCampaignPdf(
     idempotent: true,
   })
 
-  const head = (await file.bytes()).subarray(0, 4)
-  const isPdf = head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46
-  if (!isPdf) {
+  const head = String.fromCharCode(...(await file.bytes()).subarray(0, 4))
+  if (csv ? head.startsWith("{") : head !== "%PDF") {
     file.delete()
     throw new Error("That document isn't ready yet. Try again in a moment.")
   }
 
   if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(file.uri, { mimeType: "application/pdf", UTI: "com.adobe.pdf" })
+    await Sharing.shareAsync(
+      file.uri,
+      csv
+        ? { mimeType: "text/csv", UTI: "public.comma-separated-values-text" }
+        : { mimeType: "application/pdf", UTI: "com.adobe.pdf" },
+    )
   }
   return file.uri
 }

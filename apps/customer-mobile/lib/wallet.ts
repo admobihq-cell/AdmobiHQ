@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 
+import { ANALYTICS_QUERY_KEY } from "@/lib/analytics-client"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
 import { getFinanceSummary, getRecentTransactions } from "@/lib/payments"
 
@@ -12,7 +13,8 @@ export function formatCurrency(value: number) {
   return `KES ${value.toLocaleString("en-KE", { maximumFractionDigits: 0 })}`
 }
 
-export const WALLET_QUERY_KEY = ["wallet"] as const
+/** The dashboards' key, so anything that moves money refreshes the wallet too. */
+export const WALLET_QUERY_KEY = ANALYTICS_QUERY_KEY
 
 /**
  * The org's real balance from /v1/customer/finance/summary (30 days), shared by
@@ -22,7 +24,7 @@ export const WALLET_QUERY_KEY = ["wallet"] as const
 export function useWallet({ enabled = true }: { enabled?: boolean } = {}) {
   const getToken = useTokenGetter()
   return useQuery({
-    queryKey: [...WALLET_QUERY_KEY, "summary"],
+    queryKey: [...WALLET_QUERY_KEY, "wallet-summary"],
     queryFn: () => getFinanceSummary(getToken),
     enabled,
   })
@@ -32,7 +34,7 @@ export function useWallet({ enabled = true }: { enabled?: boolean } = {}) {
 export function useRecentTransactions({ enabled = true }: { enabled?: boolean } = {}) {
   const getToken = useTokenGetter()
   return useQuery({
-    queryKey: [...WALLET_QUERY_KEY, "transactions"],
+    queryKey: [...WALLET_QUERY_KEY, "wallet-recent"],
     queryFn: () => getRecentTransactions(getToken),
     enabled,
   })

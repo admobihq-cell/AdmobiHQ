@@ -19,7 +19,7 @@ import {
   formatCampaignError,
   useCampaign,
   useDeleteCampaign,
-  useDownloadPdf,
+  useDownloadFile,
   useWithdrawCampaign,
 } from "@/lib/use-campaigns"
 import { useOrgPermissions } from "@/lib/use-org"
@@ -48,7 +48,7 @@ export default function CampaignDetailScreen() {
   const insets = useSafeAreaInsets()
   const campaignQuery = useCampaign(id)
   const campaign = campaignQuery.data ?? null
-  const downloadPdf = useDownloadPdf()
+  const downloadPdf = useDownloadFile()
   const remove = useDeleteCampaign()
   const withdraw = useWithdrawCampaign()
   const { can } = useOrgPermissions()
