@@ -7,9 +7,9 @@ import {
   type BillingDocumentInput,
   type BillingDocumentOptionsDto,
 } from "@workspace/ops-contracts"
-import { useNavigation, useRouter } from "expo-router"
-import { Children, useEffect, useRef, useState, type ReactNode } from "react"
-import { Alert, View, type TextInputProps } from "react-native"
+import { useRouter } from "expo-router"
+import { Children, useState, type ReactNode } from "react"
+import { View, type TextInputProps } from "react-native"
 
 import { SectionLabel } from "@/components/app/section-label"
 import { LineSheet } from "@/components/billing/line-sheet"
@@ -21,6 +21,7 @@ import { ApiErrorBanner } from "@/components/ui/api-error-banner"
 import { DateField } from "@/components/ui/date-field"
 import { formatOpsError } from "@/lib/format-error"
 import { API_URL, useOpsClient } from "@/lib/ops-client"
+import { useLeaveGuard } from "@/lib/use-leave-guard"
 
 const NONE = "none"
 const EMPTY_LINE = { description: "", unit: "", quantity: 1, unitPriceKes: 0, taxable: true }
@@ -42,7 +43,6 @@ export function DocumentForm({ id, options, initial }: { id: number | null; opti
   const ui = useUi()
   const client = useOpsClient()
   const router = useRouter()
-  const navigation = useNavigation()
   const queryClient = useQueryClient()
   // A new document has no items yet rather than one blank one to fill in or delete.
   const [doc, setDoc] = useState<BillingDocumentInput>(() => (id === null ? { ...initial, lines: [] } : initial))
@@ -52,7 +52,6 @@ export function DocumentForm({ id, options, initial }: { id: number | null; opti
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [line, setLine] = useState<number | null>(null)
   const [touched, setTouched] = useState(false)
-  const leaving = useRef(false)
 
   const set = (change: Partial<BillingDocumentInput>) => {
     setTouched(true)
@@ -63,31 +62,12 @@ export function DocumentForm({ id, options, initial }: { id: number | null; opti
     setDoc((now) => ({ ...now, customer: { ...now.customer, ...change } }))
   }
 
-  // Going back with unsaved changes asks first. The edge swipe can't be asked, so it waits until they're saved.
-  useEffect(() => {
-    navigation.setOptions({ gestureEnabled: !touched })
-    if (!touched) return
-    return navigation.addListener("beforeRemove", (event) => {
-      if (leaving.current) return
-      event.preventDefault()
-      Alert.alert("Leave without saving?", "Your changes will be lost.", [
-        { text: "Keep editing", style: "cancel" },
-        {
-          text: "Leave",
-          style: "destructive",
-          onPress: () => {
-            leaving.current = true
-            navigation.dispatch(event.data.action)
-          },
-        },
-      ])
-    })
-  }, [navigation, touched])
+  const allowLeaving = useLeaveGuard(touched)
 
   const save = useMutation({
     mutationFn: (input: BillingDocumentInput) => (id === null ? client.billingDocuments.create(input) : client.billingDocuments.update(id, input)),
     onSuccess: (saved) => {
-      leaving.current = true
+      allowLeaving()
       queryClient.setQueryData(billingKeys.one(saved.id), saved)
       void queryClient.invalidateQueries({ queryKey: billingKeys.all, exact: true })
       if (id === null) router.replace(`/(ops)/finances/documents/${saved.id}` as never)

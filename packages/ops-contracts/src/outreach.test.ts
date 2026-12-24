@@ -6,6 +6,9 @@ import {
   orgBroadcastCreateSchema,
   outreachHref,
   parseOutreachParams,
+  templateForIntent,
+  templateKeyFromName,
+  type AnnouncementTemplateDto,
 } from "./outreach"
 import { broadcastCreateSchema } from "./schemas"
 
@@ -75,5 +78,18 @@ describe("outreach links", () => {
     expect(outreachHref([1, 2], "dormant")).toBe("/announcements?orgs=1,2&intent=dormant")
     expect(parseOutreachParams({ orgs: "3,x,5", intent: "bogus" })).toEqual({ orgIds: [3, 5], intent: null })
     expect(parseOutreachParams({ orgs: "1", intent: "spend_down" })).toEqual({ orgIds: [1], intent: "spend_down" })
+  })
+})
+
+describe("templates", () => {
+  const t = (intent: string) => ({ intent }) as AnnouncementTemplateDto
+  it("opens with the template for the reason, else the general one", () => {
+    expect(templateForIntent([t("general"), t("dormant")], "dormant")?.intent).toBe("dormant")
+    expect(templateForIntent([t("spend_down"), t("general")], "dormant")?.intent).toBe("general")
+    expect(templateForIntent([t("spend_down")], "dormant")).toBeUndefined()
+  })
+  it("makes a key the API accepts from any name", () => {
+    expect(templateKeyFromName("  Low wallet: remind! ")).toBe("low_wallet_remind")
+    expect(templateKeyFromName("***")).toBe("template")
   })
 })

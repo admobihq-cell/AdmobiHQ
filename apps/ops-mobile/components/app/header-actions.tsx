@@ -36,13 +36,14 @@ export const initialsOf = (name: string | null | undefined) =>
     .map((part) => part.charAt(0).toUpperCase())
     .join("") || "?"
 
-/** The bell and the person's initials, on the right of every tab. */
+/** Search, the bell and the person's initials, on the right of every tab. */
 export function HeaderActions() {
   const router = useRouter()
   const { initials } = useStaff()
   const waiting = useNeedsYou().total
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <IconButton icon="search" label="Search" onPress={() => router.push("/(ops)/search" as never)} />
       <IconButton icon="bell" label="Needs you" badge={waiting} onPress={() => router.push("/(ops)/notifications")} />
       <Pressable
         onPress={() => router.push("/(ops)/profile")}

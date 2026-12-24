@@ -4,44 +4,24 @@ import { useRef } from "react"
 import { BellRing, Mail, Smartphone } from "lucide-react"
 
 import {
-  describeAnnouncementTargets,
+  OUTREACH_CHANNEL_LABELS,
   OUTREACH_CHANNELS,
-  type AnnouncementDto,
   type OutreachChannel,
-  type OutreachIntent,
 } from "@workspace/ops-contracts"
 
 import { Button } from "@workspace/ui/components/button"
 import { Checkbox } from "@workspace/ui/components/checkbox"
 import { cn } from "@workspace/ui/lib/utils"
 
-export const INTENT_LABELS: Record<OutreachIntent, string> = {
-  dormant: "Dormant account",
-  short_of_funds: "Short of funds",
-  rejected_repeatedly: "Rejected repeatedly",
-  spend_down: "Spend down",
-  general: "General check-in",
-}
+export { INTENT_LABELS, describeChannels, describeAudience } from "@workspace/ops-contracts"
 
 export const CHANNEL_OPTIONS: Record<
   OutreachChannel,
   { label: string; hint: string; Icon: typeof Mail }
 > = {
-  in_app: { label: "In-app notice", hint: "Web bell and app inbox", Icon: BellRing },
-  push: { label: "Push", hint: "Customer mobile app", Icon: Smartphone },
-  email: { label: "Email", hint: "Replies reach support", Icon: Mail },
-}
-
-export function describeChannels(channels: readonly string[]): string {
-  return channels.map((c) => CHANNEL_OPTIONS[c as OutreachChannel]?.label ?? c).join(" · ") || "None"
-}
-
-/** The history's Target column: apps for a whole-app send, organizations for outreach. */
-export function describeAudience(a: Pick<AnnouncementDto, "audience" | "org_ids" | "member_scope" | "target_apps">): string {
-  if (a.audience !== "orgs") return describeAnnouncementTargets(a.target_apps)
-  const count = a.org_ids?.length ?? 0
-  const who = a.member_scope === "everyone" ? "everyone" : "owners & admins"
-  return `${count} ${count === 1 ? "organization" : "organizations"} · ${who}`
+  in_app: { label: OUTREACH_CHANNEL_LABELS.in_app, hint: "Web bell and app inbox", Icon: BellRing },
+  push: { label: OUTREACH_CHANNEL_LABELS.push, hint: "Customer mobile app", Icon: Smartphone },
+  email: { label: OUTREACH_CHANNEL_LABELS.email, hint: "Replies reach support", Icon: Mail },
 }
 
 export function CharCount({ value, max }: { value: string; max: number }) {

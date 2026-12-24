@@ -7,11 +7,13 @@ export function SearchBox({
   value,
   onChange,
   placeholder = "Search",
+  autoFocus = false,
   children,
 }: {
   value: string
   onChange: (text: string) => void
   placeholder?: string
+  autoFocus?: boolean
   children?: ReactNode
 }) {
   const ui = useUi()
@@ -37,6 +39,7 @@ export function SearchBox({
           onChangeText={onChange}
           placeholder={placeholder}
           accessibilityLabel={placeholder}
+          autoFocus={autoFocus}
           style={{ flex: 1, fontSize: 15, height: 42, paddingVertical: 0 }}
           autoCapitalize="none"
           autoCorrect={false}

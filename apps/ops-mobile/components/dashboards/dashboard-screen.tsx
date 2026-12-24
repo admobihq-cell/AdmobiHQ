@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react"
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native"
-import { Text } from "@workspace/mobile-ui"
+import { Button, Text } from "@workspace/mobile-ui"
 import { useQuery } from "@tanstack/react-query"
 import { ChartSkeleton, KpiStripSkeleton, RangeToolbar, StatusPill, type ChartPalette } from "@workspace/mobile-charts"
 import type { OpsClient } from "@workspace/ops-api-client"
@@ -108,6 +108,8 @@ export type QueueItem = {
   /** A figure on the right: a balance, a rate, a wait. */
   trailing?: string
   onPress?: () => void
+  /** Something to do about it without opening it. */
+  action?: { label: string; onPress: () => void }
 }
 
 /** Rows that need a person: review queues, at-risk accounts, oldest cases. Tappable when they open a record. */
@@ -128,13 +130,18 @@ export function QueueList({ items, palette }: { items: QueueItem[]; palette: Cha
             </View>
           </>
         )
-        return item.onPress ? (
-          <Pressable key={item.key} onPress={item.onPress} accessibilityRole="button" accessibilityLabel={`Open ${item.title}`} style={rows.row}>
-            {body}
-          </Pressable>
-        ) : (
-          <View key={item.key} style={rows.row}>
-            {body}
+        return (
+          <View key={item.key}>
+            {item.onPress ? (
+              <Pressable onPress={item.onPress} accessibilityRole="button" accessibilityLabel={`Open ${item.title}`} style={rows.row}>
+                {body}
+              </Pressable>
+            ) : (
+              <View style={rows.row}>{body}</View>
+            )}
+            {item.action ? (
+              <Button size="medium" kind="secondary" icon="send" label={item.action.label} onPress={item.action.onPress} style={{ alignSelf: "flex-start", marginBottom: 10 }} />
+            ) : null}
           </View>
         )
       })}

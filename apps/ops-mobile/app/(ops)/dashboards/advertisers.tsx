@@ -1,8 +1,9 @@
 import { useRouter } from "expo-router"
 import { ChartCard, KpiStrip, RankBars, ShareBar, TrendChart } from "@workspace/mobile-charts"
-import { formatKes, percentOrDash, type AdvertiserDashboardDto, type AtRiskRow } from "@workspace/ops-contracts"
+import { formatKes, intentForBlockers, outreachHref, percentOrDash, type AdvertiserDashboardDto, type AtRiskRow } from "@workspace/ops-contracts"
 
 import { DashboardScreen, QueueList } from "@/components/dashboards/dashboard-screen"
+import { useCan } from "@/lib/ops-client"
 
 const BLOCKER: Record<AtRiskRow["blocker"], string> = {
   short_of_funds: "Short of funds",
@@ -15,6 +16,7 @@ const NO_REVENUE = "Revenue appears here once advertisers are charged."
 /** The Advertisers dashboard. Spend, balances and revenue share are in the response only with `finances`. */
 export default function AdvertisersDashboardScreen() {
   const router = useRouter()
+  const canMessage = useCan()(["announcements"])
   return (
     <DashboardScreen<AdvertiserDashboardDto> title="Advertisers" permission="campaigns" name="advertisers" load={(c, range) => c.dashboards.advertisers(range)}>
       {(data, palette) => {
@@ -82,6 +84,9 @@ export default function AdvertisersDashboardScreen() {
                   tag: { label: BLOCKER[r.blocker], tone: "serious" as const },
                   trailing: r.balanceKes == null ? undefined : formatKes(r.balanceKes),
                   onPress: () => router.push(`/(ops)/advertiser-orgs/${r.orgId}`),
+                  action: canMessage
+                    ? { label: "Message", onPress: () => router.push(outreachHref([r.orgId], intentForBlockers([r.blocker])).replace("/announcements", "/(ops)/announcements/new") as never) }
+                    : undefined,
                 }))}
               />
             </ChartCard>

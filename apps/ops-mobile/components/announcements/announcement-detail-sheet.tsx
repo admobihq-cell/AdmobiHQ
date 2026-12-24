@@ -1,17 +1,20 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Button, Card, Divided, InfoRow, Notice, Sheet, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { OpsApiError } from "@workspace/ops-api-client"
 import {
   announcementDelivery,
+  createInFlightGuard,
   describeAnnouncementTargets,
+  describeAudience,
   formatDateTime,
+  moneyOutcomeUnknown,
   type AnnouncementDto,
   type AnnouncementTargetApp,
 } from "@workspace/ops-contracts"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { View } from "react-native"
 
 import { AnnouncementPreview } from "@/components/announcements/announcement-preview"
-import { useChartPalette } from "@/lib/chart-palette"
 import { formatOpsError } from "@/lib/format-error"
 import { API_URL, useOpsClient } from "@/lib/ops-client"
 import { sentence } from "@/lib/sentence"
@@ -21,10 +24,10 @@ const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n ==
 /** One past announcement: what was sent (with sample names filled in), how it went, and sending it again or deleting it. */
 export function AnnouncementDetailSheet({ announcement: a, onClose }: { announcement: AnnouncementDto | null; onClose: () => void }) {
   const ui = useUi()
-  const palette = useChartPalette()
   const client = useOpsClient()
   const queryClient = useQueryClient()
   // Asked in this sheet, not a second one on top of it.
+  const guard = useMemo(() => createInFlightGuard(), [])
   const [asking, setAsking] = useState<"resend" | "delete" | null>(null)
   const act = useMutation({
     mutationFn: async ({ kind, target }: { kind: "resend" | "delete"; target: AnnouncementDto }) => {
@@ -34,13 +37,14 @@ export function AnnouncementDetailSheet({ announcement: a, onClose }: { announce
         body: target.body,
         category: (target.category ?? "announcement") as "announcement" | "campaign" | "billing" | "promo" | "system",
         target_apps: target.target_apps as AnnouncementTargetApp[],
+        image_url: target.image_url,
       })
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["announcements", "list"] })
-      onClose()
-    },
+    onSuccess: onClose,
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: ["announcements", "list"] }),
   })
+  // A send that got no answer may still have gone out, so it isn't offered again here.
+  const unsure = asking === "resend" && act.error !== null && moneyOutcomeUnknown(act.error instanceof OpsApiError ? act.error.status : null)
   const close = () => {
     if (!act.isPending) onClose()
   }
@@ -55,13 +59,17 @@ export function AnnouncementDetailSheet({ announcement: a, onClose }: { announce
       footer={
         !a ? undefined : asking ? (
           <>
-            <Button
-              kind={asking === "delete" ? "danger" : "primary"}
-              label={asking === "delete" ? "Delete" : "Send again"}
-              loading={act.isPending}
-              onPress={() => act.mutate({ kind: asking, target: a })}
-            />
-            <Button kind="text" label="Back" disabled={act.isPending} onPress={() => setAsking(null)} />
+            {unsure ? null : (
+              <Button
+                kind={asking === "delete" ? "danger" : "primary"}
+                label={asking === "delete" ? "Delete" : "Send again"}
+                loading={act.isPending}
+                onPress={() => {
+                  if (guard.tryStart()) act.mutate({ kind: asking, target: a }, { onSettled: () => guard.finish() })
+                }}
+              />
+            )}
+            <Button kind="text" label={unsure ? "Close" : "Back"} disabled={act.isPending} onPress={unsure ? onClose : () => setAsking(null)} />
           </>
         ) : (
           <>
@@ -79,7 +87,11 @@ export function AnnouncementDetailSheet({ announcement: a, onClose }: { announce
               ? `“${a.title}” goes out as a new push to everyone with the ${targets} app. It can't be called back.`
               : `“${a.title}” disappears from people's apps. It stays in this list, marked as deleted.`}
           </Text>
-          {act.error ? <Notice title={formatOpsError(act.error, API_URL)} /> : null}
+          {unsure ? (
+            <Notice title="We didn't get an answer" detail="It may already have gone out. Check the list before you send it again." />
+          ) : act.error ? (
+            <Notice title={formatOpsError(act.error, API_URL)} />
+          ) : null}
         </>
       ) : (
         <>
@@ -103,17 +115,18 @@ export function AnnouncementDetailSheet({ announcement: a, onClose }: { announce
                   accessibilityRole="image"
                   accessibilityLabel={`${d.delivered} of ${d.target} delivered, ${d.invalid} unreachable, ${d.unconfirmed} unconfirmed`}
                 >
-                  <View style={{ width: `${d.deliveredPct}%`, backgroundColor: palette.series[0] }} />
-                  <View style={{ width: `${d.invalidPct}%`, backgroundColor: palette.bad }} />
+                  <View style={{ width: `${d.deliveredPct}%`, backgroundColor: ui.good }} />
+                  <View style={{ width: `${d.invalidPct}%`, backgroundColor: ui.bad }} />
                 </View>
-                <Legend color={palette.series[0]!} text={`${plural(d.delivered, "person").replace("persons", "people")} reached`} />
-                {d.invalid > 0 ? <Legend color={palette.bad} text={`${plural(d.invalid, "phone")} no longer registered`} /> : null}
-                {d.unconfirmed > 0 ? <Legend color={palette.grid} text={`${plural(d.unconfirmed, "push").replace("pushs", "pushes")} not confirmed yet`} /> : null}
+                <Legend color={ui.good} text={`${plural(d.delivered, "person").replace("persons", "people")} reached`} />
+                {d.invalid > 0 ? <Legend color={ui.bad} text={`${plural(d.invalid, "phone")} no longer registered`} /> : null}
+                {d.unconfirmed > 0 ? <Legend color={ui.faint} text={`${plural(d.unconfirmed, "push").replace("pushs", "pushes")} not confirmed yet`} /> : null}
               </>
             )}
           </Card>
           <Card flush>
             <Divided>
+              <InfoRow label="Sent to" value={describeAudience(a)} />
               <InfoRow label="Category" value={sentence(a.category ?? "announcement")} />
               <InfoRow label="Sent by" value={a.sent_by_email ?? "Unknown"} />
               <InfoRow label="Status" value={a.deleted_at ? `Deleted ${formatDateTime(a.deleted_at)}` : sentence(a.status)} />

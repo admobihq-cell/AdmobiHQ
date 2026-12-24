@@ -155,6 +155,21 @@ The bell at the top of every tab opens `/(ops)/notifications`, **Needs you**: th
 
 Built from what the person may open: the Needs you card first, then the period's figures for their areas. `scopeSubmissions` in `@workspace/ops-contracts` (`overview-scope.ts`, shared with ops web) decides which form figures a permission allows, and no request is sent for a figure the person can't see.
 
+## Search
+
+The magnifier at the top of every tab opens `/(ops)/search`, on the same `GET /v1/ops/search` as the web palette: SOS, support cases, campaigns, quotes and invoices, payments, payouts, advertisers, drivers, fleet, leads, waitlist and media kit. The API leaves out whatever the person's role doesn't include. A driver, fleet partner, lead, waitlist or media kit result opens that record rather than its list. Before anything is typed it lists the sections the person may open.
+
+## Announcements
+
+`/(ops)/announcements` (permission `announcements`) has **Sent** and **Templates**. **New** writes one of two kinds:
+
+- **Everyone**: a push or in-app notice to every user of the chosen apps, with an optional image.
+- **Chosen advertisers**: in-app notice, push and email, in any mix, to the owners and admins (or every member) of the advertisers picked. It can start from a template, and shows how many people it reaches before sending. **Message** on an at-risk account in the Advertisers dashboard opens it on that account with the matching template (`?orgs=1&intent=dormant`).
+
+**First name** and **Organisation** insert `{{first_name}}` or `{{org_name}}` at the cursor of whichever field was used last, and are refused if they would pass the limit (**65** title, **178** message). A tag that nothing would fill in stops the send. The preview uses sample values; drivers have no organisation. Templates are written, changed and archived at `/(ops)/announcements/templates/[id]`.
+
+Sending waits up to 310 seconds, because a large send takes minutes. If no answer comes back, the screen says so and points to the list instead of offering to send again. Wording, limits and rules shared with the web are in `@workspace/ops-contracts` (`announcement-ui.ts`, `outreach.ts`).
+
 ## Shared list, record and form screens
 
 - Lists use `RecordList` (`components/app/record-list.tsx`): search, filter chips, rows, paging, pull to refresh, and loading rows shaped like the real ones.
@@ -209,7 +224,7 @@ The endpoint accepts either an ops session or `Authorization: Bearer $CRON_SECRE
 
 ### Resend
 
-The mobile composer (`/(ops)/announcements/new`) has **Personalise** buttons that insert `{{first_name}}` or `{{org_name}}` at the cursor of whichever of title or message was focused last (refused if it would pass the limit, as on web), live character counts against the push limits (**65** title, **178** message), and a live preview of the notification with sample values (first name "Jordan", organisation "Acme Ads"; drivers have no organisation). When a send reaches both apps the preview has a Customer / Driver switch. Tapping a past broadcast in the list opens a detail sheet with the same preview, the delivery bar (reached / no longer registered / awaiting a receipt) and who sent it. The sample values and limits live in `@workspace/ops-contracts` (`announcement-ui.ts`).
+See **Announcements** above for writing and sending from the phone.
 
 Ops web and ops-mobile list past broadcasts with a **Resend** action. It reuses `POST /v1/notifications/broadcast` with the same title/body, so a resend creates a **new** `announcement_broadcasts` row and a fresh fan-out — it does not mutate the original send.
 

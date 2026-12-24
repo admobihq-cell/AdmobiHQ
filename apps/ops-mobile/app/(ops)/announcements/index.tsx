@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query"
-import { Button } from "@workspace/mobile-ui"
-import { describeAnnouncementTargets, formatLabel, formatRelativeTime, type AnnouncementDto } from "@workspace/ops-contracts"
+import { Button, Segmented } from "@workspace/mobile-ui"
+import { INTENT_LABELS, describeAudience, describeChannels, formatLabel, formatRelativeTime, type AnnouncementDto } from "@workspace/ops-contracts"
 import { useRouter } from "expo-router"
 import { useState } from "react"
 
@@ -8,36 +8,64 @@ import { AnnouncementDetailSheet } from "@/components/announcements/announcement
 import { ListRow } from "@/components/app/list-row"
 import { pagedSource, RecordList } from "@/components/app/record-list"
 import { SkeletonListRows } from "@/components/app/skeleton"
+import { SearchBox } from "@/components/ui/search-box"
 import { useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
 import { sentence } from "@/lib/sentence"
+import { useAnnouncementTemplates } from "@/lib/use-announcement-templates"
+import { useSearch } from "@/lib/use-search"
 
-/** What's been sent to advertisers and drivers, and how each one went. */
+type View = "sent" | "templates"
+const VIEWS: { value: View; label: string }[] = [
+  { value: "sent", label: "Sent" },
+  { value: "templates", label: "Templates" },
+]
+
+/** What's been sent to advertisers and drivers and how each one went, and the ready-made wording. */
 export default function AnnouncementsScreen() {
   usePageHeader("Announcements")
+  const [view, setView] = useState<View>("sent")
+  const tabs = <Segmented fill options={VIEWS} value={view} onChange={setView} />
+  return view === "sent" ? <Sent tabs={tabs} /> : <Templates tabs={tabs} />
+}
+
+function Sent({ tabs }: { tabs: React.ReactElement }) {
   const client = useOpsClient()
   const router = useRouter()
+  const search = useSearch()
   const [open, setOpen] = useState<AnnouncementDto | null>(null)
   const query = useInfiniteQuery({
-    queryKey: ["announcements", "list"],
-    queryFn: ({ pageParam }) => client.notifications.list({ page: pageParam, pageSize: 20 }),
+    queryKey: ["announcements", "list", search.query],
+    queryFn: ({ pageParam }) => client.notifications.list({ page: pageParam, pageSize: 20, search: search.query || undefined }),
     initialPageParam: 1,
     getNextPageParam: (last) => (last.page < last.totalPages ? last.page + 1 : undefined),
   })
   return (
     <>
       <RecordList
+        inset={14}
         source={pagedSource(query)}
         skeleton={<SkeletonListRows lead="none" />}
-        header={<Button icon="plus" label="New announcement" onPress={() => router.push("/(ops)/announcements/new")} />}
-        empty={{ icon: "send", title: "Nothing sent yet", detail: "Announcements you send show up here with how many people they reached." }}
+        header={
+          <>
+            {tabs}
+            <SearchBox value={search.text} onChange={search.setText} placeholder="Title or message">
+              <Button size="medium" icon="plus" label="New" onPress={() => router.push("/(ops)/announcements/new")} />
+            </SearchBox>
+          </>
+        }
+        empty={
+          search.query
+            ? { icon: "search", title: "No matches", detail: "Try other words." }
+            : { icon: "send", title: "Nothing sent yet", detail: "Announcements you send show up here with how many people they reached." }
+        }
         renderRow={(item) => (
           <ListRow
             title={item.title}
-            subtitle={`${sentence(item.category ?? "announcement")} · ${item.audience === "orgs" ? "Chosen advertisers" : describeAnnouncementTargets(item.target_apps)}`}
+            subtitle={`${sentence(item.category ?? "announcement")} · ${describeAudience(item)}`}
             meta={`${item.delivered_count} of ${item.target_count} delivered`}
             statusLabel={item.deleted_at ? "Deleted" : formatLabel(item.status)}
-            statusVariant={item.deleted_at ? "attention" : "muted"}
+            statusVariant={item.deleted_at || item.status === "failed" ? "attention" : "muted"}
             time={formatRelativeTime(item.created_at)}
             onPress={() => setOpen(item)}
             showChevron={false}
@@ -46,5 +74,32 @@ export default function AnnouncementsScreen() {
       />
       <AnnouncementDetailSheet key={open?.id} announcement={open} onClose={() => setOpen(null)} />
     </>
+  )
+}
+
+function Templates({ tabs }: { tabs: React.ReactElement }) {
+  const router = useRouter()
+  const query = useAnnouncementTemplates()
+  return (
+    <RecordList
+      inset={14}
+      source={{ items: query.data ?? [], loading: query.isPending, refreshing: query.isRefetching, error: query.error, refetch: () => void query.refetch() }}
+      skeleton={<SkeletonListRows lead="none" end="chevron" count={5} />}
+      header={
+        <>
+          {tabs}
+          <Button kind="secondary" icon="plus" label="New template" onPress={() => router.push("/(ops)/announcements/templates/new" as never)} />
+        </>
+      }
+      empty={{ icon: "file-text", title: "No templates yet", detail: "Save wording you use often, then start a message to chosen advertisers from it." }}
+      renderRow={(t) => (
+        <ListRow
+          title={t.name}
+          subtitle={t.title}
+          meta={`${INTENT_LABELS[t.intent] ?? formatLabel(t.intent)} · ${describeChannels(t.default_channels)}`}
+          onPress={() => router.push(`/(ops)/announcements/templates/${t.id}` as never)}
+        />
+      )}
+    />
   )
 }
