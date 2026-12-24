@@ -7,7 +7,7 @@ import { createMMKV } from "react-native-mmkv"
  * break old cached entries (e.g. a field is renamed or removed). Changing it
  * invalidates all persisted cache on next launch.
  */
-export const QUERY_CACHE_BUSTER = "v1"
+export const QUERY_CACHE_BUSTER = "v2"
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -32,3 +32,21 @@ export const queryPersister = createSyncStoragePersister({
     removeItem: (key) => storage.remove(key),
   },
 })
+
+const OWNER_KEY = "owner"
+
+/**
+ * The cache is saved on the phone, so it must not outlive the account it belongs to: the next
+ * person to sign in would see the last one's figures until the refetch lands. AuthGate calls this
+ * with whoever is signed in (null when nobody is). The first run only records the owner, because
+ * the buster has already dropped anything saved before owners were tracked.
+ */
+export function claimQueryCache(userId: string | null) {
+  const owner = storage.getString(OWNER_KEY)
+  const next = userId ?? ""
+  if (owner === next) return
+  storage.set(OWNER_KEY, next)
+  if (owner === undefined) return
+  queryClient.clear()
+  void queryPersister.removeClient()
+}

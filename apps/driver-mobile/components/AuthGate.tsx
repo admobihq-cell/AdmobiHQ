@@ -5,17 +5,22 @@ import Animated, { FadeIn } from "react-native-reanimated"
 
 import { AuthHandoff } from "@/components/AuthHandoff"
 import { BrandedSplashScreen } from "@/components/BrandedSplashScreen"
+import { claimQueryCache } from "@/lib/query-client"
 import { useThemeColors } from "@/lib/theme"
 
 const AUTH_SCREENS = ["sign-in", "sign-up"]
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
-  const { isLoaded, isSignedIn } = useAuth()
+  const { isLoaded, isSignedIn, userId } = useAuth()
   const segments = useSegments()
   const router = useRouter()
   const colors = useThemeColors()
 
   const inAuthScreen = AUTH_SCREENS.includes(segments[0] ?? "")
+
+  useEffect(() => {
+    if (isLoaded) claimQueryCache(userId ?? null)
+  }, [isLoaded, userId])
 
   useEffect(() => {
     if (!isLoaded) return

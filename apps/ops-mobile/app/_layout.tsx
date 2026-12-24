@@ -23,7 +23,7 @@ import { useOpsPushNotifications } from "@/lib/use-ops-push"
 import { configurePushNotificationHandler } from "@/lib/push-notifications"
 import { initSentry } from "@/lib/sentry"
 import { CLERK_PUBLISHABLE_KEY } from "@/lib/env"
-import { QUERY_CACHE_BUSTER, queryClient, queryPersister } from "@/lib/query-client"
+import { QUERY_CACHE_BUSTER, claimQueryCache, queryClient, queryPersister } from "@/lib/query-client"
 
 initSentry()
 configurePushNotificationHandler()
@@ -70,7 +70,7 @@ const configStyles = StyleSheet.create({
 })
 
 function AuthGate({ children }: { children: React.ReactNode }) {
-  const { isLoaded, isSignedIn } = useAuth()
+  const { isLoaded, isSignedIn, userId } = useAuth()
   const { user, isLoaded: userLoaded } = useUser()
   const { colors } = useNavigationTheme()
   const segments = useSegments()
@@ -108,6 +108,10 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const needsCustomerRedirect =
     Boolean(isSignedIn && !isStaff && (inAuthGroup || inOpsGroup || !inCustomerGroup))
   const isRedirecting = needsOpsRedirect || needsCustomerRedirect
+
+  useEffect(() => {
+    if (isLoaded) claimQueryCache(userId ?? null)
+  }, [isLoaded, userId])
 
   useEffect(() => {
     if (!authReady) return
