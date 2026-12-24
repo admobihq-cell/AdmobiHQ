@@ -5,6 +5,7 @@ import { supportMessageCreateSchema } from "@workspace/ops-contracts"
 import { notifyCustomerUsers } from "@/lib/advertiser/advertiser-notify"
 import { auditFromOpsUser } from "@/lib/audit"
 import { jsonError, parseId, parseJsonBody, requireOpsPermissionAccess } from "@/lib/api-utils"
+import { notifyDriver } from "@/lib/driver/notify-driver"
 import { renderTemplate } from "@/lib/email/render-template"
 import { SupportCaseReply } from "@/lib/email/templates/SupportCaseReply"
 import { sendEmail } from "@/lib/email/send-email"
@@ -87,6 +88,18 @@ export async function POST(req: Request, { params }: Params) {
         })
       } catch (notifyError) {
         console.error("[support] Failed to notify the customer:", notifyError)
+      }
+    }
+    if (supportCase.driver_clerk_user_id) {
+      try {
+        await notifyDriver(supportCase.driver_clerk_user_id, {
+          type: "support_reply",
+          title: "We replied to your request",
+          body: supportCase.subject,
+          href: `/settings/support/${id}`,
+        })
+      } catch (notifyError) {
+        console.error("[support] Failed to notify the driver:", notifyError)
       }
     }
   }

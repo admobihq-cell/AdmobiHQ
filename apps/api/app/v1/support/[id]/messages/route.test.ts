@@ -7,6 +7,7 @@ const supportCase = {
   subject: "Top up hasn't shown",
   contact_name: "Amina",
   contact_email: "amina@example.com",
+  driver_clerk_user_id: null as string | null,
   customer: { clerk_user_id: "user_amina" } as { clerk_user_id: string | null } | null,
 }
 const findUnique = vi.fn(async () => supportCase)
@@ -34,6 +35,9 @@ vi.mock("@/lib/email/render-template", () => ({ renderTemplate: vi.fn(async () =
 vi.mock("@/lib/support/support", () => ({ toOpsMessage: (m: unknown) => m }))
 vi.mock("@/lib/advertiser/advertiser-notify", () => ({ notifyCustomerUsers }))
 
+const notifyDriver = vi.fn(async (_id: string, _input: unknown) => {})
+vi.mock("@/lib/driver/notify-driver", () => ({ notifyDriver }))
+
 const { POST } = await import("./route")
 
 const reply = (body: object) =>
@@ -57,6 +61,16 @@ describe("ops reply notifies the advertiser", () => {
     findUnique.mockResolvedValueOnce({ ...supportCase, customer: null })
     await reply({ body: "Hello" })
     expect(notifyCustomerUsers).not.toHaveBeenCalled()
+  })
+
+  it("tells a driver instead when the case is theirs", async () => {
+    findUnique.mockResolvedValueOnce({ ...supportCase, customer: null, driver_clerk_user_id: "user_driver" })
+    await reply({ body: "It lands on Friday." })
+    expect(notifyCustomerUsers).not.toHaveBeenCalled()
+    const [id, input] = notifyDriver.mock.calls[0]!
+    expect(id).toBe("user_driver")
+    expect(input).toMatchObject({ type: "support_reply", href: "/settings/support/7" })
+    expect(JSON.stringify(input)).not.toContain("Friday")
   })
 
   it("still succeeds when the notification fails", async () => {

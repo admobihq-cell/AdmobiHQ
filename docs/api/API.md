@@ -368,7 +368,7 @@ The marketing site's shared `useLeadForm` hook gets the token from an invisible 
 
 ## Replying to a support case
 
-`POST /v1/support/[id]/messages` (ops, `support`) emails the reply to the case's contact. When the case belongs to a signed-in advertiser it also adds a `support_reply` notification, with a push and a live event, linking to `/settings/support/[id]`. It carries the subject, not the reply. Internal notes send nothing. A failed email or notification never fails the reply.
+`POST /v1/support/[id]/messages` (ops, `support`) emails the reply to the case's contact. When the case belongs to a signed-in advertiser or driver it also adds a `support_reply` notification, with a push and a live event, linking to `/settings/support/[id]`. It carries the subject, not the reply. Internal notes send nothing. A failed email or notification never fails the reply.
 
 ## Support case listing (identity token retired)
 

@@ -5,7 +5,7 @@ import { formatLabel, safetyIncidentOpsUpdateSchema } from "@workspace/ops-contr
 
 import { auditFromOpsUser } from "@/lib/audit"
 import { jsonError, parseId, parseJsonBody, requireOpsPermissionAccess } from "@/lib/api-utils"
-import { publishDriverNotice } from "@/lib/driver/publish-driver-notice"
+import { notifyDriver } from "@/lib/driver/notify-driver"
 import { prisma } from "@/lib/prisma"
 import { toIncidentPhoto, toIncidentUpdate, toOpsIncident } from "@/lib/safety/safety-incident"
 import { appendSystemUpdate } from "@/lib/safety/safety-incident-store"
@@ -104,26 +104,20 @@ export async function PATCH(req: Request, { params }: Params) {
   // A notification failure must not fail the status change ops just made.
   try {
     if (data.acknowledged_at) {
-      await prisma.driverNotification.create({
-        data: {
-          clerk_user_id: existing.driver_clerk_user_id,
-          type: "sos_acknowledged",
-          title: "We've seen your report",
-          body: "Someone from the Admobi team is on it and will be in touch.",
-        },
+      await notifyDriver(existing.driver_clerk_user_id, {
+        type: "sos_acknowledged",
+        title: "We've seen your report",
+        body: "Someone from the Admobi team is on it and will be in touch.",
+        href: `/sos/${id}`,
       })
-      await publishDriverNotice(existing.driver_clerk_user_id, "sos_acknowledged")
     }
     if (data.status === "resolved") {
-      await prisma.driverNotification.create({
-        data: {
-          clerk_user_id: existing.driver_clerk_user_id,
-          type: "sos_resolved",
-          title: "Your report was resolved",
-          body: parsed.data.resolution!.trim().slice(0, 240),
-        },
+      await notifyDriver(existing.driver_clerk_user_id, {
+        type: "sos_resolved",
+        title: "Your report was resolved",
+        body: parsed.data.resolution!.trim().slice(0, 240),
+        href: `/sos/${id}`,
       })
-      await publishDriverNotice(existing.driver_clerk_user_id, "sos_resolved")
     }
   } catch (notifyError) {
     console.error("[sos] Failed to write driver notification:", notifyError)

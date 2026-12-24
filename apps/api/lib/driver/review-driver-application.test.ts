@@ -11,6 +11,7 @@ vi.mock("@/lib/prisma", () => ({
     driverNotification: { create: vi.fn(async () => ({})) },
   },
 }))
+vi.mock("@/lib/push/user-push", () => ({ notifyUserPush: vi.fn(async () => undefined) }))
 vi.mock("@/lib/audit", () => ({ auditFromOpsUser: vi.fn(async () => undefined) }))
 vi.mock("@/lib/driver/driver-clerk", () => ({ getDriverEmail: vi.fn(async () => null) }))
 vi.mock("@/lib/driver/driver-profile-dto", () => ({ toDriverProfileDto: vi.fn(() => ({})) }))

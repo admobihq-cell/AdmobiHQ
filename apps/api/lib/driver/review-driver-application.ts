@@ -3,7 +3,7 @@ import type { DriverProfileDto } from "@workspace/ops-contracts"
 import { auditFromOpsUser } from "@/lib/audit"
 import type { OpsAccess, ReviewOutcome } from "@/lib/campaigns/review-campaign"
 import { getDriverEmail } from "@/lib/driver/driver-clerk"
-import { publishDriverNotice } from "@/lib/driver/publish-driver-notice"
+import { notifyDriver } from "@/lib/driver/notify-driver"
 import { toDriverProfileDto } from "@/lib/driver/driver-profile-dto"
 import { renderTemplate } from "@/lib/email/render-template"
 import { sendEmail } from "@/lib/email/send-email"
@@ -93,15 +93,12 @@ export async function reviewDriverApplication(
   try {
     const copy = NOTIFICATION_COPY[decision]
 
-    await prisma.driverNotification.create({
-      data: {
-        clerk_user_id: updated.clerk_user_id,
-        type: copy.type,
-        title: copy.title,
-        body: copy.body(updated.rejection_reason),
-      },
+    await notifyDriver(updated.clerk_user_id, {
+      type: copy.type,
+      title: copy.title,
+      body: copy.body(updated.rejection_reason),
+      href: "/settings/account",
     })
-    await publishDriverNotice(updated.clerk_user_id, copy.type)
 
     const driverEmail = await getDriverEmail(updated.clerk_user_id)
     if (driverEmail) {

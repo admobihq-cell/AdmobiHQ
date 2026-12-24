@@ -28,6 +28,7 @@ vi.mock("@/lib/api-utils", async () => {
 })
 
 vi.mock("@/lib/audit", () => ({ auditFromOpsUser: vi.fn(async () => undefined) }))
+vi.mock("@/lib/push/user-push", () => ({ notifyUserPush: vi.fn(async () => undefined) }))
 vi.mock("@/lib/email/send-email", () => ({ sendEmail: vi.fn(async () => undefined) }))
 vi.mock("@/lib/email/render-template", () => ({ renderTemplate: vi.fn(async () => "<p>x</p>") }))
 vi.mock("@/lib/driver/driver-clerk", () => ({
