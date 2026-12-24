@@ -5,7 +5,7 @@ import { useMemo } from "react"
 import { MapCanvas } from "@workspace/ui/components/map-canvas"
 
 import { SampleTag } from "@/components/sample-tag"
-import { formatHours, formatKm, sampleTelemetry } from "@/lib/sample-data"
+import { formatHours, formatKm, sampleTelemetry } from "@workspace/ops-contracts/driver-sample"
 
 /** Last seven days, the same sample the dashboard opens on, so the two pages agree. */
 export function DriverRoutesView() {

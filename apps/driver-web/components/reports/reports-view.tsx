@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react"
 import { Download, Printer } from "lucide-react"
-import { exportFileName, formatCompact, nairobiDay, toCsv } from "@workspace/ops-contracts"
+import { exportFileName, formatCompact, nairobiDay } from "@workspace/ops-contracts"
+import { driverReportCsv, paidBetween, reportPeriods, type PeriodKey } from "@workspace/ops-contracts/driver-reports"
 
 import { Button } from "@workspace/ui/components/button"
 import { DashboardCard } from "@workspace/ui/components/dashboard/dashboard-card"
@@ -14,33 +15,8 @@ import { Skeleton } from "@workspace/ui/components/skeleton"
 
 import { PAYOUT_TONE } from "@/components/overview/latest-payout-card"
 import { SampleLabel, SampleTag } from "@/components/sample-tag"
-import { formatHours, formatKm, sampleTelemetry, shortDay, type SampleDay } from "@/lib/sample-data"
+import { formatHours, formatKm, sampleTelemetry, shortDay, type SampleDay } from "@workspace/ops-contracts/driver-sample"
 import { formatKes, monthName, PAYOUT_STATUS_LABEL, useDriverPayouts } from "@/lib/use-driver-payouts"
-
-type PeriodKey = "this_week" | "last_week" | "this_month" | "last_month"
-type Period = { key: PeriodKey; label: string; from: string; to: string; month: string | null }
-
-const DAY_MS = 86_400_000
-const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10)
-const at = (day: string) => Date.parse(`${day}T00:00:00Z`)
-
-/** Calendar weeks (Monday first) and months, in Nairobi days. */
-export function reportPeriods(today: string): Period[] {
-  const t = at(today)
-  const weekday = (new Date(t).getUTCDay() + 6) % 7
-  const monday = t - weekday * DAY_MS
-  const [y, m] = today.split("-").map(Number) as [number, number]
-  const firstOfMonth = Date.UTC(y, m - 1, 1)
-  const firstOfLast = Date.UTC(m === 1 ? y - 1 : y, m === 1 ? 11 : m - 2, 1)
-  const thisMonth = today.slice(0, 7)
-  const lastMonth = iso(firstOfLast).slice(0, 7)
-  return [
-    { key: "this_week", label: "This week", from: iso(monday), to: today, month: null },
-    { key: "last_week", label: "Last week", from: iso(monday - 7 * DAY_MS), to: iso(monday - DAY_MS), month: null },
-    { key: "this_month", label: "This month", from: iso(firstOfMonth), to: today, month: thisMonth },
-    { key: "last_month", label: "Last month", from: iso(firstOfLast), to: iso(firstOfMonth - DAY_MS), month: lastMonth },
-  ]
-}
 
 const hoursOrOff = (h: number, d: SampleDay) => (d.logged === 0 ? "Off" : formatHours(h))
 
@@ -80,25 +56,12 @@ export function ReportsView() {
   const payouts = useDriverPayouts()
   const { totals } = t
 
-  const paidInPeriod = (payouts.data?.items ?? [])
-    .filter((p) => p.status === "settled" && p.paidAt && p.paidAt.slice(0, 10) >= period.from && p.paidAt.slice(0, 10) <= period.to)
-    .reduce((s, p) => s + p.amountKes, 0)
+  const paidInPeriod = paidBetween(payouts.data?.items ?? [], period.from, period.to)
   const monthPayout = period.month ? payouts.data?.items.find((p) => p.periodMonth === period.month) : undefined
   const screenShare = totals.logged > 0 ? Math.round((totals.hours / totals.logged) * 100) : 0
 
   function download() {
-    const csv = toCsv(
-      t.days.map((d) => ({
-        day: d.day,
-        logged_hours: d.logged,
-        driving_hours: d.driven,
-        screen_on_hours: d.hours,
-        distance_km: d.km,
-        ads_shown: d.plays,
-        main_area: d.area ?? "",
-      })),
-      ["day", "logged_hours", "driving_hours", "screen_on_hours", "distance_km", "ads_shown", "main_area"],
-    )
+    const csv = driverReportCsv(t.days)
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }))
     const a = document.createElement("a")
     a.href = url

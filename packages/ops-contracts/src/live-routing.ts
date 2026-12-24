@@ -47,6 +47,7 @@ export function driverKeysForEvent(event: LiveEvent): unknown[][] {
   if (type.startsWith("application_")) keys.push(["driver-profile"])
   if (type.startsWith("payout_")) keys.push(["driver-payouts"])
   if (type.startsWith("sos_")) keys.push(["sos"])
+  if (type.startsWith("support_")) keys.push(["driver-support-case"], ["driver-support-cases"])
   return keys
 }
 

@@ -1,4 +1,4 @@
-import { delta, resolveReportRange, type Delta, type NamedValue } from "@workspace/ops-contracts"
+import { delta, resolveReportRange, type Delta, type NamedValue } from "./analytics"
 
 /**
  * Illustrative screen telemetry for the dashboards: screen-on hours, ad plays, distance and

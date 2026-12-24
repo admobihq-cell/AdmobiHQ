@@ -60,6 +60,7 @@ describe("driverKeysForEvent", () => {
     expect(note("application_approved")).toEqual([["driver-notifications"], ["driver-profile"]])
     expect(note("payout_settled")).toEqual([["driver-notifications"], ["driver-payouts"]])
     expect(note("sos_resolved")).toEqual([["driver-notifications"], ["sos"]])
+    expect(note("support_reply")).toEqual([["driver-notifications"], ["driver-support-case"], ["driver-support-cases"]])
   })
 
   it("ignores topics a driver never receives", () => {

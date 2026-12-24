@@ -37,6 +37,8 @@
     "./report-takeaways": "./src/report-takeaways.ts",
     "./wallet": "./src/wallet.ts",
     "./legal": "./src/legal.ts",
+    "./driver-sample": "./src/driver-sample.ts",
+    "./driver-reports": "./src/driver-reports.ts",
     "./pricing": "./src/pricing.ts",
     "./integration-costs": "./src/integration-costs.ts"
   }
