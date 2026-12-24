@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { groupPayoutsByYear, payoutDestinationLabel, payoutFocus, payoutMonthBars, payoutTakeaway } from "./driver-payouts"
+import { groupPayoutsByYear, normalizeMpesaNumber, payoutDestinationLabel, payoutFocus, payoutMonthBars, payoutTakeaway } from "./driver-payouts"
 import type { DriverPayoutsDto } from "./types"
 
 const dto = (...statuses: string[]): DriverPayoutsDto => ({
@@ -47,6 +47,14 @@ describe("payoutDestinationLabel", () => {
   it("degrades without details", () => {
     expect(payoutDestinationLabel({ ...base, payout_method: "mpesa" })).toBe("M-Pesa")
     expect(payoutDestinationLabel(base)).toBeNull()
+  })
+})
+
+describe("normalizeMpesaNumber", () => {
+  it("accepts every way people write a Kenyan number, and nothing else", () => {
+    for (const phone of ["0712345678", "0712 345 678", "254712345678", "+254-712-345-678"]) expect(normalizeMpesaNumber(phone)).toBe("0712345678")
+    expect(normalizeMpesaNumber("0110345678")).toBe("0110345678")
+    for (const phone of ["", "712345678", "0812345678", "07123456789", "+255712345678"]) expect(normalizeMpesaNumber(phone)).toBeNull()
   })
 })
 

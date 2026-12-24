@@ -1,7 +1,9 @@
 import { z } from "zod"
 
 import { ANNOUNCEMENT_CATEGORIES } from "./enums"
+import { describeAnnouncementTargets } from "./form-fields"
 import type { AccountBlocker } from "./health"
+import type { AnnouncementDto } from "./types"
 
 /**
  * Outreach to advertiser organizations, sent through Announcements. The app-wide
@@ -145,4 +147,45 @@ export function parseOutreachParams(params: { orgs?: string; intent?: string }):
     ? (params.intent as OutreachIntent)
     : null
   return { orgIds, intent }
+}
+
+/* ---- Wording and defaults shared by the ops web and mobile composers ---- */
+
+export const INTENT_LABELS: Record<OutreachIntent, string> = {
+  dormant: "Dormant account",
+  short_of_funds: "Short of funds",
+  rejected_repeatedly: "Rejected repeatedly",
+  spend_down: "Spend down",
+  general: "General check-in",
+}
+
+export const OUTREACH_CHANNEL_LABELS: Record<OutreachChannel, string> = {
+  in_app: "In-app notice",
+  push: "Push",
+  email: "Email",
+}
+
+/** Money intents are billing notices; everything else is a plain announcement. */
+export const CATEGORY_FOR_INTENT: Partial<Record<OutreachIntent, string>> = { short_of_funds: "billing" }
+
+export function describeChannels(channels: readonly string[]): string {
+  return channels.map((c) => OUTREACH_CHANNEL_LABELS[c as OutreachChannel] ?? c).join(" · ") || "None"
+}
+
+/** Who a past send went to: apps for a whole-app send, organizations for outreach. */
+export function describeAudience(a: Pick<AnnouncementDto, "audience" | "org_ids" | "member_scope" | "target_apps">): string {
+  if (a.audience !== "orgs") return describeAnnouncementTargets(a.target_apps)
+  const count = a.org_ids?.length ?? 0
+  const who = a.member_scope === "everyone" ? "everyone" : "owners & admins"
+  return `${count} ${count === 1 ? "organization" : "organizations"} · ${who}`
+}
+
+/** The key is internal; ops only ever types a name. */
+export function templateKeyFromName(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60) || "template"
+}
+
+/** The template a send opens with: the one for its reason, else the general one. */
+export function templateForIntent(templates: AnnouncementTemplateDto[], intent: OutreachIntent): AnnouncementTemplateDto | undefined {
+  return templates.find((t) => t.intent === intent) ?? templates.find((t) => t.intent === "general")
 }

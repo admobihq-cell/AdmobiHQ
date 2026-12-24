@@ -1,20 +1,22 @@
-import { useCallback, useEffect, useSyncExternalStore } from "react"
-import { useAuth } from "@clerk/clerk-expo"
-import type { DriverPayoutsDto,
+import { useAuth } from "@clerk/expo"
+import { useQuery } from "@tanstack/react-query"
+import type {
+  DriverPayoutsDto,
   DriverDocumentDto,
   DriverDocumentType,
+  DriverPayoutDetailsInput,
   DriverProfileDto,
   DriverProfileUpdateInput,
 } from "@workspace/ops-contracts"
 
-import { DESIGN_PREVIEW, PREVIEW_PROFILE, previewPayouts } from "@/lib/design-preview"
+import { DESIGN_PREVIEW, PREVIEW_PROFILE, SKIP_SIGN_IN, previewPayouts } from "@/lib/design-preview"
 import { EXPO_PUBLIC_API_URL } from "@/lib/env"
 
 const API_URL = EXPO_PUBLIC_API_URL ?? "http://localhost:3003"
 
 type GetToken = () => Promise<string | null>
 
-async function authedFetch(getToken: GetToken, path: string, init?: RequestInit) {
+export async function authedFetch(getToken: GetToken, path: string, init?: RequestInit) {
   const token = await getToken()
   const headers = new Headers(init?.headers)
   if (token) headers.set("Authorization", `Bearer ${token}`)
@@ -38,6 +40,16 @@ export async function patchDriverProfile(
   data: DriverProfileUpdateInput,
 ): Promise<DriverProfileDto> {
   const res = await authedFetch(getToken, "/v1/driver/profile", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  })
+  return res.json()
+}
+
+/** An approved driver's new payout destination. Needs the token from `useIdentityCheck`. */
+export async function changePayoutDetails(getToken: GetToken, data: DriverPayoutDetailsInput): Promise<DriverProfileDto> {
+  const res = await authedFetch(getToken, "/v1/driver/payout-details", {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
@@ -82,96 +94,32 @@ export async function uploadDriverDocument(
   return res.json()
 }
 
-export function driverDocumentFileUrl(id: number): string {
-  return `${API_URL}/v1/driver/documents/${id}/file`
-}
+export const DRIVER_PROFILE_KEY = ["driver-profile"]
 
-let profileCache: DriverProfileDto | null = null
-let hasLoaded = false
-let loadError = false
-let inFlight: Promise<void> | null = null
-let lastUserId: string | null | undefined
-const listeners = new Set<() => void>()
-
-function notify() {
-  for (const listener of listeners) listener()
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
-function getProfileSnapshot() {
-  return profileCache
-}
-
-function getLoadedSnapshot() {
-  return hasLoaded
-}
-
-function getErrorSnapshot() {
-  return loadError
-}
-
-function runFetch(getToken: GetToken): Promise<void> {
-  inFlight = fetchDriverProfile(getToken)
-    .then((result) => {
-      profileCache = result
-      loadError = false
-    })
-    .catch(() => {
-      loadError = true
-    })
-    .finally(() => {
-      hasLoaded = true
-      inFlight = null
-      notify()
-    })
-  return inFlight
-}
-
-/**
- * withProfileGate wraps every tab screen (Dashboard, Earnings, Routes,
- * Deliveries, Payouts, Support) plus the settings verification section and
- * the profile-setup flow all call useDriverProfile() independently — each
- * used to fire its own /v1/driver/profile request and block its own screen
- * behind a spinner until that specific call resolved, so switching tabs for
- * the first time kept re-paying for data every other gate already had.
- * Sharing one in-flight request and one cached result means the first
- * screen to mount pays for the fetch once; every other gate mounted around
- * the same time — or later, once loaded — renders from cache immediately.
- */
-function loadProfile(getToken: GetToken): Promise<void> {
-  if (inFlight) return inFlight
-  if (hasLoaded) return Promise.resolve()
-  return runFetch(getToken)
-}
-
+/** The driver's own profile and verification status: one request shared by every screen that asks. */
 export function useDriverProfile() {
   const { getToken, userId } = useAuth()
-  const profile = useSyncExternalStore(subscribe, getProfileSnapshot)
-  const loaded = useSyncExternalStore(subscribe, getLoadedSnapshot)
-  const error = useSyncExternalStore(subscribe, getErrorSnapshot)
-
-  useEffect(() => {
-    // The signed-in driver changed (sign-out, or a different driver signing
-    // in within the same app session) — the cached profile belongs to the
-    // previous session and must not leak into the new one.
-    if (userId !== lastUserId) {
-      lastUserId = userId
-      profileCache = null
-      hasLoaded = false
-      loadError = false
-      notify()
-    }
-    void loadProfile(getToken)
-  }, [getToken, userId])
-
-  const refetch = useCallback(() => runFetch(getToken), [getToken])
-
-  return { profile, loading: !loaded, error, refetch, getToken }
+  const query = useQuery({
+    queryKey: DRIVER_PROFILE_KEY,
+    queryFn: () => fetchDriverProfile(getToken),
+    enabled: Boolean(userId) || SKIP_SIGN_IN,
+    // Holds ID, KRA PIN and payout numbers, so it never goes into the saved copy on the phone.
+    meta: { persist: false },
+  })
+  return {
+    profile: query.data ?? null,
+    loading: query.isPending,
+    /** Nothing to show: the first load failed. */
+    error: query.isError && !query.data,
+    refreshing: query.isRefetching,
+    refetch: query.refetch,
+    getToken,
+  }
 }
+
+/** The application can only be edited in these. Once approved, payout details have their own screen and check. */
+const EDITABLE = new Set(["draft", "changes_requested", "rejected"])
+export const canEditProfile = (profile: Pick<DriverProfileDto, "status">) => EDITABLE.has(profile.status)
 
 /** Which profile-setup route a driver should land on next, given their
  * current profile — mirrors the required-field checks in

@@ -10,8 +10,10 @@ import { FormProvider, useForm, useWatch, type Resolver } from "react-hook-form"
 import { toast } from "sonner"
 import {
   billingDocumentInputSchema,
+  blankBillingDocument,
   exportFileName,
   nairobiDay,
+  toBillingInput,
   type BillingDocumentDto,
   type BillingDocumentInput,
   type BillingDocumentOptionsDto,
@@ -29,53 +31,6 @@ import { PdfPreview } from "@/components/billing/pdf-preview"
 import { billingPillProps } from "@/components/finances/billing-status"
 import { downloadBlob } from "@/lib/format"
 import { useOpsClient } from "@/lib/ops-client"
-
-const addDays = (isoDay: string, days: number) =>
-  new Date(new Date(`${isoDay}T00:00:00Z`).getTime() + days * 86_400_000).toISOString().slice(0, 10)
-
-/** A new document starts with no organization. Defaulting to one would attach a
- * prospect's invoice to whichever org sorts first — and show it to them on send. */
-function blankDocument(options: BillingDocumentOptionsDto): BillingDocumentInput {
-  const today = nairobiDay(new Date())
-  return {
-    kind: "invoice",
-    orgId: null,
-    campaignId: null,
-    customer: { name: "", contact: "", email: "", phone: "", address: "", taxPin: "", reference: "" },
-    issueDate: today,
-    dueDate: addDays(today, 14),
-    reference: "",
-    lines: [{ description: "", unit: "", quantity: 1, unitPriceKes: 0, taxable: true }],
-    discountPct: 0,
-    taxPct: 0,
-    feeLabel: "",
-    feeKes: 0,
-    note: options.defaults.note,
-    paymentInstructions: options.defaults.paymentInstructions,
-    terms: options.defaults.invoiceTerms,
-  }
-}
-
-/** Only the editable fields — a DTO carries totals, payments and status too. */
-function toInput(doc: BillingDocumentDto): BillingDocumentInput {
-  return {
-    kind: doc.kind,
-    orgId: doc.orgId,
-    campaignId: doc.campaignId,
-    customer: doc.customer,
-    issueDate: doc.issueDate,
-    dueDate: doc.dueDate,
-    reference: doc.reference,
-    lines: doc.lines,
-    discountPct: doc.discountPct,
-    taxPct: doc.taxPct,
-    feeLabel: doc.feeLabel,
-    feeKes: doc.feeKes,
-    note: doc.note,
-    paymentInstructions: doc.paymentInstructions,
-    terms: doc.terms,
-  }
-}
 
 export const documentQueryKey = (id: number) => ["billing-documents", id] as const
 
@@ -105,7 +60,7 @@ function EditorBody({ options, saved }: { options: BillingDocumentOptionsDto; sa
   const client = useOpsClient()
   const router = useRouter()
   const queryClient = useQueryClient()
-  const defaults = useMemo(() => (saved ? toInput(saved) : blankDocument(options)), [saved, options])
+  const defaults = useMemo(() => (saved ? toBillingInput(saved) : blankBillingDocument(options, nairobiDay(new Date()))), [saved, options])
   const form = useForm<BillingDocumentInput>({
     resolver: zodResolver(billingDocumentInputSchema) as Resolver<BillingDocumentInput>,
     defaultValues: defaults,
@@ -119,7 +74,7 @@ function EditorBody({ options, saved }: { options: BillingDocumentOptionsDto; sa
   // remounting, so the preview keeps its last render instead of blanking.
   const savedVersion = saved?.updatedAt
   useEffect(() => {
-    if (saved) form.reset(toInput(saved))
+    if (saved) form.reset(toBillingInput(saved))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-sync only when the server copy changes
   }, [savedVersion])
 
@@ -136,7 +91,7 @@ function EditorBody({ options, saved }: { options: BillingDocumentOptionsDto; sa
       saved ? client.billingDocuments.update(saved.id, input) : client.billingDocuments.create(input),
     onSuccess: async (result) => {
       toast.success(`Saved ${result.number}`)
-      form.reset(toInput(result))
+      form.reset(toBillingInput(result))
       queryClient.setQueryData(documentQueryKey(result.id), result)
       await queryClient.invalidateQueries({ queryKey: ["billing-documents"], exact: true })
       if (!saved) router.replace(`/finances/documents/${result.id}`)

@@ -11,8 +11,8 @@ import { DashboardCard } from "@workspace/ui/components/dashboard/dashboard-card
 import { MetricTile } from "@workspace/ui/components/dashboard/metric-tile"
 import { InsightNote } from "@workspace/ui/components/dashboard/notes"
 import { MapCardSkeleton } from "@/components/skeletons/dashboard-skeletons"
-import { NO_DELIVERY_MESSAGE, compactOrDash } from "@/components/reports/format"
-import { leader, pct, topCell } from "@/components/reports/takeaways"
+import { MARKET_NOTES, NO_DELIVERY_MESSAGE, compactOrDash } from "@workspace/ops-contracts/report-format"
+import { leader, pct, topCell } from "@workspace/ops-contracts/report-takeaways"
 
 // MapLibre and the H3 cell sets are heavy and only this tab needs them.
 const MarketMapCard = dynamic(() => import("@/components/reports/market-map-card"), {
@@ -23,15 +23,6 @@ const MarketMapCard = dynamic(() => import("@/components/reports/market-map-card
 const NO_ESTIMATE_MESSAGE = "Audience estimates appear here once your campaigns have modelled data."
 const DAYPART_COLUMNS = DAYPARTS.map((d) => DAYPART_LABELS[d])
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-
-const LOCATION_NOTES: Record<string, string> = {
-  CBD: "Mostly office workers and commuters, on foot and in matatus.",
-  Westlands: "Offices, malls and nightlife. Strong on evenings and weekends.",
-  Karen: "Residential and shopping centres. Fewer people, higher household income.",
-  Kilimani: "Apartments and cafes. Steady daytime and early evening traffic.",
-  "Mombasa Rd": "Industrial and airport traffic. Long drives, heavy commuter flow.",
-  Eastlands: "Dense neighbourhoods and markets. The widest everyday reach.",
-}
 
 /** Reports > Audience: where and when your ads were seen. */
 export function AudienceTab({ report }: { report: ReportAudienceDto }) {
@@ -139,7 +130,7 @@ export function AudienceTab({ report }: { report: ReportAudienceDto }) {
             {REPORT_MARKETS.map((m) => (
               <li key={m}>
                 <span className="font-medium">{m}.</span>{" "}
-                <span className="text-muted-foreground">{LOCATION_NOTES[m]}</span>
+                <span className="text-muted-foreground">{MARKET_NOTES[m]}</span>
               </li>
             ))}
           </ul>

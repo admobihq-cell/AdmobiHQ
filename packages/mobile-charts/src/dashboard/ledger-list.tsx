@@ -1,5 +1,6 @@
 import type { ReactElement } from "react"
-import { FlatList, Pressable, StyleSheet, Text, View, type RefreshControlProps } from "react-native"
+import { FlatList, Pressable, StyleSheet, View, type RefreshControlProps } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 
 import { withAlpha } from "../color"
 import type { ChartPalette } from "../palette"

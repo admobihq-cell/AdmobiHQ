@@ -1,102 +1,82 @@
 import {
-  DEFAULT_BASEMAP,
-  NAIROBI_CENTER,
-  NAIROBI_DEFAULT_ZOOM,
-  resolveBasemapStyleUrl,
-  type BasemapId,
-} from "@workspace/geo"
-import {
   Camera,
-  FillExtrusionLayer,
+  CircleLayer,
+  FillLayer,
+  LineLayer,
   MapView,
+  ShapeSource,
+  SymbolLayer,
 } from "@maplibre/maplibre-react-native"
-import { useEffect, useState } from "react"
-import { InteractionManager, StyleSheet, View, useColorScheme } from "react-native"
+import { StyleSheet } from "react-native"
 
-import { SkeletonBlock } from "@/components/app/skeleton"
-import { CustomerMapHeader } from "@/components/maps/customer-map-header"
-import { spacing, useThemedStyles } from "@/lib/theme"
+import {
+  MAP_FONT,
+  SAMPLE_PLAYS,
+  SAMPLE_ROUTES,
+  areaLabels,
+  areaShapes,
+  mapBounds,
+  mapColors,
+  mapStyleUrl,
+  type CoverageMapProps,
+} from "@/components/maps/map-data"
 
-export function CustomerMapNative() {
-  const scheme = useColorScheme()
-  const dark = scheme === "dark"
-  const [basemap, setBasemap] = useState<BasemapId>(DEFAULT_BASEMAP)
-  const [mapReady, setMapReady] = useState(false)
-  const mapStyle = resolveBasemapStyleUrl(basemap, dark)
-  const pitch = basemap === "streets3d" ? 52 : 0
-  const styles = useThemedStyles((c) => ({
-    root: {
-      flex: 1,
-      backgroundColor: c.bg,
-    },
-    mapWrap: {
-      flex: 1,
-      minHeight: 280,
-      overflow: "hidden" as const,
-    },
-  }))
-
-  useEffect(() => {
-    const task = InteractionManager.runAfterInteractions(() => {
-      setMapReady(true)
-    })
-    return () => task.cancel()
-  }, [])
-
+export function CustomerMapNative({ running, layers, dark }: CoverageMapProps) {
+  const c = mapColors(dark)
+  const { sw, ne } = mapBounds(running)
   return (
-    <View style={styles.root}>
-      <CustomerMapHeader
-        paddingTop={spacing.sm}
-        basemap={basemap}
-        onBasemapChange={setBasemap}
+    <MapView
+      style={StyleSheet.absoluteFill}
+      mapStyle={mapStyleUrl(dark)}
+      logoEnabled={false}
+      attributionPosition={{ bottom: 28, right: 8 }}
+      compassEnabled={false}
+    >
+      <Camera
+        defaultSettings={{
+          bounds: { sw, ne, paddingTop: 120, paddingBottom: 60, paddingLeft: 32, paddingRight: 32 },
+        }}
       />
-
-      <View style={styles.mapWrap}>
-        {mapReady ? (
-          <MapView
-            key={`${basemap}-${dark ? "dark" : "light"}`}
-            style={StyleSheet.absoluteFillObject}
-            mapStyle={mapStyle}
-            logoEnabled={false}
-            attributionPosition={{ bottom: 8, right: 8 }}
-            compassEnabled
-          >
-            <Camera
-              defaultSettings={{
-                centerCoordinate: NAIROBI_CENTER,
-                zoomLevel: NAIROBI_DEFAULT_ZOOM,
-                pitch,
-              }}
-            />
-
-            {basemap === "streets3d" ? (
-              <FillExtrusionLayer
-                id="buildings-3d"
-                sourceID="openmaptiles"
-                sourceLayerID="building"
-                style={{
-                  fillExtrusionColor: dark ? "#4a4654" : "#c8c2b8",
-                  fillExtrusionHeight: [
-                    "coalesce",
-                    ["get", "render_height"],
-                    ["get", "height"],
-                    12,
-                  ],
-                  fillExtrusionBase: [
-                    "coalesce",
-                    ["get", "render_min_height"],
-                    ["get", "min_height"],
-                    0,
-                  ],
-                  fillExtrusionOpacity: 0.7,
-                }}
-              />
-            ) : null}
-          </MapView>
-        ) : (
-          <SkeletonBlock style={{ width: "100%", height: "100%", borderRadius: 0 }} />
-        )}
-      </View>
-    </View>
+      {layers.coverage ? (
+        <ShapeSource id="areas" shape={areaShapes(running)}>
+          <FillLayer id="area-fill" filter={["==", ["get", "on"], true]} style={{ fillColor: c.area, fillOpacity: 0.22 }} />
+          <LineLayer id="area-line" filter={["==", ["get", "on"], true]} style={{ lineColor: c.area, lineWidth: 2 }} />
+          <LineLayer
+            id="other-line"
+            filter={["==", ["get", "on"], false]}
+            style={{ lineColor: c.other, lineWidth: 1.5, lineDasharray: [3, 3] }}
+          />
+        </ShapeSource>
+      ) : null}
+      {layers.routes ? (
+        <ShapeSource id="routes" shape={SAMPLE_ROUTES}>
+          <LineLayer id="route-line" style={{ lineColor: c.route, lineWidth: 4, lineCap: "round", lineJoin: "round" }} />
+        </ShapeSource>
+      ) : null}
+      {layers.plays ? (
+        <ShapeSource id="plays" shape={SAMPLE_PLAYS}>
+          <CircleLayer
+            id="play-dot"
+            style={{ circleRadius: 6, circleColor: c.route, circleStrokeColor: c.halo, circleStrokeWidth: 2 }}
+          />
+        </ShapeSource>
+      ) : null}
+      {layers.coverage ? (
+        <ShapeSource id="labels" shape={areaLabels(running)}>
+          <SymbolLayer
+            id="area-name"
+            style={{
+              textField: ["get", "name"],
+              textFont: MAP_FONT,
+              textSize: 14,
+              textAllowOverlap: true,
+              textColor: ["case", ["get", "on"], c.areaText, c.other],
+              textHaloColor: c.halo,
+              textHaloWidth: 1.5,
+            }}
+          />
+        </ShapeSource>
+      ) : null}
+    </MapView>
   )
 }

@@ -1,0 +1,108 @@
+import type { MediaAssetDto, MediaFolderDto } from "@workspace/ops-contracts"
+import { mediaListPath, type MediaListParams } from "@workspace/ops-contracts/customer-paths"
+
+import {
+  API_URL,
+  authedFetch,
+  jsonInit,
+  uploadToStorage,
+  type GetToken,
+  type PickedCreative,
+} from "@/lib/campaigns-client"
+
+/** Root query key for everything the Media Manager lists. Campaign mutations
+ * invalidate it too, because attaching or removing a creative changes a
+ * file's "used in" count. */
+export const MEDIA_QUERY_KEY = ["customer-media"] as const
+
+export const MEDIA_FOLDERS_QUERY_KEY = [...MEDIA_QUERY_KEY, "folders"] as const
+
+export type { MediaFilter, MediaListParams, MediaSort } from "@workspace/ops-contracts/customer-paths"
+
+export type MediaPage = {
+  items: MediaAssetDto[]
+  total: number
+  page: number
+  pageSize: number
+  totalPages: number
+}
+
+export async function listMedia(getToken: GetToken, params: MediaListParams): Promise<MediaPage> {
+  const res = await authedFetch(getToken, mediaListPath(params))
+  return res.json()
+}
+
+export async function uploadMedia(
+  getToken: GetToken,
+  file: PickedCreative,
+  folderId: number | null,
+): Promise<MediaAssetDto> {
+  const upload = await uploadToStorage(getToken, file)
+  const res = await authedFetch(getToken, "/v1/customer/media", jsonInit("POST", { ...upload, folderId }))
+  return res.json()
+}
+
+export async function renameMedia(
+  getToken: GetToken,
+  id: number,
+  name: string,
+): Promise<MediaAssetDto> {
+  const res = await authedFetch(getToken, `/v1/customer/media/${id}`, jsonInit("PATCH", { name }))
+  return res.json()
+}
+
+/** Null takes the file out of its folder. */
+export async function moveMedia(
+  getToken: GetToken,
+  id: number,
+  folderId: number | null,
+): Promise<MediaAssetDto> {
+  const res = await authedFetch(
+    getToken,
+    `/v1/customer/media/${id}`,
+    jsonInit("PATCH", { folderId }),
+  )
+  return res.json()
+}
+
+export async function setMediaStar(
+  getToken: GetToken,
+  id: number,
+  starred: boolean,
+): Promise<void> {
+  await authedFetch(getToken, `/v1/customer/media/${id}/star`, {
+    method: starred ? "PUT" : "DELETE",
+  })
+}
+
+export async function listMediaFolders(getToken: GetToken): Promise<MediaFolderDto[]> {
+  const res = await authedFetch(getToken, "/v1/customer/media/folders")
+  return res.json()
+}
+
+export async function createMediaFolder(getToken: GetToken, name: string): Promise<MediaFolderDto> {
+  const res = await authedFetch(getToken, "/v1/customer/media/folders", jsonInit("POST", { name }))
+  return res.json()
+}
+
+export async function renameMediaFolder(
+  getToken: GetToken,
+  id: number,
+  name: string,
+): Promise<void> {
+  await authedFetch(getToken, `/v1/customer/media/folders/${id}`, jsonInit("PATCH", { name }))
+}
+
+export async function deleteMediaFolder(getToken: GetToken, id: number): Promise<void> {
+  await authedFetch(getToken, `/v1/customer/media/folders/${id}`, { method: "DELETE" })
+}
+
+export async function deleteMedia(getToken: GetToken, id: number): Promise<void> {
+  await authedFetch(getToken, `/v1/customer/media/${id}`, { method: "DELETE" })
+}
+
+/** Authenticated proxy URL for a file's bytes, never a Cloudinary URL. Pass the
+ * bearer token through <Image source={{ uri, headers }}>, like creativeFileUrl. */
+export function mediaFileUrl(id: number): string {
+  return `${API_URL}/v1/customer/media/${id}/file`
+}

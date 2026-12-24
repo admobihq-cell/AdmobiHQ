@@ -1,85 +1,70 @@
-import { Pressable, Text, View } from "react-native"
-import { useRouter, usePathname } from "expo-router"
+import { Pressable } from "react-native"
+import { usePathname, useRouter } from "expo-router"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { DISPLAY, EDGE, Text } from "@workspace/mobile-ui"
 
-import { Siren } from "@/components/icons"
-import { radius, spacing, typography, useThemedStyles } from "@/lib/theme"
+import { SOS_RED } from "@/components/sos/incident-types"
 
 /**
- * Routes where the FAB would be wrong or unreachable: the driver is not signed
- * in yet, is mid-onboarding, or is already in the SOS flow.
+ * Where it would cover a form's button or a reply box, where nobody is signed in, or where the
+ * driver is already in the SOS flow. Account and Help list SOS too, so it's never far away.
  */
-const HIDDEN_PREFIXES = ["/sos", "/sign-in", "/sign-up", "/profile-setup"]
+const HIDDEN_PREFIXES = [
+  "/sos",
+  "/sign-in",
+  "/sign-up",
+  "/profile-setup",
+  "/legal",
+  "/settings/support",
+  "/settings/data",
+  "/settings/change-payout",
+  "/search",
+  "/tour",
+  "/reports",
+]
 
-/** Roughly the tab bar's height — the FAB clears it so it never covers a tab. */
-const TAB_BAR_ALLOWANCE = 64
+/** Screens with the tab bar, which the button has to clear. */
+const TABS = new Set(["/", "/earnings", "/routes", "/deliveries", "/settings"])
+const TAB_BAR = 72
 
 /**
- * Global SOS button, mounted once in app/_layout.tsx so every screen has it and
- * no future screen can forget it.
+ * Global SOS button, mounted once in app/_layout.tsx so no future screen can forget it.
  *
- * Deliberately NOT behind a platform flag: the route to reporting an accident
- * must not depend on a toggle someone can forget to turn on, or that gets
- * switched off during an unrelated incident.
+ * Deliberately NOT behind a platform flag: reporting an accident must not depend on a toggle
+ * someone can forget to turn on.
  *
- * It ONLY NAVIGATES — it never files an incident. That is what makes a global,
- * always-present control safe here: nothing reaches the ops queue until the
- * driver picks an incident type and taps Send, so a pocket-tap costs a
- * dismissed screen rather than a false alarm someone has to stand down.
+ * It ONLY NAVIGATES, it never files an incident. Nothing reaches the ops queue until the driver
+ * picks what happened and taps Send, so a pocket-tap costs a dismissed screen, not a false alarm.
  */
 export function SosFab() {
   const router = useRouter()
   const pathname = usePathname()
   const insets = useSafeAreaInsets()
-
-  const styles = useThemedStyles((colors) => ({
-    wrap: {
-      position: "absolute" as const,
-      right: spacing.md,
-      alignItems: "center" as const,
-    },
-    button: {
-      width: 60,
-      height: 60,
-      borderRadius: radius.full,
-      backgroundColor: colors.destructive,
-      alignItems: "center" as const,
-      justifyContent: "center" as const,
-      // Elevation on Android, shadow on iOS — matches the app's card treatment.
-      elevation: 6,
-      shadowColor: "#000",
-      shadowOpacity: 0.25,
-      shadowRadius: 8,
-      shadowOffset: { width: 0, height: 3 },
-    },
-    pressed: { opacity: 0.85, transform: [{ scale: 0.96 }] },
-    label: {
-      ...typography.eyebrow,
-      color: colors.destructive,
-      marginTop: spacing.xs,
-    },
-  }))
-
   if (HIDDEN_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return null
 
   return (
-    <View
-      style={[styles.wrap, { bottom: insets.bottom + TAB_BAR_ALLOWANCE + spacing.md }]}
-      pointerEvents="box-none"
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Report an emergency"
+      accessibilityHint="Opens the SOS form. Nothing is sent until you choose what happened."
+      onPress={() => router.push("/sos")}
+      // A driver reaching for this is not aiming carefully.
+      hitSlop={8}
+      style={({ pressed }) => ({
+        position: "absolute",
+        right: EDGE,
+        bottom: insets.bottom + (TABS.has(pathname) ? TAB_BAR : 0) + 16,
+        width: 60,
+        height: 60,
+        borderRadius: 30,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: SOS_RED,
+        transform: [{ scale: pressed ? 0.96 : 1 }],
+        boxShadow: "0 3px 10px rgba(0, 0, 0, 0.25)",
+      })}
     >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Report an emergency"
-        accessibilityHint="Opens the SOS form. Nothing is sent until you choose what happened."
-        onPress={() => router.push("/sos")}
-        style={({ pressed }) => [styles.button, pressed && styles.pressed]}
-        // Generous hit area — a driver reaching for this is not aiming
-        // carefully.
-        hitSlop={8}
-      >
-        <Siren color="#FFFFFF" size={28} />
-      </Pressable>
-      <Text style={styles.label}>SOS</Text>
-    </View>
+      <Text style={{ fontFamily: DISPLAY, fontSize: 17, fontWeight: "800", color: "#FFFFFF" }}>SOS</Text>
+    </Pressable>
   )
 }

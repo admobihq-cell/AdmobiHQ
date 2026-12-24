@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { useAuth } from "@clerk/clerk-expo"
+import { useAuth } from "@clerk/expo"
 
 import { fetchCustomerAnnouncements } from "@/lib/announcements-client"
 import { announcementDeliveryToNotificationItem, type NotificationItem } from "@/lib/notifications-data"
@@ -7,6 +7,7 @@ import { announcementDeliveryToNotificationItem, type NotificationItem } from "@
 type LiveAnnouncements = {
   items: NotificationItem[]
   loading: boolean
+  failed: boolean
   refetch: () => Promise<void>
 }
 
@@ -26,6 +27,7 @@ export function useLiveAnnouncements(): LiveAnnouncements {
   return {
     items: query.data ?? [],
     loading: query.isLoading,
+    failed: query.isError,
     refetch: async () => {
       await query.refetch()
     },

@@ -30,3 +30,5 @@ export {
   coverageFillExpression,
   resolveBasemapStyleUrl,
 } from "./map-theme"
+
+export { MARKET_ANCHORS, MARKET_KEYS, marketCircle, marketsIn, type MarketKey } from "./market-areas"

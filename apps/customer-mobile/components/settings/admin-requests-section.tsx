@@ -1,205 +1,140 @@
-import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Alert, Pressable, Text, TextInput, View } from "react-native"
-
+import { useState } from "react"
+import { View } from "react-native"
+import { Button, Card, LoadError, Notice, Text, type, useUi } from "@workspace/mobile-ui"
 import type { AdvertiserAdminRequestDto } from "@workspace/ops-contracts"
 
+import { Field } from "@/components/ui/field"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
 import { listAdminRequests, requestAdminAccess, reviewAdminRequest } from "@/lib/org-client"
-import { spacing, typography, useThemeColors, useThemedStyles } from "@/lib/theme"
 
-const KEY = ["customer-org-admin-requests"] as const
+export const ADMIN_REQUESTS_KEY = ["customer-org-admin-requests"] as const
+/** The API's minimum for a reason. */
+const REASON_MIN = 10
 
-/**
- * Expo twin of customer-web's <AdminRequestsCard>. Owner and existing Admins
- * review; everyone else can raise one. Approving grants the "Admin" role
- * (any number of members can hold it) — the singular owner only changes
- * hands via ownership transfer.
- */
-export function AdminRequestsSection({ canReview }: { canReview: boolean }) {
-  const getToken = useTokenGetter()
+function useRefresh() {
   const queryClient = useQueryClient()
-  const colors = useThemeColors()
-  const [reason, setReason] = useState("")
-  const [notes, setNotes] = useState<Record<number, string>>({})
+  return () =>
+    Promise.all(
+      [ADMIN_REQUESTS_KEY, ["customer-org"], ["customer-org-members"]].map((queryKey) =>
+        queryClient.invalidateQueries({ queryKey }),
+      ),
+    )
+}
 
-  const query = useQuery({
-    queryKey: KEY,
-    queryFn: () => listAdminRequests(getToken),
-    retry: false,
+function Review({ request }: { request: AdvertiserAdminRequestDto }) {
+  const ui = useUi()
+  const getToken = useTokenGetter()
+  const refresh = useRefresh()
+  const [note, setNote] = useState("")
+  const [declining, setDeclining] = useState(false)
+  const review = useMutation({
+    mutationFn: (decision: "approve" | "deny") =>
+      reviewAdminRequest(getToken, request.id, { decision, note: note.trim() || undefined }),
+    onSuccess: refresh,
   })
+  return (
+    <Card>
+      <Text style={type.section}>{request.name ?? request.email ?? "A teammate"} wants to be an admin</Text>
+      <Text style={type.body}>{request.reason}</Text>
+      <Text style={{ ...type.meta, color: ui.muted }}>Admins can manage the team and billing, and submit campaigns.</Text>
+      {declining ? (
+        <Field label="Why not?" value={note} onChangeText={setNote} multiline hint="They'll see this." />
+      ) : null}
+      {review.error ? <LoadError message={review.error.message} /> : null}
+      <View style={{ flexDirection: "row", gap: 10 }}>
+        <Button
+          size="medium"
+          kind="secondary"
+          label="Decline"
+          disabled={review.isPending || (declining && !note.trim())}
+          loading={review.isPending && review.variables === "deny"}
+          onPress={() => (declining ? review.mutate("deny") : setDeclining(true))}
+          style={{ flex: 1 }}
+        />
+        <Button
+          size="medium"
+          label={declining ? "Back" : "Make admin"}
+          disabled={review.isPending}
+          loading={review.isPending && review.variables === "approve"}
+          onPress={() => (declining ? setDeclining(false) : review.mutate("approve"))}
+          style={{ flex: 1 }}
+        />
+      </View>
+    </Card>
+  )
+}
 
-  async function refresh() {
-    await queryClient.invalidateQueries({ queryKey: KEY })
-    await queryClient.invalidateQueries({ queryKey: ["customer-org"] })
-    await queryClient.invalidateQueries({ queryKey: ["customer-org-members"] })
-  }
-
-  const create = useMutation({
+function AskForAccess({ requests }: { requests: AdvertiserAdminRequestDto[] }) {
+  const ui = useUi()
+  const getToken = useTokenGetter()
+  const refresh = useRefresh()
+  const [reason, setReason] = useState("")
+  const ask = useMutation({
     mutationFn: () => requestAdminAccess(getToken, { reason: reason.trim() }),
     onSuccess: async () => {
       setReason("")
       await refresh()
-      Alert.alert("Request sent", "An admin will review it.")
     },
-    onError: (err: Error) => Alert.alert("Couldn't send", err.message),
   })
-
-  const review = useMutation({
-    mutationFn: ({ id, decision }: { id: number; decision: "approve" | "deny" }) =>
-      reviewAdminRequest(getToken, id, { decision, note: notes[id]?.trim() || undefined }),
-    onSuccess: async (_r, { decision }) => {
-      await refresh()
-      Alert.alert(decision === "approve" ? "Admin access granted" : "Request declined")
-    },
-    onError: (err: Error) => Alert.alert("Couldn't save", err.message),
-  })
-
-  const styles = useThemedStyles((c) => ({
-    card: {
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surface,
-      padding: spacing.lg,
-      gap: spacing.sm,
-    },
-    title: { ...typography.body, fontWeight: "700" as const, color: c.text },
-    hint: { ...typography.caption, color: c.mutedForeground },
-    body: { ...typography.body, color: c.text },
-    input: {
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: 10,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      color: c.text,
-      minHeight: 72,
-      textAlignVertical: "top" as const,
-    },
-    button: {
-      marginTop: spacing.xs,
-      paddingVertical: spacing.sm,
-      borderRadius: 10,
-      alignItems: "center" as const,
-      backgroundColor: c.primary,
-    },
-    buttonText: { fontWeight: "700" as const, color: c.primaryForeground },
-    secondary: {
-      paddingVertical: spacing.sm,
-      borderRadius: 10,
-      alignItems: "center" as const,
-      borderWidth: 1,
-      borderColor: c.border,
-    },
-    secondaryText: { fontWeight: "700" as const, color: c.text },
-    requestRow: {
-      borderTopWidth: 1,
-      borderTopColor: c.border,
-      paddingTop: spacing.sm,
-      gap: spacing.xs,
-    },
-    disabled: { opacity: 0.6 },
-  }))
-
-  const requests: AdvertiserAdminRequestDto[] = query.data ?? []
-  const pending = requests.filter((r) => r.status === "pending")
-
-  if (!canReview) {
-    const mine = pending[0]
-    return (
-      <View style={styles.card}>
-        <Text style={styles.title}>Need admin access?</Text>
-        {mine ? (
-          <>
-            <Text style={styles.hint}>Your request is awaiting review.</Text>
-            <Text style={styles.body}>{mine.reason}</Text>
-          </>
-        ) : (
-          <>
-            <Text style={styles.hint}>
-              Ask an admin to promote you and say why — they&apos;ll see your reason.
-            </Text>
-            <TextInput
-              style={styles.input}
-              value={reason}
-              onChangeText={setReason}
-              multiline
-              placeholder="I need to add our media buyer and submit campaigns while Jane is away."
-              placeholderTextColor={colors.mutedForeground}
-            />
-            <Pressable
-              style={[
-                styles.button,
-                (reason.trim().length < 10 || create.isPending) && styles.disabled,
-              ]}
-              disabled={reason.trim().length < 10 || create.isPending}
-              onPress={() => create.mutate()}
-            >
-              <Text style={styles.buttonText}>
-                {create.isPending ? "Sending…" : "Request admin access"}
-              </Text>
-            </Pressable>
-          </>
-        )}
-
-        {requests
-          .filter((r) => r.status !== "pending")
-          .slice(0, 3)
-          .map((r) => (
-            <View key={r.id} style={styles.requestRow}>
-              <Text style={styles.hint}>
-                {r.status === "approved" ? "Approved" : "Declined"} by{" "}
-                {r.reviewedByName ?? "an admin"}
-              </Text>
-              <Text style={styles.body}>{r.reason}</Text>
-              {r.reviewNote ? <Text style={styles.body}>{r.reviewNote}</Text> : null}
-            </View>
-          ))}
-      </View>
-    )
-  }
-
-  if (!pending.length) return null
-
+  const pending = requests.find((r) => r.status === "pending")
+  const last = requests.find((r) => r.status !== "pending")
   return (
-    <View style={styles.card}>
-      <Text style={styles.title}>Admin access requests ({pending.length})</Text>
-      <Text style={styles.hint}>
-        Approving makes them a full admin — team, billing and roles included.
-      </Text>
-
-      {pending.map((request) => (
-        <View key={request.id} style={styles.requestRow}>
-          <Text style={styles.body}>{request.name ?? request.email ?? "A teammate"}</Text>
-          <Text style={styles.hint}>{request.reason}</Text>
-          <TextInput
-            style={styles.input}
-            value={notes[request.id] ?? ""}
-            onChangeText={(text) => setNotes((prev) => ({ ...prev, [request.id]: text }))}
+    <>
+      {pending ? (
+        <Notice tone="review" icon="clock" title="Your admin request is waiting" detail={pending.reason} />
+      ) : (
+        <Card>
+          <Text style={type.section}>Need admin access?</Text>
+          <Text style={{ ...type.body, color: ui.muted }}>
+            Only admins can invite people or change roles. Say why you need it and an admin will decide.
+          </Text>
+          <Field
+            label="Your reason"
+            value={reason}
+            onChangeText={setReason}
             multiline
-            placeholder="Add a note (required if you decline)"
-            placeholderTextColor={colors.mutedForeground}
+            placeholder="I need to submit campaigns while Jane is away."
+            problem={ask.error?.message}
           />
-          <Pressable
-            style={[styles.button, review.isPending && styles.disabled]}
-            disabled={review.isPending}
-            onPress={() => review.mutate({ id: request.id, decision: "approve" })}
-          >
-            <Text style={styles.buttonText}>Make admin</Text>
-          </Pressable>
-          <Pressable
-            style={[
-              styles.secondary,
-              (review.isPending || !(notes[request.id] ?? "").trim()) && styles.disabled,
-            ]}
-            disabled={review.isPending || !(notes[request.id] ?? "").trim()}
-            onPress={() => review.mutate({ id: request.id, decision: "deny" })}
-          >
-            <Text style={styles.secondaryText}>Decline</Text>
-          </Pressable>
-        </View>
-      ))}
-    </View>
+          <Button
+            label="Ask for admin access"
+            disabled={reason.trim().length < REASON_MIN}
+            loading={ask.isPending}
+            onPress={() => ask.mutate()}
+          />
+        </Card>
+      )}
+      {last && !pending ? (
+        <Notice
+          icon={last.status === "approved" ? "check-circle" : "info"}
+          tone={last.status === "approved" ? "good" : "neutral"}
+          title={
+            last.status === "withdrawn"
+              ? "Your last request was withdrawn"
+              : `${last.reviewedByName ?? "An admin"} ${last.status === "approved" ? "approved" : "declined"} your last request`
+          }
+          detail={last.reviewNote ?? last.reason}
+        />
+      ) : null}
+    </>
+  )
+}
+
+/** Admins see requests to review; everyone else can make one. */
+export function AdminRequestsSection({ canReview }: { canReview: boolean }) {
+  const getToken = useTokenGetter()
+  const query = useQuery({ queryKey: ADMIN_REQUESTS_KEY, queryFn: () => listAdminRequests(getToken), retry: false })
+  if (query.isError) return <LoadError message={query.error.message} onRetry={() => void query.refetch()} />
+  if (!query.data) return null
+  if (!canReview) return <AskForAccess requests={query.data} />
+  return (
+    <>
+      {query.data
+        .filter((r) => r.status === "pending")
+        .map((r) => (
+          <Review key={r.id} request={r} />
+        ))}
+    </>
   )
 }

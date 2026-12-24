@@ -1,5 +1,2 @@
-import { SignUpForm } from "@/components/auth/SignUpForm"
-
-export default function SignUpScreen() {
-  return <SignUpForm />
-}
+/** Same screen as sign-in: a new address creates the account. Kept for links to /sign-up. */
+export { WelcomeScreen as default } from "@/components/auth/WelcomeScreen"

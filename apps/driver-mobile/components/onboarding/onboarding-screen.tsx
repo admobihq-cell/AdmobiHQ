@@ -4,7 +4,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   View,
   useWindowDimensions,
   type ImageSourcePropType,
@@ -12,6 +11,7 @@ import {
   type NativeSyntheticEvent,
   type TextStyle,
 } from "react-native"
+import { Icon, Text } from "@workspace/mobile-ui"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import Animated, {
   Extrapolation,
@@ -22,7 +22,6 @@ import Animated, {
 } from "react-native-reanimated"
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg"
 
-import { ChevronRight } from "@/components/icons"
 import { lightColors } from "@/lib/theme/palettes"
 import { radius, spacing, typography } from "@/lib/theme/tokens"
 
@@ -43,21 +42,21 @@ const SLIDES: Slide[] = [
     key: "drive",
     eyebrow: "Drive your route",
     title: "Turn your commute into income",
-    body: "Mount a screen, drive the streets you already know, and earn for every mile on the road.",
+    body: "Carry an Admobi screen, drive the streets you already know, and get paid every month.",
     image: DRIVER_TAXI_IMAGE,
   },
   {
     key: "track",
-    eyebrow: "Live tracking",
-    title: "Watch your earnings add up",
-    body: "See screen-on hours, distance, and impressions update as you drive — no guessing what you're owed.",
+    eyebrow: "No guessing",
+    title: "Always know where your money is",
+    body: "See each payout from saved, to sending, to paid, and get a notification when it lands.",
     image: DRIVER_PHONE_MOUNT_IMAGE,
   },
   {
     key: "payouts",
-    eyebrow: "Get paid",
-    title: "Payouts, sorted",
-    body: "Track pending and settled payouts in one place as your earnings history builds route by route.",
+    eyebrow: "Help on the road",
+    title: "We're with you out there",
+    body: "One tap on SOS tells the Admobi team where you are and what happened. Questions about pay get a real answer.",
     image: DRIVER_AERIAL_ROUTES_IMAGE,
   },
 ]
@@ -200,7 +199,7 @@ export function OnboardingScreen({ onDone }: OnboardingScreenProps) {
                 onPress={handleNext}
                 style={({ pressed }) => [styles.nextButton, pressed && styles.pressed]}
               >
-                <ChevronRight color={ACCENT_FOREGROUND} size={22} />
+                <Icon name="chevron-right" color={ACCENT_FOREGROUND} size={22} />
               </Pressable>
             </View>
           )}

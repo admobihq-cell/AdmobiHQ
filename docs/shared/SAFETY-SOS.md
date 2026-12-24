@@ -35,8 +35,8 @@ new ──▶ acknowledged ──▶ in_progress ──▶ resolved
 - **new** — filed, nobody has looked. The red clock runs.
 - **acknowledged** — an ops user has seen it. Stamps `acknowledged_at` and
   `acknowledged_by_email` (first acknowledgement only — re-acknowledging never
-  restarts the clock), writes a `system` update, and writes a
-  `DriverNotification` so the driver's existing bell shows it.
+  restarts the clock), writes a `system` update, and
+  tells the driver (`notifyDriver`: inbox row, live update and push).
 - **in_progress** — ops is actively coordinating.
 - **resolved** — stamps `resolved_at`, `resolved_by_email`, and **requires** a
   `resolution` note; the API returns 400 without one. Notifies the driver.
@@ -55,7 +55,7 @@ should not be classifying their own emergency. Ops can change it.
 
 | App | Entry | Screens |
 |---|---|---|
-| driver-mobile | Global FAB mounted in `app/_layout.tsx` + nav-drawer entry | `app/sos/index.tsx`, `app/sos/[id].tsx` |
+| driver-mobile | Global FAB mounted in `app/_layout.tsx` + a row in Account | `app/sos/index.tsx`, `app/sos/[id].tsx` |
 | driver-web | Global FAB mounted in `components/shell/app-shell.tsx` | `app/(shell)/sos`, `app/(shell)/sos/[id]` |
 | ops | `SOS` nav item, above Support | `app/(dashboard)/sos`, `app/(dashboard)/sos/[id]` |
 | ops-mobile | `SOS` drawer entry, above Support | `app/(ops)/sos/index.tsx`, `[id].tsx` |
@@ -71,7 +71,8 @@ has the photo.
 
 Both driver FABs are mounted **once per app**, not per screen, so a screen
 added later gets it for free. They are hidden on auth, onboarding,
-profile-setup, and the SOS screens themselves.
+profile-setup, and the SOS screens themselves. The mobile one also hides where it
+would cover a form, a reply box or a footer button (`HIDDEN_PREFIXES`).
 
 **The FAB only navigates — it never files an incident.** That is what makes an
 always-present control safe: nothing reaches the ops queue until the driver
@@ -125,7 +126,7 @@ upload must never lose the report.
 |---|---|
 | Push to all ops devices | `notifyOpsStaffAlert({ type: "safety", … })` with title/body/channel/colour overrides. `channelId: "safety"`, red, high priority. |
 | Admin email | `sendAdminEmail` + `lib/email/templates/SafetyIncidentAlert.tsx` — tappable phone number, maps link, direct ops link. |
-| Driver, on ack and resolve | A `DriverNotification` row, read by the driver's existing notification bell. |
+| Driver, on ack and resolve | `notifyDriver`: a `DriverNotification` row, a live update, and a push that opens `/sos/[id]`. |
 
 ops-mobile registers a **MAX-importance `"safety"` Android channel** in
 `lib/push-notifications.ts`. Without a registered channel Android silently
@@ -188,9 +189,6 @@ runtime call. Pass `--environment preview` to `eas update`.
 
 ## Deliberately not built
 
-- Driver **push** on acknowledge/resolve — notification *rows* are written, so
-  the bell already updates. Adding push once `lib/push/user-push.ts` is
-  audience-generic is a small follow-up.
 - Ops-initiated incidents (a driver phones in).
 - Background location, geofencing, breadcrumb trails.
 - Auto-escalation, paging rotas, SMS/WhatsApp alerting.

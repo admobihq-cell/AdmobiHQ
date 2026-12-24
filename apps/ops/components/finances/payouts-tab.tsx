@@ -17,7 +17,7 @@ import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
 import { refreshFinance } from "@/app/(dashboard)/finances/actions"
 import { monthLabel } from "@/components/finances/overview-tab"
 import { PayoutRunDialog } from "@/components/finances/payout-run-dialog"
-import { payoutStatus } from "@workspace/ops-contracts"
+import { payoutDetailsChangedLabel, payoutStatus } from "@workspace/ops-contracts"
 import { useOpsClient } from "@/lib/ops-client"
 import type { FinancePayoutsDto, PayoutRowDto } from "@workspace/ops-contracts"
 
@@ -104,6 +104,9 @@ function DisburseButton({ row }: { row: PayoutRowDto }) {
               Paystack balance as soon as you confirm. Paystack&rsquo;s transfer fee is charged on top.
             </DialogDescription>
           </DialogHeader>
+          {row.detailsChangedAt ? (
+            <p className="text-sm font-medium">{payoutDetailsChangedLabel(row.detailsChangedAt)}. Check with the driver if you weren&rsquo;t expecting it.</p>
+          ) : null}
           <p className="text-sm text-muted-foreground">
             Paystack transfer balance: {balance?.kes == null ? "unavailable" : formatKes(balance.kes)}
           </p>
@@ -132,7 +135,14 @@ const COLUMNS: LedgerColumn<PayoutRowDto>[] = [
   {
     key: "dest",
     header: "Pays to",
-    render: (p) => (p.method ? `${p.method === "mpesa" ? "M-Pesa" : "Bank"} ${p.destinationMasked ?? ""}` : "Manual"),
+    render: (p) => (
+      <>
+        {p.method ? `${p.method === "mpesa" ? "M-Pesa" : "Bank"} ${p.destinationMasked ?? ""}` : "Manual"}
+        {(p.status === "pending" || p.status === "failed") && p.detailsChangedAt ? (
+          <span className="block text-xs font-medium">{payoutDetailsChangedLabel(p.detailsChangedAt)}</span>
+        ) : null}
+      </>
+    ),
   },
   { key: "amount", header: "Amount", align: "right", render: (p) => formatKes(p.amountKes) },
   {

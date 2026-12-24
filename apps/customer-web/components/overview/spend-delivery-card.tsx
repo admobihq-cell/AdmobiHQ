@@ -6,7 +6,7 @@ import type { DailyPoint } from "@workspace/ops-contracts"
 import { ChartCard } from "@workspace/ui/components/charts/chart-card"
 import { TrendChart } from "@workspace/ui/components/charts/trend-chart"
 import { DashboardTabs } from "@workspace/ui/components/dashboard/dashboard-tabs"
-import { sum, versus } from "@/components/reports/takeaways"
+import { sum, versus } from "@workspace/ops-contracts/report-takeaways"
 
 export type TrendSource = {
   /** Which series. A tab only shows when its permission is held. */

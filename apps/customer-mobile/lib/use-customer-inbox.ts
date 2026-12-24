@@ -3,6 +3,7 @@ import { Platform } from "react-native"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { markCustomerAnnouncementsRead } from "@/lib/announcements-client"
+import { DESIGN_PREVIEW } from "@/lib/env"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
 import {
   fetchCustomerNotifications,
@@ -19,7 +20,7 @@ export const CAMPAIGN_NOTIFICATIONS_KEY = ["customer-notifications"] as const
 
 /** The web bundle only ever serves the marketing site's app demo, which has no
  * signed-in advertiser to fetch notifications for. */
-const CAMPAIGN_FEED_ENABLED = Platform.OS !== "web"
+const CAMPAIGN_FEED_ENABLED = Platform.OS !== "web" || DESIGN_PREVIEW
 
 /**
  * The bell and the notifications screen read from here.
@@ -93,6 +94,8 @@ export function useCustomerInbox() {
     items,
     unreadCount: items.filter((item) => !item.read).length,
     loading: announcements.loading || (CAMPAIGN_FEED_ENABLED && campaignsQuery.isPending),
+    /** Either feed didn't load, so an empty or short list isn't the whole story. */
+    failed: announcements.failed || campaignsQuery.isError,
     refetch,
     markRead,
     markAllRead,

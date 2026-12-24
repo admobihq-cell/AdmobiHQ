@@ -1,8 +1,10 @@
 "use client"
 
+import { moneyBreakdown } from "@workspace/ops-contracts/wallet"
 import Link from "next/link"
 import { ChevronRight, Download, FileText, Headset, Megaphone, PiggyBank, Zap, type LucideIcon } from "lucide-react"
 import { exportFileName, formatKes, type FinanceSummaryDto } from "@workspace/ops-contracts"
+import { fundingCopy } from "@workspace/ops-contracts/billing-format"
 
 import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card"
@@ -18,62 +20,9 @@ const LEVEL: Record<Exclude<FinanceSummaryDto["funding"]["level"], "untracked">,
   short: { tone: "serious", label: "Short of funds" },
 }
 
-/** "14 Dec", counting from today. */
-function runOutDate(days: number): string {
-  const date = new Date(Date.now() + days * 86_400_000)
-  return date.toLocaleDateString("en-KE", { day: "numeric", month: "short", timeZone: "Africa/Nairobi" })
-}
-
-/** The headline and its explanation, in the advertiser's terms: covered until when, or short by how much. */
-function fundingCopy(summary: FinanceSummaryDto): { headline: string; detail: string } {
-  const { funding } = summary
-  const available = summary.availableKes ?? 0
-  if (funding.level === "untracked") {
-    return {
-      headline: "Top up to start running campaigns",
-      detail: "Your balance, and how long it lasts at your pace of spend, appear after your first top-up.",
-    }
-  }
-  if (available < 0 && summary.committedKes === 0) {
-    return {
-      headline: `Your balance is ${formatKes(-available)} below zero`,
-      detail: "More has gone out than you paid in; the breakdown below shows where. Anything you pay next covers this first.",
-    }
-  }
-  if (funding.level === "short") {
-    return {
-      headline: `Your active budgets need ${formatKes(-available)} more than you have`,
-      detail: "Top up to keep every live and scheduled campaign running.",
-    }
-  }
-  if (funding.runwayDays === null) {
-    return {
-      headline: `${formatKes(available)} available`,
-      detail: "There is no recent spending to project a run-out date from.",
-    }
-  }
-  const pace = `${formatKes(available)} available, about ${funding.runwayDays} day${funding.runwayDays === 1 ? "" : "s"} at your last 30 days of spend.`
-  return funding.level === "low"
-    ? { headline: `Your funds run out around ${runOutDate(funding.runwayDays)}`, detail: `Top up soon to keep campaigns running. ${pace}` }
-    : { headline: `You're covered until about ${runOutDate(funding.runwayDays)}`, detail: pace }
-}
-
-/**
- * Every shilling since the account opened, as a running sum: what came in, what went back out,
- * what campaigns used, then what's held. It adds up exactly to Available, so a surprising
- * balance (a negative one, say) explains itself.
- */
+/** Every shilling since the account opened; the rows and the sum live in `moneyBreakdown`. */
 export function MoneyBreakdown({ summary, className }: { summary: FinanceSummaryDto; className?: string }) {
-  const { paidInKes, refundedKes, spentKes, adjustmentsKes } = summary.lifetime
-  const rows: Array<{ label: string; note: string; value: number; total?: boolean }> = [
-    { label: "Paid in", note: "Top-ups and campaign payments", value: paidInKes },
-    ...(refundedKes ? [{ label: "Refunded to you", note: "Sent back to M-Pesa or card", value: -refundedKes }] : []),
-    { label: "Spent on campaigns", note: "Charged as your flights ran", value: -spentKes },
-    ...(adjustmentsKes ? [{ label: "Adjustments", note: "Corrections and failed refunds returned", value: adjustmentsKes }] : []),
-    { label: "Balance", note: "What's in your account", value: summary.balanceKes, total: true },
-    { label: "Held for campaigns", note: "Unspent budget of submitted, approved and live campaigns", value: -summary.committedKes },
-    { label: "Available", note: "Yours to use on a new campaign or refund", value: summary.availableKes ?? summary.balanceKes, total: true },
-  ]
+  const rows = moneyBreakdown(summary)
   return (
     <dl className={cn("flex min-w-0 flex-col text-sm", className)}>
       {rows.map((row) => (

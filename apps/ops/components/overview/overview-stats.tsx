@@ -8,7 +8,7 @@ import { getContentStats } from "@/lib/queries/content"
 import { getOverviewStats, getSubmissionsOverTime } from "@/lib/queries/stats"
 import { getOpsUser } from "@/lib/auth"
 import { OverviewDashboard } from "@/components/overview/overview-dashboard"
-import { OVERVIEW_FORMS, scopeSubmissions } from "@/components/overview/overview-scope"
+import { OVERVIEW_FORMS, scopeSubmissions } from "@workspace/ops-contracts"
 
 type OverviewStatsProps = {
   range: DateRangeKey

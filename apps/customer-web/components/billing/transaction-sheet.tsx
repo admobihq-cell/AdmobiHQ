@@ -14,7 +14,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@workspace/ui/components/sheet"
-import { KIND_LABELS, formatDate, signedKes } from "@/components/billing/format"
+import { KIND_LABELS, formatDate, signedKes } from "@workspace/ops-contracts/billing-format"
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (

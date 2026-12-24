@@ -140,3 +140,20 @@ expect(fundingCopy(summary({ level: "healthy", availableKes: 5000, runwayDays: 3
 ### Task 9: Docs
 
 - [ ] Rewrite `docs/customer/APP-MOBILE.md` § Overview / Wallet / Campaigns to describe the new screens (drop the "no impressions or spend tiles" line and the "Refund requests are made on the web" line), add Reports, Billing, Media sections. Commit `docs: customer-mobile parity`.
+
+## Addendum, 2026-12-24: what shipped
+
+Built on `feat/mobile-redesign` to the approved November design boards, which replaced this plan's
+layouts (tabs are Home, Campaigns, Wallet, Account). Differences from the tasks above:
+
+- Reports, Media library, Search and Calendar are pushed screens, not tabs. Phone Reports have no custom
+  date range and no market map.
+- Team also changes roles and shows past admin requests; support opens cases started on the web and tags a
+  campaign or payment; the map shows each campaign's real areas.
+- Added: legal documents in the app, two-choice sign-in, live updates, and a notification when our team
+  answers a support request.
+- Not built: Deliveries (still placeholder content behind a flag on the web) and tour replay.
+- Not checked on a device yet: sign-in, gestures, downloads and the native map.
+
+Later the same day: Google sign-in as an account picker (Clerk moved to `@clerk/expo` 4, in the driver app
+too), and keyboard handling through `react-native-keyboard-controller` in all three apps.

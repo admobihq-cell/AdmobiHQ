@@ -33,7 +33,7 @@ The page at `/` (`apps/api/app/page.tsx`) lists every route, grouped by who may 
 | `POST /v1/public/waitlist` | None | Waitlist signup |
 | `POST /v1/public/media-kit` | None (Turnstile) | Media kit request; emails the creative spec PDF |
 | `GET /v1/public/announcements` | None | Public announcement poll |
-| `POST /v1/public/push-tokens`, `/v1/public/driver-push-tokens` | None | Expo push-token registration |
+| `POST /v1/public/push-tokens`, `/v1/public/driver-push-tokens` | None | Expo push-token registration. Advertiser app: `signedOut: true` unlinks the phone from its last account; without it, a request that lost its token keeps the link |
 | `POST /v1/public/support`, `/v1/public/support/[id]/messages` | Per-case token or account token (see below) | Customer/driver support cases |
 | `/v1/leads`, `/v1/fleet`, `/v1/drivers`, `/v1/waitlist`, `/v1/media-kit` | Ops Clerk JWT | Ops admin CRUD (+ `[id]`, `bulk`) |
 | `/v1/driver-applications` (+ `bulk-review`) | Ops Clerk JWT | Onboarding review (documents via driver instance). List takes `status` and `search` (name, phone, city). `POST …/bulk-review` works like the campaigns one: `{ ids (1–100), decision: "approved" \| "rejected", reason? }`, only `submitted` rows change, returns `{ updated, skipped }` |
@@ -98,9 +98,9 @@ Advertisers own campaigns under `/v1/customer/campaigns/*`. Ops reviews under `/
 | Method | Path | Auth | Notes |
 |--------|------|------|-------|
 | `GET` / `POST` | `/v1/customer/campaigns` | Customer | List own campaigns / create draft |
-| `GET` / `PATCH` / `DELETE` | `/v1/customer/campaigns/[id]` | Customer | Detail / edit while editable / delete draft |
-| `POST` | `/v1/customer/campaigns/[id]/submit` | Customer | Submit for review (fires email + inbox + push + ops alert). An unfunded campaign is funded from the available balance in the same transaction; if the balance is short it answers `402 { error: "Payment required", dueKes }` and the client calls `checkout`. A funded campaign (resubmit after changes) skips the balance check |
-| `POST` | `/v1/customer/campaigns/[id]/checkout` | Customer (`campaigns:submit`) | Opens a Paystack hosted checkout for `max(0, budget − available)` (min KES 3) and returns `{ authorizationUrl, reference, amountKes }`. `404` other org; `409` not editable or already funded; `400` incomplete (`missingFields`, `missingCreatives`); `409 { dueKes: 0 }` when the balance covers it (call `submit`). An `initiated` payment for the same org, campaign and amount under 30 min old is reused. On a verified payment the server credits the balance, funds and submits the campaign |
+| `GET` / `PATCH` / `DELETE` | `/v1/customer/campaigns/[id]` | Customer | Detail / edit while editable / delete draft. In a `PATCH`, a missing field is left alone and `null` clears it (`market`, `objective`, `budget_kes`, `starts_on`, `ends_on`) |
+| `POST` | `/v1/customer/campaigns/[id]/submit` | Customer | Submit for review (fires email + inbox + push + ops alert). An unfunded campaign is funded from the available balance in the same transaction; if the balance is short it answers `402 { error: "Payment required", dueKes }` and the client calls `checkout`. A funded campaign (resubmit after changes) skips the balance check. `400` when the flight has already ended |
+| `POST` | `/v1/customer/campaigns/[id]/checkout` | Customer (`campaigns:submit`) | Opens a Paystack hosted checkout for `max(0, budget − available)` (min KES 3) and returns `{ authorizationUrl, reference, amountKes }`. `404` other org; `409` not editable or already funded; `400` incomplete (`missingFields`, `missingCreatives`) or the flight has already ended; `409 { dueKes: 0 }` when the balance covers it (call `submit`). An `initiated` payment for the same org, campaign and amount under 30 min old is reused. On a verified payment the server credits the balance, funds and submits the campaign |
 | `POST` | `/v1/customer/payments/top-up` | Customer (`billing:write`) | Body `{ amountKes }`, an integer 3–1,000,000 (3 is Paystack's KES minimum). Same response as `checkout`, with no campaign |
 | `GET` | `/v1/customer/payments/[reference]` | Customer (`billing:read` or `campaigns:submit`) | `{ status, amountKes, campaignId, invoiceId, reference, channel, paidAt, invoiceNumber }` (the last four feed the printed receipt; `channel`, `paidAt` and `invoiceNumber` are `null` until settled); `status` is `pending` while `initiated`, else `success`, `failed`, `abandoned` or `amount_mismatch`. After 20 s pending it verifies with Paystack itself. Another org's reference is `404` |
 | `POST` | `/v1/customer/payments/refund-request` | Customer (`billing:write`) | Body `{ amountKes, note? }`, at most the available balance. Opens a `billing` support case "Refund request: KES …" and alerts ops; no money moves until ops refunds |
@@ -129,6 +129,7 @@ Advertisers own campaigns under `/v1/customer/campaigns/*`. Ops reviews under `/
 | `GET` / `POST` | `/v1/ops/integrations` | Ops admin | The integrations ledger (every tool and subscription the company pays for). `GET` → `{ items, totals }` where `totals` is the ops console's own `totals()` (`monthlyUsd`, `monthlyKes`, `annualUsd`, `byCategory`, …) over the same rows. `POST` creates one from `{ name, category, currency, billing_cycle, status, cost?, purpose?, url?, plan?, owner?, notes? }` (`integrationInputSchema` in `@workspace/ops-contracts/integration-costs`, the same rules the console's form uses) → `201` with the row. Writes an audit event (`integration`) |
 | `PATCH` / `DELETE` | `/v1/ops/integrations/[id]` | Ops admin | `PATCH` replaces the record (send every field) → the row; `DELETE` removes it → `{ ok: true }`. `404` for an unknown id, `400` for a bad id or body. Both write an audit event |
 | `POST` | `/v1/payments/paystack/transfer-approval` | Paystack | Answers `200` only for a `processing` payout with that reference and exact amount, else `400` and an emailed ops alert. Accepts a single transfer object or an array (bulk batch); an array is approved only if every item matches. Indexed lookups, no Paystack call |
+| `PATCH` | `/v1/driver/payout-details` | Driver (approved, identity confirmed in the last 10 minutes) | Changes where payouts go. Body is a whole destination: `{ payout_method: "mpesa", payout_mpesa_msisdn }` or `{ payout_method: "bank", payout_bank_code, payout_bank_account }`; other fields are `400`. The bank's name comes from its code. Clears the Paystack recipient, notifies and emails the driver, and writes a `payout_change` audit event, which `GET /v1/ops/payouts` and `/v1/ops/finance/payouts` return as `detailsChangedAt` for 30 days. Not approved: `409`. Bank list unavailable: `502`. 5 tries per 10 minutes |
 | `GET` | `/v1/driver/payout-banks` | Driver | Kenyan banks from Paystack `{ name, code }`, cached 24 h, for the payout-details picker |
 | `POST` | `/v1/customer/campaigns/[id]/creatives` | Customer | Add creative. **JSON** `{ uploadId, resourceType, filename?, slot? }` adds a new file uploaded with a ticket from `POST /v1/customer/media/uploads` (checked the same way as a library registration; a file that doesn't fit the panel is deleted from storage) and also files it in the Media Library; **JSON** `{ mediaAssetId, slot? }` attaches a file already in the library; **multipart** `file` (**PNG/JPG/GIF/MP4 only**, ≤4.5 MB in practice because of Vercel's body limit) is kept for older app builds. Either way the file must fit the campaign's panel — `400` with `issues.specs` otherwise; `409` if that file is already attached |
 | `DELETE` | `/v1/customer/campaigns/[id]/creatives/[creativeId]` | Customer | Detach the creative while editable. The file stays in the Media Library |
@@ -283,7 +284,7 @@ telemetry reaches the platform yet, so the document claims no play volume and
 says so in its footnote. Every string written into a PDF stays inside Latin-1
 — the bundled font has no glyph for `→` and Takumi throws on an uncovered
 codepoint rather than substituting one.
-| `GET` | `/v1/campaigns` | Ops `campaigns` | Paginated review queue |
+| `GET` | `/v1/campaigns` | Ops `campaigns` | Paginated review queue, newest first. `?sort=oldest` puts the longest wait (`submitted_at`) first. Rows carry `funded_at` |
 | `GET` | `/v1/campaigns/[id]` | Ops `campaigns` | Detail + creatives |
 | `PATCH` | `/v1/campaigns/[id]/review` | Ops `campaigns` | `{ decision: "approved" | "rejected" | "changes_requested", reason? }`. Reason required except approved; reason is **advertiser-visible** |
 | `POST` | `/v1/campaigns/bulk-review` | Ops `campaigns` | `{ ids (1–100), decision: "approved" \| "rejected", reason? }` — reason required to reject, one reason for every row. Each id runs the same review as the single route (audit, inbox, email, credit release). Only `submitted` campaigns change; the rest are skipped, never walked back. Returns `{ updated: number[], skipped: { id, error }[] }` |
@@ -365,6 +366,10 @@ The marketing site's shared `useLeadForm` hook gets the token from an invisible 
 ## Tagging a support case
 
 `GET /v1/customer/support-links?category=campaign|billing` (customer Clerk JWT) returns `{ items: [{ type, id, label, hint }] }`: what the caller can tag, scoped to their org and permissions. `POST /v1/public/support` takes an optional `related: { type, id }` and accepts it only if it appears in that list for the case's category; otherwise `400`. Anonymous and driver callers can't tag.
+
+## Replying to a support case
+
+`POST /v1/support/[id]/messages` (ops, `support`) emails the reply to the case's contact. When the case belongs to a signed-in advertiser or driver it also adds a `support_reply` notification, with a push and a live event, linking to `/settings/support/[id]`. It carries the subject, not the reply. Internal notes send nothing. A failed email or notification never fails the reply.
 
 ## Support case listing (identity token retired)
 

@@ -1,4 +1,5 @@
-import { Image, StyleSheet, Text, View } from "react-native"
+import { Image, StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg"
 
 import { radius, spacing, typography, useThemedStyles } from "@/lib/theme"

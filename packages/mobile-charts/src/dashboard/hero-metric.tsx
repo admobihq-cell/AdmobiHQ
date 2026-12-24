@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from "react-native"
+import { StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 
 import { Sparkline } from "../charts/sparkline"
 import type { ChartPalette } from "../palette"

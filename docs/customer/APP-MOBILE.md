@@ -23,11 +23,69 @@ Metro for this app listens on **port 8082** (ops **8081**, driver **8083**) so `
 
 ---
 
+## Navigation and look
+
+Four tabs: **Home**, **Campaigns**, **Wallet**, **Account** (`app/(tabs)`). Everything else is a
+screen pushed over them from the root stack: `/campaigns/[id]`, `/campaigns/new`, `/calendar`,
+`/map`, `/media`, `/reports`, `/search`, `/legal/*`, `/notifications` and `/settings/*`. `/settings/billing` redirects to `/billing`, so old
+links keep working.
+
+Colours, type, buttons, cards, headers and the tab bar come from `@workspace/mobile-ui`
+(`packages/mobile-ui`), shared by the three phone apps. Terracotta is kept for money; the
+primary button is ink. Pill labels, the Draft → In review → Approved → Live line and the
+second line of a campaign come from `lib/campaign-view.ts`.
+
+**Going back.** Every pushed screen uses the native stack, so the iPhone edge swipe and Android's
+back work without extra code. Three places need more, and follow these rules:
+
+- A screen that keeps steps in its own state (campaign wizard, email sign-in) uses
+  `usePreventRemove`, so a swipe goes back one step. Leaving the wizard's first step saves the draft; if that
+  fails, the person can stay or leave without saving.
+- Sheets (`Sheet` in mobile-ui) close with Android's back or by dragging the handle or title down.
+  Opening one right after closing another is safe: iOS would drop it, so `Sheet` waits its turn.
+  `onClose` may refuse (unsaved changes, still saving): a dragged sheet then slides back.
+- `Screen` shows the refresh spinner only when someone pulled for it.
+- To leave pushed screens for a tab, use `goToTab` (`lib/navigation.ts`). `router.replace` on a tab
+  path stacks a second copy of the tabs.
+- Tapping the tab you're on scrolls it to the top (`useScrollToTop` with `Screen`'s `scrollRef`).
+
+**Keyboard.** Android draws the app edge to edge, so the window doesn't shrink for the keyboard and
+React Native's own `KeyboardAvoidingView` can't be relied on. All three apps use
+`react-native-keyboard-controller`, with `KeyboardProvider` in the root layout. In this app `Screen`
+and `Sheet` do the work: the focused field scrolls clear and the footer rides on top of the keyboard.
+A form outside them uses `KeyboardAwareScrollView`. Don't put that inside a `KeyboardAvoidingView`:
+both make room, so the screen moves twice.
+
+`@react-navigation/native` is a direct dependency at **the same range Expo Router uses**. A newer
+range installs a second copy, and hooks from it can't see the app's navigator.
+
+**Signing in.** `/sign-in` offers two choices, Google or email; `/sign-up` is the same screen. Email
+opens `/sign-in/email`: an address with an account gets a code, a new one is asked for a name and an
+optional company first, as on the web. Google opens as an account picker over the app once its client IDs are set, and in the browser until
+then ([AUTH.md](../shared/AUTH.md#google-on-phones)). While it is in progress the app shows "Signing you in with
+Google" until Home is ready, and closing Google returns to the two choices without an error.
+
+**Legal documents.** `/legal/privacy` and `/legal/terms` show the published documents inside the app,
+offline too. They're linked from Account, Your data and the line under the sign-in choices, and open
+without signing in. The text lives once, in `packages/ops-contracts/src/legal.ts`, which the website's
+`/privacy` and `/terms` render as well; a document added there appears in the Account list by itself.
+`AuthGate` lists the screens anyone may open (`PUBLIC_SCREENS`).
+
+**Design preview.** `EXPO_PUBLIC_DESIGN_PREVIEW=1 npx expo start --web` skips sign-in in
+development builds only (`lib/env.ts`), so screens can be looked at in a browser with a stubbed
+API. It has no effect in a release build.
+
+---
+
 ## Map
 
-The **Map** tab uses MapLibre React Native (`@maplibre/maplibre-react-native`) with the same Nairobi corridor / coverage / proof-of-play fixtures as the web customer map (`@workspace/geo`).
+The **Map** (`app/map.tsx`) opens from Campaigns for everything that's live, or from one campaign
+(`/map?campaign=4`). **Areas** come from the campaigns' own markets, drawn as circles by
+`marketCircle` in `@workspace/geo` (`market-areas.ts`; h3-js stays out of the phone bundle). **Routes**
+and **Proof of play** are off by default and marked **Sample**: they're example data, as on the web.
 
-MapLibre React Native requires a **development build** or **EAS preview APK** (not Expo Go) for the native map. In Expo Go the Map tab uses a **WebView** MapLibre GL fallback with the same demo layers.
+`components/maps/customer-map.tsx` picks the renderer: MapLibre React Native in a development or EAS
+build, a WebView with MapLibre GL in Expo Go, an iframe on Expo web. All three draw `map-data.ts`.
 
 ---
 
@@ -38,6 +96,7 @@ MapLibre React Native requires a **development build** or **EAS preview APK** (n
 | `EXPO_PUBLIC_APP_URL` | Optional | Web customer origin (`http://localhost:3002`) |
 | `EXPO_PUBLIC_API_URL` | Yes (for support, announcements, flags, push) | Business API |
 | `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` | Required | Customer Clerk publishable key (mapped on `env:pull`) |
+| `EXPO_PUBLIC_CLERK_GOOGLE_*` | Optional | Google account picker, see [AUTH.md](../shared/AUTH.md#google-on-phones) |
 
 ---
 
@@ -54,15 +113,23 @@ MapLibre React Native requires a **development build** or **EAS preview APK** (n
 
 ### Team, roles, and invitations
 
-Parity with customer-web, minus the billing-details form:
+Parity with customer-web:
 
 | Screen | Notes |
 |--------|-------|
-| `app/(tabs)/settings/team.tsx` | Org rename, invite, member roles, transfer ownership, remove, invitations (resend / revoke, declined shown with **Ask again**), and admin access requests (approving grants the "Admin" role — an org can have several) |
-| `app/(tabs)/settings/roles.tsx` | Create, edit and delete org roles; editing a shared starter clones it for the org. Owner-only |
-| `app/(tabs)/settings/activity.tsx` | Org activity feed. Hidden from Settings without `activity:read` |
-| `app/(tabs)/settings/account.tsx` | Leave organization, or delete it when you're the owner (with the detached-campaign count in the confirm copy) |
-| `app/invitations/[token].tsx` | Review an invitation, then Accept or Decline — never auto-accepts |
+| `app/settings/team/index.tsx` | Org rename, invite, member roles, transfer ownership, remove, invitations (resend / revoke, declined shown with **Ask again**), and admin access requests (approving grants the "Admin" role — an org can have several) |
+| `app/settings/team/roles.tsx` | Create, edit and delete org roles; editing a shared starter clones it for the org. Owner-only |
+| `app/settings/activity.tsx` | Org activity feed. Hidden from Settings without `activity:read` |
+| `app/settings/account.tsx` | Profile: name, sign-in methods, signed-in devices, leave or delete the organization, delete the account. Deleting asks for DELETE to be typed |
+| `app/settings/billing-details.tsx` | Billing email and KRA PIN. Needs `billing:read` to see, `billing:write` to change |
+| `app/settings/data.tsx` | Your data: choose sections, download the PDF, past downloads, ask for deletion |
+| `app/invitations/[token].tsx` | Review an invitation, then Accept or Decline — never auto-accepts. Opens signed out, and signing in comes back to it (`lib/auth/pending-invitation.ts`) |
+
+**Confirming it's you.** The API refuses a data download, deleting an account and deleting an
+organization unless the person was checked in the last 10 minutes. `useIdentityCheck()`
+(`components/settings/identity-check.tsx`) emails a code through Clerk, or asks for the person's second
+factor when they have one, then hands back a token
+getter that skips the cache, because the cached token still says they weren't checked.
 
 Capability comes from [lib/use-org.ts](../../apps/customer-mobile/lib/use-org.ts) (`useOrg` / `useOrgPermissions`) and the shared `orgCan()` helper — the same contract customer-web uses. The campaign wizard hides *Submit for review* without `campaigns:submit`.
 
@@ -70,40 +137,45 @@ Capability comes from [lib/use-org.ts](../../apps/customer-mobile/lib/use-org.ts
 
 ---
 
-## Overview tab
+## Home tab
 
-`app/(tabs)/index.tsx` mirrors customer-web's `OverviewView` deliberately, so
-the two surfaces can't disagree about what "live" or "committed" means:
+`app/(tabs)/index.tsx`, top to bottom:
 
-- **Live now / In review / Needs you / Committed budget** are derived from
-  `/v1/customer/campaigns` via `useCampaigns()`. Committed counts approved
-  campaigns only — a draft's budget is a guess until ops agrees to run it.
-- **Recent activity** is the merged inbox (`useCustomerInbox()`), tappable
-  through to whatever the notification names, marking the row read on the way.
-- No impressions, delivery-rate or spend tiles. Nothing serves those yet, and
-  an invented number on a dashboard is worse than a missing one.
-- Pull-to-refresh refetches both feeds.
+- **Wallet band** — available balance and what's held for campaigns, with View wallet, Top up,
+  New campaign and Calendar. Actions the viewer's role can't use are left out.
+- **Needs attention** — anything our team sent back, then the shared rules in
+  `@workspace/ops-contracts/attention` (short or low funds, delivery behind plan), the same
+  function customer-web's Overview calls.
+- **Campaigns** — up to three: live, then in review, then scheduled.
+- **Last 30 days** — spent (`billing:read`), estimated impressions and delivery (`reports:read`).
+- **Recent activity** — the merged inbox (`useCustomerInbox()`); opening a row marks it read.
 
-The **wallet hero** shows the org's real available balance from
-`/v1/customer/finance/summary` through `useWallet()` (`lib/wallet.ts`), the
-same query the Wallet screen uses; without `billing:read` it shows a dash. Its
-"N campaigns live" line is counted off the campaign feed.
+An organisation with no campaigns sees a three-step introduction instead of the lists.
+Pull-to-refresh refetches everything the viewer may read.
 
-**Wallet** (`/settings/billing`) is API-backed: available balance, committed
-("held for campaigns"), a **Where your money is** list (the same all-time
-breakdown as web billing: paid in, refunded to you, spent, adjustments, balance,
-held, available), spend by campaign over 30 days and the latest ledger rows
-(90 days). **Top up** (`billing:write`) opens Paystack hosted checkout in
-the in-app browser (`expo-web-browser`); when the browser closes the app polls
-`GET /v1/customer/payments/:reference` every 3 s for up to 2 minutes. The old
-on-device balance and auto-reload are gone (saved cards are out of scope).
-Refund requests are made from Finance & Billing on the web.
+The balance comes from `/v1/customer/finance/summary`; without `billing:read` it shows a dash
+and no request is made.
 
-**Pay at submission.** If submitting a campaign returns `402` with `dueKes`, the
-wizard asks to "Pay KES {due} and submit", opens checkout the same way, and on
-success the server has already funded and submitted the campaign. When the
-balance is below zero, `dueKes` includes what the account owes and the confirm
-says so (from `owedKes` on the same 402).
+**Wallet** (`/billing`) shows the available balance and what's held for campaigns, how long the
+balance lasts at the last 30 days' spend, spend by campaign and by type over a chosen range, the
+latest transactions, **Where your money is** (the same all-time breakdown as web billing), planned
+spend, and money in and out by month. Three lists open over it: `/wallet/transactions` (search,
+type, dates, sort), `/wallet/invoices` (receipts, plus quotes and invoices from the account manager,
+as PDFs) and `/wallet/statements`. Web links still work: `/billing?tab=invoices` opens that list and
+`/billing?topup=5000` opens the top-up sheet. **Request a refund** (`billing:write`) opens a support
+case, as on the web. Amount rules, suggested amounts and labels are shared with the web in
+`@workspace/ops-contracts/wallet`.
+
+**Paying.** Top-ups and campaign payments go through `openCheckout` (`lib/payments.ts`): the app
+opens `/wallet/payment/[reference]`, then Paystack's page in the in-app browser. That screen checks
+`GET /v1/customer/payments/:reference` every 3 s for up to 5 minutes, and again whenever the app
+comes back to the front. Leaving it is safe: a notification arrives when the payment lands.
+
+**Pay at submission.** The review step shows the budget, what's in the wallet and what's left or due.
+If the wallet doesn't cover it, a sheet offers **Pay KES {due} and submit**; on success the server has
+already funded and submitted the campaign. The server decides: a `402` with `dueKes` replaces the
+app's own figure, and `owedKes` says how much of it is an older debt. A campaign that was funded
+before (sent back for changes) isn't charged again.
 
 **Delete and withdraw.** The campaign screen offers **Delete draft** on drafts
 (`campaigns:write`) and **Withdraw** on a campaign that hasn't run yet
@@ -117,11 +189,11 @@ unspent budget to the available balance. Details in [APP.md](APP.md).
 
 API-backed against `/v1/customer/campaigns` (same contracts as customer-web):
 
-- **List / detail / calendar** — real data; status badges include derived flight phase (`scheduled` / `live` / `completed`).
-- **Create / edit** — full-screen four-step wizard at `/campaigns/new` (resume with `id` param). Creative picker uses `expo-image-picker` for images **and** video; formats are PNG/JPG/GIF/MP4 only (from `CREATIVE_SPECS` in `@workspace/ops-contracts`). No toast library — inline banners (`ApiErrorBanner` pattern).
-- **Review banner** — shows ops `review_reason` verbatim when status is `changes_requested` or `rejected`.
+- **List / detail / calendar** — real data; pills include derived flight phase (`scheduled` / `live` / `completed`). The list filters by All, Live, In review, Needs you, Scheduled, Drafts and Completed. The detail shows delivery against plan for people with `reports:read`. Moving or planning a flight on the calendar needs `campaigns:write`, and neither can put a flight in the past.
+- **Create / edit** — full-screen four-step wizard at `/campaigns/new` (resume with `id` param): Brief, Artwork, Budget, Review. Drafts save themselves 0.8 s after a change once they have a name; saves run one after another so a draft is never created twice, and send only the fields changed here, so a teammate's edits survive. Editing always starts from a fresh copy. The budget is locked once the campaign is paid for. Artwork comes from the phone (`expo-image-picker`, images and video) or the **Media Library** (`media:read`); formats are PNG/JPG/GIF/MP4 only (from `CREATIVE_SPECS` in `@workspace/ops-contracts`).
+- **From our team** — shows ops `review_reason` verbatim when status is `changes_requested` or `rejected`.
 - **Multi-select brief** — Markets and Objectives are toggle chips (several can be on), stored as `", "`-joined lists with the first as primary; same contract as web, see `docs/customer/APP.md`.
-- **Wizard header + creative sections** — the step header (a labelled bar per step and "Step N of 4 · name") is rendered *above* the `ScrollView`, so it stays pinned while a long step scrolls. The creative step mirrors web: one section per panel (taxi top 3:1, bike box 1:1) with its own add button, checked against that panel's spec (`checkCreativeDimensions`), grouped by `creativesForPanel`; unfitting files get a "Doesn't fit this campaign" section. *Skip to review* is allowed without art; *Submit for review* is disabled until `missingPanels` is empty. Thumbnails use `resizeMode="contain"` so a 3:1 banner isn't cropped.
+- **Wizard header + creative sections** — the step header (a labelled bar per step and "Step N of 4 · name") is rendered *above* the `ScrollView`, so it stays pinned while a long step scrolls. The creative step mirrors web: one section per panel (taxi top 3:1, bike box 1:1) with its own add button, checked against that panel's spec (`checkCreativeDimensions`), grouped by `creativesForPanel`; unfitting files get a "Doesn't fit this campaign" section. *Skip for now* is allowed without art; *Submit for review* is disabled until `missingPanels` is empty. Thumbnails use `resizeMode="contain"` so a 3:1 banner isn't cropped.
 - **Budget estimator** — the wizard's budget step prices the flight with
   `calculateCampaignEstimate()` from `@workspace/ops-contracts`, the same rate
   card the website and customer-web use. The layout is native (no component
@@ -142,10 +214,44 @@ API-backed against `/v1/customer/campaigns` (same contracts as customer-web):
   Delivery is the OS share sheet (`expo-sharing`): there is no "save to
   Downloads" on iOS, so sharing is how a file leaves the app on both platforms.
 
+## Reports, media and search
+
+- **Reports** (`app/reports`, from Home and Search) has the web's five tabs, filters and permissions:
+  `reports:read` to open, `billing:read` for money. Delivery and Campaigns export CSV through the
+  share sheet. A campaign's own report (`/reports/campaigns/[id]`) downloads the report and
+  proof-of-play PDFs. The period is a preset or two dates from the calendar (`usePeriod`, also used by the
+  Wallet and Transactions). The Audience tab draws the areas shaded by impressions (`market-map.tsx`): a
+  plain drawing, so it needs no map tiles. Wording and the spend-pace rule are shared from `ops-contracts/report-format`.
+- **Media library** (`app/media.tsx`, from Campaigns and Search): upload several files, folders, stars,
+  filters, rename, move, delete. A folder is the same screen with `?folder=3`, so going back leaves it.
+  Changes need `media:write`.
+- **Search** (`app/search.tsx`, from Home) calls `GET /v1/customer/search`, the web palette's endpoint,
+  and offers shortcuts before you type.
+
+---
+
+## Support
+
+`app/settings/support/*`: your requests, a new request (topic, an optional campaign or payment to tag,
+subject, message) and the conversation. A request opened on the web can be read and answered here:
+`lib/support.ts` falls back to the account token when this phone has no per-case token. A reply from
+our team arrives as an email, a notification and a push that open the conversation; replying to a
+resolved request reopens it.
+
+## Live updates
+
+`components/live-updates.tsx` holds the `/v1/customer/live` stream while the app is open and refreshes
+whatever an event makes stale (`customerKeysForEvent`, shared with the web). The stream closes when
+the app leaves the screen; coming back reconnects and refreshes everything it covers. There are no
+in-app toasts: the phone's own push banner is the alert. The hook, `useLiveEvents` in
+`@workspace/mobile-ui`, needs `expo/fetch`, because React Native's `fetch` can't read a stream.
+
+---
+
 ## Notifications + push
 
-- **Merged inbox** (`useCustomerInbox`) — announcements + `/v1/customer/notifications`, newest-first; row tap marks read and follows `href` (e.g. `/campaigns/:id`).
-- **Push deep links** — `usePushRegistration` reads `data.href` from cold start, background, and foreground taps; sign-in re-registers so `clerk_user_id` is linked immediately (`userId` in effect deps).
+- **Merged inbox** (`useCustomerInbox`) — announcements + `/v1/customer/notifications`, newest-first; row tap marks read and follows `href` (e.g. `/campaigns/:id`). If either feed fails, the screen says so instead of "all caught up".
+- **Push deep links** — `usePushRegistration` reads `data.href` from cold start, background, and foreground taps; sign-in re-registers so `clerk_user_id` is linked immediately (`userId` in effect deps), and signing out sends `signedOut: true`, which stops the last account's alerts. Permission is asked for once per launch.
 
 ---
 

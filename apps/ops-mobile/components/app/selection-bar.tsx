@@ -1,12 +1,11 @@
 import { useRef, useState } from "react"
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, View } from "react-native"
+import { Button, EDGE, IconButton, Notice, Sheet, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { View } from "react-native"
 import { bulkReviewSummary, createInFlightGuard, type BulkReviewResult } from "@workspace/ops-contracts"
 
-import { Check, X } from "@/components/icons"
-import { DestructiveButton, Field, PrimaryButton, SecondaryButton } from "@/components/ui"
+import { Field, Label } from "@/components/ui"
 import { formatOpsError } from "@/lib/format-error"
 import { API_URL } from "@/lib/ops-client"
-import { radius, spacing, typography, useThemeColors, useThemedStyles } from "@/lib/theme"
 
 type Decision = "approve" | "reject"
 
@@ -31,44 +30,13 @@ export function SelectionBar({
   /** Called with the banner text ("2 approved, 1 skipped (not in review)") once the batch has been sent. */
   onDone: (summary: string, ok: boolean) => void
 }) {
-  const colors = useThemeColors()
+  const ui = useUi()
   const [open, setOpen] = useState<Decision | null>(null)
   const [reason, setReason] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // A second tap lands before `busy` re-renders: the latch is synchronous, so a batch is never sent twice.
   const guard = useRef(createInFlightGuard()).current
-
-  const styles = useThemedStyles((c) => ({
-    bar: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      gap: 8,
-      paddingHorizontal: spacing.lg,
-      paddingVertical: spacing.sm,
-      backgroundColor: c.surface,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: c.border,
-    },
-    count: { ...typography.body, color: c.text, fontWeight: "600" as const, flex: 1 },
-    action: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      gap: 6,
-      minHeight: 44,
-      paddingHorizontal: 12,
-      borderRadius: radius.md,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: c.border,
-    },
-    actionText: { ...typography.body, color: c.text, fontWeight: "600" as const },
-    backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", alignItems: "center" as const, justifyContent: "center" as const, padding: spacing.lg },
-    card: { width: "100%" as const, maxWidth: 360, backgroundColor: c.surface, borderRadius: radius.lg, padding: spacing.lg },
-    title: { ...typography.headline, color: c.text, marginBottom: spacing.xs },
-    message: { ...typography.body, color: c.mutedForeground, marginBottom: spacing.md },
-    label: { ...typography.body, color: c.text, fontWeight: "600" as const, marginBottom: 6 },
-    error: { ...typography.body, color: c.destructive, marginBottom: spacing.sm },
-  }))
 
   const close = () => {
     if (busy) return
@@ -100,49 +68,35 @@ export function SelectionBar({
 
   return (
     <>
-      <View style={styles.bar}>
-        <Pressable onPress={onClear} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear selection">
-          <X color={colors.mutedForeground} size={20} />
-        </Pressable>
-        <Text style={styles.count}>{count} selected</Text>
-        <Pressable style={styles.action} onPress={() => setOpen("approve")} accessibilityRole="button" accessibilityLabel={`Approve ${count} ${noun}`}>
-          <Check color={colors.text} size={16} strokeWidth={2.25} />
-          <Text style={styles.actionText}>Approve</Text>
-        </Pressable>
-        <Pressable style={styles.action} onPress={() => setOpen("reject")} accessibilityRole="button" accessibilityLabel={`Reject ${count} ${noun}`}>
-          <X color={colors.text} size={16} strokeWidth={2.25} />
-          <Text style={styles.actionText}>Reject</Text>
-        </Pressable>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: EDGE, paddingVertical: 8 }}>
+        <IconButton icon="x" label="Clear selection" onPress={onClear} />
+        <Text style={{ ...typeScale.row, flex: 1 }}>{count} selected</Text>
+        <Button size="medium" kind="secondary" label="Reject" accessibilityHint={`Rejects ${count} ${noun}`} onPress={() => setOpen("reject")} />
+        <Button size="medium" label="Approve" accessibilityHint={`Approves ${count} ${noun}`} onPress={() => setOpen("approve")} />
       </View>
 
-      <Modal visible={open !== null} transparent animationType="fade" onRequestClose={close}>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-          <Pressable style={styles.backdrop} onPress={close}>
-            <Pressable style={styles.card} onPress={(e) => e.stopPropagation()} accessibilityViewIsModal>
-              <Text style={styles.title}>
-                {verb} {count} {noun}?
-              </Text>
-              <Text style={styles.message}>
-                Only items still in review change; anything already decided is skipped. Each one gets its usual email and notification.
-              </Text>
-              {open === "reject" ? (
-                <>
-                  <Text style={styles.label}>Reason (shown to each of them)</Text>
-                  <Field value={reason} onChangeText={setReason} multiline maxLength={2000} style={{ minHeight: 96, textAlignVertical: "top" }} accessibilityLabel="Reason for rejecting" />
-                </>
-              ) : null}
-              {error ? <Text style={styles.error}>{error}</Text> : null}
-              {busy ? <ActivityIndicator style={{ marginBottom: spacing.sm }} /> : null}
-              {open === "reject" ? (
-                <DestructiveButton label={`Reject ${count}`} onPress={() => void run()} disabled={!canSend} />
-              ) : (
-                <PrimaryButton label={`Approve ${count}`} onPress={() => void run()} disabled={!canSend} />
-              )}
-              <SecondaryButton label="Cancel" onPress={close} disabled={busy} />
-            </Pressable>
-          </Pressable>
-        </KeyboardAvoidingView>
-      </Modal>
+      <Sheet
+        visible={open !== null}
+        onClose={close}
+        title={`${verb} ${count} ${noun}?`}
+        footer={
+          <>
+            <Button kind={open === "reject" ? "danger" : "primary"} label={`${verb} ${count}`} onPress={() => void run()} loading={busy} disabled={!canSend} />
+            <Button kind="text" label="Cancel" onPress={close} disabled={busy} />
+          </>
+        }
+      >
+        <Text style={{ ...typeScale.body, color: ui.muted }}>
+          Only items still in review change; anything already decided is skipped. Each one gets its usual email and notification.
+        </Text>
+        {open === "reject" ? (
+          <View>
+            <Label>Reason (shown to each of them)</Label>
+            <Field value={reason} onChangeText={setReason} multiline maxLength={2000} style={{ minHeight: 96, textAlignVertical: "top" }} accessibilityLabel="Reason for rejecting" />
+          </View>
+        ) : null}
+        {error ? <Notice title={error} /> : null}
+      </Sheet>
     </>
   )
 }

@@ -1,4 +1,5 @@
 import type { DriverProfile } from "@prisma/client"
+import { estimateTransferFeeKes } from "@workspace/ops-contracts"
 
 import { alertOpsFinance, notifyPayoutUpdate } from "@/lib/payments/money-notify"
 import {
@@ -36,11 +37,7 @@ export function transferReference(payoutId: number, periodMonth: Date): string {
   return `adm-payout-${payoutId}-${yyyymm}`
 }
 
-/** Paystack Kenya transfer fees (spec §8.3), for the Disburse confirmation and balance check. */
-export function estimateTransferFeeKes(method: "mpesa" | "bank", amountKes: number): number {
-  if (method === "mpesa") return amountKes <= 1500 ? 20 : amountKes <= 20000 ? 40 : 60
-  return amountKes <= 10000 ? 80 : amountKes <= 50000 ? 120 : 140
-}
+export { estimateTransferFeeKes }
 
 const methodOf = (p: Pick<DriverProfile, "payout_method">): "mpesa" | "bank" | null =>
   p.payout_method === "mpesa" || p.payout_method === "bank" ? p.payout_method : null
@@ -81,9 +78,11 @@ export async function ensureRecipient(profile: DriverProfile): Promise<string> {
   await prisma.driverProfile.updateMany({
     where: {
       id: profile.id,
+      payout_method: profile.payout_method,
       payout_mpesa_msisdn: profile.payout_mpesa_msisdn,
       payout_bank_account: profile.payout_bank_account,
       payout_bank_code: profile.payout_bank_code,
+      payout_bank_name: profile.payout_bank_name,
     },
     data: { paystack_recipient_code: recipient.recipientCode },
   })

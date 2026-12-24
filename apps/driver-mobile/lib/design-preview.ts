@@ -11,9 +11,13 @@ import type { AnnouncementDeliveryDto } from "@/lib/notifications-data"
  *   paid               the newest payout has just landed
  *   problem            the newest payout failed
  *   empty              no payouts yet
+ *   1                  nothing faked here: only sign-in is skipped, for pointing the app at a stub API
  */
 const raw = process.env.EXPO_PUBLIC_DESIGN_PREVIEW?.trim()
-export const DESIGN_PREVIEW = __DEV__ && raw ? ((["sending", "paid", "problem", "empty"].includes(raw) ? raw : "sending") as Variant) : null
+/** Opens nothing real: every request still goes out without a session. */
+export const SKIP_SIGN_IN = __DEV__ && Boolean(raw)
+export const DESIGN_PREVIEW =
+  __DEV__ && raw && raw !== "1" ? ((["sending", "paid", "problem", "empty"].includes(raw) ? raw : "sending") as Variant) : null
 type Variant = "sending" | "paid" | "problem" | "empty"
 
 const day = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString()

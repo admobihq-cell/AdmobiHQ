@@ -1,174 +1,168 @@
-import { useCallback, useState } from "react"
-import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native"
-import Animated, { FadeIn } from "react-native-reanimated"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { useScrollToTop } from "@react-navigation/native"
+import { useRouter } from "expo-router"
+import { useRef, useState } from "react"
+import { View, type ScrollView } from "react-native"
+import {
+  BigAmount,
+  Card,
+  Chip,
+  EmptyState,
+  LoadError,
+  Pill,
+  Screen,
+  TabHeader,
+  Text,
+  type,
+  useUi,
+} from "@workspace/mobile-ui"
+import { payoutDestinationLabel, payoutMonthBars, payoutTakeaway, type DriverPayoutDto } from "@workspace/ops-contracts"
 
-import { groupPayoutsByYear } from "@workspace/ops-contracts"
-
-import { SkeletonBlock } from "@/components/app/skeleton"
-import { Pill, SectionHeader, type PillTone } from "@/components/app/section"
-import { PayoutKpis, PayoutMonthsChart } from "@/components/payout-summary"
+import { EarningsLoading, SkeletonEarnings } from "@/components/app/skeleton"
+import { PayoutRow } from "@/components/payouts/payout-row"
+import { PayoutSheet } from "@/components/payouts/payout-sheet"
+import { RoundAction } from "@/components/payouts/round-action"
 import { withProfileGate } from "@/components/profile-setup/with-profile-gate"
-import { formatKes, formatPayoutDate, monthName, PAYOUT_STATUS_LABEL, useDriverPayouts } from "@/lib/driver-payouts"
-import { radius, spacing, typography, useThemeColors, useThemedStyles, type ThemeColors } from "@/lib/theme"
+import { formatKes, monthName, payoutKind, useDriverPayouts, type PayoutKind } from "@/lib/driver-payouts"
+import { useDriverProfile } from "@/lib/driver-profile"
 
-/** The node on the route and the pill beside it say the same thing: where this payout is. */
-function toneFor(status: string, c: ThemeColors): { fill: string; ring: string; pill: PillTone } {
-  if (status === "settled") return { fill: c.primary, ring: c.primary, pill: "good" }
-  if (status === "failed" || status === "reversed") return { fill: c.destructive, ring: c.destructive, pill: "serious" }
-  if (status === "pending" || status === "processing") return { fill: c.bg, ring: c.primary, pill: "warning" }
-  return { fill: c.bg, ring: c.border, pill: "neutral" }
-}
+const FILTERS: { key: PayoutKind | "all"; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "paid", label: "Paid" },
+  { key: "onItsWay", label: "On its way" },
+  { key: "failed", label: "Didn't go through" },
+]
 
-/**
- * Real payouts only. Screen-on hours, distance and per-day earnings are not
- * shown: nothing records them yet, and an invented number is worse than none.
- *
- * The latest payout leads (the driver's one question), then the history by year, each year headed by
- * what actually reached them that year.
- */
-function EarningsScreen() {
-  const insets = useSafeAreaInsets()
-  const colors = useThemeColors()
-  const payouts = useDriverPayouts()
-  const [refreshing, setRefreshing] = useState(false)
+const CHART_HEIGHT = 96
 
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true)
-    await payouts.refetch()
-    setRefreshing(false)
-  }, [payouts])
-
-  const styles = useThemedStyles((c) => ({
-    scroll: { flex: 1, backgroundColor: c.bg },
-    content: { paddingHorizontal: spacing.lg, gap: spacing.xl },
-    title: { ...typography.title, fontSize: 26, color: c.text },
-    subtitle: { ...typography.body, color: c.mutedForeground },
-    note: {
-      padding: spacing.lg,
-      borderRadius: radius["2xl"],
-      borderWidth: 1,
-      borderStyle: "dashed" as const,
-      borderColor: c.border,
-      gap: spacing.sm,
-    },
-    noteText: { ...typography.bodySm, color: c.mutedForeground },
-    retry: {
-      alignSelf: "flex-start" as const,
-      minHeight: 44,
-      paddingHorizontal: spacing.md,
-      borderRadius: radius.xl,
-      borderWidth: 1,
-      borderColor: c.border,
-      justifyContent: "center" as const,
-    },
-    retryText: { ...typography.section, color: c.text },
-    yearRow: { flexDirection: "row" as const, alignItems: "baseline" as const, justifyContent: "space-between" as const, marginBottom: spacing.md },
-    year: { ...typography.headline, color: c.text },
-    yearPaid: { ...typography.bodySm, color: c.mutedForeground, fontVariant: ["tabular-nums" as const] },
-    row: { flexDirection: "row" as const, gap: spacing.md },
-    rail: { width: 20, alignItems: "center" as const },
-    node: { marginTop: 4, width: 12, height: 12, borderRadius: 6, borderWidth: 2, zIndex: 1 },
-    line: { position: "absolute" as const, top: 16, bottom: -6, width: 2, backgroundColor: c.border },
-    rowCopy: { flex: 1, gap: 6, paddingBottom: spacing.lg },
-    month: { ...typography.section, color: c.text },
-    metaRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: spacing.sm, flexWrap: "wrap" as const },
-    meta: { ...typography.caption, color: c.mutedForeground },
-    amount: { ...typography.section, fontSize: 16, color: c.text, fontVariant: ["tabular-nums" as const] },
+/** A bar per month; the best paid one in ink, money still on its way outlined. */
+function MonthChart({ items }: { items: DriverPayoutDto[] }) {
+  const ui = useUi()
+  const bars = payoutMonthBars(items).map((b) => ({
+    label: b.label,
+    kind: b.segments.find((s) => s.value > 0)?.key,
+    value: b.segments.reduce((sum, s) => sum + s.value, 0),
   }))
-
-  const years = groupPayoutsByYear(payouts.data?.items ?? [])
-
+  const max = Math.max(...bars.map((b) => b.value), 1)
+  const best = Math.max(...bars.filter((b) => b.kind === "paid").map((b) => b.value), 0)
   return (
-    <ScrollView
-      style={styles.scroll}
-      contentContainerStyle={[styles.content, { paddingTop: spacing.md, paddingBottom: insets.bottom + spacing.xl }]}
-      showsVerticalScrollIndicator={false}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
-    >
-      <View style={{ gap: 4 }}>
-        <Text style={styles.title} accessibilityRole="header">
-          Earnings
-        </Text>
-        <Text style={styles.subtitle}>What Admobi has paid you and what&apos;s on its way.</Text>
-      </View>
-
-      <PayoutKpis />
-
-      <PayoutMonthsChart />
-
-      <View style={{ gap: spacing.md }}>
-        <SectionHeader title="Payout history" />
-
-        {payouts.isError && !payouts.data ? (
-          <View style={styles.note} accessibilityLiveRegion="polite">
-            <Text style={styles.noteText}>Your history didn&apos;t load.</Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => void payouts.refetch()}
-              style={({ pressed }) => [styles.retry, pressed && { opacity: 0.8, transform: [{ scale: 0.97 }] }]}
-            >
-              <Text style={styles.retryText}>{payouts.isFetching ? "Trying again…" : "Try again"}</Text>
-            </Pressable>
+    <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6 }}>
+      {bars.map((bar, i) => {
+        const top = bar.kind === "paid" && bar.value === best
+        const coming = bar.kind === "onItsWay"
+        return (
+          <View
+            key={i}
+            style={{ flex: 1, gap: 6, alignItems: "center" }}
+            accessible
+            accessibilityLabel={`${bar.label}: ${formatKes(bar.value)}${coming ? ", on its way" : bar.kind === "failed" ? ", didn't go through" : ", paid"}`}
+          >
+            <View
+              style={{
+                alignSelf: "stretch",
+                height: Math.max(6, (bar.value / max) * CHART_HEIGHT),
+                borderRadius: 6,
+                backgroundColor: top ? ui.ink : coming ? ui.moneySoft : bar.kind === "failed" ? ui.badSoft : ui.track,
+                ...(coming ? { borderWidth: 1.5, borderStyle: "dashed" as const, borderColor: ui.money } : null),
+              }}
+            />
+            <Text style={{ ...type.small, color: top ? ui.text : ui.muted, fontWeight: top ? "700" : "400" }} numberOfLines={1}>
+              {bar.label}
+            </Text>
           </View>
-        ) : !payouts.data ? (
-          <View style={{ gap: spacing.md, paddingLeft: 36 }}>
-            {[0, 1, 2].map((i) => (
-              <SkeletonBlock key={i} height={40} />
-            ))}
-          </View>
-        ) : years.length === 0 ? (
-          <View style={styles.note}>
-            <Text style={styles.noteText}>Nothing here yet. Each monthly payout is added the moment Admobi saves it.</Text>
-          </View>
-        ) : (
-          years.map((group) => (
-            <View key={group.year}>
-              <View style={styles.yearRow}>
-                <Text style={styles.year} accessibilityRole="header">
-                  {group.year}
-                </Text>
-                <Text style={styles.yearPaid}>{group.paidKes > 0 ? `${formatKes(group.paidKes)} paid` : "Nothing paid yet"}</Text>
-              </View>
-              {group.items.map((p, index) => {
-                const tone = toneFor(p.status, colors)
-                const isLast = index === group.items.length - 1
-                const struck = p.status === "failed" || p.status === "reversed"
-                const label = PAYOUT_STATUS_LABEL[p.status] ?? p.status
-                return (
-                  <Animated.View
-                    key={p.id}
-                    entering={FadeIn.duration(250).delay(Math.min(index, 8) * 40)}
-                    style={styles.row}
-                    accessible
-                    accessibilityLabel={`${monthName(p.periodMonth)}, ${formatKes(p.amountKes)}, ${label}${p.paidAt ? `, ${formatPayoutDate(p.paidAt)}` : ""}`}
-                  >
-                    {/* The route: a node per payout, joined by a line to the one before. */}
-                    <View style={styles.rail}>
-                      <View style={[styles.node, { backgroundColor: tone.fill, borderColor: tone.ring }]} />
-                      {isLast ? null : <View style={styles.line} />}
-                    </View>
-                    <View style={[styles.rowCopy, isLast && { paddingBottom: 0 }]}>
-                      <Text style={styles.month}>{monthName(p.periodMonth)}</Text>
-                      <View style={styles.metaRow}>
-                        <Pill label={label} tone={tone.pill} />
-                        {p.paidAt ? <Text style={styles.meta}>{formatPayoutDate(p.paidAt)}</Text> : null}
-                      </View>
-                    </View>
-                    <Text
-                      style={[styles.amount, struck && { color: colors.mutedForeground, textDecorationLine: "line-through" as const }]}
-                    >
-                      {formatKes(p.amountKes)}
-                    </Text>
-                  </Animated.View>
-                )
-              })}
-            </View>
-          ))
-        )}
-      </View>
-    </ScrollView>
+        )
+      })}
+    </View>
   )
 }
 
-export default withProfileGate(EarningsScreen)
+/** Real payouts only: nothing records hours or daily pay yet, so none are shown here. */
+function EarningsScreen() {
+  const ui = useUi()
+  const router = useRouter()
+  const scrollRef = useRef<ScrollView>(null)
+  useScrollToTop(scrollRef)
+  const payouts = useDriverPayouts()
+  const { profile } = useDriverProfile()
+  const [filter, setFilter] = useState<PayoutKind | "all">("all")
+  const [open, setOpen] = useState<DriverPayoutDto | null>(null)
+
+  const data = payouts.data
+  const items = data?.items ?? []
+  const count = (key: PayoutKind | "all") => (key === "all" ? items : items.filter((p) => payoutKind(p.status) === key)).length
+  const shown = filter === "all" ? items : items.filter((p) => payoutKind(p.status) === filter)
+  const coming = items.find((p) => payoutKind(p.status) === "onItsWay")
+
+  return (
+    <>
+      <Screen
+        header={<TabHeader title="Earnings" />}
+        scrollRef={scrollRef}
+        refreshing={payouts.isRefetching}
+        onRefresh={() => void payouts.refetch()}
+      >
+        {!data ? (
+          payouts.isError ? (
+            <LoadError message="Your money is safe. Check your connection and try again." onRetry={() => void payouts.refetch()} />
+          ) : (
+            <SkeletonEarnings />
+          )
+        ) : (
+          <>
+            <View style={{ alignItems: "center", gap: 8 }}>
+              <Text style={{ ...type.label, color: ui.muted }}>Paid to you in {new Date().getFullYear()}</Text>
+              <BigAmount value={data.summary.paidThisYearKes} />
+              {data.summary.pendingKes > 0 ? (
+                <View>
+                  <Pill tone="money" label={`${formatKes(data.summary.pendingKes)} on its way`} />
+                </View>
+              ) : null}
+            </View>
+            <View style={{ flexDirection: "row", gap: 8, alignSelf: "center", width: 260 }}>
+              <RoundAction icon="file-text" label="Reports" onPress={() => router.push("/reports")} />
+              <RoundAction icon="credit-card" label="Payout details" onPress={() => router.push("/settings/payout")} />
+            </View>
+
+            {items.length === 0 ? (
+              <Card>
+                <EmptyState
+                  icon="credit-card"
+                  title="No payouts yet"
+                  detail="Each monthly payout is added the moment Admobi saves it."
+                />
+              </Card>
+            ) : (
+              <>
+                <Card>
+                  <Text style={type.body}>
+                    {payoutTakeaway(items) ??
+                      (coming ? `Your ${monthName(coming.periodMonth)} payout is on its way.` : "Your payouts, month by month.")}
+                  </Text>
+                  <MonthChart items={items} />
+                </Card>
+                <Card flush>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, padding: 14, paddingBottom: 6 }}>
+                    {FILTERS.filter((f) => count(f.key) > 0).map((f) => (
+                      <Chip
+                        key={f.key}
+                        label={`${f.label} · ${count(f.key)}`}
+                        selected={filter === f.key}
+                        onPress={() => setFilter(f.key)}
+                      />
+                    ))}
+                  </View>
+                  {shown.map((p) => (
+                    <PayoutRow key={p.id} payout={p} onPress={() => setOpen(p)} />
+                  ))}
+                </Card>
+              </>
+            )}
+            <View style={{ height: 60 }} />
+          </>
+        )}
+      </Screen>
+      <PayoutSheet payout={open} destination={profile ? payoutDestinationLabel(profile) : null} onClose={() => setOpen(null)} />
+    </>
+  )
+}
+
+export default withProfileGate(EarningsScreen, EarningsLoading)

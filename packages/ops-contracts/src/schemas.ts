@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { normalizeMpesaNumber } from "./driver-payouts"
+
 import {
   AD_FORMATS,
   ANNOUNCEMENT_CATEGORIES,
@@ -176,6 +178,30 @@ export const driverProfileUpdateSchema = z.object({
   payout_bank_code: z.string().trim().min(1).max(20).optional(),
 })
 
+/**
+ * An approved driver's new payout destination (PATCH /v1/driver/payout-details). Always a whole
+ * destination, because nobody reviews it afterwards. The bank's name comes from its code on the server,
+ * so the two can never disagree.
+ */
+export const driverPayoutDetailsSchema = z.discriminatedUnion("payout_method", [
+  z.strictObject({
+    payout_method: z.literal("mpesa"),
+    payout_mpesa_msisdn: z.string().transform((value, ctx) => {
+      const number = normalizeMpesaNumber(value)
+      if (!number) ctx.addIssue({ code: "custom", message: "Enter a Kenyan M-Pesa number, like 0712 345 678" })
+      return number ?? z.NEVER
+    }),
+  }),
+  z.strictObject({
+    payout_method: z.literal("bank"),
+    payout_bank_code: z.string().trim().min(1, "Pick your bank from the list").max(20),
+    payout_bank_account: z
+      .string()
+      .transform((value) => value.replace(/[\s-]/g, ""))
+      .pipe(z.string().regex(/^\d{5,20}$/, "Enter your account number, digits only")),
+  }),
+])
+
 export const driverDocumentTypeSchema = z.enum(DRIVER_DOCUMENT_TYPES)
 
 export const driverProfileReviewSchema = z.object({
@@ -221,7 +247,7 @@ const campaignFieldsSchema = z.object({
 
 /** Day strings sort lexicographically, so a plain string compare is a correct
  * date compare here — no Date parsing needed. */
-function flightWindowIsOrdered(data: { starts_on?: string; ends_on?: string }): boolean {
+function flightWindowIsOrdered(data: { starts_on?: string | null; ends_on?: string | null }): boolean {
   if (!data.starts_on || !data.ends_on) return true
   return data.ends_on >= data.starts_on
 }
@@ -238,9 +264,17 @@ export const campaignCreateSchema = campaignFieldsSchema.refine(
 )
 
 /** Every field optional — the campaign wizard PATCHes one step at a time, so
- * a partial body is the normal case, not a degenerate one. */
+ * a partial body is the normal case, not a degenerate one. A missing field is
+ * left alone; `null` clears one the advertiser emptied. */
 export const campaignUpdateSchema = campaignFieldsSchema
   .partial()
+  .extend({
+    objective: campaignFieldsSchema.shape.objective.nullable(),
+    market: campaignFieldsSchema.shape.market.nullable(),
+    budget_kes: campaignFieldsSchema.shape.budget_kes.nullable(),
+    starts_on: campaignFieldsSchema.shape.starts_on.nullable(),
+    ends_on: campaignFieldsSchema.shape.ends_on.nullable(),
+  })
   .refine(flightWindowIsOrdered, FLIGHT_WINDOW_ISSUE)
 
 /** Mirrors driverProfileReviewSchema. `reason` is optional here and required
@@ -396,6 +430,7 @@ export type MediaKitCreateInput = z.infer<typeof mediaKitCreateSchema>
 export type MediaKitUpdateInput = z.infer<typeof mediaKitUpdateSchema>
 export type PlatformFlagUpdateInput = z.infer<typeof platformFlagUpdateSchema>
 export type DriverProfileUpdateInput = z.infer<typeof driverProfileUpdateSchema>
+export type DriverPayoutDetailsInput = z.infer<typeof driverPayoutDetailsSchema>
 export type DriverProfileReviewInput = z.infer<typeof driverProfileReviewSchema>
 export type CampaignCreateInput = z.infer<typeof campaignCreateSchema>
 export type CampaignUpdateInput = z.infer<typeof campaignUpdateSchema>

@@ -22,7 +22,7 @@ import { Greeting } from "@/components/overview/greeting"
 import { LatestPayoutCard, PAYOUT_DETAILS_HREF, SUPPORT_HREF } from "@/components/overview/latest-payout-card"
 import { RecentUpdates } from "@/components/overview/recent-updates"
 import { SampleLabel } from "@/components/sample-tag"
-import { bestTimes, formatHours, formatKm, sampleTelemetry, shortDay } from "@/lib/sample-data"
+import { bestTimes, formatHours, formatKm, sampleTelemetry, shortDay } from "@workspace/ops-contracts/driver-sample"
 
 const DAY_NAME: Record<string, string> = {
   Mon: "Monday",

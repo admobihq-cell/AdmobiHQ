@@ -54,7 +54,7 @@ export function lifecycleToFeedItem(
     body: n.body,
     category: isApplication ? "Application" : "Update",
     tone: LIFECYCLE_TONES[n.type] ?? "neutral",
-    href: isApplication ? "/settings/profile" : undefined,
+    href: isApplication ? "/settings/profile" : n.type.startsWith("support_") ? "/settings/support" : undefined,
     createdAt: n.created_at,
     readAt: n.read_at,
   }

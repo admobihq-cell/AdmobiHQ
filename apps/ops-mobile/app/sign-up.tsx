@@ -1,5 +1,5 @@
-import { SignUpForm } from "@/components/auth/SignUpForm"
+import { EmailAuthScreen } from "@/components/auth/email-auth-screen"
 
 export default function SignUpScreen() {
-  return <SignUpForm />
+  return <EmailAuthScreen create />
 }

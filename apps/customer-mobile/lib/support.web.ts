@@ -1,10 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage"
+import type { SupportLink, SupportLinkType } from "@workspace/ops-contracts"
 
 const IDENTITY_KEY = "admobi.customer.supportIdentity"
 const CASES_KEY = "admobi.demo.supportCases"
 const NEXT_ID_KEY = "admobi.demo.supportNextId"
 
 export type SupportCase = {
+  related?: Omit<SupportLink, "hint"> | null
   id: number
   subject: string
   category: string
@@ -73,6 +75,7 @@ export async function createSupportCase(input: {
   category: string
   subject: string
   message: string
+  related?: { type: SupportLinkType; id: number }
 }): Promise<SupportCase & { accessToken: string }> {
   await delay(400)
 
@@ -143,6 +146,10 @@ export async function replyToSupportCase(caseId: number, body: string): Promise<
   target.updated_at = new Date().toISOString()
   await writeCases(cases)
   return message
+}
+
+export async function listSupportLinks(): Promise<SupportLink[]> {
+  return []
 }
 
 export async function listMySupportCases(): Promise<SupportCase[]> {

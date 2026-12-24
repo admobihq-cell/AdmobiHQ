@@ -5,7 +5,7 @@ import { nairobiDay, type CampaignDto, type ReportCampaignRowDto } from "@worksp
 
 import { ProgressCard } from "@workspace/ui/components/dashboard/progress-card"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
-import { HEALTH_LABEL, HEALTH_TONE, percentOrDash } from "@/components/reports/format"
+import { HEALTH_LABEL, HEALTH_TONE, percentOrDash } from "@workspace/ops-contracts/report-format"
 
 const DAY_MS = 86_400_000
 

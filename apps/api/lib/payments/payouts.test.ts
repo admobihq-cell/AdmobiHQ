@@ -1,5 +1,6 @@
 import { PrismaPg } from "@prisma/adapter-pg"
 import { PrismaClient } from "@prisma/client"
+import { queryFinancePayouts, type Db } from "@workspace/ops-queries"
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { PaystackError } from "@/lib/payments/paystack"
@@ -45,6 +46,7 @@ vi.mock("@/lib/payments/money-notify", () => ({
 }))
 
 import { POST as disburseRoute } from "@/app/v1/ops/payouts/disburse/route"
+import { GET as listPayouts } from "@/app/v1/ops/payouts/route"
 import { POST as transferApproval } from "@/app/v1/payments/paystack/transfer-approval/route"
 import { PATCH as patchProfile } from "@/app/v1/driver/profile/route"
 import {
@@ -225,5 +227,57 @@ describe.skipIf(!databaseUrl)("driver payouts", { timeout: 60_000 }, () => {
     expect(notify.notifyPayoutDetailsChanged).toHaveBeenCalledTimes(1)
     expect((await prisma.driverProfile.findUniqueOrThrow({ where: { id: profileId } })).paystack_recipient_code).toBeNull()
     await prisma.driverProfile.update({ where: { id: profileId }, data: { status: "approved" } })
+  })
+
+  it("ops sees when a driver changed their payout details in the last 30 days, and not before", async () => {
+    const p = await payout()
+    const change = (daysAgo: number) =>
+      prisma.auditEvent.create({
+        data: {
+          app: "driver-mobile",
+          actor_type: "driver",
+          action: "payout_change",
+          entity_type: "driver_profile",
+          entity_id: String(profileId),
+          summary: tag,
+          created_at: new Date(Date.now() - daysAgo * 86_400_000),
+        },
+      })
+    const db: Db = {
+      query: async <R extends object>(sql: string, params: unknown[] = []) => {
+        const rows = await prisma.$queryRawUnsafe<R[]>(sql, ...params)
+        return { rows, rowCount: rows.length }
+      },
+    }
+    const seen = async () => {
+      const list = await (await listPayouts(new Request("http://localhost/v1/ops/payouts?month=2026-11"))).json()
+      return [
+        list.drivers.find((d: { driverProfileId: number }) => d.driverProfileId === profileId).detailsChangedAt,
+        (await queryFinancePayouts(db, "90d")).rows.find((r) => r.id === p.id)!.detailsChangedAt,
+      ]
+    }
+    try {
+      await change(31)
+      expect(await seen()).toEqual([null, null])
+      const at = (await change(2)).created_at.toISOString()
+      expect(await seen()).toEqual([at, at])
+    } finally {
+      await prisma.auditEvent.deleteMany({ where: { summary: tag } })
+    }
+  })
+
+  it("a bank typed by hand drops the old bank's code", async () => {
+    const bank = { payout_method: "bank", payout_bank_name: "KCB", payout_bank_account: "11029012", payout_bank_code: "01" }
+    await prisma.driverProfile.update({ where: { id: profileId }, data: { status: "changes_requested", ...bank } })
+    const send = (body: object) => patchProfile(new Request("http://localhost", { method: "PATCH", body: JSON.stringify(body) }))
+    expect((await send({ payout_bank_name: "Equity Bank" })).status).toBe(200)
+    expect(await prisma.driverProfile.findUniqueOrThrow({ where: { id: profileId } })).toMatchObject({
+      payout_bank_name: "Equity Bank",
+      payout_bank_code: null,
+    })
+    await prisma.driverProfile.update({
+      where: { id: profileId },
+      data: { status: "approved", payout_method: "mpesa", payout_bank_name: null, payout_bank_account: null, payout_bank_code: null },
+    })
   })
 })

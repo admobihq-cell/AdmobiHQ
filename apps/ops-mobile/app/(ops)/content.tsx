@@ -1,103 +1,64 @@
-import { Linking, RefreshControl, ScrollView, Text, View } from "react-native"
-import { formatBytes, formatDateTime } from "@workspace/ops-contracts"
+import { Button, Card, Divided, EmptyState, LoadError, Row, Screen, SkeletonRows, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { formatBytes } from "@workspace/ops-contracts"
+import { Linking } from "react-native"
 
-import { GroupedList } from "@/components/app/grouped-list"
-import { ListRow } from "@/components/app/list-row"
-import { SkeletonListRows } from "@/components/app/skeleton"
-import { FileText, HelpCircle, ImageIcon, Newspaper } from "@/components/icons"
-import { ApiErrorBanner } from "@/components/ui/api-error-banner"
-import { EmptyState, SecondaryButton } from "@/components/ui"
-import { PageHero } from "@/components/ui/page-hero"
-import { StatCard } from "@/components/ui/stat-card"
+import { SectionLabel } from "@/components/app/section-label"
+import { SkeletonStatGrid, StatCard, StatGrid } from "@/components/ui/stat-card"
 import { useDashboardStats } from "@/hooks/use-dashboard-stats"
-import { cmsAdminUrl } from "@/lib/site-urls"
 import { usePageHeader } from "@/lib/page-header"
-import { spacing, typography, useThemeColors, useThemedStyles } from "@/lib/theme"
+import { ago } from "@/lib/respond"
+import { sentence } from "@/lib/sentence"
+import { cmsAdminUrl } from "@/lib/site-urls"
 
+/** What's published and what's still a draft. Writing happens in the CMS. */
 export default function ContentScreen() {
   usePageHeader("Content")
-  const colors = useThemeColors()
-  const { stats, loading, error, refetch } = useDashboardStats()
+  const ui = useUi()
+  const { stats, loading, refreshing, error, refetch } = useDashboardStats("30d")
   const content = stats?.content ?? null
-
-  const styles = useThemedStyles((c) => ({
-    container: { flex: 1, backgroundColor: c.bg },
-    content: { padding: spacing.lg, paddingBottom: spacing.xl, gap: spacing.lg },
-    statsGrid: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: spacing.sm },
-    sectionTitle: { ...typography.section, color: c.text, marginBottom: spacing.sm },
-    sectionDescription: { ...typography.bodySm, color: c.mutedForeground, marginTop: -spacing.sm, marginBottom: spacing.sm },
-  }))
-
   return (
-    <View style={styles.container}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl refreshing={loading} onRefresh={() => void refetch()} tintColor={colors.primary} />
-        }
-      >
-        <PageHero
-          icon={Newspaper}
-          title="Content"
-          description={`Read-only snapshot of blog, help, and media content.`}
-        />
-        <SecondaryButton label="Open CMS editor" onPress={() => void Linking.openURL(cmsAdminUrl())} />
-
-        {error ? <ApiErrorBanner message={error} onRetry={() => void refetch()} /> : null}
-
-        {loading && !content ? (
-          <SkeletonListRows count={3} />
-        ) : !content ? (
-          <EmptyState
-            icon={Newspaper}
-            title="CMS stats unavailable"
-            description="Check back later or open the CMS editor directly."
-          />
-        ) : (
-          <>
-            <View style={styles.statsGrid}>
-              <StatCard
-                icon={FileText}
-                label="Blog posts"
-                value={content.blog.total}
-                emphasis
-              />
-              <StatCard
-                icon={HelpCircle}
-                label="Help articles"
-                value={content.help.total}
-              />
-              <StatCard
-                icon={ImageIcon}
-                label="Media library"
-                value={`${content.media.total} files`}
-              />
-            </View>
-
-            <View>
-              <Text style={styles.sectionTitle}>Recent drafts</Text>
-              <Text style={styles.sectionDescription}>Latest unpublished blog and help content</Text>
-              {content.recentDrafts.length === 0 ? (
-                <EmptyState icon={FileText} title="No drafts" />
-              ) : (
-                <GroupedList>
-                  {content.recentDrafts.map((draft) => (
-                    <ListRow
-                      key={`${draft.type}-${draft.id}`}
-                      title={draft.title}
-                      subtitle={`${draft.type} · ${formatDateTime(draft.updatedAt)}`}
-                    />
-                  ))}
-                </GroupedList>
-              )}
-            </View>
-
-            <Text style={styles.sectionDescription}>
-              {`Blog: ${content.blog.published} published · ${content.blog.draft} draft. Help: ${content.help.published} published · ${content.help.draft} draft. Media: ${formatBytes(content.media.totalSize)}.`}
-            </Text>
-          </>
-        )}
-      </ScrollView>
-    </View>
+    <Screen
+      refreshing={refreshing}
+      onRefresh={refetch}
+      footer={<Button style={{ flex: 1 }} label="Open the CMS" kind="secondary" onPress={() => void Linking.openURL(cmsAdminUrl())} />}
+    >
+      {error && !content ? <LoadError message={error} onRetry={refetch} /> : null}
+      {loading && !content ? (
+        <>
+          <SkeletonStatGrid count={3} />
+          <SectionLabel title="Recent drafts" />
+          <Card flush>
+            <SkeletonRows count={3} end="time" />
+          </Card>
+        </>
+      ) : !content ? (
+        error ? null : <EmptyState icon="file-text" title="No content figures" detail="The CMS didn't answer. You can still open it below." />
+      ) : (
+        <>
+          <StatGrid>
+            <StatCard label="Blog posts" value={content.blog.total} note={`${content.blog.published} live, ${content.blog.draft} draft`} />
+            <StatCard label="Help articles" value={content.help.total} note={`${content.help.published} live, ${content.help.draft} draft`} />
+            <StatCard label="Media files" value={content.media.total} note={formatBytes(content.media.totalSize)} />
+          </StatGrid>
+          <SectionLabel title="Recent drafts" />
+          <Card flush>
+            {content.recentDrafts.length === 0 ? (
+              <EmptyState icon="file-text" title="No drafts" />
+            ) : (
+              <Divided>
+                {content.recentDrafts.map((draft) => (
+                  <Row
+                    key={`${draft.type}-${draft.id}`}
+                    title={draft.title}
+                    detail={sentence(draft.type)}
+                    trailing={<Text style={{ ...typeScale.meta, color: ui.muted }}>{ago(String(draft.updatedAt))}</Text>}
+                  />
+                ))}
+              </Divided>
+            )}
+          </Card>
+        </>
+      )}
+    </Screen>
   )
 }

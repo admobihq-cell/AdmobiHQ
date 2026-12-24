@@ -1,4 +1,5 @@
-import { ScrollView, Text, View, type RefreshControlProps } from "react-native"
+import { ScrollView, View, type RefreshControlProps } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { spacing, typography, useThemedStyles } from "@/lib/theme"

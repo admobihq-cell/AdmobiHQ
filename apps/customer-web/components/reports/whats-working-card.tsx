@@ -3,7 +3,7 @@ import type { ReportOverviewDto } from "@workspace/ops-contracts"
 import { DashboardCard } from "@workspace/ui/components/dashboard/dashboard-card"
 import { MetricTile } from "@workspace/ui/components/dashboard/metric-tile"
 import { InsightNote } from "@workspace/ui/components/dashboard/notes"
-import { NO_DELIVERY_MESSAGE, compactOrDash } from "@/components/reports/format"
+import { NO_DELIVERY_MESSAGE, compactOrDash } from "@workspace/ops-contracts/report-format"
 
 /** The strongest market, time of day and creative in the period, with one plain-language note. */
 export function WhatsWorkingCard({

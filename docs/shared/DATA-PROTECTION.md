@@ -8,7 +8,7 @@ How Admobi meets the Data Protection Act (DPA) 2019 in code, and the paperwork t
 
 | Reader | What it uses |
 |---|---|
-| Public policy — `apps/web/app/(marketing)/privacy/page.tsx` | `DATA_CATEGORIES`, `DATA_PROCESSORS`, `DATA_RIGHTS`, `ODPC`, `PRIVACY_POLICY_UPDATED` |
+| Published policy — `packages/ops-contracts/src/legal.ts`, shown at the website's `/privacy` and in the advertiser app's `/legal/privacy` | `DATA_CATEGORIES`, `DATA_PROCESSORS`, `DATA_RIGHTS`, `ODPC`, `PRIVACY_POLICY_UPDATED` |
 | Export PDF "How we process your data" section — `apps/api/lib/privacy/data-export.ts` `processingSection()` | the same constants, filtered to advertiser or driver |
 | Retention cron — `apps/api/lib/privacy/purge.ts` | `RETENTION` |
 
@@ -16,7 +16,7 @@ How Admobi meets the Data Protection Act (DPA) 2019 in code, and the paperwork t
 
 ## Right of access — personal data export
 
-Settings → **Your data** (`/settings/data`) in customer-web and driver-web. The user toggles sections and downloads one PDF, in the invoice letterhead (`BrandHeader`/`BrandPage`), with each section under a numbered black header bar.
+Settings → **Your data** (`/settings/data`) in customer-web, driver-web and the advertiser app. The user toggles sections and downloads one PDF, in the invoice letterhead (`BrandHeader`/`BrandPage`), with each section under a numbered black header bar.
 
 | Route | Auth | Sections |
 |---|---|---|
@@ -40,7 +40,7 @@ Settings → **Your data** (`/settings/data`) in customer-web and driver-web. Th
 
 Both export routes, both account-deletion routes and `POST /v1/customer/org/delete-organization` add these checks on top of the signed-in session (the org route has the identity check and typed `DELETE`):
 
-1. **Identity check before acting (step-up).** `requireRecentVerification` (`apps/api/lib/privacy/recent-verification.ts`) reads Clerk's `fva` session claim and refuses with Clerk's reverification `403` unless the user confirmed their identity in the last 10 minutes (Clerk's "strict" level: the second factor if they have one, otherwise password or emailed code). In the web apps, `useVerifiedPrivacyRequest` (`lib/privacy-request.ts` in customer-web and driver-web) wraps the call in Clerk's `useReverification`. Clerk opens its own verify dialog, then the request retries. Closing the dialog cancels quietly.
+1. **Identity check before acting (step-up).** `requireRecentVerification` (`apps/api/lib/privacy/recent-verification.ts`) reads Clerk's `fva` session claim and refuses with Clerk's reverification `403` unless the user confirmed their identity in the last 10 minutes (Clerk's "strict" level: the second factor if they have one, otherwise password or emailed code). In the web apps, `useVerifiedPrivacyRequest` (`lib/privacy-request.ts` in customer-web and driver-web) wraps the call in Clerk's `useReverification`. Clerk opens its own verify dialog, then the request retries. Closing the dialog cancels quietly. A driver changing where their payouts go (`PATCH /v1/driver/payout-details`) passes the same check.
 2. **Type DELETE to confirm.** The delete-account dialogs keep the button disabled until the user types `DELETE`. The dialog closes before the request so Clerk's verify dialog can take focus; errors show as a toast.
 3. **Email after the fact.** `notifyPrivacyActivity` (template `PrivacyActivity`) emails the account address after every download (listing the sections) and every account deletion, saying to reply straight away if it wasn't them. Deleting an organization instead emails every active member (`notifyOrgDeleted`, template `OrgDeleted`): who deleted it, when, and what they lose and keep. Pending invitees aren't emailed. A failed email never fails the action.
 4. **Audit log.** Downloads write an `export` audit event (`advertiser_member` / `driver_profile`, with the account email as `actor_email` and the section titles in `metadata.sections`), and deletions write a `delete` event as before.
@@ -48,7 +48,7 @@ Both export routes, both account-deletion routes and `POST /v1/customer/org/dele
 
 Rate limits still apply on top: 5 downloads and 3 deletion attempts per 10 minutes per user.
 
-The mobile apps don't call these routes yet. When they do, they need Clerk Expo's reverification handling too, or the `403` will look like a plain error.
+The advertiser and driver phone apps call these routes too. The phone SDK has no verify dialog, so `useIdentityCheck` (`components/settings/identity-check.tsx`, the same file in each app) asks for the same thing first: the second factor (authenticator app, text message or backup code) if they have one, otherwise the emailed code. It then sends the request with a fresh token. Passkeys aren't supported there.
 
 ## Right to erasure — account deletion
 
@@ -120,8 +120,8 @@ A data protection impact assessment is required (DPA s.31) because we process id
 | Processing | Driver onboarding (National ID, KRA PIN, photo, payout account), SOS location and photos, advertiser accounts and billing |
 | Necessity | ID and KRA PIN: identity verification and tax compliance on payouts. Location: only while an SOS is open, to send help |
 | Risks | Identity theft from leaked ID images. Payout fraud from changed payout details. Tracking drivers' movements. Ops staff over-access |
-| Mitigations in place | Private Cloudinary storage served only through an ownership-checked proxy. Payout recipient cleared whenever payout details change. No location history table, only the current pin while open. Per-permission ops roles with an audit log. Rate limits. Retention cron. Self-serve export and deletion |
-| Residual risks / to do | Data stored outside Kenya (see processors) — confirm DPAs/SCCs with each provider. MFA for ops staff (SECURITY.md §14). Mobile apps lack in-app export/delete |
+| Mitigations in place | Private Cloudinary storage served only through an ownership-checked proxy. Changing payout details after approval needs a fresh identity check, tells the driver by email, is flagged to ops for 30 days and clears the payout recipient. No location history table, only the current pin while open. Per-permission ops roles with an audit log. Rate limits. Retention cron. Self-serve export and deletion |
+| Residual risks / to do | Data stored outside Kenya (see processors) — confirm DPAs/SCCs with each provider. MFA for ops staff (SECURITY.md §14). |
 | Sign-off | _Owner, date_ |
 
 ## Open items for the owner

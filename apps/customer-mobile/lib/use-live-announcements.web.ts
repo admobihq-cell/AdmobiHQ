@@ -22,5 +22,5 @@ export function useLiveAnnouncements() {
     void refetch()
   }, [refetch])
 
-  return { items, loading, refetch }
+  return { items, loading, failed: false, refetch }
 }

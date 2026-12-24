@@ -64,3 +64,6 @@ export const WEB_URL =
 
 /** @deprecated Use API_URL */
 export const OPS_URL = API_URL
+
+/** Skips sign-in so screens can be looked at against a stub API. Dev builds only; requests still carry no session. */
+export const DESIGN_PREVIEW = __DEV__ && process.env.EXPO_PUBLIC_DESIGN_PREVIEW === "1"

@@ -1,12 +1,9 @@
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import * as SecureStore from "expo-secure-store"
 
-import { EXPO_PUBLIC_API_URL } from "@/lib/env"
-
-const API_URL = EXPO_PUBLIC_API_URL ?? "http://localhost:3003"
+import { getJson, postJson } from "@/lib/api-client"
 
 const CASE_TOKENS_KEY = "admobi.driver.supportCaseTokens"
-const IDENTITY_KEY = "admobi.driver.supportIdentity"
 
 export type SupportCase = {
   id: number
@@ -26,25 +23,6 @@ export type SupportMessage = {
   author_type: "customer" | "ops"
   body: string
   created_at: string
-}
-
-/** Remembered only to prefill the next request form. */
-export type SupportIdentity = { name: string; email: string }
-
-async function postJson<T>(path: string, body: unknown, headers?: Record<string, string>): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...headers },
-    body: JSON.stringify(body),
-  })
-  if (!res.ok) throw new Error(`Request to ${path} failed with status ${res.status}`)
-  return (await res.json()) as T
-}
-
-async function getJson<T>(path: string, headers?: Record<string, string>): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, { headers })
-  if (!res.ok) throw new Error(`Request to ${path} failed with status ${res.status}`)
-  return (await res.json()) as T
 }
 
 // Tokens live in SecureStore: AsyncStorage is included in Android backups (#203).
@@ -75,15 +53,6 @@ export async function getStoredCaseToken(caseId: number): Promise<string | null>
   return tokens[caseId] ?? null
 }
 
-export async function getStoredIdentity(): Promise<SupportIdentity | null> {
-  const raw = await readSecure(IDENTITY_KEY)
-  return raw ? (JSON.parse(raw) as SupportIdentity) : null
-}
-
-async function saveIdentity(identity: SupportIdentity) {
-  await SecureStore.setItemAsync(IDENTITY_KEY, JSON.stringify(identity))
-}
-
 export async function createSupportCase(
   input: {
     contact_name: string
@@ -106,21 +75,27 @@ export async function createSupportCase(
   )
 
   await saveCaseToken(res.data.id, res.data.accessToken)
-  await saveIdentity({ name: input.contact_name, email: input.contact_email })
 
   return res.data
 }
 
+/** The per-case token only exists on the phone that opened the case. Otherwise the account's own
+ * token works for any case the list shows, such as one opened on the web. */
 export async function getSupportCase(
   caseId: number,
+  accountToken?: string | null,
 ): Promise<(SupportCase & { messages: SupportMessage[] }) | null> {
-  const token = await getStoredCaseToken(caseId)
+  const token = (await getStoredCaseToken(caseId)) ?? accountToken
   if (!token) return null
   return getJson(`/v1/public/support/${caseId}`, { Authorization: `Bearer ${token}` })
 }
 
-export async function replyToSupportCase(caseId: number, body: string): Promise<SupportMessage> {
-  const token = await getStoredCaseToken(caseId)
+export async function replyToSupportCase(
+  caseId: number,
+  body: string,
+  accountToken?: string | null,
+): Promise<SupportMessage> {
+  const token = (await getStoredCaseToken(caseId)) ?? accountToken
   if (!token) throw new Error("Missing access token for this case")
 
   const res = await postJson<{ success: true; data: SupportMessage }>(

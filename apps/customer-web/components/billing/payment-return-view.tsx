@@ -8,16 +8,10 @@ import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent } from "@workspace/ui/components/card"
 import { ReceiptPrinter, useReceiptPrinterStage } from "@workspace/ui/components/receipt-printer"
 
-import { formatDate } from "@/components/billing/format"
+import { formatDate } from "@workspace/ops-contracts/billing-format"
+import { PAYMENT_CHANNELS } from "@workspace/ops-contracts/wallet"
 import { useCheckoutCampaign } from "@/lib/use-campaigns"
 import { usePaymentStatus, type PaymentStatusView } from "@/lib/use-payments"
-
-const CHANNELS: Record<string, string> = {
-  mobile_money: "M-Pesa",
-  card: "Card",
-  bank: "Bank",
-  bank_transfer: "Bank transfer",
-}
 
 /** Where Paystack sends the payer back. Polls until the webhook (or our own verify) settles it. */
 export function PaymentReturnView() {
@@ -114,7 +108,7 @@ function PrintedReceipt({ view, reference, gaveUp }: { view?: PaymentStatusView;
               <ReceiptPrinter.Row label="Reference" value={view?.reference ?? reference} />
               <ReceiptPrinter.Row
                 label="Method"
-                value={view?.channel ? (CHANNELS[view.channel] ?? view.channel.replace(/_/g, " ")) : "—"}
+                value={view?.channel ? (PAYMENT_CHANNELS[view.channel] ?? view.channel.replace(/_/g, " ")) : "—"}
               />
               <ReceiptPrinter.Row label="Invoice" value={view?.invoiceNumber ?? "—"} />
               <ReceiptPrinter.Row label="For" value={purpose} />

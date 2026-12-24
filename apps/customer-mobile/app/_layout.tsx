@@ -1,13 +1,16 @@
-import { ClerkProvider } from "@clerk/clerk-expo"
-import { tokenCache } from "@clerk/clerk-expo/token-cache"
+import { ClerkProvider } from "@clerk/expo"
+import { tokenCache } from "@clerk/expo/token-cache"
 import * as Sentry from "@sentry/react-native"
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client"
-import { Stack } from "expo-router"
+import { Stack, useRouter } from "expo-router"
 import * as SplashScreen from "expo-splash-screen"
 import { StatusBar } from "expo-status-bar"
 import * as WebBrowser from "expo-web-browser"
 import { useEffect, useState } from "react"
-import { InteractionManager, StyleSheet, Text, useColorScheme, View } from "react-native"
+import { InteractionManager, StyleSheet, View } from "react-native"
+import { StackHeader, Text } from "@workspace/mobile-ui"
+import { GestureHandlerRootView } from "react-native-gesture-handler"
+import { KeyboardProvider } from "react-native-keyboard-controller"
 import { SafeAreaProvider } from "react-native-safe-area-context"
 import { enableFreeze } from "react-native-screens"
 
@@ -16,13 +19,16 @@ import { AuthGate } from "@/components/AuthGate"
 import { BrandedSplashScreen } from "@/components/BrandedSplashScreen"
 import { OnboardingScreen } from "@/components/onboarding/onboarding-screen"
 import { useOtaUpdates, useSplashBootstrap } from "@/lib/bootstrap-splash"
+import { LiveUpdates } from "@/components/live-updates"
 import { CLERK_PUBLISHABLE_KEY } from "@/lib/env"
 import { useOnboarding } from "@/lib/onboarding"
 import { QUERY_CACHE_BUSTER, queryClient, queryPersister } from "@/lib/query-client"
 import { initSentry } from "@/lib/sentry"
-import { ThemeProvider, useNavigationTheme } from "@/lib/theme"
-import { darkColors, lightColors } from "@/lib/theme/palettes"
+import { ThemeProvider, useNavigationTheme, useThemeColors } from "@/lib/theme"
 import { usePushRegistration } from "@/lib/use-push-registration"
+
+/** A notification that cold-starts the app still gets Home behind it, so swiping back works. */
+export const unstable_settings = { initialRouteName: "(tabs)" }
 
 initSentry()
 // Freeze backgrounded/blurred tab screens (e.g. notification polling,
@@ -33,8 +39,7 @@ enableFreeze(true)
 WebBrowser.maybeCompleteAuthSession()
 
 function MissingConfigScreen({ message }: { message: string }) {
-  const scheme = useColorScheme()
-  const colors = scheme === "dark" ? darkColors : lightColors
+  const colors = useThemeColors()
 
   useEffect(() => {
     void SplashScreen.hideAsync()
@@ -73,6 +78,7 @@ function AuthenticatedApp({
 }) {
   return (
     <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
+      <LiveUpdates />
       <PushRegistrationBridge>
         <AuthGate>{children}</AuthGate>
       </PushRegistrationBridge>
@@ -94,6 +100,7 @@ function RootNavigator({
   onCompleteOnboarding: () => void
 }) {
   const { screenOptions, statusBarStyle } = useNavigationTheme()
+  const router = useRouter()
 
   if (!ready) {
     return <BrandedSplashScreen />
@@ -113,12 +120,47 @@ function RootNavigator({
   return (
     <AuthenticatedApp publishableKey={publishableKey}>
       <StatusBar style={statusBarStyle} />
-      <Stack screenOptions={screenOptions}>
+      <Stack
+        screenOptions={{
+          ...screenOptions,
+          header: ({ options, navigation, back }) => (
+            <StackHeader
+              title={options.title}
+              onBack={() => (back ? navigation.goBack() : router.replace("/"))}
+            />
+          ),
+        }}
+      >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
-        <Stack.Screen name="sign-in" options={{ headerShown: false, animation: "fade" }} />
+        <Stack.Screen name="sign-in" options={{ headerShown: false, animation: "fade", gestureEnabled: false }} />
         <Stack.Screen name="sign-up" options={{ headerShown: false, animation: "fade" }} />
-        <Stack.Screen name="invitations/[token]" options={{ title: "Invitation" }} />
+        <Stack.Screen name="invitations/[token]" options={{ headerShown: false }} />
+        <Stack.Screen name="legal/[doc]" options={{ title: "Legal" }} />
+        <Stack.Screen name="notifications" options={{ headerShown: false }} />
+        <Stack.Screen name="campaigns/new" options={{ headerShown: false }} />
+        <Stack.Screen name="campaigns/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="map" options={{ headerShown: false }} />
+        <Stack.Screen name="wallet/transactions" options={{ title: "Transactions" }} />
+        <Stack.Screen name="wallet/invoices" options={{ title: "Invoices" }} />
+        <Stack.Screen name="wallet/statements" options={{ title: "Statements" }} />
+        <Stack.Screen name="wallet/payment/[reference]" options={{ title: "" }} />
+        <Stack.Screen name="calendar" options={{ headerShown: false }} />
+        <Stack.Screen name="media" options={{ headerShown: false }} />
+        <Stack.Screen name="search" options={{ headerShown: false }} />
+        <Stack.Screen name="reports/index" options={{ title: "Reports" }} />
+        <Stack.Screen name="reports/campaigns/[id]" options={{ title: "Campaign report" }} />
+        <Stack.Screen name="settings/account" options={{ title: "Profile and sign-in" }} />
+        <Stack.Screen name="settings/team/index" options={{ title: "Team" }} />
+        <Stack.Screen name="settings/team/roles" options={{ title: "Roles" }} />
+        <Stack.Screen name="settings/activity" options={{ title: "Activity" }} />
+        <Stack.Screen name="settings/notifications" options={{ title: "Notification settings" }} />
+        <Stack.Screen name="settings/billing" options={{ headerShown: false }} />
+        <Stack.Screen name="settings/support/index" options={{ title: "Help and support" }} />
+        <Stack.Screen name="settings/support/new" options={{ title: "New request" }} />
+        <Stack.Screen name="settings/support/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="settings/data" options={{ title: "Your data" }} />
+        <Stack.Screen name="settings/billing-details" options={{ title: "Billing details" }} />
+        <Stack.Screen name="tour" options={{ headerShown: false, animation: "slide_from_bottom" }} />
       </Stack>
     </AuthenticatedApp>
   )
@@ -146,27 +188,32 @@ function RootLayout() {
 
   // ThemeProvider must wrap every screen — including during splash — so hooks
   // like useThemeColors never run outside context (Expo Router / Fast Refresh).
+  // The calendar's drags and taps only work under a GestureHandlerRootView.
   return (
-    <SafeAreaProvider>
-      <ThemeProvider>
-        <AppErrorBoundary>
-          <PersistQueryClientProvider
-            client={queryClient}
-            persistOptions={{
-              persister: queryPersister,
-              maxAge: 24 * 60 * 60 * 1000,
-              buster: QUERY_CACHE_BUSTER,
-            }}
-          >
-            <RootNavigator
-              ready={ready}
-              onboardingCompleted={onboardingCompleted}
-              onCompleteOnboarding={completeOnboarding}
-            />
-          </PersistQueryClientProvider>
-        </AppErrorBoundary>
-      </ThemeProvider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <KeyboardProvider>
+          <ThemeProvider>
+            <AppErrorBoundary>
+              <PersistQueryClientProvider
+                client={queryClient}
+                persistOptions={{
+                  persister: queryPersister,
+                  maxAge: 24 * 60 * 60 * 1000,
+                  buster: QUERY_CACHE_BUSTER,
+                }}
+              >
+                <RootNavigator
+                  ready={ready}
+                  onboardingCompleted={onboardingCompleted}
+                  onCompleteOnboarding={completeOnboarding}
+                />
+              </PersistQueryClientProvider>
+            </AppErrorBoundary>
+          </ThemeProvider>
+        </KeyboardProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   )
 }
 

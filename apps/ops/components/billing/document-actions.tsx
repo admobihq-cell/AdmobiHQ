@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Ban, Check, FileOutput, MoreHorizontal, Send, X } from "lucide-react"
 import { toast } from "sonner"
-import type { BillingDocumentDto, BillingStatusAction } from "@workspace/ops-contracts"
+import { billingActions, type BillingDocumentDto, type BillingStatusAction } from "@workspace/ops-contracts"
 import { formatApiError } from "@workspace/ops-api-client"
 
 import {
@@ -87,10 +87,7 @@ export function DocumentActions({
   })
 
   const isQuote = doc.kind === "quote"
-  // A saved draft holds a number too; voiding retires it without showing anyone.
-  const canVoid = doc.status !== "void"
-  const canConvert = isQuote && (doc.status === "sent" || doc.status === "accepted") && !doc.convertedInvoiceId
-  const canPay = !isQuote && doc.status === "sent" && doc.paymentState !== "paid"
+  const { void: canVoid, convert: canConvert, pay: canPay } = billingActions(doc)
   const busy = status.isPending || convert.isPending
 
   const audience = doc.orgName ? `Advertisers in ${doc.orgName} will see it in Billing and can download the PDF.` : "It has no customer organization, so no advertiser will see it."

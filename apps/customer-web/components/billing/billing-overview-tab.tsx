@@ -8,18 +8,11 @@ import { MirrorBars } from "@workspace/ui/components/charts/mirror-bars"
 import { SankeyChart } from "@workspace/ui/components/charts/sankey-chart"
 import { ShareBar } from "@workspace/ui/components/charts/share-bar"
 import { FundingStatement, ShortcutsCard, UpcomingChargesCard } from "@/components/billing/billing-panels"
-import { leader, pct } from "@/components/reports/takeaways"
+import { leader, pct } from "@workspace/ops-contracts/report-takeaways"
+import { monthLabel } from "@workspace/ops-contracts/wallet"
 import type { RangeParams } from "@/lib/analytics-client"
 
 export const NO_LEDGER_MESSAGE = "Your transactions appear here after your first top-up."
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-
-/** "2026-11" → "Nov 26". */
-export function monthLabel(month: string): string {
-  const [year, m] = month.split("-")
-  return `${MONTHS[Number(m) - 1] ?? month} ${String(year).slice(2)}`
-}
 
 /** Funding first (covered until when, and the money actions), then what's coming, then where it went. */
 export function BillingOverviewTab({

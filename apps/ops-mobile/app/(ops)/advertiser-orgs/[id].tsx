@@ -1,163 +1,94 @@
-import { ScrollView, Text, View } from "react-native"
-import { useLocalSearchParams, useRouter } from "expo-router"
 import { useQuery } from "@tanstack/react-query"
-import { formatDateTime, formatLabel } from "@workspace/ops-contracts"
+import { Card, CardHeader, Divided, LoadError, Row, Screen, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { formatDate, formatDateTime } from "@workspace/ops-contracts"
+import { useLocalSearchParams, useRouter } from "expo-router"
+import type { ReactNode } from "react"
+import { View } from "react-native"
 
-import { ListRow } from "@/components/app/list-row"
-import { ApiErrorBanner } from "@/components/ui/api-error-banner"
+import { CompanyTile, ListRow } from "@/components/app/list-row"
+import { SkeletonDetailRecord } from "@/components/app/skeleton"
 import { formatOpsError } from "@/lib/format-error"
-import { API_URL, useOpsClient } from "@/lib/ops-client"
+import { API_URL, useCan, useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
-import { radius, spacing, typography, useThemedStyles } from "@/lib/theme"
+import { sentence } from "@/lib/sentence"
 
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`
+
+/** One advertiser account: its people, its campaigns and what's happened on it. */
 export default function AdvertiserOrgDetailScreen() {
-  const params = useLocalSearchParams<{ id: string }>()
-  const id = Number(params.id)
+  usePageHeader("Advertiser")
+  const id = Number(useLocalSearchParams<{ id: string }>().id)
+  const ui = useUi()
   const client = useOpsClient()
   const router = useRouter()
+  const canOpenCampaigns = useCan()(["campaigns"])
+  const query = useQuery({ queryKey: ["advertiser-orgs", "detail", id], queryFn: () => client.advertiserOrgs.get(id), enabled: id > 0 })
+  const org = query.data
 
-  const detailQuery = useQuery({
-    queryKey: ["advertiser-orgs", "detail", id],
-    queryFn: () => client.advertiserOrgs.get(id),
-    enabled: Number.isFinite(id) && id > 0,
-  })
-  const data = detailQuery.data ?? null
-  usePageHeader(data?.name ?? "Organization", {
-    showBack: true,
-    backHref: "/(ops)/advertiser-orgs",
-  })
-
-  const styles = useThemedStyles((c) => ({
-    container: { flex: 1, backgroundColor: c.bg },
-    content: { padding: spacing.lg, paddingBottom: spacing.xl, gap: spacing.lg },
-    name: { ...typography.headline, fontSize: 20, color: c.text },
-    meta: { ...typography.bodySm, color: c.mutedForeground },
-    sectionTitle: { ...typography.section, color: c.text },
-    card: {
-      backgroundColor: c.surface,
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: radius.lg,
-      overflow: "hidden" as const,
-    },
-    empty: { ...typography.bodySm, color: c.mutedForeground, padding: spacing.md },
-    activityRow: {
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      borderBottomWidth: 1,
-      borderBottomColor: c.border,
-      gap: 2,
-    },
-    activityLabel: { ...typography.bodySm, fontWeight: "600" as const, color: c.text },
-    activityMeta: { ...typography.caption, color: c.mutedForeground },
-    separator: { height: 1, backgroundColor: c.border, marginLeft: spacing.md },
-  }))
-
-  if (detailQuery.error) {
+  if (query.error && !org) {
     return (
-      <View style={styles.container}>
-        <View style={styles.content}>
-          <ApiErrorBanner
-            message={formatOpsError(detailQuery.error, API_URL)}
-            onRetry={() => void detailQuery.refetch()}
-          />
-        </View>
-      </View>
+      <Screen>
+        <LoadError message={formatOpsError(query.error, API_URL)} onRetry={() => void query.refetch()} />
+      </Screen>
     )
   }
-
-  if (!data) {
-    return <View style={styles.container} />
-  }
+  if (!org) return <SkeletonDetailRecord actions={0} sections={[2, 3, 3]} />
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <View>
-        <Text style={styles.name}>{data.name || "Unnamed organization"}</Text>
-        <Text style={styles.meta}>
-          {data.memberCount} member{data.memberCount === 1 ? "" : "s"} · {data.campaignCount}{" "}
-          campaign{data.campaignCount === 1 ? "" : "s"} · created {formatDateTime(data.createdAt)}
-        </Text>
+    <Screen refreshing={query.isRefetching} onRefresh={() => void query.refetch()}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <CompanyTile name={org.name || "?"} size={48} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={typeScale.section} accessibilityRole="header">
+            {org.name || "Unnamed advertiser"}
+          </Text>
+          <Text style={{ ...typeScale.meta, color: ui.muted }}>
+            {plural(org.memberCount, "member")} · {plural(org.campaignCount, "campaign")} · since {formatDate(org.createdAt)}
+          </Text>
+        </View>
       </View>
 
-      <Text style={styles.sectionTitle}>Members</Text>
-      <View style={styles.card}>
-        {data.members.length === 0 ? (
-          <Text style={styles.empty}>No active members.</Text>
-        ) : (
-          data.members.map((member, index) => (
-            <View key={member.id}>
-              <ListRow
-                title={member.name ?? member.email ?? member.clerkUserId}
-                subtitle={[member.roleName ?? "Member", member.email].filter(Boolean).join(" · ")}
-                meta={formatDateTime(member.joinedAt)}
-                initials={member.name ?? member.email ?? "?"}
-              />
-              {index < data.members.length - 1 ? <View style={styles.separator} /> : null}
-            </View>
-          ))
-        )}
-      </View>
+      <Section title="Campaigns" empty="No campaigns yet.">
+        {org.campaigns.map((campaign) => (
+          <Row
+            key={campaign.id}
+            icon="monitor"
+            title={campaign.name}
+            detail={[sentence(campaign.status), campaign.createdByName ? `by ${campaign.createdByName}` : campaign.contactEmail].filter(Boolean).join(" · ")}
+            onPress={canOpenCampaigns ? () => router.push(`/(ops)/campaigns/${campaign.id}`) : undefined}
+          />
+        ))}
+      </Section>
+      <Section title="People" empty="No active members.">
+        {org.members.map((member) => (
+          <ListRow
+            key={member.id}
+            title={member.name ?? member.email ?? "Unnamed member"}
+            subtitle={member.name ? (member.email ?? undefined) : undefined}
+            initials={member.name ?? member.email ?? "?"}
+            statusLabel={member.roleName ?? "Member"}
+          />
+        ))}
+        {org.invitations.map((invite) => (
+          <ListRow key={`invite-${invite.id}`} title={invite.email} subtitle={`Invited, until ${formatDate(invite.expiresAt)}`} initials={invite.email} statusLabel={invite.roleName ?? "Member"} />
+        ))}
+      </Section>
+      <Section title="Activity" empty="Nothing yet.">
+        {org.activity.map((item) => (
+          <Row key={item.id} icon="clock" title={item.label} detail={[`${item.actorLabel} · ${formatDateTime(item.createdAt)}`, item.detail].filter(Boolean).join("\n")} />
+        ))}
+      </Section>
+    </Screen>
+  )
+}
 
-      {data.invitations.length > 0 ? (
-        <>
-          <Text style={styles.sectionTitle}>Pending invitations</Text>
-          <View style={styles.card}>
-            {data.invitations.map((invite, index) => (
-              <View key={invite.id}>
-                <ListRow
-                  title={invite.email}
-                  subtitle={invite.roleName ?? "Member"}
-                  meta={`Expires ${formatDateTime(invite.expiresAt)}`}
-                  initials={invite.email}
-                />
-                {index < data.invitations.length - 1 ? <View style={styles.separator} /> : null}
-              </View>
-            ))}
-          </View>
-        </>
-      ) : null}
-
-      <Text style={styles.sectionTitle}>Campaigns</Text>
-      <View style={styles.card}>
-        {data.campaigns.length === 0 ? (
-          <Text style={styles.empty}>No campaigns on this org yet.</Text>
-        ) : (
-          data.campaigns.map((campaign, index) => (
-            <View key={campaign.id}>
-              <ListRow
-                title={campaign.name}
-                subtitle={
-                  campaign.createdByName
-                    ? `By ${campaign.createdByName}`
-                    : (campaign.contactEmail ?? undefined)
-                }
-                meta={formatLabel(campaign.status)}
-                initials={campaign.name}
-                onPress={() => router.push(`/(ops)/campaigns/${campaign.id}`)}
-              />
-              {index < data.campaigns.length - 1 ? <View style={styles.separator} /> : null}
-            </View>
-          ))
-        )}
-      </View>
-
-      <Text style={styles.sectionTitle}>Activity</Text>
-      <View style={styles.card}>
-        {data.activity.length === 0 ? (
-          <Text style={styles.empty}>Nothing yet.</Text>
-        ) : (
-          data.activity.map((item) => (
-            <View key={item.id} style={styles.activityRow}>
-              <Text style={styles.activityLabel}>{item.label}</Text>
-              <Text style={styles.activityMeta}>
-                {item.actorLabel} · {formatDateTime(item.createdAt)}
-              </Text>
-              {item.detail ? <Text style={styles.activityMeta}>{item.detail}</Text> : null}
-            </View>
-          ))
-        )}
-      </View>
-    </ScrollView>
+function Section({ title, empty, children }: { title: string; empty: string; children: ReactNode[] | [ReactNode[], ReactNode[]] }) {
+  const ui = useUi()
+  const none = children.flat().length === 0
+  return (
+    <Card flush>
+      <CardHeader title={title} />
+      {none ? <Text style={{ ...typeScale.meta, color: ui.muted, paddingHorizontal: 14, paddingBottom: 14 }}>{empty}</Text> : <Divided inset={62}>{children}</Divided>}
+    </Card>
   )
 }

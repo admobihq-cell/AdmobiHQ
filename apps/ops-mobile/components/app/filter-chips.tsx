@@ -1,104 +1,48 @@
+import { Chip, EDGE } from "@workspace/mobile-ui"
 import * as Haptics from "expo-haptics"
-import { Platform, Pressable, ScrollView, StyleSheet, Text } from "react-native"
+import { Platform, ScrollView } from "react-native"
 
-import { radius, spacing, typography, useThemedStyles } from "@/lib/theme"
+import { sentence } from "@/lib/sentence"
 
 export type FilterChipOption = {
   key: string
   label: string
 }
 
-type FilterChipsProps = {
-  options: FilterChipOption[]
-  selected: string | null
-  onSelect: (key: string | null) => void
-  showAll?: boolean
-  embedded?: boolean
-}
-
+/** Filters in one row that scrolls past the screen's edge. `embedded` means the parent already has the side padding. */
 export function FilterChips({
   options,
   selected,
   onSelect,
   showAll = true,
   embedded = false,
-}: FilterChipsProps) {
-  const styles = useThemedStyles((c) => ({
-    root: {
-      flexGrow: 0,
-      flexShrink: 0,
-    },
-    scroll: {
-      paddingHorizontal: spacing.lg,
-      gap: spacing.sm,
-      paddingBottom: spacing.sm,
-    },
-    scrollEmbedded: {
-      paddingHorizontal: 0,
-    },
-    chip: {
-      paddingHorizontal: 14,
-      paddingVertical: 8,
-      borderRadius: radius.full,
-      backgroundColor: c.surface,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: c.border,
-    },
-    chipActive: {
-      backgroundColor: c.primary,
-      borderColor: c.primary,
-    },
-    chipText: {
-      ...typography.caption,
-      fontWeight: "600" as const,
-      color: c.mutedForeground,
-    },
-    chipTextActive: {
-      color: c.primaryForeground,
-    },
-  }))
-
-  const handleSelect = (key: string | null) => {
-    if (Platform.OS !== "web") {
-      void Haptics.selectionAsync()
-    }
+}: {
+  options: FilterChipOption[]
+  selected: string | null
+  onSelect: (key: string | null) => void
+  showAll?: boolean
+  embedded?: boolean
+}) {
+  const select = (key: string | null) => {
+    if (Platform.OS !== "web") void Haptics.selectionAsync()
     onSelect(key)
   }
-
   return (
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
-      style={styles.root}
-      contentContainerStyle={[
-        styles.scroll,
-        embedded && styles.scrollEmbedded,
-      ]}
+      style={{ flexGrow: 0, flexShrink: 0, marginHorizontal: embedded ? -EDGE : 0 }}
+      contentContainerStyle={{ gap: 8, paddingHorizontal: EDGE }}
     >
-      {showAll ? (
-        <Pressable
-          onPress={() => handleSelect(null)}
-          style={[styles.chip, !selected && styles.chipActive]}
-        >
-          <Text style={[styles.chipText, !selected && styles.chipTextActive]}>
-            All
-          </Text>
-        </Pressable>
-      ) : null}
-      {options.map((option) => {
-        const active = selected === option.key
-        return (
-          <Pressable
-            key={option.key}
-            onPress={() => handleSelect(active ? null : option.key)}
-            style={[styles.chip, active && styles.chipActive]}
-          >
-            <Text style={[styles.chipText, active && styles.chipTextActive]}>
-              {option.label}
-            </Text>
-          </Pressable>
-        )
-      })}
+      {showAll ? <Chip label="All" selected={!selected} onPress={() => select(null)} /> : null}
+      {options.map((option) => (
+        <Chip
+          key={option.key}
+          label={sentence(option.label)}
+          selected={selected === option.key}
+          onPress={() => select(selected === option.key ? null : option.key)}
+        />
+      ))}
     </ScrollView>
   )
 }

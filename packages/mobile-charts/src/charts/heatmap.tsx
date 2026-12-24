@@ -1,5 +1,6 @@
 import { useState } from "react"
-import { Pressable, StyleSheet, Text, View } from "react-native"
+import { Pressable, StyleSheet, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { formatCompact, type HeatCell } from "@workspace/ops-contracts"
 
 import { heatAlpha, withAlpha } from "../color"

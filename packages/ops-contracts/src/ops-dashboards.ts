@@ -98,6 +98,8 @@ export type PayoutRowDto = {
   method: "mpesa" | "bank" | null
   /** Last 4 digits only: ops never needs the full number on screen. */
   destinationMasked: string | null
+  /** When the driver last changed where payouts go, if in the last 30 days. Absent on an older API. */
+  detailsChangedAt?: string | null
   failureReason: string | null
 }
 

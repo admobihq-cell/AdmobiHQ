@@ -8,7 +8,6 @@ import {
 
 import { DriverListRow } from "@/components/app/entity-list-rows"
 import { EntityList } from "@/components/entity/EntityList"
-import { Car } from "@/components/icons"
 import { useOpsClient } from "@/lib/ops-client"
 
 export default function DriversScreen() {
@@ -42,8 +41,6 @@ export default function DriversScreen() {
     <EntityList
       entity="drivers"
       title="Drivers"
-      description="Monitor driver signups, city distribution, and onboarding status."
-      icon={Car}
       loadPage={loadPage}
       addHref="/(ops)/drivers/new"
       filterOptions={DRIVER_STATUSES.map((status) => ({

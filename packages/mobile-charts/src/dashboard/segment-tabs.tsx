@@ -1,49 +1,49 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
+import { Chip, EDGE } from "@workspace/mobile-ui"
+import { useEffect, useRef } from "react"
+import { ScrollView, View } from "react-native"
 
-import type { ChartPalette } from "../palette"
-
-/** Tabs that scroll sideways when they don't fit (Overview, Ledger, Wallets, Payouts, Tool costs). */
+/** Views of one screen (Overview, Ledger, Wallets…) as chips that scroll sideways past the screen's edge. */
 export function SegmentTabs<T extends string>({
   tabs,
   value,
   onChange,
-  palette,
 }: {
   tabs: { value: T; label: string; badge?: number }[]
   value: T
   onChange: (value: T) => void
-  palette: ChartPalette
 }) {
-  const accent = palette.series[0] ?? palette.text
+  // A tab opened by a link may be past the edge, so the selected one is brought into view.
+  const scroller = useRef<ScrollView>(null)
+  const starts = useRef<Partial<Record<T, number>>>({})
+  const reveal = (tab: T) => {
+    const x = starts.current[tab]
+    if (x !== undefined) scroller.current?.scrollTo({ x: Math.max(0, x - EDGE * 3), animated: true })
+  }
+  useEffect(() => reveal(value), [value])
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" contentContainerStyle={styles.row}>
-      {tabs.map((tab) => {
-        const selected = tab.value === value
-        return (
-          <Pressable
-            key={tab.value}
+    <ScrollView
+      ref={scroller}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      accessibilityRole="tablist"
+      style={{ flexGrow: 0, marginHorizontal: -EDGE }}
+      contentContainerStyle={{ gap: 8, paddingHorizontal: EDGE }}
+    >
+      {tabs.map((tab) => (
+        <View
+          key={tab.value}
+          onLayout={(e) => {
+            starts.current[tab.value] = e.nativeEvent.layout.x
+            if (tab.value === value) reveal(value)
+          }}
+        >
+          <Chip
+            label={tab.badge ? `${tab.label} · ${tab.badge > 99 ? "99+" : tab.badge}` : tab.label}
+            selected={tab.value === value}
             onPress={() => onChange(tab.value)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected }}
-            style={[styles.tab, { borderBottomColor: selected ? accent : "transparent" }]}
-          >
-            <Text style={[styles.label, { color: selected ? palette.text : palette.muted }]}>{tab.label}</Text>
-            {tab.badge ? (
-              <View style={[styles.badge, { backgroundColor: palette.bad }]}>
-                <Text style={styles.badgeText}>{tab.badge > 99 ? "99+" : tab.badge}</Text>
-              </View>
-            ) : null}
-          </Pressable>
-        )
-      })}
+          />
+        </View>
+      ))}
     </ScrollView>
   )
 }
-
-const styles = StyleSheet.create({
-  row: { gap: 20, paddingHorizontal: 4 },
-  tab: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, borderBottomWidth: 2 },
-  label: { fontSize: 14, fontWeight: "600" },
-  badge: { minWidth: 18, height: 18, borderRadius: 9, alignItems: "center", justifyContent: "center", paddingHorizontal: 5 },
-  badgeText: { color: "#ffffff", fontSize: 10, fontWeight: "700" },
-})

@@ -8,7 +8,6 @@ import {
 
 import { LeadListRow } from "@/components/app/entity-list-rows"
 import { EntityList } from "@/components/entity/EntityList"
-import { Megaphone } from "@/components/icons"
 import { useOpsClient } from "@/lib/ops-client"
 
 export default function LeadsScreen() {
@@ -42,8 +41,6 @@ export default function LeadsScreen() {
     <EntityList
       entity="leads"
       title="Campaign leads"
-      description="Review and manage inbound campaign interest from advertisers."
-      icon={Megaphone}
       loadPage={loadPage}
       addHref="/(ops)/leads/new"
       filterOptions={LEAD_STATUSES.map((status) => ({

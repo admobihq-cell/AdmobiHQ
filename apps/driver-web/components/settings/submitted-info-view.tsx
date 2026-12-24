@@ -1,11 +1,13 @@
 "use client"
 
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import type { DriverDocumentDto, DriverProfileDto } from "@workspace/ops-contracts"
 
+import { Button } from "@workspace/ui/components/button"
 import { ImageLightbox } from "@workspace/ui/components/image-lightbox"
 
+import { ChangePayoutForm } from "@/components/payouts/change-payout-form"
 import { fetchDriverDocumentBlob, type GetToken } from "@/lib/driver-profile-client"
 
 const DOCUMENT_LABELS: Record<string, string> = {
@@ -15,9 +17,9 @@ const DOCUMENT_LABELS: Record<string, string> = {
   payout_proof: "Payout proof",
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, id, children }: { title: string; id?: string; children: React.ReactNode }) {
   return (
-    <div className="space-y-3">
+    <div id={id} className="scroll-mt-20 space-y-3">
       <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         {title}
       </p>
@@ -92,9 +94,10 @@ function DocumentThumb({ doc, getToken }: { doc: DriverDocumentDto; getToken: Ge
   )
 }
 
-/** Read-only view of what a driver has submitted — shown in Settings
- * regardless of review status, so a driver can always see and track their
- * own information, not just while the stepper is gating them. */
+/** What a driver has submitted — shown in Settings regardless of review
+ * status, so a driver can always see and track their own information, not
+ * just while the stepper is gating them. Read-only except payout details,
+ * which an approved driver can change. */
 export function SubmittedInfoView({
   profile,
   getToken,
@@ -102,6 +105,11 @@ export function SubmittedInfoView({
   profile: DriverProfileDto
   getToken: GetToken
 }) {
+  const [changingPayout, setChangingPayout] = useState(false)
+  // The browser looks for #payout before the profile has loaded, so go there now.
+  useEffect(() => {
+    if (window.location.hash === "#payout") document.getElementById("payout")?.scrollIntoView()
+  }, [])
   return (
     <div className="space-y-6">
       <Section title="Personal information">
@@ -114,27 +122,38 @@ export function SubmittedInfoView({
         </div>
       </Section>
 
-      <Section title="Payout details">
-        <div className="grid grid-cols-1 gap-x-6 gap-y-3 rounded-lg border border-border p-4 sm:grid-cols-2">
-          <Field
-            label="Method"
-            value={
-              profile.payout_method === "mpesa"
-                ? "M-Pesa"
-                : profile.payout_method === "bank"
-                  ? "Bank transfer"
-                  : "—"
-            }
-          />
-          {profile.payout_method === "mpesa" ? (
-            <Field label="M-Pesa number" value={profile.payout_mpesa_msisdn ?? "—"} />
-          ) : profile.payout_method === "bank" ? (
-            <>
-              <Field label="Bank" value={profile.payout_bank_name ?? "—"} />
-              <Field label="Account number" value={profile.payout_bank_account ?? "—"} />
-            </>
-          ) : null}
-        </div>
+      <Section title="Payout details" id="payout">
+        {changingPayout ? (
+          <ChangePayoutForm profile={profile} getToken={getToken} onDone={() => setChangingPayout(false)} />
+        ) : (
+          <div className="grid grid-cols-1 gap-x-6 gap-y-3 rounded-lg border border-border p-4 sm:grid-cols-2">
+            <Field
+              label="Method"
+              value={
+                profile.payout_method === "mpesa"
+                  ? "M-Pesa"
+                  : profile.payout_method === "bank"
+                    ? "Bank transfer"
+                    : "—"
+              }
+            />
+            {profile.payout_method === "mpesa" ? (
+              <Field label="M-Pesa number" value={profile.payout_mpesa_msisdn ?? "—"} />
+            ) : profile.payout_method === "bank" ? (
+              <>
+                <Field label="Bank" value={profile.payout_bank_name ?? "—"} />
+                <Field label="Account number" value={profile.payout_bank_account ?? "—"} />
+              </>
+            ) : null}
+            {profile.status === "approved" ? (
+              <div className="sm:col-span-2">
+                <Button type="button" size="sm" variant="outline" onClick={() => setChangingPayout(true)}>
+                  Change payout details
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        )}
       </Section>
 
       {profile.documents.length > 0 ? (

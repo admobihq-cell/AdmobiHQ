@@ -7,7 +7,8 @@ import { exportFileName, formatKes, type StatementRowDto } from "@workspace/ops-
 import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
 import { LedgerCard, type LedgerColumn } from "@workspace/ui/components/dashboard/ledger-card"
-import { NO_LEDGER_MESSAGE, monthLabel } from "@/components/billing/billing-overview-tab"
+import { NO_LEDGER_MESSAGE } from "@/components/billing/billing-overview-tab"
+import { monthLabel } from "@workspace/ops-contracts/wallet"
 import { useStatements } from "@/lib/use-analytics"
 import { useDownloadPdf } from "@/lib/use-campaigns"
 

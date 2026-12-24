@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { foldOther, type Delta } from "@workspace/ops-contracts"
+import { foldOther, type Delta, type OverviewForm } from "@workspace/ops-contracts"
 import { Car, FileText, Mail, Megaphone, Truck } from "lucide-react"
 
 import { CmsHealthCard } from "@/components/content/cms-health-card"
@@ -14,8 +14,6 @@ import { KpiStrip } from "@workspace/ui/components/dashboard/kpi-strip"
 import type { ActionQueueItem } from "@workspace/ops-contracts"
 
 type Named = Array<{ name: string; value: number }>
-
-export type OverviewForm = "leads" | "fleet" | "drivers" | "waitlist" | "mediaKit"
 
 /** Every field is already cut down server-side to the viewer's permissions; null = not theirs to see. */
 type OverviewData = {

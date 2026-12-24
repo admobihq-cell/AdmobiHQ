@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Pressable, StyleSheet, View } from "react-native"
 import Svg, { G, Line, Path, Text as SvgText } from "react-native-svg"
+import { familyFor } from "@workspace/mobile-ui"
 import { formatCompact, type DailyPoint } from "@workspace/ops-contracts"
 
 import { linePath, niceMax, pointIndexAt } from "../geometry"
@@ -71,7 +72,7 @@ export function TrendChart({
           {[0, 0.5, 1].map((f) => (
             <Line key={f} x1={0} x2={width} y1={plotH * (1 - f)} y2={plotH * (1 - f)} stroke={palette.grid} strokeWidth={1} />
           ))}
-          <SvgText x={0} y={10} fontSize={10} fill={palette.muted}>
+          <SvgText x={0} y={10} fontSize={10} fontFamily={familyFor({ display: false, weight: 400 })} fill={palette.muted}>
             {formatCompact(max)}
           </SvgText>
           {width > 0
@@ -100,12 +101,12 @@ export function TrendChart({
             : null}
           {selected !== null ? <Line x1={selX} x2={selX} y1={0} y2={plotH} stroke={palette.muted} strokeWidth={1} /> : null}
           {first ? (
-            <SvgText x={0} y={height - 3} fontSize={10} fill={palette.muted}>
+            <SvgText x={0} y={height - 3} fontSize={10} fontFamily={familyFor({ display: false, weight: 400 })} fill={palette.muted}>
               {dayLabel(first.day)}
             </SvgText>
           ) : null}
           {last > 0 && final ? (
-            <SvgText x={width} y={height - 3} fontSize={10} fill={palette.muted} textAnchor="end">
+            <SvgText x={width} y={height - 3} fontSize={10} fontFamily={familyFor({ display: false, weight: 400 })} fill={palette.muted} textAnchor="end">
               {dayLabel(final.day)}
             </SvgText>
           ) : null}

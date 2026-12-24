@@ -1,6 +1,4 @@
-import { useState } from "react"
-import { Pressable, StyleSheet, Text, View } from "react-native"
-import { Image } from "expo-image"
+import { Segmented, Text, radii, type as typeScale, useUi } from "@workspace/mobile-ui"
 import {
   PREVIEW_AUDIENCES,
   hasTemplateTokens,
@@ -8,12 +6,15 @@ import {
   previewFor,
   type PreviewAudience,
 } from "@workspace/ops-contracts"
+import { Image } from "expo-image"
+import { useState } from "react"
+import { View } from "react-native"
 
-import { radius, spacing, useThemeColors } from "@/lib/theme"
+import { SectionLabel } from "@/components/app/section-label"
 
 /**
  * The announcement as a recipient's phone shows it, with sample values in place of personal fields.
- * Used by the composer and the detail view. A Customer / Driver switch appears when the send reaches both.
+ * An advertiser / driver switch appears when the send reaches both.
  */
 export function AnnouncementPreview({
   title,
@@ -28,67 +29,37 @@ export function AnnouncementPreview({
   targetApps: string[]
   timestamp?: string
 }) {
-  const colors = useThemeColors()
+  const ui = useUi()
   const audiences = previewAudiences(targetApps)
   const [picked, setPicked] = useState<PreviewAudience>("customer")
   const audience = audiences.includes(picked) ? picked : audiences[0]!
-  const renderedTitle = previewFor(audience, title)
-  const renderedBody = previewFor(audience, body)
+  const shownTitle = previewFor(audience, title)
+  const shownBody = previewFor(audience, body)
 
   return (
-    <View style={{ gap: spacing.sm }}>
-      <View style={styles.head}>
-        <Text style={[styles.heading, { color: colors.text }]}>Preview</Text>
-        {audiences.length > 1 ? (
-          <View style={[styles.switch, { backgroundColor: colors.muted }]} accessibilityRole="radiogroup" accessibilityLabel="Preview as">
-            {audiences.map((option) => (
-              <Pressable
-                key={option}
-                onPress={() => setPicked(option)}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: audience === option }}
-                style={[styles.option, audience === option && { backgroundColor: colors.surface }]}
-              >
-                <Text style={{ color: audience === option ? colors.text : colors.mutedForeground, fontSize: 12, fontWeight: "600" }}>
-                  {PREVIEW_AUDIENCES[option].label}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
-      </View>
-
-      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        <View style={styles.cardTop}>
-          <Text style={{ color: colors.mutedForeground, fontSize: 11, fontWeight: "600" }}>{PREVIEW_AUDIENCES[audience].appName}</Text>
-          <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>{timestamp}</Text>
+    <View style={{ gap: 8 }}>
+      <SectionLabel title="How it looks" />
+      {audiences.length > 1 ? (
+        <Segmented options={audiences.map((option) => ({ value: option, label: option === "customer" ? "Advertiser" : "Driver" }))} value={audience} onChange={setPicked} />
+      ) : null}
+      <View style={{ backgroundColor: ui.card, borderColor: ui.border, borderWidth: 1, borderRadius: radii.card, padding: 14, gap: 4 }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
+          <Text style={{ ...typeScale.small, fontWeight: "600", color: ui.muted }}>{PREVIEW_AUDIENCES[audience].appName}</Text>
+          <Text style={{ ...typeScale.small, color: ui.muted }}>{timestamp}</Text>
         </View>
-        <Text style={{ color: renderedTitle ? colors.text : colors.mutedForeground, fontSize: 14, fontWeight: "600" }}>
-          {renderedTitle || "Title"}
+        <Text style={{ ...typeScale.row, color: shownTitle ? ui.text : ui.faint }}>{shownTitle || "Title"}</Text>
+        <Text numberOfLines={4} style={{ ...typeScale.body, fontSize: 14, color: shownBody ? ui.text : ui.faint }}>
+          {shownBody || "Your message"}
         </Text>
-        <Text numberOfLines={4} style={{ color: renderedBody ? colors.text : colors.mutedForeground, fontSize: 14, lineHeight: 19 }}>
-          {renderedBody || "Your message"}
-        </Text>
-        {imageUri ? <Image source={{ uri: imageUri }} style={styles.image} contentFit="cover" /> : null}
+        {imageUri ? <Image source={{ uri: imageUri }} style={{ width: "100%", aspectRatio: 2, borderRadius: radii.compact, marginTop: 8 }} contentFit="cover" /> : null}
       </View>
-
       {hasTemplateTokens(title, body) ? (
-        <Text style={{ color: colors.mutedForeground, fontSize: 12, lineHeight: 17 }}>
+        <Text style={{ ...typeScale.meta, color: ui.muted }}>
           {audience === "customer"
-            ? "Sample values shown: first name “Jordan”, organisation “Acme Ads”."
-            : "Sample values shown: first name “Jordan”. Drivers have no organisation, so that field is left out."}
+            ? "Shown with a sample name, Jordan at Acme Ads."
+            : "Shown with a sample name, Jordan. Drivers have no organisation, so that part is left out."}
         </Text>
       ) : null}
     </View>
   )
 }
-
-const styles = StyleSheet.create({
-  head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 32 },
-  heading: { fontSize: 14, fontWeight: "600" },
-  switch: { flexDirection: "row", borderRadius: radius.sm, padding: 2 },
-  option: { paddingHorizontal: 12, minHeight: 32, justifyContent: "center", borderRadius: radius.sm },
-  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.lg, padding: spacing.md, gap: 4, overflow: "hidden" },
-  cardTop: { flexDirection: "row", justifyContent: "space-between" },
-  image: { width: "100%", aspectRatio: 2, borderRadius: radius.md, marginTop: spacing.sm },
-})

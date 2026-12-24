@@ -1,91 +1,18 @@
-import { Text, View } from "react-native"
+import { Pill, type Tone } from "@workspace/mobile-ui"
 
-import { radius, typography, useThemedStyles } from "@/lib/theme"
+import { sentence } from "@/lib/sentence"
 
-export type StatusChipVariant =
-  | "default"
-  | "primary"
-  | "muted"
-  | "attention"
-  | "progress"
-  | "success"
+export type StatusChipVariant = "default" | "primary" | "muted" | "attention" | "progress" | "success"
 
-type StatusChipProps = {
-  label: string
-  variant?: StatusChipVariant
+const TONE: Record<StatusChipVariant, Tone> = {
+  default: "neutral",
+  primary: "neutral",
+  muted: "neutral",
+  attention: "bad",
+  progress: "review",
+  success: "good",
 }
 
-export function StatusChip({ label, variant = "default" }: StatusChipProps) {
-  const styles = useThemedStyles((c) => ({
-    chip: {
-      alignSelf: "flex-start" as const,
-      backgroundColor: c.accent,
-      borderRadius: radius.full,
-      paddingHorizontal: 10,
-      paddingVertical: 4,
-    },
-    chipPrimary: {
-      backgroundColor: `${c.primary}1F`,
-    },
-    chipMuted: {
-      backgroundColor: c.muted,
-    },
-    chipAttention: {
-      backgroundColor: `${c.primary}24`,
-    },
-    chipProgress: {
-      backgroundColor: c.accent,
-    },
-    chipSuccess: {
-      backgroundColor: `${c.success}22`,
-    },
-    text: {
-      ...typography.caption,
-      fontWeight: "700" as const,
-      color: c.text,
-      textTransform: "uppercase" as const,
-      letterSpacing: 0.5,
-    },
-    textPrimary: {
-      color: c.primary,
-    },
-    textMuted: {
-      color: c.mutedForeground,
-    },
-    textAttention: {
-      color: c.primary,
-    },
-    textProgress: {
-      color: c.text,
-    },
-    textSuccess: {
-      color: c.success,
-    },
-  }))
-
-  return (
-    <View
-      style={[
-        styles.chip,
-        variant === "primary" && styles.chipPrimary,
-        variant === "muted" && styles.chipMuted,
-        variant === "attention" && styles.chipAttention,
-        variant === "progress" && styles.chipProgress,
-        variant === "success" && styles.chipSuccess,
-      ]}
-    >
-      <Text
-        style={[
-          styles.text,
-          variant === "primary" && styles.textPrimary,
-          variant === "muted" && styles.textMuted,
-          variant === "attention" && styles.textAttention,
-          variant === "progress" && styles.textProgress,
-          variant === "success" && styles.textSuccess,
-        ]}
-      >
-        {label}
-      </Text>
-    </View>
-  )
+export function StatusChip({ label, variant = "default" }: { label: string; variant?: StatusChipVariant }) {
+  return <Pill label={sentence(label)} tone={TONE[variant]} />
 }

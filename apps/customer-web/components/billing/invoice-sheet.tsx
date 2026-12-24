@@ -12,7 +12,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@workspace/ui/components/sheet"
-import { INVOICE_STATUS, formatDate } from "@/components/billing/format"
+import { INVOICE_STATUS, formatDate } from "@workspace/ops-contracts/billing-format"
 import { useDownloadPdf } from "@/lib/use-campaigns"
 
 /** A preview of one invoice, laid out like the PDF, with the org's billing details. */

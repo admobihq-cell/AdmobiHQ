@@ -2,9 +2,9 @@
   "expo": {
     "name": "Admobi Driver",
     "slug": "admobihq-driver",
-    "version": "0.0.1",
+    "version": "0.0.2",
     "orientation": "portrait",
-    "runtimeVersion": "0.0.1",
+    "runtimeVersion": "0.0.2",
     "icon": "./assets/images/icon.png",
     "scheme": "admobihq-driver",
     "userInterfaceStyle": "automatic",
@@ -40,6 +40,8 @@
       "expo-router",
       "expo-dev-client",
       "expo-secure-store",
+      ["@clerk/expo", { "appleSignIn": false }],
+      "@clerk/expo-google-signin",
       "@maplibre/maplibre-react-native",
       [
         "expo-splash-screen",

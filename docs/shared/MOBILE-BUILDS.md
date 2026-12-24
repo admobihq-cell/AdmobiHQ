@@ -192,7 +192,7 @@ Both apps use a **fixed string** (required because `android/` exists from prebui
 "runtimeVersion": "0.0.1"
 ```
 
-When you ship a **new native build**, bump **both** `version` and `runtimeVersion` together (e.g. `"0.0.2"`). OTA updates only apply to builds with the same `runtimeVersion`.
+When you ship a **new native build**, bump **both** `version` and `runtimeVersion` together (e.g. `"0.0.2"`), and the same number in the committed Android project, which is what the build actually reads: `expo_runtime_version` in `android/app/src/main/res/values/strings.xml` and `versionName` in `android/app/build.gradle`. If they differ, an update can reach a build that lacks its native code. For the same reason, `app.json` plugins change nothing on Android until the Android project is changed too. OTA updates only apply to builds with the same `runtimeVersion`.
 
 Do **not** use `"runtimeVersion": { "policy": "appVersion" }` while the `android/` folder is present — EAS Build will fail.
 

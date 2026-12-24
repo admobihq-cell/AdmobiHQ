@@ -24,7 +24,7 @@ import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
 import { ReceiptPrinter, useReceiptPrinterStage } from "@workspace/ui/components/receipt-printer"
 import { refreshFinance } from "@/app/(dashboard)/finances/actions"
 import { useOpsClient } from "@/lib/ops-client"
-import { payoutStatus } from "@workspace/ops-contracts"
+import { payoutDetailsChangedLabel, payoutStatus } from "@workspace/ops-contracts"
 
 const thisMonth = () => new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Nairobi" }).slice(0, 7)
 const errorText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback)
@@ -275,6 +275,9 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
                           <td className="py-2 font-medium">{d.name}</td>
                           <td className="py-2 text-muted-foreground">
                             {d.method === "mpesa" ? "M-Pesa" : (d.bankName ?? "Bank")} {d.destinationMasked}
+                            {(!p || canSend) && d.detailsChangedAt ? (
+                              <span className="block text-xs font-medium text-foreground">{payoutDetailsChangedLabel(d.detailsChangedAt)}</span>
+                            ) : null}
                           </td>
                           <td className="py-2">
                             {p ? (

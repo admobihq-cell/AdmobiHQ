@@ -1,390 +1,173 @@
-import { useAuth, useUser } from "@clerk/clerk-expo"
+import { useAuth } from "@clerk/clerk-expo"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Card, CardHeader, Divided, Icon, IconTile, LoadError, Pill, Row, Screen, Segmented, SkeletonRows, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { formatDate, type PlatformFlagDto, type PlatformFlagKey } from "@workspace/ops-contracts"
 import Constants from "expo-constants"
 import { useRouter } from "expo-router"
 import * as Updates from "expo-updates"
-import { useMemo, useState } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Alert, ScrollView, StyleSheet, Switch, Text, View } from "react-native"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
-import type { PlatformFlagDto, PlatformFlagKey } from "@workspace/ops-contracts"
-import {
-  Bell,
-  Wallet,
-  LogOut,
-  Person,
-  RefreshCcw,
-  Rocket,
-  Sparkles,
-} from "@/components/icons"
+import { useState } from "react"
+import { Alert, Linking, Pressable, Switch, View } from "react-native"
 
-import { SettingsRow } from "@/components/settings/settings-row"
-import { ThemeSettingsSection } from "@/components/settings/theme-settings-section"
+import { Avatar } from "@/components/app/header-actions"
+import { SectionLabel } from "@/components/app/section-label"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { getPrimaryEmail } from "@/lib/auth"
 import { checkForUpdateManually } from "@/lib/bootstrap-splash"
-import { API_URL, useOpsAccess, useOpsClient } from "@/lib/ops-client"
+import { formatOpsError } from "@/lib/format-error"
+import { API_URL, useCan, useOpsAccess, useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
-import { spacing, typography, useThemeColors } from "@/lib/theme"
+import { PERMISSION_LABELS } from "@/lib/permission-labels"
+import { useTheme, type ThemeOption } from "@/lib/theme"
+import { useStaff } from "@/lib/use-staff"
 
-const FLAG_COPY: Record<string, { label: string; description: string }> = {
-  deliveries: {
-    label: "Deliveries",
-    description:
-      "Shows the Deliveries placeholder screens in customer-web, driver-web, and driver-mobile — the real booking/dispatch feature isn't built yet, this only controls whether the story is visible.",
-  },
+const THEMES: { value: ThemeOption; label: string }[] = [
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+  { value: "system", label: "Auto" },
+]
+
+const FLAG_COPY: Record<string, { label: string; detail: string }> = {
+  deliveries: { label: "Deliveries", detail: "Shows the Deliveries preview screens to advertisers and drivers. Booking isn't built yet." },
 }
 
-function formatUpdated(flag: PlatformFlagDto): string | null {
-  if (!flag.updated_by_email) return null
-  const when = new Date(flag.updated_at)
-  if (Number.isNaN(when.getTime())) return null
-  return `${flag.enabled ? "Enabled" : "Disabled"} by ${flag.updated_by_email} · ${when.toLocaleDateString(
-    "en-KE",
-    { day: "numeric", month: "short", year: "numeric" },
-  )}`
-}
-
-export default function ProfileScreen() {
-  usePageHeader("Profile")
-  const colors = useThemeColors()
+export default function AccountScreen() {
+  usePageHeader("Account")
+  const ui = useUi()
   const router = useRouter()
-  const insets = useSafeAreaInsets()
   const { signOut } = useAuth()
-  const { user } = useUser()
-  const email = getPrimaryEmail(
-    user?.emailAddresses,
-    user?.primaryEmailAddressId
-  )
-  const rawName = user?.firstName?.trim() || email?.split("@")[0] || "Staff"
-  const displayName = rawName.charAt(0).toUpperCase() + rawName.slice(1)
+  const { fullName, email, initials } = useStaff()
+  const { role, permissions } = useOpsAccess()
+  const { theme, setTheme } = useTheme()
+  const can = useCan()
+  const [checking, setChecking] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
+  const admin = role === "admin"
 
-  const version = Constants.expoConfig?.version ?? "0.0.1"
-
-  const opsClient = useOpsClient()
-  const { role } = useOpsAccess()
-  const queryClient = useQueryClient()
-
-  const flagsQuery = useQuery({
-    queryKey: ["platform-flags"],
-    queryFn: () => opsClient.flags.list(),
-  })
-  const flags = flagsQuery.data?.items ?? null
-
-  const toggleFlagMutation = useMutation({
-    mutationFn: (flag: PlatformFlagDto) =>
-      opsClient.flags.update({
-        key: flag.key as PlatformFlagKey,
-        enabled: !flag.enabled,
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["platform-flags"] })
-    },
-    onError: () => {
-      Alert.alert("Couldn't update flag", "Check your connection and try again.")
-    },
-  })
-  function toggleFlag(flag: PlatformFlagDto) {
-    toggleFlagMutation.mutate(flag)
-  }
-  const pendingFlagKey = toggleFlagMutation.isPending
-    ? (toggleFlagMutation.variables?.key ?? null)
-    : null
-
-  const [checkingUpdate, setCheckingUpdate] = useState(false)
-
-  async function handleCheckForUpdates() {
-    if (checkingUpdate) return
-    setCheckingUpdate(true)
+  async function checkForUpdates() {
+    if (checking) return
+    setChecking(true)
     const result = await checkForUpdateManually()
-    setCheckingUpdate(false)
-
-    switch (result.status) {
-      case "unsupported":
-        Alert.alert(
-          "Not available",
-          "Update checks aren't available in this build."
-        )
-        return
-      case "up-to-date":
-        Alert.alert(
-          "You're up to date",
-          "You're running the latest version of the app."
-        )
-        return
-      case "error":
-        Alert.alert(
-          "Couldn't check for updates",
-          "Check your connection and try again."
-        )
-        return
-      case "downloaded":
-        Alert.alert(
-          "Update ready",
-          "A new version has been downloaded. Restart now to apply it?",
-          [
-            { text: "Later", style: "cancel" },
-            { text: "Restart now", onPress: () => void Updates.reloadAsync() },
-          ]
-        )
+    setChecking(false)
+    if (result.status === "unsupported") Alert.alert("Not available", "Update checks aren't available in this build.")
+    else if (result.status === "up-to-date") Alert.alert("You're up to date", "You're running the latest version of the app.")
+    else if (result.status === "error") Alert.alert("Couldn't check for updates", "Check your connection and try again.")
+    else {
+      Alert.alert("Update ready", "A new version has been downloaded. Restart now to use it?", [
+        { text: "Later", style: "cancel" },
+        { text: "Restart now", onPress: () => void Updates.reloadAsync() },
+      ])
     }
   }
 
-  const [confirmSignOutVisible, setConfirmSignOutVisible] = useState(false)
-
-  const handleSignOut = () => {
-    setConfirmSignOutVisible(true)
-  }
-
-  const styles = useMemo(
-    () =>
-      StyleSheet.create({
-        scroll: { flex: 1 },
-        content: {
-          paddingHorizontal: spacing.lg,
-          gap: spacing.lg,
-        },
-        hero: {
-          flexDirection: "row",
-          alignItems: "center",
-          gap: spacing.md,
-          padding: spacing.lg,
-          borderRadius: 16,
-          backgroundColor: colors.primary,
-        },
-        avatar: {
-          width: 56,
-          height: 56,
-          borderRadius: 28,
-          backgroundColor: colors.primaryForeground,
-          alignItems: "center",
-          justifyContent: "center",
-        },
-        heroCopy: { flex: 1, gap: 4 },
-        heroTitle: {
-          fontSize: 18,
-          fontWeight: "700",
-          color: colors.primaryForeground,
-        },
-        heroSubtitle: {
-          ...typography.caption,
-          color: "rgba(250, 249, 247, 0.85)",
-          lineHeight: 18,
-        },
-        section: { gap: spacing.sm },
-        sectionLabel: {
-          ...typography.caption,
-          color: colors.mutedForeground,
-          textTransform: "uppercase",
-          letterSpacing: 0.8,
-          fontWeight: "700",
-          marginLeft: spacing.xs,
-        },
-        group: {
-          borderRadius: 14,
-          borderWidth: 1,
-          borderColor: colors.border,
-          backgroundColor: colors.surface,
-          overflow: "hidden",
-        },
-        divider: {
-          height: StyleSheet.hairlineWidth,
-          backgroundColor: colors.border,
-          marginLeft: 60,
-        },
-        flagRow: {
-          flexDirection: "row",
-          alignItems: "center",
-          gap: spacing.md,
-          paddingVertical: spacing.md,
-          paddingHorizontal: spacing.md,
-        },
-        flagIconWrap: {
-          width: 36,
-          height: 36,
-          borderRadius: 10,
-          backgroundColor: colors.secondary,
-          alignItems: "center",
-          justifyContent: "center",
-        },
-        flagCopy: { flex: 1, gap: 2 },
-        flagLabel: { ...typography.section, color: colors.text },
-        flagDescription: { ...typography.caption, color: colors.mutedForeground },
-        flagUpdated: { ...typography.caption, color: colors.mutedForeground, marginTop: 2 },
-        footer: {
-          padding: spacing.md,
-          borderRadius: 12,
-          borderWidth: 1,
-          borderColor: colors.border,
-          backgroundColor: colors.muted,
-          gap: 4,
-        },
-        footerLabel: {
-          ...typography.caption,
-          color: colors.mutedForeground,
-          fontWeight: "700",
-          textTransform: "uppercase",
-          letterSpacing: 0.6,
-        },
-        footerValue: {
-          ...typography.caption,
-          color: colors.mutedForeground,
-        },
-        footerHint: {
-          ...typography.caption,
-          color: colors.mutedForeground,
-          marginTop: spacing.xs,
-        },
-      }),
-    [colors]
-  )
-
   return (
     <>
-      <ScrollView
-        style={[styles.scroll, { backgroundColor: colors.bg }]}
-        contentContainerStyle={[
-          styles.content,
-          {
-            paddingTop: insets.top + spacing.md,
-            paddingBottom: insets.bottom + spacing.lg,
-          },
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.hero}>
-          <View style={styles.avatar}>
-            <Person color={colors.primary} size={36} />
+      <Screen>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+          <Avatar initials={initials} size={56} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={typeScale.section}>{fullName}</Text>
+            {email ? <Text style={{ ...typeScale.meta, color: ui.muted }}>{email}</Text> : null}
           </View>
-          <View style={styles.heroCopy}>
-            <Text style={styles.heroTitle}>{displayName}</Text>
-            <Text style={styles.heroSubtitle}>
-              {email ?? "Admobi Ops staff"} · internal console
-            </Text>
-          </View>
+          <Pill label={admin ? "Admin" : "Member"} />
         </View>
 
-        {role === "admin" ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionLabel}>Admin</Text>
-            <View style={styles.group}>
-              <SettingsRow
-                icon={Wallet}
-                label="Integrations"
-                description="Tools and subscriptions, with monthly cost"
-                onPress={() => router.push("/(ops)/settings/integrations")}
-              />
+        <Card>
+          <Text style={typeScale.card}>Your access</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+            {admin ? <Pill label="Everything" /> : permissions.map((p) => <Pill key={p} label={PERMISSION_LABELS[p]} />)}
+          </View>
+          <Text style={{ ...typeScale.meta, color: ui.muted }}>
+            {admin ? "Admins can open every section." : "Your tabs follow this. Ask an admin if something is missing."}
+          </Text>
+        </Card>
+
+        <SectionLabel title="Settings" />
+        <Card flush>
+          <Divided inset={62}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 10, minHeight: 56 }}>
+              <IconTile icon={theme === "dark" ? "moon" : "sun"} />
+              <Text style={{ ...typeScale.row, flex: 1 }}>Appearance</Text>
+              <Segmented options={THEMES} value={theme} onChange={setTheme} />
             </View>
-          </View>
-        ) : null}
+            <Row icon="bell" title="Push alerts" detail="Turn them on or off in your phone's settings" onPress={() => void Linking.openSettings()} />
+            <Row icon="refresh-cw" title="App updates" detail={checking ? "Checking…" : `Version ${Constants.expoConfig?.version ?? "unknown"}`} onPress={() => void checkForUpdates()} />
+            <Row icon="play-circle" title="Replay the tour" detail="See the introduction again" onPress={() => router.push("/onboarding-replay")} />
+            <Row icon="file-text" title="Privacy policy" onPress={() => router.push("/legal/privacy")} />
+            <Row icon="file-text" title="Terms of use" onPress={() => router.push("/legal/terms")} />
+            {admin ? <Row icon="eye" title="Alert previews" detail="How each push looks on this phone" onPress={() => router.push("/(ops)/notification-preview")} /> : null}
+          </Divided>
+        </Card>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Developer tools</Text>
-          <View style={styles.group}>
-            <SettingsRow
-              icon={Bell}
-              label="Notification style preview"
-              description="QA tool — not a notification preference"
-              onPress={() => router.push("/(ops)/notification-preview")}
-            />
-          </View>
-        </View>
+        {can(["flags"]) ? <PlatformFlags /> : null}
 
-        {flags && flags.length > 0 ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionLabel}>Platform flags</Text>
-            <View style={styles.group}>
-              {flags.map((flag, index) => {
-                const copy = FLAG_COPY[flag.key] ?? {
-                  label: flag.key,
-                  description: "",
-                }
-                const updated = formatUpdated(flag)
-                return (
-                  <View key={flag.key}>
-                    {index > 0 ? <View style={styles.divider} /> : null}
-                    <View style={styles.flagRow}>
-                      <View style={styles.flagIconWrap}>
-                        <Rocket color={colors.primary} size={20} />
-                      </View>
-                      <View style={styles.flagCopy}>
-                        <Text style={styles.flagLabel}>{copy.label}</Text>
-                        <Text style={styles.flagDescription}>
-                          {copy.description}
-                        </Text>
-                        <Text style={styles.flagUpdated}>
-                          {updated ?? "Never changed · off by default"}
-                        </Text>
-                      </View>
-                      <Switch
-                        value={flag.enabled}
-                        onValueChange={() => toggleFlag(flag)}
-                        disabled={pendingFlagKey === flag.key}
-                        trackColor={{ true: colors.primary, false: colors.border }}
-                      />
-                    </View>
-                  </View>
-                )
-              })}
-            </View>
-          </View>
-        ) : null}
-
-        <ThemeSettingsSection />
-
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>App</Text>
-          <View style={styles.group}>
-            <SettingsRow
-              icon={RefreshCcw}
-              label="Check for updates"
-              description={
-                checkingUpdate ? "Checking…" : "Get the latest version now"
-              }
-              onPress={handleCheckForUpdates}
-            />
-            <View style={styles.divider} />
-            <SettingsRow
-              icon={Sparkles}
-              label="Replay welcome tour"
-              description="See the first-run introduction again"
-              onPress={() => router.push("/onboarding-replay")}
-            />
-          </View>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Account</Text>
-          <View style={styles.group}>
-            <SettingsRow
-              icon={LogOut}
-              label="Sign out"
-              description="End your ops session"
-              onPress={handleSignOut}
-              destructive
-              showChevron={false}
-            />
-          </View>
-        </View>
-
-        <View style={styles.footer}>
-          <Text style={styles.footerLabel}>For support</Text>
-          <Text style={styles.footerValue}>Connected to: {API_URL}</Text>
-          <Text style={styles.footerHint}>Ops mobile · v{version}</Text>
-        </View>
-      </ScrollView>
+        <Card flush>
+          <Pressable
+            onPress={() => setSigningOut(true)}
+            accessibilityRole="button"
+            style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, minHeight: 56, backgroundColor: pressed ? ui.hairline : undefined })}
+          >
+            <IconTile tone="bad">
+              <Icon name="log-out" size={18} color={ui.bad} />
+            </IconTile>
+            <Text style={{ ...typeScale.row, color: ui.bad }}>Sign out</Text>
+          </Pressable>
+        </Card>
+        <Text style={{ ...typeScale.small, color: ui.muted, textAlign: "center" }}>Connected to {API_URL.replace(/^https?:\/\//, "")}</Text>
+      </Screen>
       <ConfirmDialog
-        visible={confirmSignOutVisible}
+        visible={signingOut}
         title="Sign out"
-        message="You'll need to sign in again to access the ops console."
+        message="You'll need to sign in again to use Admobi Ops on this phone."
         confirmLabel="Sign out"
-        cancelLabel="Cancel"
         destructive
         onConfirm={() => {
-          setConfirmSignOutVisible(false)
+          setSigningOut(false)
           void signOut()
         }}
-        onCancel={() => setConfirmSignOutVisible(false)}
+        onCancel={() => setSigningOut(false)}
       />
     </>
+  )
+}
+
+/** Switches that change what advertisers and drivers see, for whoever holds the settings permission. */
+function PlatformFlags() {
+  const client = useOpsClient()
+  const queryClient = useQueryClient()
+  const query = useQuery({ queryKey: ["platform-flags"], queryFn: () => client.flags.list() })
+  const toggle = useMutation({
+    mutationFn: (flag: PlatformFlagDto) => client.flags.update({ key: flag.key as PlatformFlagKey, enabled: !flag.enabled }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["platform-flags"] }),
+    onError: (error) => Alert.alert("Couldn't change that", formatOpsError(error, API_URL)),
+  })
+  if (query.error && !query.data) return <LoadError message={formatOpsError(query.error, API_URL)} onRetry={() => void query.refetch()} />
+  return (
+    <Card flush>
+      <CardHeader title="Platform switches" />
+      {!query.data ? (
+        <SkeletonRows count={1} />
+      ) : (
+        <Divided>
+          {query.data.items.map((flag) => {
+            const copy = FLAG_COPY[flag.key] ?? { label: flag.key, detail: "" }
+            const changed = flag.updated_by_email ? `Turned ${flag.enabled ? "on" : "off"} by ${flag.updated_by_email}, ${formatDate(flag.updated_at)}` : "Never changed"
+            return (
+              <Row
+                key={flag.key}
+                title={copy.label}
+                detail={[copy.detail, changed].filter(Boolean).join("\n")}
+                trailing={
+                  <Switch
+                    value={flag.enabled}
+                    onValueChange={() => toggle.mutate(flag)}
+                    disabled={toggle.isPending}
+                    accessibilityLabel={copy.label}
+                  />
+                }
+              />
+            )
+          })}
+        </Divided>
+      )}
+    </Card>
   )
 }

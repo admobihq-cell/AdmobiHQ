@@ -1,164 +1,272 @@
-import { useUser } from "@clerk/clerk-expo"
-import { Link } from "expo-router"
-import { useCallback, useState } from "react"
-import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { useScrollToTop } from "@react-navigation/native"
+import { useUser } from "@clerk/expo"
+import { useRouter, type Href } from "expo-router"
+import { useRef, useState } from "react"
+import { Pressable, View, type ScrollView } from "react-native"
+import {
+  BigAmount,
+  Button,
+  Card,
+  CardHeader,
+  EDGE,
+  GAP,
+  Icon,
+  IconButton,
+  LoadError,
+  MoneyBand,
+  Pill,
+  Row,
+  Screen,
+  Text,
+  type,
+  useUi,
+} from "@workspace/mobile-ui"
+import { PAYOUT_STAGES, payoutDestinationLabel, payoutFocus, type DriverPayoutDto } from "@workspace/ops-contracts"
 
-import { payoutDestinationLabel } from "@workspace/ops-contracts"
-
-import { SectionHeader } from "@/components/app/section"
-import { PayoutKpis } from "@/components/payout-summary"
-import { HelpCircle, Routes, Wallet, type AppIcon } from "@/components/icons"
-import { PayoutHero } from "@/components/payout-hero"
+import { LightStatusBar } from "@/components/app/light-status-bar"
+import { HomeLoading, SkeletonPayoutBand, SkeletonRecentPayouts } from "@/components/app/skeleton"
+import { PayoutRow } from "@/components/payouts/payout-row"
+import { PayoutSheet } from "@/components/payouts/payout-sheet"
+import { PlainBand } from "@/components/payouts/plain-band"
+import { RoundAction } from "@/components/payouts/round-action"
 import { withProfileGate } from "@/components/profile-setup/with-profile-gate"
-import { useDriverPayouts } from "@/lib/driver-payouts"
+import { UserAvatar } from "@/components/settings/user-avatar"
+import { formatKes, monthName, shortDate, useDriverPayouts } from "@/lib/driver-payouts"
 import { useDriverProfile } from "@/lib/driver-profile"
-import { formatRelativeTime, NOTIFICATION_CATEGORY_LABELS } from "@/lib/notifications-data"
-import { radius, spacing, typography, useThemeColors, useThemedStyles } from "@/lib/theme"
-import { useLiveAnnouncements } from "@/lib/use-live-announcements"
+import { usePlatformFlags } from "@/lib/flags"
+import { useDriverInbox } from "@/lib/use-driver-inbox"
 
-const UPDATES_SHOWN = 3
-
-/** The three things a driver reaches for from Home. Each is one tap, sized for a thumb. */
-const QUICK_ACTIONS: { label: string; href: "/routes" | "/settings" | "/support"; icon: AppIcon }[] = [
-  { label: "My routes", href: "/routes", icon: Routes },
-  { label: "Payout details", href: "/settings", icon: Wallet },
-  { label: "Get help", href: "/support", icon: HelpCircle },
-]
-
-function getGreeting(hour: number): string {
-  if (hour < 12) return "Good morning"
-  if (hour < 17) return "Good afternoon"
-  return "Good evening"
+function greeting(): string {
+  const hour = new Date().getHours()
+  return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"
 }
 
-/** Home: the payout first, then what's new. Mirrors apps/driver-web's dashboard. */
-function DashboardScreen() {
-  const insets = useSafeAreaInsets()
-  const colors = useThemeColors()
-  const { user } = useUser()
-  const { profile } = useDriverProfile()
-  const payouts = useDriverPayouts()
-  const updates = useLiveAnnouncements()
-  const [refreshing, setRefreshing] = useState(false)
-
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true)
-    await Promise.all([payouts.refetch(), updates.refetch()])
-    setRefreshing(false)
-  }, [payouts, updates])
-
-  const styles = useThemedStyles((c) => ({
-    scroll: { flex: 1, backgroundColor: c.bg },
-    content: { paddingHorizontal: spacing.lg, gap: spacing.xl },
-    title: { ...typography.title, fontSize: 26, color: c.text },
-    actions: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: spacing.sm },
-    action: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      gap: spacing.sm,
-      minHeight: 48,
-      paddingHorizontal: spacing.md,
-      borderRadius: radius.full,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.card,
-    },
-    actionPressed: { backgroundColor: c.muted, transform: [{ scale: 0.97 }] },
-    actionLabel: { ...typography.section, color: c.text },
-    list: { borderRadius: radius["2xl"], borderWidth: 1, borderColor: c.border, backgroundColor: c.card, overflow: "hidden" as const },
-    row: { flexDirection: "row" as const, gap: spacing.md, padding: spacing.md, minHeight: 56 },
-    rowPressed: { backgroundColor: c.muted },
-    divider: { height: 1, backgroundColor: c.border },
-    unreadDot: { marginTop: 7, width: 8, height: 8, borderRadius: 4 },
-    rowCopy: { flex: 1, gap: 2 },
-    rowTitle: { ...typography.section, fontSize: 14, color: c.text },
-    rowTitleRead: { fontWeight: "400" as const },
-    rowMeta: { ...typography.caption, color: c.mutedForeground },
-    empty: {
-      padding: spacing.lg,
-      borderRadius: radius["2xl"],
-      borderWidth: 1,
-      borderStyle: "dashed" as const,
-      borderColor: c.border,
-    },
-    emptyText: { ...typography.bodySm, color: c.mutedForeground },
-  }))
-
-  const greeting = getGreeting(new Date().getHours())
-  const shown = updates.items.slice(0, UPDATES_SHOWN)
-
+/** Saved, Sending, Paid, on the terracotta band. */
+function Stages({ stage }: { stage: number }) {
+  const ui = useUi()
   return (
-    <ScrollView
-      style={styles.scroll}
-      contentContainerStyle={[
-        styles.content,
-        { paddingTop: spacing.md, paddingBottom: insets.bottom + spacing.xl },
-      ]}
-      showsVerticalScrollIndicator={false}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
-    >
-      <Text style={styles.title} accessibilityRole="header">
-        {user?.firstName ? `${greeting}, ${user.firstName}` : greeting}
-      </Text>
-
-      <PayoutHero destination={profile ? payoutDestinationLabel(profile) : null} showHistoryLink />
-
-      <PayoutKpis />
-
-      <View style={styles.actions}>
-        {QUICK_ACTIONS.map((action) => (
-          <Link key={action.href} href={action.href} asChild>
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel={action.label}
-              style={({ pressed }) => [styles.action, pressed && styles.actionPressed]}
-            >
-              <action.icon size={18} color={colors.primary} />
-              <Text style={styles.actionLabel}>{action.label}</Text>
-            </Pressable>
-          </Link>
-        ))}
-      </View>
-
-      <View style={{ gap: spacing.sm }}>
-        <SectionHeader title="Updates" link={updates.items.length > 0 ? { label: "See all", href: "/notifications" } : undefined} />
-
-        {updates.loading ? null : shown.length === 0 ? (
-          <View style={styles.empty}>
-            <Text style={styles.emptyText}>
-              Nothing new. Announcements from Admobi and news about your account land here.
-            </Text>
-          </View>
-        ) : (
-          <View style={styles.list}>
-            {shown.map((item, index) => (
-              <View key={item.id}>
-                {index > 0 ? <View style={styles.divider} /> : null}
-                <Link href="/notifications" asChild>
-                  <Pressable
-                    accessibilityRole="link"
-                    accessibilityLabel={`${item.title}${item.read ? "" : ", unread"}`}
-                    style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-                  >
-                    <View style={[styles.unreadDot, { backgroundColor: item.read ? "transparent" : colors.primary }]} />
-                    <View style={styles.rowCopy}>
-                      <Text style={[styles.rowTitle, item.read && styles.rowTitleRead]} numberOfLines={1}>
-                        {item.title}
-                      </Text>
-                      <Text style={styles.rowMeta}>
-                        {NOTIFICATION_CATEGORY_LABELS[item.category]} · {formatRelativeTime(item.createdAt)}
-                      </Text>
-                    </View>
-                  </Pressable>
-                </Link>
-              </View>
-            ))}
-          </View>
-        )}
-      </View>
-    </ScrollView>
+    <View style={{ flexDirection: "row", gap: 6 }} accessible accessibilityLabel={`Payout progress: ${PAYOUT_STAGES[stage]}`}>
+      {PAYOUT_STAGES.map((label, i) => (
+        <View key={label} style={{ flex: 1, gap: 6 }}>
+          <View style={{ height: 6, borderRadius: 3, backgroundColor: i <= stage ? ui.onMoney : "rgba(255, 255, 255, 0.28)" }} />
+          <Text style={{ ...type.meta, fontWeight: i === stage ? "700" : "400", color: i <= stage ? ui.onMoney : ui.onMoneyMuted }}>
+            {label}
+          </Text>
+        </View>
+      ))}
+    </View>
   )
 }
 
-export default withProfileGate(DashboardScreen)
+function FirstPayoutSteps({ to }: { to: string }) {
+  const ui = useUi()
+  return (
+    <View style={{ gap: 12 }}>
+      {["Drive with your screen on", "Admobi works out your pay when the month ends", `It's sent to ${to}`].map((text, i) => (
+        <View key={text} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <View
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: 16,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: i === 0 ? ui.ink : ui.fill,
+            }}
+          >
+            <Text style={{ ...type.label, fontWeight: "700", color: i === 0 ? ui.onInk : ui.text }}>{i + 1}</Text>
+          </View>
+          <Text style={{ ...type.body, flex: 1 }}>{text}</Text>
+        </View>
+      ))}
+    </View>
+  )
+}
+
+/** Home answers one question first: where is my money? */
+function HomeScreen() {
+  const ui = useUi()
+  const router = useRouter()
+  const scrollRef = useRef<ScrollView>(null)
+  useScrollToTop(scrollRef)
+  const { user } = useUser()
+  const { profile, refetch: refetchProfile } = useDriverProfile()
+  const payouts = useDriverPayouts()
+  const inbox = useDriverInbox()
+  const flags = usePlatformFlags()
+  const [open, setOpen] = useState<DriverPayoutDto | null>(null)
+
+  const go = (href: Href) => router.push(href)
+  const fullName = user?.fullName ?? profile?.full_name ?? null
+  const destination = profile ? payoutDestinationLabel(profile) : null
+  const to = destination ?? "your M-Pesa or bank"
+  const data = payouts.data
+  const focus = data ? payoutFocus(data) : null
+  const onMoney = focus?.kind === "in_flight" || focus?.kind === "paid"
+  const Band = onMoney ? MoneyBand : PlainBand
+  const fg = onMoney ? ui.onMoney : ui.text
+  const soft = onMoney ? ui.onMoneyMuted : ui.muted
+  const news = inbox.items.find((i) => i.source === "announcement" && !i.read)
+
+  const actions = (
+    <View style={{ flexDirection: "row", gap: 8 }}>
+      {focus?.kind === "problem" ? null : (
+        <RoundAction icon="credit-card" label="Payout details" onMoney={onMoney} onPress={() => go("/settings/payout")} />
+      )}
+      <RoundAction icon="file-text" label="Reports" onMoney={onMoney} onPress={() => go("/reports")} />
+      {flags.deliveries ? <RoundAction icon="map" label="Routes" onMoney={onMoney} onPress={() => go("/routes")} /> : null}
+      <RoundAction
+        icon="help-circle"
+        label={focus?.kind === "problem" ? "Talk to us" : "Get help"}
+        onMoney={onMoney}
+        onPress={() => go("/settings/support")}
+      />
+    </View>
+  )
+
+  return (
+    <>
+      <Screen
+        scrollRef={scrollRef}
+        flush
+        refreshing={payouts.isRefetching}
+        onRefresh={() => {
+          void payouts.refetch()
+          void inbox.refetch()
+          void refetchProfile()
+        }}
+      >
+        {onMoney ? <LightStatusBar /> : null}
+        <Band>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <Pressable onPress={() => go("/settings")} accessibilityRole="button" accessibilityLabel="Your account" hitSlop={4}>
+              <UserAvatar imageUrl={user?.imageUrl} name={fullName} size={44} solid />
+            </Pressable>
+            <View style={{ flex: 1 }}>
+              <Text style={{ ...type.meta, color: soft }}>{focus?.kind === "none" ? "Welcome to Admobi" : greeting()}</Text>
+              <Text style={{ ...type.card, fontSize: 19, lineHeight: 24, color: fg }} numberOfLines={1}>
+                {user?.firstName ?? fullName?.split(" ")[0] ?? "Driver"}
+              </Text>
+            </View>
+            <IconButton icon="search" label="Search" tone={onMoney ? "onMoney" : "fill"} onPress={() => go("/search")} />
+            <IconButton
+              icon="bell"
+              label="Updates"
+              tone={onMoney ? "onMoney" : "fill"}
+              badge={inbox.unreadCount}
+              onPress={() => go("/notifications")}
+            />
+          </View>
+
+          {!focus ? (
+            payouts.isError ? (
+              <LoadError
+                message="Your money is safe. Check your connection and try again."
+                onRetry={() => void payouts.refetch()}
+              />
+            ) : (
+              <SkeletonPayoutBand />
+            )
+          ) : focus.kind === "none" ? (
+            <>
+              <Text style={type.heading} accessibilityRole="header">
+                Your first payout comes at the start of next month
+              </Text>
+              <FirstPayoutSteps to={to} />
+              {actions}
+            </>
+          ) : focus.kind === "problem" ? (
+            <>
+              <View style={{ alignItems: "center", gap: 8 }}>
+                <View>
+                  <Pill
+                    tone="bad"
+                    label={`${monthName(focus.payout.periodMonth)} payout ${focus.payout.status === "reversed" ? "was reversed" : "didn't go through"}`}
+                  />
+                </View>
+                <BigAmount value={focus.payout.amountKes} />
+                <Text style={{ ...type.body, color: ui.muted, textAlign: "center" }}>
+                  {focus.payout.status === "reversed" ? "The money came back to us" : `${to} couldn't receive it`}. Your money is
+                  safe with Admobi. Check your payout details, and tell us if anything is wrong.
+                </Text>
+              </View>
+              <Button label="Check payout details" onPress={() => go("/settings/payout")} />
+              {actions}
+            </>
+          ) : (
+            <>
+              <View style={{ alignItems: "center", gap: 8 }}>
+                <Text style={{ ...type.label, color: soft }}>
+                  {monthName(focus.payout.periodMonth)} payout · {focus.kind === "paid" ? "Paid" : "On its way"}
+                </Text>
+                <BigAmount value={focus.payout.amountKes} onMoney />
+                <Text style={{ ...type.body, color: fg, textAlign: "center" }}>
+                  {focus.kind === "paid"
+                    ? focus.payout.paidAt
+                      ? `It landed on ${shortDate(focus.payout.paidAt)}`
+                      : "It has landed"
+                    : focus.stage === 0
+                      ? `Saved, and next to go to ${to}`
+                      : `Sending now to ${to}`}
+                </Text>
+              </View>
+              <Stages stage={focus.stage} />
+              <Button kind="onMoney" label="View payout" onPress={() => setOpen(focus.payout)} />
+              {actions}
+            </>
+          )}
+        </Band>
+
+        <View style={{ paddingHorizontal: EDGE, gap: GAP }}>
+          {data ? (
+            <Card flush>
+              <CardHeader
+                title="Recent payouts"
+                detail={data.summary.paidThisYearKes > 0 ? `${formatKes(data.summary.paidThisYearKes)} this year` : undefined}
+              />
+              {data.items.length === 0 ? (
+                <Text style={{ ...type.body, color: ui.muted, paddingHorizontal: 14, paddingTop: 4, paddingBottom: 14 }}>
+                  Nothing here yet. Each monthly payout is added the moment Admobi saves it.
+                </Text>
+              ) : (
+                <>
+                  {data.items.slice(0, 3).map((p) => (
+                    <PayoutRow key={p.id} payout={p} onPress={() => setOpen(p)} />
+                  ))}
+                  <Pressable
+                    onPress={() => go("/earnings")}
+                    accessibilityRole="button"
+                    accessibilityLabel="See all payouts"
+                    style={({ pressed }) => ({
+                      minHeight: 48,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      borderTopWidth: 1,
+                      borderTopColor: ui.hairline,
+                      backgroundColor: pressed ? ui.hairline : undefined,
+                    })}
+                  >
+                    <Text style={type.row}>See all</Text>
+                  </Pressable>
+                </>
+              )}
+            </Card>
+          ) : payouts.isError ? null : (
+            <SkeletonRecentPayouts />
+          )}
+
+          {news ? (
+            <Card flush>
+              <Row icon="volume-2" title={news.title} detail={news.body} onPress={() => go("/notifications")} />
+            </Card>
+          ) : null}
+          {/* Room to scroll the last card clear of the SOS button. */}
+          <View style={{ height: 72 }} />
+        </View>
+      </Screen>
+      <PayoutSheet payout={open} destination={destination} onClose={() => setOpen(null)} />
+    </>
+  )
+}
+
+export default withProfileGate(HomeScreen, HomeLoading)

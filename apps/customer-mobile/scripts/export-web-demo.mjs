@@ -26,23 +26,23 @@ if (result.status !== 0) {
   process.exit(result.status ?? 1)
 }
 
-function findIoniconsFont(relativeDir) {
+function findIconFont(relativeDir) {
   const absoluteDir = path.join(outputDir, relativeDir)
   for (const entry of readdirSync(absoluteDir, { withFileTypes: true })) {
     const nextRelative = path.join(relativeDir, entry.name)
     if (entry.isDirectory()) {
-      const found = findIoniconsFont(nextRelative)
+      const found = findIconFont(nextRelative)
       if (found) return found
       continue
     }
-    if (entry.isFile() && entry.name.startsWith("Ionicons.") && entry.name.endsWith(".ttf")) {
+    if (entry.isFile() && entry.name.startsWith("Feather.") && entry.name.endsWith(".ttf")) {
       return nextRelative.replaceAll("\\", "/")
     }
   }
   return null
 }
 
-function patchIndexHtml(html, ioniconsFont) {
+function patchIndexHtml(html, iconFont) {
   let patched = html.replace(
     /content="width=device-width[^"]*"/,
     `content="${DEMO_VIEWPORT}"`,
@@ -50,22 +50,22 @@ function patchIndexHtml(html, ioniconsFont) {
 
   const headInjections = []
 
-  if (ioniconsFont) {
+  if (iconFont) {
     headInjections.push(
-      `  <link rel="preload" href="/app-demo/${ioniconsFont}" as="font" type="font/ttf" crossorigin />`,
+      `  <link rel="preload" href="/app-demo/${iconFont}" as="font" type="font/ttf" crossorigin />`,
     )
   }
 
-  if (headInjections.length > 0 && !patched.includes(`href="/app-demo/${ioniconsFont}"`)) {
+  if (headInjections.length > 0 && !patched.includes(`href="/app-demo/${iconFont}"`)) {
     patched = patched.replace("</head>", `${headInjections.join("\n")}\n</head>`)
   }
 
   return patched
 }
 
-const ioniconsFont = findIoniconsFont("assets")
+const iconFont = findIconFont("assets")
 const indexPath = path.join(outputDir, "index.html")
-const indexHtml = patchIndexHtml(readFileSync(indexPath, "utf8"), ioniconsFont)
+const indexHtml = patchIndexHtml(readFileSync(indexPath, "utf8"), iconFont)
 writeFileSync(indexPath, indexHtml)
 
 rmSync(publicDir, { recursive: true, force: true })

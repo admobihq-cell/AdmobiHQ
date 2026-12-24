@@ -1,192 +1,87 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
-import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native"
-import { useAuth } from "@clerk/clerk-expo"
-
-import { SkeletonCaseRows } from "@/components/app/skeleton"
-import { Bell } from "@/components/icons"
-import { NotificationRow } from "@/components/notifications/notification-row"
-import { FilterChips } from "@/components/ui/filter-chips"
-import { markDriverAnnouncementsRead } from "@/lib/announcements-client"
+import { useRouter, type Href } from "expo-router"
+import { useEffect, useState } from "react"
+import { Pressable, View } from "react-native"
 import {
-  NOTIFICATION_CATEGORY_LABELS,
-  NOTIFICATION_CATEGORY_ORDER,
-  type NotificationCategory,
-} from "@/lib/notifications-data"
-import { useLiveAnnouncements } from "@/lib/use-live-announcements"
-import { spacing, typography, useThemeColors, useThemedStyles } from "@/lib/theme"
+  Card,
+  Divided,
+  EmptyState,
+  LoadError,
+  Screen,
+  SkeletonNotifications,
+  StackHeader,
+  Text,
+  type,
+  useUi,
+} from "@workspace/mobile-ui"
 
-const CATEGORY_OPTIONS = NOTIFICATION_CATEGORY_ORDER.map((key) => ({
-  key,
-  label: NOTIFICATION_CATEGORY_LABELS[key],
-}))
+import { NotificationRow } from "@/components/notifications/notification-row"
+import type { NotificationItem } from "@/lib/notifications-data"
+import { useDriverInbox } from "@/lib/use-driver-inbox"
 
 export default function NotificationsScreen() {
-  const colors = useThemeColors()
-  const { getToken } = useAuth()
-  const [category, setCategory] = useState<NotificationCategory | null>(null)
+  const ui = useUi()
+  const router = useRouter()
+  const { items, unreadCount, loading, failed, refetch, markRead, markAllRead } = useDriverInbox()
   const [refreshing, setRefreshing] = useState(false)
-  // Tick so relative timestamps (5m ago → 6m ago) refresh while the screen is open.
+  // Keeps "5m ago" true while the screen is open.
   const [, setClock] = useState(0)
-
-  const { items: liveItems, loading, refetch: refetchLive } = useLiveAnnouncements()
-
-  // Read state now lives server-side (AnnouncementDelivery.read_at) and comes
-  // back on every item from useLiveAnnouncements() — no local tracking needed.
-  const items = liveItems
-  const unreadCount = items.filter((item) => !item.read).length
-
   useEffect(() => {
     const id = setInterval(() => setClock((n) => n + 1), 60_000)
     return () => clearInterval(id)
   }, [])
 
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true)
-    await refetchLive()
-    setRefreshing(false)
-  }, [refetchLive])
+  function open(item: NotificationItem) {
+    void markRead(item)
+    if (item.href) router.push(item.href as Href)
+  }
 
-  // The API only supports marking the whole inbox read in one call (no
-  // per-item read endpoint yet), so both a single tap and "mark all as read"
-  // resolve to the same server-side call.
-  const markRead = useCallback(() => {
-    void markDriverAnnouncementsRead(getToken).then(() => refetchLive())
-  }, [getToken, refetchLive])
-
-  const markAllRead = useCallback(() => {
-    void markDriverAnnouncementsRead(getToken).then(() => refetchLive())
-  }, [getToken, refetchLive])
-
-  const sections = useMemo(() => {
-    const filtered = category ? items.filter((item) => item.category === category) : items
-    return [
-      { title: "Today", data: filtered.filter((item) => item.group === "today") },
-      { title: "Earlier", data: filtered.filter((item) => item.group === "earlier") },
-    ].filter((section) => section.data.length > 0)
-  }, [items, category])
-
-  const styles = useThemedStyles((c) => ({
-    container: { flex: 1, backgroundColor: c.bg },
-    listHeader: {
-      flexDirection: "row" as const,
-      justifyContent: "space-between" as const,
-      alignItems: "center" as const,
-      paddingHorizontal: spacing.lg,
-      paddingTop: spacing.sm,
-      paddingBottom: spacing.xs,
-    },
-    unreadLabel: {
-      ...typography.caption,
-      color: c.mutedForeground,
-    },
-    markAllText: {
-      ...typography.label,
-      color: c.primary,
-      fontWeight: "700" as const,
-    },
-    sectionHeader: {
-      backgroundColor: c.bg,
-      paddingHorizontal: spacing.lg,
-      paddingTop: spacing.md,
-      paddingBottom: spacing.xs,
-    },
-    sectionTitle: {
-      ...typography.title,
-      fontSize: 20,
-      color: c.text,
-    },
-    divider: {
-      height: StyleSheet.hairlineWidth,
-      backgroundColor: c.border,
-      marginLeft: 68,
-    },
-    empty: {
-      alignItems: "center" as const,
-      justifyContent: "center" as const,
-      gap: spacing.sm,
-      paddingHorizontal: spacing.xl,
-      paddingTop: spacing.xl * 2,
-    },
-    emptyIconWrap: {
-      width: 56,
-      height: 56,
-      borderRadius: 28,
-      backgroundColor: c.muted,
-      alignItems: "center" as const,
-      justifyContent: "center" as const,
-      marginBottom: spacing.xs,
-    },
-    emptyTitle: {
-      ...typography.headline,
-      color: c.text,
-    },
-    emptyBody: {
-      ...typography.body,
-      color: c.mutedForeground,
-      textAlign: "center" as const,
-    },
-    list: { flexGrow: 1, paddingBottom: spacing.xl },
-  }))
+  const groups = [
+    { title: "New", items: items.filter((i) => !i.read) },
+    { title: "Earlier", items: items.filter((i) => i.read) },
+  ].filter((g) => g.items.length > 0)
 
   return (
-    <View style={styles.container}>
-      <View style={styles.listHeader}>
-        <Text style={styles.unreadLabel}>
-          {unreadCount > 0 ? `${unreadCount} unread` : "All caught up"}
-        </Text>
-        {unreadCount > 0 ? (
-          <Pressable onPress={markAllRead} hitSlop={8}>
-            <Text style={styles.markAllText}>Mark all as read</Text>
-          </Pressable>
-        ) : null}
-      </View>
-
-      <FilterChips
-        options={CATEGORY_OPTIONS}
-        selected={category}
-        onSelect={(key) => setCategory(key as NotificationCategory | null)}
-      />
-
-      <SectionList
-        sections={sections}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.list}
-        stickySectionHeadersEnabled={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void onRefresh()}
-            tintColor={colors.primary}
-            colors={[colors.primary]}
-          />
-        }
-        renderSectionHeader={({ section }) => (
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>{section.title}</Text>
+    <Screen
+      refreshing={refreshing}
+      onRefresh={() => {
+        setRefreshing(true)
+        void refetch().finally(() => setRefreshing(false))
+      }}
+      header={
+        <StackHeader title="Updates" onBack={() => (router.canGoBack() ? router.back() : router.replace("/"))}>
+          {unreadCount > 0 ? (
+            <Pressable onPress={() => void markAllRead()} accessibilityRole="button" hitSlop={14}>
+              <Text style={{ ...type.label, textDecorationLine: "underline" }}>Mark all read</Text>
+            </Pressable>
+          ) : null}
+        </StackHeader>
+      }
+    >
+      {failed ? <LoadError message="We couldn't load all your updates." onRetry={() => void refetch()} /> : null}
+      {loading && items.length === 0 ? (
+        <Card flush>
+          <SkeletonNotifications />
+        </Card>
+      ) : groups.length === 0 && !failed ? (
+        <Card>
+          <EmptyState icon="bell" title="You're all caught up" detail="Payouts, your application and news from Admobi show up here." />
+        </Card>
+      ) : (
+        groups.map((group) => (
+          <View key={group.title} style={{ gap: 8 }}>
+            <Text style={{ ...type.label, color: ui.muted }} accessibilityRole="header">
+              {group.title}
+            </Text>
+            <Card flush>
+              <Divided inset={46}>
+                {group.items.map((item) => (
+                  <NotificationRow key={item.id} item={item} onPress={() => open(item)} />
+                ))}
+              </Divided>
+            </Card>
           </View>
-        )}
-        ItemSeparatorComponent={() => <View style={styles.divider} />}
-        renderItem={({ item }) => (
-          <NotificationRow item={item} onPress={() => markRead()} />
-        )}
-        ListEmptyComponent={
-          loading ? (
-            <SkeletonCaseRows count={6} />
-          ) : (
-            <View style={styles.empty}>
-              <View style={styles.emptyIconWrap}>
-                <Bell size={26} />
-              </View>
-              <Text style={styles.emptyTitle}>Nothing here</Text>
-              <Text style={styles.emptyBody}>
-                {category
-                  ? "No notifications in this category yet."
-                  : "You're all caught up — announcements will show up here."}
-              </Text>
-            </View>
-          )
-        }
-      />
-    </View>
+        ))
+      )}
+    </Screen>
   )
 }

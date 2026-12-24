@@ -12,6 +12,7 @@ const workspacePackages = {
     workspaceRoot,
     "packages/mobile-charts",
   ),
+  "@workspace/mobile-ui": path.resolve(workspaceRoot, "packages/mobile-ui"),
   "@workspace/geo": path.resolve(workspaceRoot, "packages/geo"),
   "@workspace/ops-api-client": path.resolve(
     workspaceRoot,
@@ -103,6 +104,13 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
         workspacePackages["@workspace/ops-contracts"],
         "src/index.ts",
       ),
+      type: "sourceFile",
+    }
+  }
+
+  if (moduleName === "@workspace/mobile-ui") {
+    return {
+      filePath: path.join(workspacePackages["@workspace/mobile-ui"], "src/index.ts"),
       type: "sourceFile",
     }
   }

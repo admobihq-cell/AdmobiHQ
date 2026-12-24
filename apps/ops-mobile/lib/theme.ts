@@ -11,7 +11,7 @@ export {
   type ThemeOption,
 } from "@/lib/theme/palettes"
 
-export { fonts, radius, spacing, typography } from "@/lib/theme/tokens"
+export { radius, spacing, typography } from "@/lib/theme/tokens"
 
 export {
   ThemeProvider,

@@ -1,6 +1,6 @@
 import { cn } from "@workspace/ui/lib/utils"
 
-import type { Flight } from "@/components/campaigns/flight"
+import type { Flight } from "@workspace/ops-contracts/campaign-flight"
 
 /**
  * A flight drawn as a route: start node, end node, and a filled line up to today. The one place

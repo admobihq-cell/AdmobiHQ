@@ -305,7 +305,8 @@ export type OpsClient = {
   }
   campaigns: {
     list: (
-      params?: Partial<PaginationParams> & { status?: string },
+      /** `sort: "oldest"` puts the longest wait first; otherwise newest first. */
+      params?: Partial<PaginationParams> & { status?: string; sort?: "oldest" },
     ) => Promise<PaginatedResponse<CampaignListItemDto>>
     get: (id: number) => Promise<CampaignDto>
     /** Every non-draft campaign grouped by board stage, 50 per column. */
@@ -428,11 +429,19 @@ export type PayoutRunDto = {
     method: "mpesa" | "bank"
     destinationMasked: string | null
     bankName: string | null
+    /** When the driver last changed where payouts go, if in the last 30 days. Absent on an older API. */
+    detailsChangedAt?: string | null
     payout: { id: number; amountKes: number; status: string; failureReason: string | null; estimatedFeeKes: number } | null
   }[]
 }
 
 export type PayoutDisburseResult = { queued: number; skipped: { id: number; reason: string }[] }
+
+/**
+ * For sends the API may take minutes over (it may run for five): payouts, refunds, announcements. Giving
+ * up sooner says "try again" while money moves or everyone is being messaged, and it happens twice.
+ */
+const SLOW_TIMEOUT_MS = 310_000
 
 function normalizeBaseUrl(baseUrl: string): string {
   return baseUrl.replace(/\/$/, "")
@@ -462,6 +471,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
   async function request<T>(
     path: string,
     init: RequestInit = {},
+    timeoutMs: number = requestTimeoutMs,
   ): Promise<T> {
     const token = await options.getToken()
     const headers = new Headers(init.headers)
@@ -480,7 +490,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
       if (callerSignal.aborted) controller.abort()
       else callerSignal.addEventListener("abort", onCallerAbort)
     }
-    const timer = setTimeout(() => controller.abort(), requestTimeoutMs)
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
 
     let res: Response
     try {
@@ -649,7 +659,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
         request<AnnouncementDto>(`${apiPrefix}/notifications/broadcast`, {
           method: "POST",
           body: JSON.stringify(body),
-        }),
+        }, SLOW_TIMEOUT_MS),
       list: (params) => {
         const query = buildListQueryParams({
           page: params?.page,
@@ -679,7 +689,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
         request<AnnouncementDto>(`${apiPrefix}/notifications/broadcast-orgs`, {
           method: "POST",
           body: JSON.stringify(body),
-        }),
+        }, SLOW_TIMEOUT_MS),
       previewOrgBroadcast: (body) =>
         request<OrgBroadcastPreview>(`${apiPrefix}/notifications/broadcast-orgs/preview`, {
           method: "POST",
@@ -883,6 +893,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
           search: params.search,
           status: "status" in params ? params.status : undefined,
         })
+        if (params.sort) query.set("sort", params.sort)
         const qs = query.toString()
         return request<PaginatedResponse<CampaignListItemDto>>(
           `${apiPrefix}/campaigns${qs ? `?${qs}` : ""}`,
@@ -934,7 +945,8 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
         request<BillingDocumentDto & BillingSendOutcome>(`${apiPrefix}/ops/billing-documents/${id}/status`, {
           method: "POST",
           body: JSON.stringify({ action }),
-        }),
+          // Sending renders the PDF and emails it before it answers.
+        }, 60_000),
       convert: (id) =>
         request<BillingDocumentDto>(`${apiPrefix}/ops/billing-documents/${id}/convert`, { method: "POST" }),
       recordPayment: (id, body) =>
@@ -975,7 +987,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
         request<{ refundIds: number[] }>(`${apiPrefix}/ops/payments/refunds`, {
           method: "POST",
           body: JSON.stringify(body),
-        }),
+        }, SLOW_TIMEOUT_MS),
       paystackBalance: () => request<{ balanceKes: number }>(`${apiPrefix}/ops/payments/balance`),
       paystack: {
         summary: (range = {}) => request<PaystackSummaryDto>(`${apiPrefix}/ops/paystack/summary?${paystackQuery(range)}`),
@@ -1020,8 +1032,8 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
         request<PayoutDisburseResult>(`${apiPrefix}/ops/payouts/disburse`, {
           method: "POST",
           body: JSON.stringify({ payoutIds }),
-        }),
-      retry: (id) => request<PayoutDisburseResult>(`${apiPrefix}/ops/payouts/${id}/retry`, { method: "POST" }),
+        }, SLOW_TIMEOUT_MS),
+      retry: (id) => request<PayoutDisburseResult>(`${apiPrefix}/ops/payouts/${id}/retry`, { method: "POST" }, SLOW_TIMEOUT_MS),
     },
   }
 }

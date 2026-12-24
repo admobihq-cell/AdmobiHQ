@@ -10,8 +10,8 @@ import { TrendChart } from "@workspace/ui/components/charts/trend-chart"
 import { DashboardCard } from "@workspace/ui/components/dashboard/dashboard-card"
 import { KpiStrip } from "@workspace/ui/components/dashboard/kpi-strip"
 import { LedgerCard, type LedgerColumn } from "@workspace/ui/components/dashboard/ledger-card"
-import { NO_DELIVERY_MESSAGE, compactOrDash } from "@/components/reports/format"
-import { leader, pct, peak, shortDay } from "@/components/reports/takeaways"
+import { NO_DELIVERY_MESSAGE, compactOrDash } from "@workspace/ops-contracts/report-format"
+import { leader, pct, peak, shortDay } from "@workspace/ops-contracts/report-takeaways"
 
 const PAGE_SIZE = 15
 const n = (value: unknown) => Number(value ?? 0).toLocaleString("en-KE")

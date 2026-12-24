@@ -1,94 +1,35 @@
-import { Text, View } from "react-native"
+import { Pill, type IconName, type Tone } from "@workspace/mobile-ui"
+import type { SupportCategory } from "@workspace/ops-contracts"
 
-import {
-  Car,
-  Construct,
-  Ellipsis,
-  HelpCircle,
-  Megaphone,
-  Wallet,
-  type AppIcon,
-} from "@/components/icons"
-import { radius, typography, useThemedStyles } from "@/lib/theme"
-
-export const SUPPORT_CATEGORIES: { value: string; label: string; icon: AppIcon }[] = [
-  { value: "general", label: "General", icon: HelpCircle },
-  { value: "billing", label: "Billing", icon: Wallet },
-  { value: "campaign", label: "Campaign", icon: Megaphone },
-  { value: "technical", label: "Technical", icon: Construct },
-  { value: "driver", label: "Driver", icon: Car },
-  { value: "other", label: "Other", icon: Ellipsis },
+export const SUPPORT_TOPICS: { value: SupportCategory; label: string; icon: IconName }[] = [
+  { value: "general", label: "General", icon: "help-circle" },
+  { value: "billing", label: "Billing", icon: "credit-card" },
+  { value: "campaign", label: "Campaign", icon: "volume-2" },
+  { value: "technical", label: "Technical", icon: "tool" },
+  { value: "driver", label: "Driver", icon: "truck" },
+  { value: "privacy", label: "Privacy", icon: "lock" },
+  { value: "other", label: "Other", icon: "more-horizontal" },
 ]
 
-export const SUPPORT_STATUS_LABELS: Record<string, string> = {
-  open: "Open",
-  pending: "Awaiting you",
-  resolved: "Resolved",
-  closed: "Closed",
+const STATUS: Record<string, { label: string; tone: Tone }> = {
+  open: { label: "With our team", tone: "neutral" },
+  pending: { label: "We replied", tone: "good" },
+  resolved: { label: "Resolved", tone: "neutral" },
+  closed: { label: "Closed", tone: "neutral" },
 }
 
-/** A declared component (not a resolved reference) so its identity is stable across renders. */
-export function CategoryIcon({
-  category,
-  size = 16,
-  color,
-}: {
-  category: string
-  size?: number
-  color: string
-}) {
-  switch (category) {
-    case "billing":
-      return <Wallet size={size} color={color} />
-    case "campaign":
-      return <Megaphone size={size} color={color} />
-    case "technical":
-      return <Construct size={size} color={color} />
-    case "driver":
-      return <Car size={size} color={color} />
-    case "other":
-      return <Ellipsis size={size} color={color} />
-    default:
-      return <HelpCircle size={size} color={color} />
-  }
-}
+/** Nothing more is coming on these until the customer writes again, which reopens them. */
+export const isSettled = (status?: string) => status === "resolved" || status === "closed"
 
 export function SupportStatusPill({ status }: { status: string }) {
-  const styles = useThemedStyles((c) => ({
-    pill: {
-      alignSelf: "flex-start" as const,
-      borderRadius: radius.full,
-      paddingHorizontal: 10,
-      paddingVertical: 4,
-    },
-    open: { backgroundColor: `${c.primary}1A` },
-    pending: { backgroundColor: c.accentSurface },
-    resolved: { backgroundColor: `${c.success}1A` },
-    closed: { backgroundColor: c.mutedSurface },
-    text: {
-      ...typography.caption,
-      fontWeight: "700" as const,
-    },
-    textOpen: { color: c.primary },
-    textPending: { color: c.text },
-    textResolved: { color: c.success },
-    textClosed: { color: c.mutedForeground },
-  }))
+  const { label, tone } = STATUS[status] ?? { label: status, tone: "neutral" as const }
+  return <Pill tone={tone} label={label} />
+}
 
-  const variant =
-    status === "open"
-      ? { pill: styles.open, text: styles.textOpen }
-      : status === "pending"
-        ? { pill: styles.pending, text: styles.textPending }
-        : status === "resolved"
-          ? { pill: styles.resolved, text: styles.textResolved }
-          : { pill: styles.closed, text: styles.textClosed }
-
-  return (
-    <View style={[styles.pill, variant.pill]}>
-      <Text style={[styles.text, variant.text]}>
-        {SUPPORT_STATUS_LABELS[status] ?? status}
-      </Text>
-    </View>
-  )
+/** "2:14 pm" today, "6 Nov" before that. */
+export function shortWhen(iso: string): string {
+  const at = new Date(iso)
+  return at.toDateString() === new Date().toDateString()
+    ? at.toLocaleTimeString("en-KE", { hour: "numeric", minute: "2-digit" })
+    : at.toLocaleDateString("en-KE", { day: "numeric", month: "short" })
 }

@@ -61,14 +61,14 @@ export function endsOnFromDuration(startsOn: DayIso, duration: FlightDuration): 
 export function formatFlightDates(startsOn: DayIso, endsOn: DayIso): string {
   const start = parseDayIso(startsOn)
   const end = parseDayIso(endsOn)
-  const startLabel = start.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+  const startLabel = start.toLocaleDateString("en-KE", { month: "short", day: "numeric" })
   if (startsOn === endsOn) return startLabel
-  const endLabel = end.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+  const endLabel = end.toLocaleDateString("en-KE", { month: "short", day: "numeric" })
   return `${startLabel} – ${endLabel}`
 }
 
 export function formatDayHeading(iso: DayIso): string {
-  return parseDayIso(iso).toLocaleDateString("en-US", {
+  return parseDayIso(iso).toLocaleDateString("en-KE", {
     weekday: "long",
     month: "short",
     day: "numeric",

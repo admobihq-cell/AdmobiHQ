@@ -172,7 +172,7 @@ Driver sign-up deliberately does not ask for this; drivers sign up as individual
 ### Customer (`apps/customer-web`, `apps/customer-mobile`) and Driver (`apps/driver-web`, `apps/driver-mobile`)
 
 - Customer web has an extra step: `/auth/login` renders `<AuthRolePicker>` (advertiser vs. "I'm a driver," pure navigation — [auth-role-picker.tsx](../../apps/customer-web/components/auth/auth-role-picker.tsx)) before landing on `/auth/login/advertiser/[[...rest]]`. Driver web skips the picker and goes straight to `<DriverSignIn>`.
-- Mobile mirrors web 1:1: dedicated `app/sign-in.tsx` / `app/sign-up.tsx` screens, Google SSO closed out via `WebBrowser.maybeCompleteAuthSession()`, and an `<AuthGate>` component that redirects unauthenticated users to `/sign-in` and signed-in users away from the auth screens to `/(tabs)`.
+- Mobile: driver has `app/sign-in.tsx` / `app/sign-up.tsx`, mirroring web. The advertiser app has one entry, `app/sign-in/index.tsx` (Google or email; `/sign-up` shows the same screen), and `app/sign-in/email.tsx`, which signs in with a code or creates the account when Clerk answers `form_identifier_not_found`. Google sign-in is described [below](#google-on-phones), and an `<AuthGate>` component redirects unauthenticated users to `/sign-in` and signed-in users away from the auth screens to `/(tabs)`.
 - Route protection on web is custom middleware, not the SDK default, because these apps' Clerk keys aren't the env-var names `clerkMiddleware()` expects by default (see §4):
 
   ```ts
@@ -192,9 +192,37 @@ Driver sign-up deliberately does not ask for this; drivers sign up as individual
 
   This protects **every route except** `/auth/*` and `/api/health*` — unlike ops (whose `/` is a stub and the real dashboard lives at `/overview`), `/` in customer-web and driver-web **is** the protected dashboard.
 
+### Google on phones
+
+Both apps call `useGoogleSignIn()` (`lib/auth/use-google-sign-in.ts`), which picks the way in:
+
+- **Google's own account picker, over the app**, when the build has the client IDs below. Built on `useSignInWithGoogle` from `@clerk/expo/google` plus the native package `@clerk/expo-google-signin`. It signs in or creates the account, whichever applies.
+- **The browser** (`startSSOFlow`) when the IDs aren't set, and when the phone can't show the picker (no Google Play services, a signing key Google doesn't know). That last case is reported to Sentry as `google-sign-in`, so a setup mistake is visible without locking anyone out. An answer from Clerk itself is shown to the person instead.
+
+The advertiser and driver apps are on `@clerk/expo` 4. Email codes use its `@clerk/expo/legacy` hooks, which keep the old `signIn.create` / `prepareFirstFactor` calls. Offline, `getToken()` returns the last saved token and throws if there is none, so callers must handle a rejection. `apps/ops-mobile` has no Google sign-in and is still on `@clerk/clerk-expo` 2, which Clerk has deprecated.
+
+**Setup, once per app.** Nothing here is secret except the web client's secret, which only goes into Clerk.
+
+1. In the app's Clerk instance, open **SSO connections → Google**. If it already uses custom credentials, keep that web client: the same ID signs people in on the web, and replacing it would break that. Otherwise create a **Web application** client in Google Cloud with Clerk's redirect URI, and paste its ID and secret into Clerk.
+2. In the **same Google Cloud project**, create an **Android** client for the package (`com.admobihq.app` or `com.admobihq.driver`) with the SHA-1 of the key that signs the app. A second signing key (the GitHub release APK may use one, see [MOBILE-BUILDS.md](./MOBILE-BUILDS.md)) needs its own Android client.
+3. In Clerk, open **Native applications** and add the Android package with the key's SHA-256.
+4. For iOS, also create an **iOS** client for the bundle ID and add the app to Clerk's Native applications with its App ID Prefix.
+5. Set these in the app's EAS environment (`eas env:create`), plain text. `app.config.js` copies them into the app:
+
+| Variable | Needed for |
+|---|---|
+| `EXPO_PUBLIC_CLERK_GOOGLE_WEB_CLIENT_ID` | Both. Must be the client ID set in Clerk |
+| `EXPO_PUBLIC_CLERK_GOOGLE_ANDROID_CLIENT_ID` | Android (Clerk asks for it; the picker itself uses the web ID) |
+| `EXPO_PUBLIC_CLERK_GOOGLE_IOS_CLIENT_ID` | iOS |
+| `EXPO_PUBLIC_CLERK_GOOGLE_IOS_URL_SCHEME` | iOS: the iOS client ID reversed, `com.googleusercontent.apps.…` |
+
+On Android the IDs can arrive in an over-the-air update. The iOS URL scheme needs a new build.
+
+`apksigner verify --print-certs app.apk` prints both fingerprints of a finished build.
+
 ### Ops-mobile — always-on ClerkProvider
 
-[apps/ops-mobile/app/_layout.tsx](../../apps/ops-mobile/app/_layout.tsx) mounts `<ClerkProvider>` **unconditionally** (same as customer/driver mobile now). Its `AuthGate` branches by email via `isOpsStaffEmail()` into a staff `(ops)` route group or a non-staff `(customer)` group — a dormant surface, separate from the dedicated `apps/customer-mobile` app.
+[apps/ops-mobile/app/_layout.tsx](../../apps/ops-mobile/app/_layout.tsx) mounts `<ClerkProvider>` **unconditionally** (same as customer/driver mobile now). Its `AuthGate` sends staff (`isOpsStaffEmail()`) to `(ops)`, and anyone else to `(customer)`: one screen saying the app is for staff, with Sign out. Signed out, only the sign-in screens and `/legal/*` open. The rule is `lib/auth-route.ts`, with a test. Sign-in is one screen (`components/auth/email-auth-screen.tsx`): the name before the fixed `@admobihq.com`, then the emailed code. `/sign-up` is the same screen creating an account.
 
 ---
 

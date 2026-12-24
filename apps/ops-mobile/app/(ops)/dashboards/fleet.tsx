@@ -10,7 +10,7 @@ const NO_PAYOUTS = "Payouts appear here once they are recorded."
 export default function FleetDashboardScreen() {
   const router = useRouter()
   return (
-    <DashboardScreen<FleetDashboardDto> title="Fleet" permission="drivers" name="fleet" load={(c, range) => c.dashboards.fleet(range)}>
+    <DashboardScreen<FleetDashboardDto> title="Fleet" name="fleet" load={(c, range) => c.dashboards.fleet(range)}>
       {(data, palette) => {
         const { money } = data
         const attention: QueueItem[] = [

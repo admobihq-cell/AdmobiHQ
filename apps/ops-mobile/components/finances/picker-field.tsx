@@ -1,9 +1,9 @@
+import { Icon, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
 import { useState } from "react"
-import { Pressable, Text } from "react-native"
+import { Pressable, View } from "react-native"
 
+import { Label, inputStyle } from "@/components/ui"
 import { BottomSheetPicker, type BottomSheetPickerOption } from "@/components/ui/bottom-sheet-picker"
-import { Label } from "@/components/ui"
-import { radius, spacing, typography, useThemedStyles } from "@/lib/theme"
 
 /** A label and a tap-to-choose row that opens the shared bottom-sheet option list. */
 export function PickerField({
@@ -23,37 +23,23 @@ export function PickerField({
   onSelect: (value: string) => void
   disabled?: boolean
 }) {
+  const ui = useUi()
   const [open, setOpen] = useState(false)
   const selected = options.find((option) => option.value === value)
-
-  const styles = useThemedStyles((c) => ({
-    trigger: {
-      backgroundColor: c.background,
-      borderColor: c.input,
-      borderWidth: 1,
-      borderRadius: radius.md,
-      paddingHorizontal: spacing.md,
-      paddingVertical: 12,
-      marginBottom: spacing.md,
-      minHeight: 44,
-      justifyContent: "center" as const,
-    },
-    text: { ...typography.body, color: selected ? c.text : c.mutedForeground },
-  }))
-
   return (
-    <>
+    <View>
       <Label>{label}</Label>
       <Pressable
-        style={styles.trigger}
+        style={{ ...inputStyle(ui), flexDirection: "row", alignItems: "center", gap: 8, opacity: disabled ? 0.45 : 1 }}
         onPress={() => setOpen(true)}
         disabled={disabled}
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${selected?.label ?? placeholder}`}
       >
-        <Text style={styles.text} numberOfLines={1}>
+        <Text style={{ ...typeScale.body, fontSize: 16, flex: 1, color: selected ? ui.text : ui.muted }} numberOfLines={1}>
           {selected?.label ?? placeholder}
         </Text>
+        <Icon name="chevron-down" size={18} color={ui.muted} />
       </Pressable>
       <BottomSheetPicker
         visible={open}
@@ -66,6 +52,6 @@ export function PickerField({
           setOpen(false)
         }}
       />
-    </>
+    </View>
   )
 }

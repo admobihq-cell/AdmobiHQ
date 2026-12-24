@@ -1,5 +1,6 @@
 import { useEffect } from "react"
-import { Image, Text, View } from "react-native"
+import { Image, View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import Animated, {
   Easing,
   useAnimatedStyle,

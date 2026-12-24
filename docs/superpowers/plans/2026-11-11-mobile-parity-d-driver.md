@@ -118,3 +118,9 @@ driver-mobile did not copy driver-web's dashboard. It kept a phone-shaped struct
 - New helpers live in `packages/ops-contracts/src/driver-payouts.ts` (tested); `driver-sample` / `driver-reports` were not moved.
 - Shared phone pieces: `components/app/section.tsx` (`SectionHeader`, `SampleTag`, `Pill`, `Card`); uppercase eyebrows removed from Settings; `lib/design-preview.ts` fakes data in dev builds.
 - Tasks 4 (Reports), 5 (PDF) and 6's settings split are not done.
+
+---
+
+## Addendum, 2026-12-24
+
+The driver app was rebuilt to the approved driver boards on `feat/mobile-redesign`: new tabs (Home, Earnings, Routes, Account), the web's paths for every screen, Reports, Search, Your data, legal documents, live updates, push deep links and one merged inbox. Payout and ID details stay read-only after approval, because the API refuses those edits; the board's "Save payout details" form exists only during verification. Not built: Reports as a PDF (needs a native print module) and replaying the app tour.

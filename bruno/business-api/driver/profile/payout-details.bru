@@ -1,0 +1,27 @@
+meta {
+  name: Change payout details
+  type: http
+  seq: 7
+}
+
+patch {
+  url: {{API_URL}}/v1/driver/payout-details
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{driver_jwt}}
+}
+
+body:json {
+  {
+    "payout_method": "mpesa",
+    "payout_mpesa_msisdn": "0712345678"
+  }
+}
+
+docs {
+  Approved drivers only (409 otherwise). Answers Clerk's reverification 403 unless the driver confirmed it's them in the last 10 minutes.
+  For a bank send payout_method "bank", payout_bank_code (from Payout banks) and payout_bank_account. Other fields are refused.
+}

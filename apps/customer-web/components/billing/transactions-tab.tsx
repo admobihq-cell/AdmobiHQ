@@ -23,7 +23,7 @@ import {
   SelectValue,
 } from "@workspace/ui/components/select"
 import { NO_LEDGER_MESSAGE } from "@/components/billing/billing-overview-tab"
-import { KIND_LABELS, formatDate, signedKes } from "@/components/billing/format"
+import { KIND_LABELS, formatDate, signedKes } from "@workspace/ops-contracts/billing-format"
 import { TransactionSheet } from "@/components/billing/transaction-sheet"
 import { transactionsPath, type RangeParams } from "@/lib/analytics-client"
 import { useTransactions } from "@/lib/use-analytics"

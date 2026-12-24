@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { campaignCreateSchema } from "./schemas"
+import { campaignCreateSchema, campaignUpdateSchema } from "./schemas"
 import { describeCampaignObjectives, joinCampaignList, splitCampaignList } from "./enums"
 
 describe("campaign lists (markets / objectives)", () => {
@@ -23,5 +23,16 @@ describe("campaign lists (markets / objectives)", () => {
     expect(ok("awareness, promo")).toBe(true)
     expect(ok("awareness, hype")).toBe(false)
     expect(ok(" , ")).toBe(false)
+  })
+})
+
+describe("campaignUpdateSchema clearing", () => {
+  it("keeps null as null, so an emptied field is cleared rather than set to 0", () => {
+    const cleared = { objective: null, market: null, budget_kes: null, starts_on: null, ends_on: null }
+    expect(campaignUpdateSchema.parse(cleared)).toEqual(cleared)
+  })
+
+  it("leaves a field that wasn't sent out of the update", () => {
+    expect(campaignUpdateSchema.parse({ name: "Kilimani" })).toEqual({ name: "Kilimani" })
   })
 })

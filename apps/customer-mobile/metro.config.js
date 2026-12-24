@@ -8,6 +8,7 @@ const workspaceRoot = path.resolve(projectRoot, "../..")
 const mobileModules = path.resolve(projectRoot, "node_modules")
 
 const workspacePackages = {
+  "@workspace/mobile-ui": path.resolve(workspaceRoot, "packages/mobile-ui"),
   "@workspace/mobile-charts": path.resolve(
     workspaceRoot,
     "packages/mobile-charts",

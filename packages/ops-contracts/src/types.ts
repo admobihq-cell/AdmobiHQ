@@ -270,6 +270,8 @@ export type CampaignListItemDto = {
   creative_count: number
   submitted_at: string | null
   created_at: string
+  /** Set when the budget was paid for and held. */
+  funded_at: string | null
 }
 
 /** One card on the ops campaigns board: the list row plus who decided and whether it's paid. */
@@ -277,7 +279,6 @@ export type CampaignBoardItemDto = CampaignListItemDto & {
   reviewed_at: string | null
   reviewed_by_email: string | null
   review_reason: string | null
-  funded_at: string | null
 }
 
 /** Every stage but draft, each capped, with the true per-column total. */

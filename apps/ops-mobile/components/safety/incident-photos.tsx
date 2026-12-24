@@ -1,71 +1,35 @@
-import { useEffect, useState } from "react"
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
-import { Image } from "expo-image"
-import { useAuth } from "@clerk/clerk-expo"
+import { radii, useUi } from "@workspace/mobile-ui"
 import type { SafetyIncidentPhotoDto } from "@workspace/ops-contracts"
+import { useState } from "react"
+import { Pressable, ScrollView } from "react-native"
 
-import { X } from "@/components/icons"
+import { PhotoViewer, PrivateImage, type OpenPhoto } from "@/components/app/private-image"
 import { useOpsClient } from "@/lib/ops-client"
-import { radius, spacing, useThemeColors } from "@/lib/theme"
 
-/**
- * The photos a driver attached to an SOS. The file route is private (it streams bytes behind the ops
- * login), so every image is fetched with the same bearer token the API calls use. Tap one to see it full size.
- */
+/** The photos a driver attached to an SOS. Tap one to see it full size. */
 export function IncidentPhotos({ incidentId, photos }: { incidentId: number; photos: SafetyIncidentPhotoDto[] }) {
-  const colors = useThemeColors()
+  const ui = useUi()
   const client = useOpsClient()
-  const { getToken } = useAuth()
-  const [token, setToken] = useState<string | null>(null)
-  const [open, setOpen] = useState<string | null>(null)
-
-  useEffect(() => {
-    void getToken().then(setToken)
-  }, [getToken])
-
+  const [open, setOpen] = useState<OpenPhoto | null>(null)
   if (photos.length === 0) return null
-  const headers = token ? { Authorization: `Bearer ${token}` } : undefined
-
   return (
-    <View style={{ gap: spacing.sm }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
+    <>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {photos.map((photo, i) => {
           const uri = client.safety.photoFileUrl(incidentId, photo.id)
+          const label = `Photo ${i + 1} of ${photos.length}`
           return (
-            <Pressable
-              key={photo.id}
-              onPress={() => setOpen(uri)}
-              accessibilityRole="imagebutton"
-              accessibilityLabel={`Photo ${i + 1} of ${photos.length}, full size`}
-            >
-              <Image
-                source={{ uri, headers }}
-                style={[styles.thumb, { backgroundColor: colors.muted, borderColor: colors.border }]}
-                contentFit="cover"
-                transition={150}
-                accessibilityLabel={`Photo ${i + 1}`}
+            <Pressable key={photo.id} onPress={() => setOpen({ uri, label })} accessibilityRole="imagebutton" accessibilityLabel={`${label}. Open full size`}>
+              <PrivateImage
+                uri={uri}
+                label={label}
+                style={{ width: 112, height: 112, borderRadius: radii.button, borderWidth: 1, borderColor: ui.border, backgroundColor: ui.fill }}
               />
             </Pressable>
           )
         })}
       </ScrollView>
-      <Modal visible={open !== null} transparent animationType="fade" onRequestClose={() => setOpen(null)}>
-        <Pressable style={styles.backdrop} onPress={() => setOpen(null)}>
-          {open ? <Image source={{ uri: open, headers }} style={styles.full} contentFit="contain" transition={150} /> : null}
-          <Pressable style={styles.close} onPress={() => setOpen(null)} hitSlop={12} accessibilityLabel="Close photo">
-            <X color="#fff" size={28} />
-          </Pressable>
-          <Text style={styles.hint}>Tap anywhere to close</Text>
-        </Pressable>
-      </Modal>
-    </View>
+      <PhotoViewer photo={open} onClose={() => setOpen(null)} />
+    </>
   )
 }
-
-const styles = StyleSheet.create({
-  thumb: { width: 112, height: 112, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth },
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.9)", alignItems: "center", justifyContent: "center" },
-  full: { width: "94%", height: "70%" },
-  close: { position: "absolute", top: 56, right: 20 },
-  hint: { position: "absolute", bottom: 40, color: "rgba(255,255,255,0.7)", fontSize: 12 },
-})

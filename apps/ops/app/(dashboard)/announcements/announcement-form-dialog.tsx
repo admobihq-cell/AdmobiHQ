@@ -6,9 +6,11 @@ import { ImagePlus, Loader2, Monitor, Smartphone } from "lucide-react"
 import { toast } from "sonner"
 
 import {
+  CATEGORY_FOR_INTENT,
   ANNOUNCEMENT_FORM_FIELDS,
   ANNOUNCEMENT_TARGET_APP_OPTIONS,
   findUnknownPlaceholders,
+  templateForIntent,
   OUTREACH_CHANNELS,
   type AnnouncementTemplateDto,
   type OutreachChannel,
@@ -101,9 +103,6 @@ const AUDIENCE_TABS = [
   { value: "apps", label: "Whole apps" },
   { value: "orgs", label: "Organizations" },
 ]
-
-/** Money intents are billing notices; everything else is a plain announcement. */
-const CATEGORY_FOR_INTENT: Partial<Record<OutreachIntent, string>> = { short_of_funds: "billing" }
 
 async function autoCropToTarget(file: File): Promise<Blob> {
   const bitmap = await createImageBitmap(file)
@@ -235,8 +234,7 @@ export function AnnouncementFormDialog({
   useEffect(() => {
     if (!open || audience !== "orgs" || !initialIntent || intentApplied.current || templates.length === 0) return
     intentApplied.current = true
-    const match =
-      templates.find((t) => t.intent === initialIntent) ?? templates.find((t) => t.intent === "general")
+    const match = templateForIntent(templates, initialIntent)
     if (match) applyTemplate(match)
   }, [open, audience, initialIntent, templates, applyTemplate])
 

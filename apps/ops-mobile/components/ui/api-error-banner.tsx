@@ -1,84 +1,15 @@
-import { Pressable, Text, View } from "react-native"
+import { Button, Notice } from "@workspace/mobile-ui"
+import { View } from "react-native"
 
-import { radius, spacing, typography, useThemedStyles } from "@/lib/theme"
-
-type ApiErrorBannerProps = {
-  message: string
-  onDismiss?: () => void
-  onRetry?: () => void
-}
-
-export function ApiErrorBanner({
-  message,
-  onDismiss,
-  onRetry,
-}: ApiErrorBannerProps) {
-  const styles = useThemedStyles((c) => ({
-    banner: {
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: c.danger,
-      backgroundColor: c.destructiveMuted,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      gap: spacing.sm,
-    },
-    message: {
-      ...typography.bodySm,
-      color: c.danger,
-      lineHeight: 20,
-    },
-    actions: {
-      flexDirection: "row" as const,
-      gap: spacing.md,
-    },
-    action: {
-      paddingVertical: 2,
-    },
-    pressed: {
-      opacity: 0.7,
-    },
-    retryText: {
-      ...typography.caption,
-      fontWeight: "600" as const,
-      color: c.danger,
-    },
-    dismissText: {
-      ...typography.caption,
-      fontWeight: "600" as const,
-      color: c.mutedForeground,
-    },
-  }))
-
+/** Something failed: what went wrong, and a way to try again or clear it. */
+export function ApiErrorBanner({ message, onDismiss, onRetry }: { message: string; onDismiss?: () => void; onRetry?: () => void }) {
   return (
-    <View
-      style={styles.banner}
-      accessibilityRole="alert"
-      accessibilityLiveRegion="polite"
-    >
-      <Text style={styles.message}>{message}</Text>
+    <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ gap: 6 }}>
+      <Notice title={message} />
       {onRetry || onDismiss ? (
-        <View style={styles.actions}>
-          {onRetry ? (
-            <Pressable
-              onPress={onRetry}
-              style={({ pressed }) => [styles.action, pressed && styles.pressed]}
-              accessibilityRole="button"
-              accessibilityLabel="Retry"
-            >
-              <Text style={styles.retryText}>Retry</Text>
-            </Pressable>
-          ) : null}
-          {onDismiss ? (
-            <Pressable
-              onPress={onDismiss}
-              style={({ pressed }) => [styles.action, pressed && styles.pressed]}
-              accessibilityRole="button"
-              accessibilityLabel="Dismiss error"
-            >
-              <Text style={styles.dismissText}>Dismiss</Text>
-            </Pressable>
-          ) : null}
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          {onRetry ? <Button size="medium" kind="secondary" label="Try again" onPress={onRetry} /> : null}
+          {onDismiss ? <Button size="medium" kind="text" label="Dismiss" onPress={onDismiss} /> : null}
         </View>
       ) : null}
     </View>

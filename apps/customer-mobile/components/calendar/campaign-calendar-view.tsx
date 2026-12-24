@@ -1,34 +1,22 @@
 import { useMemo, useState } from "react"
 import { useRouter } from "expo-router"
-import { Pressable, Text, View } from "react-native"
-import { exportFileName, formatKes, type CampaignDto } from "@workspace/ops-contracts"
+import { Alert, View } from "react-native"
+import { Card, CardHeader, GAP, LoadError, Row, Text, type, useUi } from "@workspace/mobile-ui"
+import { formatKes, type CampaignDto } from "@workspace/ops-contracts"
+import { flightRange } from "@workspace/ops-contracts/campaign-flight"
 
-import { Download, Wallet } from "@/components/icons"
-import { StatusBadge } from "@/components/ui/status-badge"
-import { ApiErrorBanner } from "@/components/ui/api-error-banner"
-import {
-  FlightCalendar,
-  FlightListRow,
-  IN_QUEUE_COLOR,
-  type FlightPlanRange,
-} from "@/components/calendar/flight-calendar"
+import { FlightCalendar, flightColors, type FlightPlanRange } from "@/components/calendar/flight-calendar"
 import type { Flight } from "@/components/calendar/calendar-model"
-import {
-  addDays,
-  formatDayHeading,
-  parseDayIso,
-  resolveFlight,
-  toDayIso,
-  type DayIso,
-} from "@/lib/campaign-calendar"
-import { formatCampaignError, useDownloadPdf, useUpdateCampaign } from "@/lib/use-campaigns"
-import { radius, spacing, typography, useThemeColors, useThemedStyles } from "@/lib/theme"
+import { addDays, formatDayHeading, parseDayIso, resolveFlight, toDayIso, type DayIso } from "@/lib/campaign-calendar"
+import { budgetOf, campaignPill, plainKes } from "@/lib/campaign-view"
+import { formatCampaignError, useUpdateCampaign } from "@/lib/use-campaigns"
+import { useOrgPermissions } from "@/lib/use-org"
 
 /** The API answers 409 for anything else, so the calendar refuses the gesture
  * rather than showing a bar snap back a second later. */
 const EDITABLE_STATUSES = new Set(["draft", "changes_requested", "rejected"])
 
-function toFlight(campaign: CampaignDto): Flight | null {
+function toFlight(campaign: CampaignDto, canPlan: boolean): Flight | null {
   const window = resolveFlight(campaign)
   if (!window) return null
   return {
@@ -37,7 +25,7 @@ function toFlight(campaign: CampaignDto): Flight | null {
     status: campaign.status,
     flightPhase: campaign.flight_phase,
     market: campaign.market,
-    editable: EDITABLE_STATUSES.has(campaign.status),
+    editable: canPlan && EDITABLE_STATUSES.has(campaign.status),
     startsOn: window.startsOn,
     endsOn: window.endsOn,
   }
@@ -45,10 +33,10 @@ function toFlight(campaign: CampaignDto): Flight | null {
 
 export function CampaignCalendarView({ campaigns }: { campaigns: CampaignDto[] }) {
   const router = useRouter()
-  const colors = useThemeColors()
-  const styles = useStyles()
+  const ui = useUi()
   const update = useUpdateCampaign()
-  const downloadPdf = useDownloadPdf()
+  const { can } = useOrgPermissions()
+  const canPlan = can("campaigns:write")
 
   /** Money already committed: approved campaigns whose flight hasn't finished.
    * Mirrors isActive() in apps/api/lib/campaigns/campaign-statement.ts and the same tile
@@ -66,21 +54,13 @@ export function CampaignCalendarView({ campaigns }: { campaigns: CampaignDto[] }
     [activeCampaigns],
   )
 
-  const legend = [
-    { label: "Live", color: colors.primary },
-    { label: "Scheduled", color: `${colors.primary}73` },
-    { label: "In queue", color: IN_QUEUE_COLOR },
-    { label: "Needs changes", color: colors.danger },
-    { label: "Draft", color: `${colors.mutedForeground}66` },
-  ]
-
   const [selectedIso, setSelectedIso] = useState<DayIso>(() => toDayIso(new Date()))
   const [rangeStart, setRangeStart] = useState<DayIso>(() => toDayIso(new Date()))
   const [rangeEnd, setRangeEnd] = useState<DayIso>(() => toDayIso(new Date()))
 
   const flights = useMemo(
-    () => campaigns.map(toFlight).filter((flight): flight is Flight => flight !== null),
-    [campaigns],
+    () => campaigns.map((c) => toFlight(c, canPlan)).filter((flight): flight is Flight => flight !== null),
+    [campaigns, canPlan],
   )
 
   const unscheduled = useMemo(
@@ -98,7 +78,13 @@ export function CampaignCalendarView({ campaigns }: { campaigns: CampaignDto[] }
     [flights, rangeEnd, rangeStart],
   )
 
+  const refusePast = () => Alert.alert("Those dates have passed", "Pick today or a later day.")
+
   function reschedule(id: number, startsOn: DayIso, endsOn: DayIso) {
+    const today = toDayIso(new Date())
+    // A flight that has already begun keeps its start; it just can't be given one in the past.
+    const begun = flights.find((f) => f.id === id)?.startsOn === startsOn
+    if (endsOn < today || (startsOn < today && !begun)) return refusePast()
     update.mutate({ id, data: { starts_on: startsOn, ends_on: endsOn } })
   }
 
@@ -128,63 +114,35 @@ export function CampaignCalendarView({ campaigns }: { campaigns: CampaignDto[] }
   }
 
   function planRange(range: FlightPlanRange) {
-    setSelectedIso(range.startsOn)
+    if (!canPlan) return
+    const today = toDayIso(new Date())
+    if (range.endsOn < today) return refusePast()
+    const startsOn = range.startsOn < today ? today : range.startsOn
+    setSelectedIso(startsOn)
     router.push({
       pathname: "/campaigns/new",
-      params: { startsOn: range.startsOn, endsOn: range.endsOn },
+      params: { startsOn, endsOn: range.endsOn },
     })
   }
 
+  const flightRow = (flight: Flight) => {
+    const campaign = campaigns.find((c) => c.id === flight.id)!
+    const budget = budgetOf(campaign)
+    return (
+      <Row
+        key={flight.id}
+        tile={<View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: flightColors(ui, flight).bg }} />}
+        title={flight.name}
+        detail={`${campaignPill(campaign).label} · ${flightRange(flight.startsOn, flight.endsOn)}`}
+        value={budget === null ? undefined : plainKes(budget)}
+        onPress={() => router.push(`/campaigns/${flight.id}`)}
+      />
+    )
+  }
+
   return (
-    <View style={styles.wrap}>
-      <View style={styles.budgetCard}>
-        <View style={styles.budgetRow}>
-          <Wallet color={colors.mutedForeground} size={18} />
-          <View style={styles.budgetText}>
-            <Text style={styles.budgetLabel}>Active campaign budget</Text>
-            <Text style={styles.budgetValue}>{formatKes(activeBudget)}</Text>
-          </View>
-          <Pressable
-            style={styles.statementButton}
-            disabled={downloadPdf.isPending}
-            onPress={() =>
-              downloadPdf.mutate({
-                path: "/v1/customer/campaigns/statement",
-                filename: exportFileName("campaign budget statement", null, "pdf"),
-              })
-            }
-            accessibilityRole="button"
-          >
-            <Download color={colors.text} size={14} />
-            <Text style={styles.statementText}>
-              {downloadPdf.isPending ? "Preparing…" : "Statement"}
-            </Text>
-          </Pressable>
-        </View>
-        <Text style={styles.budgetHint}>
-          {activeCampaigns.length} approved flight{activeCampaigns.length === 1 ? "" : "s"} live or
-          scheduled · the statement PDF lists every campaign with its budget.
-        </Text>
-      </View>
-
-      {downloadPdf.error ? (
-        <ApiErrorBanner message={formatCampaignError(downloadPdf.error)} />
-      ) : null}
-
-      <View style={styles.legend}>
-        {legend.map((item) => (
-          <View key={item.label} style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: item.color }]} />
-            <Text style={styles.legendText}>{item.label}</Text>
-          </View>
-        ))}
-        <Text style={styles.legendHint}>
-          Long-press a draft to drag it · long-press a day to plan. Campaigns in review or
-          approved are locked.
-        </Text>
-      </View>
-
-      {update.error ? <ApiErrorBanner message={formatCampaignError(update.error)} /> : null}
+    <View style={{ gap: GAP }}>
+      {update.error ? <LoadError message={formatCampaignError(update.error)} /> : null}
 
       <FlightCalendar
         flights={flights}
@@ -198,157 +156,63 @@ export function CampaignCalendarView({ campaigns }: { campaigns: CampaignDto[] }
         onMoveFlight={moveFlight}
         onResizeFlight={resizeFlight}
       />
+      <Text style={{ ...type.meta, color: ui.muted }}>
+        Hold a day to plan a flight from it. Hold a draft to move it, or drag its ends. Campaigns in review or approved
+        can&apos;t be moved.
+      </Text>
 
-      <View style={styles.section}>
-        <View style={styles.sectionHead}>
-          <Text style={styles.sectionTitle}>{formatDayHeading(selectedIso)}</Text>
-          <Pressable
-            style={styles.planButton}
-            onPress={() => planRange({ startsOn: selectedIso, endsOn: selectedIso })}
-          >
-            <Text style={styles.planButtonText}>Plan</Text>
-          </Pressable>
-        </View>
+      <Card flush>
+        <CardHeader
+          title={formatDayHeading(selectedIso)}
+          action={
+            canPlan
+              ? { label: "Plan a flight", onPress: () => planRange({ startsOn: selectedIso, endsOn: selectedIso }) }
+              : undefined
+          }
+        />
         {selectedFlights.length === 0 ? (
-          <Text style={styles.empty}>No flights on this day.</Text>
+          <Text style={{ ...type.body, color: ui.muted, paddingHorizontal: 14, paddingBottom: 14, paddingTop: 4 }}>
+            Nothing runs on this day.
+          </Text>
         ) : (
-          selectedFlights.map((flight) => <FlightListRow key={flight.id} flight={flight} />)
+          selectedFlights.map(flightRow)
         )}
-      </View>
+      </Card>
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>In view · {inViewFlights.length}</Text>
+      <Card flush>
+        <CardHeader title="In view" detail={String(inViewFlights.length)} />
         {inViewFlights.length === 0 ? (
-          <Text style={styles.empty}>Nothing booked in this range yet.</Text>
+          <Text style={{ ...type.body, color: ui.muted, paddingHorizontal: 14, paddingBottom: 14, paddingTop: 4 }}>
+            Nothing booked in these dates yet.
+          </Text>
         ) : (
-          inViewFlights.map((flight) => <FlightListRow key={flight.id} flight={flight} />)
+          inViewFlights.map(flightRow)
         )}
-      </View>
+        <View style={{ height: 1, backgroundColor: ui.hairline }} />
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, padding: 14 }}>
+          <Text style={{ ...type.meta, color: ui.muted, flexShrink: 1 }}>Active budget · approved only</Text>
+          <Text style={{ ...type.amount, fontWeight: "800", color: ui.moneyText }}>{formatKes(activeBudget)}</Text>
+        </View>
+      </Card>
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Unscheduled · {unscheduled.length}</Text>
-        {unscheduled.length === 0 ? (
-          <Text style={styles.empty}>Every campaign has a flight window.</Text>
-        ) : (
-          unscheduled.map((campaign) => {
-            const editable = EDITABLE_STATUSES.has(campaign.status)
+      {unscheduled.length > 0 ? (
+        <Card flush>
+          <CardHeader title="No dates yet" detail={String(unscheduled.length)} />
+          {unscheduled.map((campaign) => {
+            const editable = canPlan && EDITABLE_STATUSES.has(campaign.status)
             return (
-              <View key={campaign.id} style={styles.unscheduledRow}>
-                <View style={styles.unscheduledHead}>
-                  <Text style={styles.unscheduledName} numberOfLines={1}>
-                    {campaign.name}
-                  </Text>
-                  <StatusBadge status={campaign.status} flightPhase={campaign.flight_phase} />
-                </View>
-                <Text style={styles.unscheduledMeta} numberOfLines={1}>
-                  {campaign.market ?? "Market not set"}
-                </Text>
-                <Pressable
-                  style={[styles.placeButton, !editable && styles.placeButtonDisabled]}
-                  disabled={!editable || update.isPending}
-                  onPress={() => reschedule(campaign.id, selectedIso, selectedIso)}
-                >
-                  <Text style={styles.placeButtonText}>
-                    {editable ? `Start on ${formatDayHeading(selectedIso)}` : "Locked for review"}
-                  </Text>
-                </Pressable>
-              </View>
+              <Row
+                key={campaign.id}
+                title={campaign.name}
+                detail={editable ? `Tap to start it on ${formatDayHeading(selectedIso)}` : campaignPill(campaign).label}
+                onPress={
+                  editable && !update.isPending ? () => reschedule(campaign.id, selectedIso, selectedIso) : undefined
+                }
+              />
             )
-          })
-        )}
-      </View>
+          })}
+        </Card>
+      ) : null}
     </View>
   )
-}
-
-function useStyles() {
-  return useThemedStyles((c) => ({
-    wrap: { gap: spacing.lg },
-    budgetCard: {
-      padding: spacing.md,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surface,
-      gap: spacing.sm,
-    },
-    budgetRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: spacing.sm },
-    budgetText: { flex: 1, gap: 2 },
-    budgetLabel: { ...typography.caption, color: c.mutedForeground, fontWeight: "600" as const },
-    budgetValue: { ...typography.title, fontSize: 20, color: c.text },
-    budgetHint: { ...typography.caption, color: c.mutedForeground },
-    statementButton: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      gap: spacing.xs,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.bg,
-    },
-    statementText: { ...typography.caption, color: c.text, fontWeight: "600" as const },
-    legend: {
-      flexDirection: "row" as const,
-      flexWrap: "wrap" as const,
-      alignItems: "center" as const,
-      gap: spacing.sm,
-    },
-    legendItem: { flexDirection: "row" as const, alignItems: "center" as const, gap: 5 },
-    legendDot: { width: 8, height: 8, borderRadius: 4 },
-    legendText: { ...typography.caption, color: c.mutedForeground },
-    legendHint: { ...typography.caption, color: c.mutedForeground, width: "100%" as const },
-    section: { gap: spacing.sm },
-    sectionHead: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      justifyContent: "space-between" as const,
-    },
-    sectionTitle: {
-      ...typography.caption,
-      color: c.mutedForeground,
-      fontWeight: "700" as const,
-      textTransform: "uppercase" as const,
-      letterSpacing: 0.6,
-    },
-    planButton: {
-      paddingHorizontal: 12,
-      paddingVertical: 6,
-      borderRadius: 999,
-      backgroundColor: c.primary,
-    },
-    planButtonText: {
-      ...typography.label,
-      color: c.primaryForeground,
-      fontWeight: "700" as const,
-    },
-    empty: { ...typography.bodySm, color: c.mutedForeground },
-    unscheduledRow: {
-      gap: spacing.xs,
-      padding: spacing.md,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surface,
-    },
-    unscheduledHead: {
-      flexDirection: "row" as const,
-      alignItems: "flex-start" as const,
-      justifyContent: "space-between" as const,
-      gap: spacing.sm,
-    },
-    unscheduledName: { ...typography.label, color: c.text, fontWeight: "600" as const, flex: 1 },
-    unscheduledMeta: { ...typography.caption, color: c.mutedForeground },
-    placeButton: {
-      marginTop: spacing.xs,
-      alignItems: "center" as const,
-      paddingVertical: 10,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: c.border,
-    },
-    placeButtonDisabled: { opacity: 0.5 },
-    placeButtonText: { ...typography.label, color: c.text, fontWeight: "600" as const },
-  }))
 }

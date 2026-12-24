@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
-import { Text, View } from "react-native"
+import { View } from "react-native"
+import { Text } from "@workspace/mobile-ui"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useQueryClient } from "@tanstack/react-query"
 
@@ -8,6 +9,7 @@ import { EntityFormScreen } from "@/components/entity/EntityFormScreen"
 import { getEntityFormConfig, type EntityKey } from "@/lib/entity-form-config"
 import { formatOpsError } from "@/lib/format-error"
 import { useOpsClient, API_URL } from "@/lib/ops-client"
+import { usePageHeader } from "@/lib/page-header"
 import { entityKeys } from "@/lib/query-keys"
 import { spacing, typography, useThemedStyles } from "@/lib/theme"
 
@@ -21,6 +23,7 @@ export function EntityFormRoute({ entity, mode }: EntityFormRouteProps) {
   const client = useOpsClient()
   const queryClient = useQueryClient()
   const config = getEntityFormConfig(entity)
+  usePageHeader(`${mode === "create" ? "New" : "Edit"} ${config?.singular.toLowerCase() ?? "record"}`)
   const { id: rawId } = useLocalSearchParams<{ id: string }>()
   const id = Number.parseInt(rawId ?? "", 10)
   const [initialValues, setInitialValues] = useState<Record<string, string> | null>(
@@ -122,7 +125,6 @@ export function EntityFormRoute({ entity, mode }: EntityFormRouteProps) {
 
   return (
     <EntityFormScreen
-      title={mode === "create" ? `Add ${config.singular.toLowerCase()}` : `Edit ${config.singular.toLowerCase()}`}
       fields={config.fields}
       initialValues={initialValues}
       submitLabel={mode === "create" ? "Create" : "Save changes"}

@@ -1,54 +1,25 @@
-import { Clock } from "@/components/icons"
-import { Text, View } from "react-native"
+import { useAuth, useUser } from "@clerk/clerk-expo"
+import { Card, EmptyState, Screen, Text, type, useUi } from "@workspace/mobile-ui"
+import { View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
-import { Card, Eyebrow, IconBox } from "@/components/ui"
-import { spacing, typography, useThemedStyles } from "@/lib/theme"
-
-/**
- * Stub for non-staff Clerk sessions on the Ops Expo app.
- * Customer product lives in apps/customer-mobile (no Clerk).
- */
-export default function CustomerComingSoonScreen() {
+/** Someone signed in without a staff address. This app has nothing for them, so say so and let them out. */
+export default function NotStaffScreen() {
+  const ui = useUi()
   const insets = useSafeAreaInsets()
-  const styles = useThemedStyles((c) => ({
-    container: {
-      flex: 1,
-      backgroundColor: c.bg,
-      paddingHorizontal: spacing.lg,
-      justifyContent: "center" as const,
-      gap: spacing.md,
-    },
-    title: {
-      ...typography.display,
-      color: c.text,
-    },
-    card: {
-      marginVertical: spacing.sm,
-    },
-    body: {
-      ...typography.body,
-      color: c.mutedForeground,
-    },
-  }))
-
+  const { signOut } = useAuth()
+  const email = useUser().user?.primaryEmailAddress?.emailAddress
   return (
-    <View
-      style={[
-        styles.container,
-        { paddingTop: insets.top + spacing.lg, paddingBottom: insets.bottom },
-      ]}
-    >
-      <IconBox icon={Clock} size={22} />
-      <Eyebrow>Admobi</Eyebrow>
-      <Text style={styles.title}>Use the customer app</Text>
-      <Card style={styles.card}>
-        <Text style={styles.body}>
-          Campaigns, maps, and settings ship in the separate customer Expo app
-          (`apps/customer-mobile`) and on the web at app.admobihq.com. This Ops app is
-          for @admobihq.com staff only.
-        </Text>
+    <Screen header={<View style={{ height: insets.top + 24 }} />}>
+      <Card>
+        <EmptyState
+          icon="lock"
+          title="This app is for Admobi staff"
+          detail="If you advertise or drive with us, use the Admobi app made for you. If you work here, sign in with your @admobihq.com address."
+          action={{ label: "Sign out", onPress: () => void signOut() }}
+        />
       </Card>
-    </View>
+      {email ? <Text style={{ ...type.meta, color: ui.muted, textAlign: "center" }}>Signed in as {email}</Text> : null}
+    </Screen>
   )
 }

@@ -2,8 +2,10 @@ import { NextResponse } from "next/server"
 
 import { supportMessageCreateSchema } from "@workspace/ops-contracts"
 
+import { notifyCustomerUsers } from "@/lib/advertiser/advertiser-notify"
 import { auditFromOpsUser } from "@/lib/audit"
 import { jsonError, parseId, parseJsonBody, requireOpsPermissionAccess } from "@/lib/api-utils"
+import { notifyDriver } from "@/lib/driver/notify-driver"
 import { renderTemplate } from "@/lib/email/render-template"
 import { SupportCaseReply } from "@/lib/email/templates/SupportCaseReply"
 import { sendEmail } from "@/lib/email/send-email"
@@ -21,7 +23,10 @@ export async function POST(req: Request, { params }: Params) {
   const id = parseId(rawId)
   if (!id) return jsonError("Invalid id", 400)
 
-  const supportCase = await prisma.supportCase.findUnique({ where: { id } })
+  const supportCase = await prisma.supportCase.findUnique({
+    where: { id },
+    include: { customer: { select: { clerk_user_id: true } } },
+  })
   if (!supportCase) return jsonError("Not found", 404)
 
   const parsed = await parseJsonBody(req, supportMessageCreateSchema)
@@ -68,6 +73,34 @@ export async function POST(req: Request, { params }: Params) {
       await sendEmail(supportCase.contact_email, `Re: ${supportCase.subject} (case #${id})`, html)
     } catch (emailError) {
       console.error("[support] Failed to send reply email:", emailError)
+    }
+
+    // Only the subject: the reply itself could show on a locked phone.
+    const customerUserId = supportCase.customer?.clerk_user_id
+    if (customerUserId) {
+      try {
+        await notifyCustomerUsers([customerUserId], {
+          orgId: supportCase.org_id,
+          type: "support_reply",
+          title: "We replied to your request",
+          body: supportCase.subject,
+          href: `/settings/support/${id}`,
+        })
+      } catch (notifyError) {
+        console.error("[support] Failed to notify the customer:", notifyError)
+      }
+    }
+    if (supportCase.driver_clerk_user_id) {
+      try {
+        await notifyDriver(supportCase.driver_clerk_user_id, {
+          type: "support_reply",
+          title: "We replied to your request",
+          body: supportCase.subject,
+          href: `/settings/support/${id}`,
+        })
+      } catch (notifyError) {
+        console.error("[support] Failed to notify the driver:", notifyError)
+      }
     }
   }
 

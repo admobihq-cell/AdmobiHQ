@@ -19,7 +19,7 @@ const labelled = (rows: NamedValue[]) => rows.map((r) => ({ ...r, name: formatLa
 export default function SupportDashboardScreen() {
   const router = useRouter()
   return (
-    <DashboardScreen<SupportDashboardDto> title="Support" permission="support" name="support" load={(c, range) => c.dashboards.support(range)}>
+    <DashboardScreen<SupportDashboardDto> title="Support" name="support" load={(c, range) => c.dashboards.support(range)}>
       {(data, palette) => {
         const { safety } = data
         return (

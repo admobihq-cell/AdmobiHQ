@@ -13,6 +13,7 @@ export function customerKeysForEvent(event: LiveEvent): unknown[][] {
       const keys: unknown[][] = [["customer-notifications"]]
       if (type.startsWith("campaign_")) keys.push(["customer-campaigns"], ["customer-campaign"])
       if (MONEY_PREFIXES.some((prefix) => type.startsWith(prefix))) keys.push(["customer-analytics"])
+      if (type.startsWith("support_")) keys.push(["customer-support-case"], ["customer-support-cases"])
       return keys
     }
     case "payment":
@@ -46,6 +47,7 @@ export function driverKeysForEvent(event: LiveEvent): unknown[][] {
   if (type.startsWith("application_")) keys.push(["driver-profile"])
   if (type.startsWith("payout_")) keys.push(["driver-payouts"])
   if (type.startsWith("sos_")) keys.push(["sos"])
+  if (type.startsWith("support_")) keys.push(["driver-support-case"], ["driver-support-cases"])
   return keys
 }
 
@@ -57,4 +59,31 @@ export function driverToastTone(type: string): { tone: "info" | "success" | "war
   if (DRIVER_WARNING.has(type)) return { tone: "warning", sound: "low" }
   if (DRIVER_SUCCESS.has(type)) return { tone: "success", sound: "ping" }
   return { tone: "info", sound: "chime" }
+}
+
+/** Public forms share the `submission` topic; the event's type says which list grew. */
+const OPS_SUBMISSIONS: Record<string, string> = { lead: "leads", fleet: "fleet", "driver-lead": "drivers", waitlist: "waitlist", "media-kit": "mediaKit" }
+
+/** What an ops event makes stale in the ops phone app. */
+export function opsKeysForEvent(event: LiveEvent): unknown[][] {
+  const queue = ["ops-action-queue"]
+  switch (event.topic) {
+    case "sos":
+      return [["safety"], queue]
+    case "review-queue":
+    case "campaign":
+      return [["campaigns"], queue]
+    case "payment":
+      return [["ops-finance"], ["ops-unseen-payments"], queue]
+    case "support":
+      return [["support"], queue]
+    case "application":
+      return [["driver-applications"], queue]
+    case "submission": {
+      const entity = OPS_SUBMISSIONS[event.type ?? ""]
+      return entity ? [["entities", entity], ["stats"]] : []
+    }
+    default:
+      return []
+  }
 }

@@ -13,9 +13,9 @@ import {
   flightOf,
   flightRange,
   shortTimestamp,
-} from "@/components/campaigns/flight"
+} from "@workspace/ops-contracts/campaign-flight"
 import { FlightTrack } from "@/components/campaigns/flight-track"
-import { HEALTH_LABEL, HEALTH_TONE, percentOrDash, rateTone } from "@/components/reports/format"
+import { HEALTH_LABEL, HEALTH_TONE, percentOrDash, rateTone } from "@workspace/ops-contracts/report-format"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
 import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@workspace/ui/components/card"

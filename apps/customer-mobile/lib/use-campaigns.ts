@@ -5,13 +5,15 @@ import type {
   CampaignUpdateInput,
 } from "@workspace/ops-contracts"
 
+import { ANALYTICS_QUERY_KEY } from "@/lib/analytics-client"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
 import {
+  attachMediaAsset,
   createCampaign,
   deleteCampaign,
   withdrawCampaign,
   deleteCreative,
-  downloadCampaignPdf,
+  downloadFile,
   getCampaign,
   listCampaigns,
   submitCampaign,
@@ -20,6 +22,7 @@ import {
   type CampaignApiError,
   type PickedCreative,
 } from "@/lib/campaigns-client"
+import { MEDIA_QUERY_KEY } from "@/lib/media-client"
 
 /**
  * Single source of truth for the campaign list, the detail screen, and the
@@ -29,11 +32,11 @@ import {
  *
  * Unlike the web hooks, nothing here raises a toast: this app has no toast
  * library and isn't getting one. Callers render `mutation.error` through
- * ApiErrorBanner instead, which is why formatCampaignError lives here rather
+ * LoadError instead, which is why formatCampaignError lives here rather
  * than in each screen.
  */
 
-const LIST_KEY = ["customer-campaigns"] as const
+export const CAMPAIGNS_QUERY_KEY = ["customer-campaigns"] as const
 const detailKey = (id: number) => ["customer-campaign", id] as const
 
 /** The submit route answers 400 with `issues.missingFields` /
@@ -55,17 +58,19 @@ export function formatCampaignError(error: unknown): string {
 export function useCampaigns() {
   const getToken = useTokenGetter()
   return useQuery({
-    queryKey: LIST_KEY,
+    queryKey: CAMPAIGNS_QUERY_KEY,
     queryFn: () => listCampaigns(getToken),
   })
 }
 
-export function useCampaign(id: number | null) {
+/** `fresh` reloads on opening even when the saved copy looks recent, for a screen that edits it. */
+export function useCampaign(id: number | null, { fresh = false } = {}) {
   const getToken = useTokenGetter()
   return useQuery({
     queryKey: detailKey(id ?? 0),
     queryFn: () => getCampaign(getToken, id!),
     enabled: id != null,
+    refetchOnMount: fresh ? "always" : true,
   })
 }
 
@@ -74,7 +79,10 @@ export function useCampaign(id: number | null) {
 function useInvalidate() {
   const queryClient = useQueryClient()
   return (id?: number) => {
-    void queryClient.invalidateQueries({ queryKey: LIST_KEY })
+    void queryClient.invalidateQueries({ queryKey: CAMPAIGNS_QUERY_KEY })
+    // Submitting holds budget and withdrawing frees it; creatives change a file's "used in".
+    void queryClient.invalidateQueries({ queryKey: ANALYTICS_QUERY_KEY })
+    void queryClient.invalidateQueries({ queryKey: MEDIA_QUERY_KEY })
     if (id != null) void queryClient.invalidateQueries({ queryKey: detailKey(id) })
   }
 }
@@ -134,6 +142,16 @@ export function useUploadCreative(campaignId: number) {
   })
 }
 
+/** Attaches a file from the Media Manager instead of uploading it again. */
+export function useAttachMedia(campaignId: number) {
+  const getToken = useTokenGetter()
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: (mediaAssetId: number) => attachMediaAsset(getToken, campaignId, mediaAssetId),
+    onSuccess: () => invalidate(campaignId),
+  })
+}
+
 export function useDeleteCreative(campaignId: number) {
   const getToken = useTokenGetter()
   const invalidate = useInvalidate()
@@ -143,15 +161,15 @@ export function useDeleteCreative(campaignId: number) {
   })
 }
 
-/** Generated PDFs — the calendar's budget statement and a campaign's proof of
- * play. One hook for both: only the path and the filename differ, and they
+/** Generated PDFs and CSV exports, shared through the OS sheet. One hook for
+ * all: only the path and the filename differ, and they
  * want the same pending/error handling. Errors render through
- * ApiErrorBanner at the call site, like every other mutation here. */
-export function useDownloadPdf() {
+ * LoadError at the call site, like every other mutation here. */
+export function useDownloadFile() {
   const getToken = useTokenGetter()
   return useMutation({
     mutationFn: ({ path, filename }: { path: string; filename: string }) =>
-      downloadCampaignPdf(getToken, path, filename),
+      downloadFile(getToken, path, filename),
   })
 }
 

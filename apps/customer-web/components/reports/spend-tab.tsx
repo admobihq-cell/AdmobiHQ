@@ -13,27 +13,18 @@ import { AlertStrip } from "@workspace/ui/components/dashboard/notes"
 import { KpiStrip } from "@workspace/ui/components/dashboard/kpi-strip"
 import { LedgerCard, type LedgerColumn } from "@workspace/ui/components/dashboard/ledger-card"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
-import { NO_DELIVERY_MESSAGE, percentOrDash } from "@/components/reports/format"
-import { average, leader, low, pct, shortDay } from "@/components/reports/takeaways"
+import { NO_DELIVERY_MESSAGE, percentOrDash, spendPace } from "@workspace/ops-contracts/report-format"
+import { average, leader, low, pct, shortDay } from "@workspace/ops-contracts/report-takeaways"
 
 type Burn = ReportSpendDto["burn"][number]
 
 const NO_SPEND_MESSAGE = "Spend appears here once your campaigns are charged."
 
-/** How budget use compares with how much of the flight has passed. */
-function pace(row: Burn): { tone: "good" | "warning" | "neutral"; label: string } {
-  if (row.budgetUsed === null || row.flightElapsed === null) return { tone: "neutral", label: "No budget" }
-  const gap = row.budgetUsed - row.flightElapsed
-  if (gap > 0.1) return { tone: "warning", label: "Spending ahead" }
-  if (gap < -0.1) return { tone: "warning", label: "Spending behind" }
-  return { tone: "good", label: "On pace" }
-}
-
 const BURN_COLUMNS: LedgerColumn<Burn>[] = [
   { key: "name", header: "Campaign", render: (r) => <span className="font-medium">{r.name}</span> },
   { key: "used", header: "Budget used", align: "right", render: (r) => percentOrDash(r.budgetUsed) },
   { key: "elapsed", header: "Flight elapsed", align: "right", render: (r) => percentOrDash(r.flightElapsed) },
-  { key: "pace", header: "Pace", render: (r) => <StatusPill tone={pace(r).tone}>{pace(r).label}</StatusPill> },
+  { key: "pace", header: "Pace", render: (r) => <StatusPill tone={spendPace(r).tone}>{spendPace(r).label}</StatusPill> },
 ]
 
 /** Reports > Spend. The page shows the access message instead of this when `billing:read` is missing. */

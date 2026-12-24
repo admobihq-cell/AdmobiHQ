@@ -1,98 +1,60 @@
 import { useMemo, useState } from "react"
-import { Pressable, Text, View } from "react-native"
-
+import { View } from "react-native"
+import { Button, Card, Chip, IconButton, Text, type, useUi } from "@workspace/mobile-ui"
 import {
+  MIN_PLAYS_PER_DAY,
   bikeSidesOptions,
   calculateCampaignEstimate,
   flightDaysBetween,
   formatKes,
   formatKesPrecise,
-  MIN_PLAYS_PER_DAY,
-  slotLengthOptions,
   marketRateNote,
+  slotLengthOptions,
   zoneForMarket,
 } from "@workspace/ops-contracts"
 
-import { radius, spacing, typography, useThemedStyles } from "@/lib/theme"
+/** Small moves while the number is small, bigger ones as it grows. */
+const stepFor = (n: number) => (n < 20 ? 1 : n < 50 ? 5 : 10)
+const MAX_UNITS = 500
+const MAX_PLAYS = 200
 
-/**
- * The Expo twin of apps/customer-web's CampaignBudgetEstimator.
- *
- * The layout is native (no shared component can span React DOM and React
- * Native), but the arithmetic is not re-implemented: zoneForMarket and
- * calculateCampaignEstimate come from @workspace/ops-contracts, the same rate
- * card the marketing pricing page and the web wizard price against. If the
- * rate card moves, all three move together — there is no second copy of the
- * numbers to forget.
- *
- * Steppers rather than the web's range slider: no slider dependency is
- * installed here, and a stepper is the more reliable target on a phone.
- */
-
-const SCREEN_STEPS = [5, 10, 20, 50, 100] as const
-const BIKE_STEPS = [5, 10, 20, 50, 100] as const
-const PLAYS_STEPS = [MIN_PLAYS_PER_DAY, 40, 60, 120] as const
-
-function OptionRow<T>({
+function Stepper({
   label,
-  options,
-  isActive,
-  onSelect,
-  render,
+  value,
+  min,
+  max,
+  onChange,
+  step,
 }: {
   label: string
-  options: readonly T[]
-  isActive: (option: T) => boolean
-  onSelect: (option: T) => void
-  render: (option: T) => { title: string; hint?: string }
+  value: number
+  min: number
+  max: number
+  onChange: (next: number) => void
+  step?: number
 }) {
-  const styles = useThemedStyles((c) => ({
-    group: { gap: spacing.sm },
-    label: { ...typography.label, color: c.text, fontWeight: "600" as const },
-    row: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: spacing.sm },
-    chip: {
-      paddingHorizontal: spacing.md,
-      paddingVertical: 8,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surface,
-      alignItems: "center" as const,
-    },
-    chipActive: { backgroundColor: c.primary, borderColor: c.primary },
-    chipText: { ...typography.bodySm, color: c.text, fontWeight: "600" as const },
-    chipTextActive: { color: c.primaryForeground },
-    chipHint: { ...typography.caption, color: c.mutedForeground },
-    chipHintActive: { color: c.primaryForeground, opacity: 0.75 },
-  }))
-
+  const down = Math.max(min, value - (step ?? stepFor(value - 1)))
+  const up = Math.min(max, value + (step ?? stepFor(value)))
   return (
-    <View style={styles.group}>
-      <Text style={styles.label}>{label}</Text>
-      <View style={styles.row}>
-        {options.map((option, index) => {
-          const active = isActive(option)
-          const { title, hint } = render(option)
-          return (
-            <Pressable
-              key={index}
-              style={[styles.chip, active && styles.chipActive]}
-              onPress={() => onSelect(option)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-            >
-              <Text style={[styles.chipText, active && styles.chipTextActive]}>{title}</Text>
-              {hint ? (
-                <Text style={[styles.chipHint, active && styles.chipHintActive]}>{hint}</Text>
-              ) : null}
-            </Pressable>
-          )
-        })}
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <Text style={{ ...type.body, fontSize: 15, flex: 1 }}>{label}</Text>
+      <View style={{ opacity: value <= min ? 0.4 : 1 }}>
+        <IconButton icon="minus" size={44} label={`Fewer: ${label}`} onPress={() => onChange(down)} />
+      </View>
+      <Text style={{ ...type.section, minWidth: 48, textAlign: "center" }} accessibilityLiveRegion="polite">
+        {value}
+      </Text>
+      <View style={{ opacity: value >= max ? 0.4 : 1 }}>
+        <IconButton icon="plus" size={44} label={`More: ${label}`} onPress={() => onChange(up)} />
       </View>
     </View>
   )
 }
 
+/**
+ * Prices the flight on the same rate card as the website and the web wizard: the zone and the
+ * arithmetic come from `@workspace/ops-contracts`, so there's no second copy of the numbers.
+ */
 export function CampaignBudgetEstimator({
   format,
   market,
@@ -106,17 +68,15 @@ export function CampaignBudgetEstimator({
   endsOn: string
   onApply: (total: number) => void
 }) {
-  const [screens, setScreens] = useState<number>(20)
-  const [slotSeconds, setSlotSeconds] = useState<number>(15)
-  const [playsPerDay, setPlaysPerDay] = useState<number>(20)
-  const [bikes, setBikes] = useState<number>(20)
-  const [sides, setSides] = useState<number>(1)
+  const ui = useUi()
+  const [screens, setScreens] = useState(20)
+  const [slotSeconds, setSlotSeconds] = useState(15)
+  const [playsPerDay, setPlaysPerDay] = useState(MIN_PLAYS_PER_DAY)
+  const [bikes, setBikes] = useState(20)
+  const [sides, setSides] = useState(1)
 
   const zone = zoneForMarket(market)
   const days = flightDaysBetween(startsOn, endsOn)
-  const showScreens = format === "taxi_top" || format === "both"
-  const showBikes = format === "delivery_bike" || format === "both"
-
   const estimate = useMemo(
     () =>
       calculateCampaignEstimate({
@@ -132,196 +92,71 @@ export function CampaignBudgetEstimator({
     [format, zone.multiplier, days, screens, slotSeconds, playsPerDay, bikes, sides],
   )
 
-  const styles = useThemedStyles((c) => ({
-    wrap: { gap: spacing.md },
-    empty: {
-      ...typography.bodySm,
-      color: c.mutedForeground,
-      padding: spacing.md,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      borderStyle: "dashed" as const,
-      borderColor: c.border,
-    },
-    basis: {
-      padding: spacing.md,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surface,
-      gap: 2,
-    },
-    basisRow: {
-      flexDirection: "row" as const,
-      justifyContent: "space-between" as const,
-      gap: spacing.sm,
-    },
-    basisLabel: { ...typography.bodySm, color: c.mutedForeground },
-    basisValue: { ...typography.bodySm, color: c.text, fontWeight: "600" as const },
-    basisHint: { ...typography.caption, color: c.mutedForeground },
-    panelLabel: {
-      ...typography.caption,
-      color: c.mutedForeground,
-      fontWeight: "700" as const,
-      textTransform: "uppercase" as const,
-      letterSpacing: 0.5,
-    },
-    receipt: {
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surface,
-      overflow: "hidden" as const,
-    },
-    receiptHead: { padding: spacing.md, gap: 2 },
-    receiptCaption: {
-      ...typography.caption,
-      color: c.mutedForeground,
-      textTransform: "uppercase" as const,
-      letterSpacing: 1,
-    },
-    receiptTotal: { ...typography.largeTitle, fontSize: 28, color: c.text },
-    receiptBody: {
-      paddingHorizontal: spacing.md,
-      paddingBottom: spacing.md,
-      gap: spacing.xs,
-    },
-    receiptRow: {
-      flexDirection: "row" as const,
-      justifyContent: "space-between" as const,
-      gap: spacing.sm,
-    },
-    receiptRowLabel: { ...typography.caption, color: c.mutedForeground, flexShrink: 1 },
-    receiptRowValue: { ...typography.caption, color: c.text, fontWeight: "600" as const },
-    apply: {
-      alignItems: "center" as const,
-      paddingVertical: 14,
-      borderRadius: radius.md,
-      backgroundColor: c.primary,
-    },
-    applyText: { ...typography.label, color: c.primaryForeground, fontWeight: "700" as const },
-  }))
-
   if (days === 0) {
     return (
-      <Text style={styles.empty}>
-        Add your start and end dates above and we&apos;ll price the flight on the same rate card
-        the website quotes.
+      <Text style={{ ...type.body, color: ui.muted }}>
+        Pick your dates and we&apos;ll price the flight on the same rate card the website quotes.
       </Text>
     )
   }
 
   return (
-    <View style={styles.wrap}>
-      <View style={styles.basis}>
-        <View style={styles.basisRow}>
-          <Text style={styles.basisLabel}>Priced from your brief</Text>
-          <Text style={styles.basisValue}>
-            {zone.name} · {zone.multiplier.toFixed(1)}x
+    <View style={{ gap: 12 }}>
+      {format !== "delivery_bike" ? (
+        <Card>
+          <Text style={type.card}>Taxi tops</Text>
+          <Stepper label="Screens" value={screens} min={1} max={MAX_UNITS} onChange={setScreens} />
+          <Stepper
+            label="Plays per day, each"
+            value={playsPerDay}
+            min={MIN_PLAYS_PER_DAY}
+            max={MAX_PLAYS}
+            step={10}
+            onChange={setPlaysPerDay}
+          />
+          <Text style={{ ...type.body, fontSize: 15 }}>Length of your ad</Text>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {slotLengthOptions.map((option) => (
+              <Chip
+                key={option.seconds}
+                label={option.label}
+                selected={option.seconds === slotSeconds}
+                onPress={() => setSlotSeconds(option.seconds)}
+              />
+            ))}
+          </View>
+          {estimate.screen ? (
+            <Text style={{ ...type.meta, color: ui.muted }}>
+              {formatKesPrecise(estimate.screen.pricePerPlay)} a play · {formatKes(estimate.screen.total)}
+            </Text>
+          ) : null}
+        </Card>
+      ) : null}
+      {format !== "taxi_top" ? (
+        <Card>
+          <Text style={type.card}>Delivery bikes</Text>
+          <Stepper label="Bikes" value={bikes} min={1} max={MAX_UNITS} onChange={setBikes} />
+          <Stepper label="Sides per bike" value={sides} min={1} max={bikeSidesOptions.length} step={1} onChange={setSides} />
+          {estimate.bike ? (
+            <Text style={{ ...type.meta, color: ui.muted }}>
+              {formatKesPrecise(estimate.bike.pricePerSidePerDay)} a side each day · {formatKes(estimate.bike.total)}
+            </Text>
+          ) : null}
+        </Card>
+      ) : null}
+      <Card>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <Text style={{ ...type.label, color: ui.muted }}>Estimate</Text>
+          <Text style={{ ...type.section, fontWeight: "800" }} accessibilityLiveRegion="polite">
+            {formatKes(estimate.total)}
           </Text>
         </View>
-        <Text style={styles.basisHint}>
-          {marketRateNote(market)}{" "}
-          {days} day{days === 1 ? "" : "s"} from your flight dates.
+        <Text style={{ ...type.meta, color: ui.muted }}>
+          {zone.name}, {zone.multiplier.toFixed(1)}x. {marketRateNote(market)} Your account manager confirms the final
+          rate during review.
         </Text>
-      </View>
-
-      {showScreens ? (
-        <>
-          {format === "both" ? <Text style={styles.panelLabel}>Taxi-top LED</Text> : null}
-          <OptionRow
-            label="Number of screens"
-            options={SCREEN_STEPS}
-            isActive={(option) => option === screens}
-            onSelect={setScreens}
-            render={(option) => ({ title: String(option) })}
-          />
-          <OptionRow
-            label="Ad slot length"
-            options={slotLengthOptions}
-            isActive={(option) => option.seconds === slotSeconds}
-            onSelect={(option) => setSlotSeconds(option.seconds)}
-            render={(option) => ({ title: option.label, hint: `${option.multiplier.toFixed(1)}x` })}
-          />
-          <OptionRow
-            label="Plays per day, per screen"
-            options={PLAYS_STEPS}
-            isActive={(option) => option === playsPerDay}
-            onSelect={setPlaysPerDay}
-            render={(option) => ({ title: String(option) })}
-          />
-        </>
-      ) : null}
-
-      {showBikes ? (
-        <>
-          {format === "both" ? <Text style={styles.panelLabel}>Delivery bike</Text> : null}
-          <OptionRow
-            label="Number of bikes"
-            options={BIKE_STEPS}
-            isActive={(option) => option === bikes}
-            onSelect={setBikes}
-            render={(option) => ({ title: String(option) })}
-          />
-          <OptionRow
-            label="Enclosure sides"
-            options={bikeSidesOptions}
-            isActive={(option) => option.sides === sides}
-            onSelect={(option) => setSides(option.sides)}
-            render={(option) => ({ title: option.label, hint: `${option.multiplier.toFixed(2)}x` })}
-          />
-        </>
-      ) : null}
-
-      <View style={styles.receipt}>
-        <View style={styles.receiptHead}>
-          <Text style={styles.receiptCaption}>Campaign estimate</Text>
-          <Text style={styles.receiptTotal}>{formatKes(estimate.total)}</Text>
-        </View>
-        <View style={styles.receiptBody}>
-          {estimate.screen ? (
-            <>
-              <View style={styles.receiptRow}>
-                <Text style={styles.receiptRowLabel}>Taxi-top, per play</Text>
-                <Text style={styles.receiptRowValue}>
-                  {formatKesPrecise(estimate.screen.pricePerPlay)}
-                </Text>
-              </View>
-              <View style={styles.receiptRow}>
-                <Text style={styles.receiptRowLabel}>
-                  {playsPerDay} plays × {screens} screen{screens === 1 ? "" : "s"} × {days}d
-                </Text>
-                <Text style={styles.receiptRowValue}>{formatKes(estimate.screen.total)}</Text>
-              </View>
-            </>
-          ) : null}
-          {estimate.bike ? (
-            <>
-              <View style={styles.receiptRow}>
-                <Text style={styles.receiptRowLabel}>Bike, per side / day</Text>
-                <Text style={styles.receiptRowValue}>
-                  {formatKesPrecise(estimate.bike.pricePerSidePerDay)}
-                </Text>
-              </View>
-              <View style={styles.receiptRow}>
-                <Text style={styles.receiptRowLabel}>
-                  {sides} side{sides === 1 ? "" : "s"} × {bikes} bike{bikes === 1 ? "" : "s"} ×{" "}
-                  {days}d
-                </Text>
-                <Text style={styles.receiptRowValue}>{formatKes(estimate.bike.total)}</Text>
-              </View>
-            </>
-          ) : null}
-        </View>
-      </View>
-
-      <Pressable
-        style={styles.apply}
-        onPress={() => onApply(estimate.total)}
-        accessibilityRole="button"
-      >
-        <Text style={styles.applyText}>Use {formatKes(estimate.total)} as my budget</Text>
-      </Pressable>
+        <Button kind="secondary" size="medium" label="Use this as my budget" onPress={() => onApply(estimate.total)} />
+      </Card>
     </View>
   )
 }

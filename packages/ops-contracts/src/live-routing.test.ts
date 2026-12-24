@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { customerKeysForEvent, customerToastTone, driverKeysForEvent } from "./live-routing"
+import { customerKeysForEvent, customerToastTone, driverKeysForEvent, opsKeysForEvent } from "./live-routing"
 
 describe("customerKeysForEvent", () => {
   it("refreshes campaigns for campaign notifications", () => {
@@ -14,6 +14,14 @@ describe("customerKeysForEvent", () => {
     for (const type of ["payment_received", "refund_completed", "billing_document_sent", "top_up_manual"]) {
       expect(customerKeysForEvent({ topic: "notification", type })).toContainEqual(["customer-analytics"])
     }
+  })
+
+  it("refreshes the conversation when support replies", () => {
+    expect(customerKeysForEvent({ topic: "notification", type: "support_reply" })).toEqual([
+      ["customer-notifications"],
+      ["customer-support-case"],
+      ["customer-support-cases"],
+    ])
   })
 
   it("refreshes only the inbox for other notifications", () => {
@@ -52,9 +60,24 @@ describe("driverKeysForEvent", () => {
     expect(note("application_approved")).toEqual([["driver-notifications"], ["driver-profile"]])
     expect(note("payout_settled")).toEqual([["driver-notifications"], ["driver-payouts"]])
     expect(note("sos_resolved")).toEqual([["driver-notifications"], ["sos"]])
+    expect(note("support_reply")).toEqual([["driver-notifications"], ["driver-support-case"], ["driver-support-cases"]])
   })
 
   it("ignores topics a driver never receives", () => {
     expect(driverKeysForEvent({ topic: "payment" })).toEqual([])
+  })
+})
+
+describe("opsKeysForEvent", () => {
+  it("refreshes the lists an ops event touches", () => {
+    expect(opsKeysForEvent({ topic: "sos", id: 1 })).toContainEqual(["safety"])
+    expect(opsKeysForEvent({ topic: "payment" })).toContainEqual(["ops-unseen-payments"])
+    expect(opsKeysForEvent({ topic: "submission", type: "driver-lead" })).toEqual([["entities", "drivers"], ["stats"]])
+    expect(opsKeysForEvent({ topic: "submission", type: "media-kit" })).toContainEqual(["entities", "mediaKit"])
+  })
+
+  it("ignores submissions it doesn't know and other people's notifications", () => {
+    expect(opsKeysForEvent({ topic: "submission", type: "new-form" })).toEqual([])
+    expect(opsKeysForEvent({ topic: "notification", type: "payout_settled" })).toEqual([])
   })
 })

@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Archive, Pencil, Plus } from "lucide-react"
 import { toast } from "sonner"
 
-import type { AnnouncementTemplateDto } from "@workspace/ops-contracts"
+import { templateKeyFromName, type AnnouncementTemplateDto } from "@workspace/ops-contracts"
 import { formatApiError } from "@workspace/ops-api-client"
 
 import {
@@ -32,11 +32,6 @@ import { describeChannels, INTENT_LABELS } from "./outreach-fields"
 
 export const TEMPLATES_QUERY_KEY = ["ops-announcement-templates"] as const
 
-/** The key is internal; ops only ever types a name. */
-function keyFromName(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60) || "template"
-}
-
 export function useAnnouncementTemplates() {
   const client = useOpsClient()
   return useQuery({
@@ -59,7 +54,7 @@ export function AnnouncementTemplatesPanel() {
     mutationFn: (values: TemplateFormValues) =>
       editing
         ? client.announcementTemplates.update(editing.id, values)
-        : client.announcementTemplates.create({ key: keyFromName(values.name), ...values }),
+        : client.announcementTemplates.create({ key: templateKeyFromName(values.name), ...values }),
     onSuccess: () => {
       toast.success(editing ? "Template saved" : "Template created")
       setDialogOpen(false)

@@ -20,10 +20,10 @@ Vercel project root `apps/driver-web`, include-files-outside-root on. Smoke: `GE
 
 | Tab | Route | Status |
 |-----|-------|--------|
-| **Dashboard** (home) | `/` | Full-width dashboard built from the shared `@workspace/ui` dashboard kit (same as customer-web and ops). Greeting with **Get help** / **Earnings** buttons, then `DashboardToolbar` (7D/30D/90D/All/custom) with a "Sample screen data" pill. An `AlertStrip` appears for a failed/reversed payout ("Check payout details") or a missing payout destination. Then a hero for **screen-on time** (delta vs previous period, sparkline) beside a 4-cell KPI strip (ads shown, distance, days worked, hours a day); **Screen time by day** chart beside the real **Latest payout** card (`components/overview/latest-payout-card.tsx`: amount, status pill, Saved/Sending/Paid stage bar, masked destination via `payoutDestinationLabel`, paid-this-year / on-its-way); **Top areas**, **Best times to drive** (the top three weekday + time slots in words, e.g. "Friday, 6–9 pm") and real **Updates** (newest 5 notifications, same cache as the bell). Screen, distance, play and area figures come from `lib/sample-data.ts` (seeded by day, so stable) and every one carries a "Sample" tag until telemetry exists |
+| **Dashboard** (home) | `/` | Full-width dashboard built from the shared `@workspace/ui` dashboard kit (same as customer-web and ops). Greeting with **Get help** / **Earnings** buttons, then `DashboardToolbar` (7D/30D/90D/All/custom) with a "Sample screen data" pill. An `AlertStrip` appears for a failed/reversed payout ("Check payout details") or a missing payout destination. Then a hero for **screen-on time** (delta vs previous period, sparkline) beside a 4-cell KPI strip (ads shown, distance, days worked, hours a day); **Screen time by day** chart beside the real **Latest payout** card (`components/overview/latest-payout-card.tsx`: amount, status pill, Saved/Sending/Paid stage bar, masked destination via `payoutDestinationLabel`, paid-this-year / on-its-way); **Top areas**, **Best times to drive** (the top three weekday + time slots in words, e.g. "Friday, 6–9 pm") and real **Updates** (newest 5 notifications, same cache as the bell). Screen, distance, play and area figures come from `packages/ops-contracts/src/driver-sample.ts` (seeded by day, so stable) and every one carries a "Sample" tag until telemetry exists |
 | **Earnings** | `/earnings` | **All real.** KPI strip (paid this calendar year, on its way, last payout, paid-to destination with a change link), **Payouts by month** (stacked paid / on its way, last 12 months with a payout) beside the Latest payout card, then a **Payout history** `LedgerCard` with All / Paid / On its way / Problems filters and CSV download; failed/reversed amounts are struck through. Load failures show an `AlertStrip` with Try again |
-| **Reports** | `/reports` | Printable summary for This week / Last week / This month / Last month (Monday-first weeks, Nairobi days): KPI strip of logged-in, driving and screen-on hours, distance, days worked and ads shown; a **Your hours** card comparing the three (logged ≥ driving ≥ screen on); a real **Pay** card (settled payouts paid inside the period, and the month's payout with its status); a **Day by day** table. **Download CSV** and **Print or save PDF** (`window.print()`; the sidebar, header, bottom tabs and SOS button are `print:hidden`). Hours, distance and ads are Sample (`lib/sample-data.ts`) until screen telemetry and shift tracking exist |
-| **Routes** | `/routes` | Full-bleed `MapCanvas` (shared with customer and ops maps); the rail ranks areas by screen-on hours for the last 7 days from the same `lib/sample-data.ts` the dashboard opens on, each row Sample-tagged |
+| **Reports** | `/reports` | Printable summary for This week / Last week / This month / Last month (Monday-first weeks, Nairobi days): KPI strip of logged-in, driving and screen-on hours, distance, days worked and ads shown; a **Your hours** card comparing the three (logged ≥ driving ≥ screen on); a real **Pay** card (settled payouts paid inside the period, and the month's payout with its status); a **Day by day** table. **Download CSV** and **Print or save PDF** (`window.print()`; the sidebar, header, bottom tabs and SOS button are `print:hidden`). Hours, distance and ads are Sample (`packages/ops-contracts/src/driver-sample.ts`) until screen telemetry and shift tracking exist |
+| **Routes** | `/routes` | Full-bleed `MapCanvas` (shared with customer and ops maps); the rail ranks areas by screen-on hours for the last 7 days from the same `packages/ops-contracts/src/driver-sample.ts` the dashboard opens on, each row Sample-tagged |
 | **Payouts** | `/payouts` | Redirects to Earnings, where payouts now live. Hidden from the nav |
 | **Deliveries** | `/deliveries` | Preview in the dashboard kit: KPI strip (sample jobs near you and average fee; real zero completed / earned), a Sample-tagged jobs table with disabled Accept, and an empty job history. **Only when** the `deliveries` platform flag is on |
 | **SOS** | `/sos`, `/sos/[id]` | Safety incident report + tracking. Reachable from a red FAB on every page — **not** flag-gated |
@@ -60,14 +60,54 @@ The header **Search** button (or ⌘K / Ctrl+K) opens the command palette: recen
 | App name / slug / scheme | `Admobi Driver` / `admobihq-driver` / `admobihq-driver` |
 | EAS | `@admobimedia/admobihq-driver` (`projectId` in `app.json`) |
 
-**Home** leads with the payout hero (`components/payout-hero.tsx`: the newest payout as a Saved / Sending / Paid route, plain-words sentence, a next step when it failed), the payout KPIs (**Paid this year**, **On its way**, **Last payout**; `components/payout-summary.tsx`), three one-tap quick actions (**My routes**, **Payout details**, **Get help**) and the newest three **Updates** (unread ones in semibold). **Earnings** opens with the same KPIs, then **Payouts by month** (stacked Paid / On its way / Didn't go through for the latest twelve months, `payoutMonthBars`, with a best-month takeaway from `payoutTakeaway` once two months are paid), then **Payout history grouped by year**, each year headed by what was actually paid in it (`groupPayoutsByYear` in `@workspace/ops-contracts`: only `settled` counts), each payout a node on the route rail with a worded status pill; failed/reversed amounts are struck through. **Routes** and **Deliveries** show illustrative figures from `lib/placeholder-data.ts`; every one carries a dashed **Sample** tag (`components/app/section.tsx`), and Deliveries draws pickup and drop-off as a route line. Shared pieces in `section.tsx`: `SectionHeader`, `SampleTag`, `Pill` (status in words, never colour alone), `Card`. Pull-to-refresh on Home and Earnings. **Design preview:** in a dev build, set `EXPO_PUBLIC_DESIGN_PREVIEW` to `sending` (default), `paid`, `problem` or `empty` and the profile, payouts, announcements and flags come from `lib/design-preview.ts` instead of the API, for reviewing screens with no backend or no payouts; it is gated on `__DEV__`, so release builds ignore it. driver-web moved to the shared dashboard kit on 2026-11-10; mobile keeps its own structure (no screen-time telemetry exists, so it shows none) but follows the same rules: sentence-case headings, no uppercase eyebrows, samples tagged in place. Tabs: Dashboard, Deliveries (flag-gated), Earnings, Settings. Off the tab bar: Routes, Payouts, Support, SOS. A red **SOS FAB** is mounted once in `app/_layout.tsx` and overlays every screen (hidden on auth, onboarding, profile-setup and the SOS screens); it only navigates, so a pocket-tap never files a report. See `docs/shared/SAFETY-SOS.md`. Profile-setup is a 4-step wizard. Clerk always mounts (publishable key required). Push registration: `DriverPushToken` + `POST /v1/public/driver-push-tokens`.
+The app follows the approved mobile design (ink on ivory, terracotta only for money) and is built from
+`@workspace/mobile-ui`, like the advertiser app. Screens use the same paths as driver-web, so a search
+result, a notification or a shared link opens the same thing in both.
 
-Support has three routes under `app/(tabs)/support/`: `index` (case list), `new` (raise a case), `[id]` (thread). Raising a case is its own screen — it used to sit inline above the list, which pushed "My requests" below the fold.
+| Screen | Route | What it does |
+|--------|-------|--------------|
+| **Home** (tab) | `/` | Answers "where is my money?": the newest payout as Saved / Sending / Paid on the terracotta band, a light band with the next step when it failed or was reversed, and three numbered steps before the first payout. Then the newest three payouts and the latest unread announcement |
+| **Earnings** (tab) | `/earnings` | Paid this year, on its way, a bar per month (`payoutMonthBars`, best month in ink), and the history filtered by All / Paid / On its way / Didn't go through. A payout opens a sheet with its steps, reference and **Ask about this payout** (a support request already filled in). `/payouts` redirects here |
+| **Routes** (tab) | `/routes` | Map plus the areas ranked by hours. Sample figures from `@workspace/ops-contracts/driver-sample`, the same as driver-web. Moves to a Home button when Deliveries takes its tab |
+| **Account** (tab) | `/settings` | Verification status, where payouts go, and every settings screen, help, legal document and sign out |
+| Reports | `/reports` | Same periods and figures as driver-web (`driver-reports`), shared as a PDF (`driverReportHtml` printed on the phone with `expo-print`) or a spreadsheet |
+| Payout details | `/settings/payout`, `/settings/change-payout` | An approved driver changes them here after confirming it's them (`PATCH /v1/driver/payout-details`), so a stolen phone can't redirect a payout. Before approval they're part of the application, and while it's being checked they're locked |
+| Personal info, Verification and documents | `/settings/profile`, `/settings/account` | Read-only once approved: the API only accepts profile changes in `draft`, `changes_requested` or `rejected`. ID and KRA PIN show their last four characters. Document pictures are never saved on the phone |
+| Sign-in and security, Preferences, Your data | `/settings/security`, `/settings/preferences`, `/settings/data` | Devices; appearance and phone alerts; data download (PDF, after an emailed code), correction and account deletion |
+| Getting verified | `/profile-setup/*` | Three steps: about you, how you're paid, check and send. When the team sends it back, their reason is on every step. Until approval, Home, Earnings, Routes, Deliveries and Reports show the status instead (`with-profile-gate.tsx`) |
+| Help | `/settings/support`, `/new`, `/[id]` | Requests, a new one, and the conversation. Requests opened on the web work too, through the account's own session |
+| Updates | `/notifications` | Announcements and account updates (payouts, application, SOS, support replies) in one list. A tap opens the screen the update is about |
+| SOS | `/sos`, `/sos/[id]` | See [SAFETY-SOS.md](../shared/SAFETY-SOS.md) |
+| Search | `/search` | `GET /v1/driver/search`: payouts, support, SOS, documents and updates |
+| Legal | `/legal/[doc]` | Privacy policy and terms, readable before signing in |
+
+The red **SOS** button is mounted once in `app/_layout.tsx`. It only navigates, so a pocket-tap never
+files a report. It hides where it would cover a form or a reply box (`HIDDEN_PREFIXES` in
+`components/sos/sos-fab.tsx`); Account lists SOS too.
+
+**Live:** `components/live-updates.tsx` listens to `/v1/driver/live` while the app is open and refreshes
+what each event names (`driverKeysForEvent`). A tapped push opens its `data.href`, also from a cold start.
+Drivers get a push for payouts, application decisions, SOS updates and support replies (`notifyDriver` in
+`apps/api/lib/driver/notify-driver.ts`).
+
+**Looking at screens without a backend** (dev builds only): `EXPO_PUBLIC_DESIGN_PREVIEW` set to `sending`,
+`paid`, `problem` or `empty` fakes the data in `lib/design-preview.ts`. Set to `1` it only skips sign-in, so
+the app can be pointed at a stub API.
 
 ```bash
 npm run env:pull -w driver-mobile
 npm run dev:mobile:driver          # Metro :8083, cleared cache
 ```
+
+### Signing in and forms
+
+Google opens as an account picker over the app once its client IDs are set, and in the browser until
+then: [AUTH.md](../shared/AUTH.md#google-on-phones). Closing Google returns to the form without an error.
+
+The first screen offers Google or email. An address we don't know goes on to create an account.
+
+Forms sit in `Screen` from `@workspace/mobile-ui`, which keeps the field in use and the footer button above
+the keyboard (`react-native-keyboard-controller`), because Android no longer shrinks the window for the keyboard.
 
 ### Persisted query cache
 
@@ -113,7 +153,7 @@ Deliveries ships as **placeholder screens behind one ops-controlled platform fla
 ## What is still out of scope
 
 - **Computed earnings** — per-hour / per-km / revenue-share pay needs telemetry (`Device`, `EarningsLedger`); today ops types each driver's monthly amount ([ROADMAP.md](../shared/ROADMAP.md) milestones 5–6).
-- **Payouts** are sent by ops through Paystack Transfers to the M-Pesa number or bank account on the profile. The driver gets a push and inbox notice when a payout is sent or fails, and a notice (plus email) whenever their payout details change. The bank field is a picker fed by `GET /v1/driver/payout-banks` (Paystack's Kenyan bank list), which stores the bank code with the name.
+- **Payouts** are sent by ops through Paystack Transfers to the M-Pesa number or bank account on the profile. The driver gets a push and inbox notice when a payout is sent or fails, and a notice (plus email) whenever their payout details change. An approved driver changes them under **Settings → Account status → View your submitted information** (or in the phone app) after confirming it's them. The change also applies to payouts saved but not sent yet, so ops sees "Payout details changed 12 Dec" beside those for 30 days. The bank field is a picker fed by `GET /v1/driver/payout-banks` (Paystack's Kenyan bank list), which stores the bank code with the name.
 - **CRM join** — `DriverProfile.clerk_user_id` is not linked to the marketing `Driver` row.
 - **Real deliveries** — dispatch, job assignment, proof-of-delivery, and per-driver `delivers`.
 

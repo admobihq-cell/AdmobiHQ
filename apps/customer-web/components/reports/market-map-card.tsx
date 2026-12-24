@@ -7,7 +7,7 @@ import type { NamedValue } from "@workspace/ops-contracts"
 
 import { DashboardCard } from "@workspace/ui/components/dashboard/dashboard-card"
 import { Map, MapGeoJSON } from "@workspace/ui/components/map"
-import { compactOrDash } from "@/components/reports/format"
+import { compactOrDash } from "@workspace/ops-contracts/report-format"
 
 // MapLibre paints cannot read CSS variables, so this is a mid-tone of the --chart-1 hue that
 // holds up on both light and dark basemaps. Shade (opacity) carries the value; the list below

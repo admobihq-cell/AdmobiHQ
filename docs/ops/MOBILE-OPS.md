@@ -8,6 +8,20 @@ Expo app for **Admobi ops staff** — Clerk auth, calls the business API with se
 
 ---
 
+## Getting around
+
+One stack holds every screen, with the tabs at the bottom of it, so swiping from the left edge (or Android's back) always returns to the screen before, and a notification that starts the app still has the tabs behind it.
+
+- **Tabs.** Overview first, Browse last, and up to three between them that the person may open: Campaigns, Money, Respond, then Drivers, Fleet and Leads. Respond is called **SOS** for someone with only `safety` and **Support** for someone with only `support`. The rule is `opsTabs` in `packages/ops-contracts/src/ops-access.ts` (tested there).
+- **Browse** (`lib/sections.ts`) lists every other section the person may open. It replaced the drawer.
+- **Respond** puts live SOS reports first (unacknowledged ones at the top, refreshed every 15 seconds while someone waits), then open support cases. "All incidents" and "All cases" open the full searchable lists.
+- **Access.** `OPS_SCREEN_RULES` in the same file says which permission each route needs, matching the page guards in `apps/ops`. `components/app/access-gate.tsx` applies it to every route, so a screen someone may not open is never mounted and sends no request. The API checks again on every request. The network map needs `drivers`, as on the web.
+- **Links** from notifications, the attention queue and search go through `useOpenHref` (`lib/open-href.ts`), which switches to a tab instead of stacking a second copy of it.
+
+To add a section: add the route, its rule in `OPS_SCREEN_RULES`, and a line in `SECTION_GROUPS`.
+
+To look at screens without signing in, run a development build with `EXPO_PUBLIC_DESIGN_PREVIEW=1` and point `EXPO_PUBLIC_API_URL` at a stub. It does nothing in a released app.
+
 ## Local development
 
 ```bash
@@ -16,7 +30,7 @@ npm run dev -w ops-mobile        # Metro on port 8081
 npm run dev:clear -w ops-mobile  # same, clears Metro cache
 ```
 
-Staff must sign in with an **`@admobihq.com`** Clerk account (same restriction as the ops web console).
+Staff must sign in with an **`@admobihq.com`** Clerk account (same restriction as the ops web console). Sign-in is an emailed code only; the first screen takes the name before `@admobihq.com`. The privacy policy and terms open before signing in, and from Account.
 
 ---
 
@@ -41,6 +55,17 @@ Staff must sign in with an **`@admobihq.com`** Clerk account (same restriction a
 
 ---
 
+## Forms and the keyboard
+
+Android no longer shrinks the window for the keyboard, so every form uses
+`react-native-keyboard-controller`:
+
+- A scrolling form: `KeyboardAwareScrollView`.
+- A screen with a pinned footer or reply box: `KeyboardView` (`components/app/keyboard-view.tsx`), which measures where the screen really starts.
+- A sheet in a `Modal`: the library's `KeyboardAvoidingView` with `behavior="padding"`.
+
+Use one of them per screen. Two would make room twice.
+
 ## Building an APK for the team
 
 From **`apps/ops-mobile`** (not repo root):
@@ -56,11 +81,13 @@ Download the APK from the EAS dashboard when the build completes. See [MOBILE-BU
 
 ## Campaigns review
 
-`/(ops)/campaigns` — list + detail, gated on the `campaigns` permission (label already in `permission-labels.ts`). Uses `client.campaigns.*` from `@workspace/ops-api-client`. Same decisions as ops web (Approve / Request changes / Reject / Unapprove); reason required for non-approve and is **advertiser-visible**. Image creatives load via the authenticated proxy; video uses a play affordance. Ops push for a new submission uses alert type `campaign_submission` and deep-links to `/(ops)/campaigns/:id`.
+`/(ops)/campaigns` is a tab. Chips pick a stage (In review, Live, Scheduled, Needs changes and so on, the same stages and counts as the web board, from `GET /v1/campaigns/board`). It opens on In review, longest wait first (`GET /v1/campaigns?sort=oldest`), and each row says Funded or Not funded. An API without those fields still works: the word is hidden and the order is newest first.
+
+List + detail, gated on the `campaigns` permission (label already in `permission-labels.ts`). Uses `client.campaigns.*` from `@workspace/ops-api-client`. Same decisions as ops web (Approve / Request changes / Reject / Unapprove); reason required for non-approve and is **advertiser-visible**. The artwork comes first, with a thumbnail for each file and whether its size fits the screens; tap to see it full size. Decisions stay at the bottom of the screen, and Reject and Request changes offer common reasons to start from. Files load via the authenticated proxy. Ops push for a new submission uses alert type `campaign_submission` and deep-links to `/(ops)/campaigns/:id`.
 
 ## Advertiser orgs
 
-`/(ops)/advertiser-orgs` — list + detail from the drawer's **Advertiser orgs** entry, gated on the `campaigns` permission like ops web. Detail shows active members and roles, pending invitations, the org's campaigns (each opens `/(ops)/campaigns/:id`), and the same allowlisted activity feed advertisers see. Read-only: org membership is managed by the advertiser's own admins. See [OPS-ADMIN.md § Advertiser orgs](./OPS-ADMIN.md#advertiser-orgs).
+`/(ops)/advertiser-orgs` — list + detail from **Browse → Advertiser organisations**, gated on the `campaigns` permission like ops web. Detail shows active members and roles, pending invitations, the org's campaigns (each opens `/(ops)/campaigns/:id`), and the same allowlisted activity feed advertisers see. Read-only: org membership is managed by the advertiser's own admins. See [OPS-ADMIN.md § Advertiser orgs](./OPS-ADMIN.md#advertiser-orgs).
 
 ## SOS review
 
@@ -69,6 +96,8 @@ Download the APK from the EAS dashboard when the build completes. See [MOBILE-BU
 float to the top of the list regardless of the active filter, with a red
 banner counting them; the list polls every 15s while anything is live and
 every 60s when quiet.
+
+The driver's name, **Call driver** and **Open map** are first. Updates are marked **To the driver** or **Team only** before they are sent.
 
 Actions: Acknowledge / In progress / Resolve (resolution note **required** —
 the API returns 400 without one). Only the driver can cancel. Photos the
@@ -83,27 +112,77 @@ deep-links to `/(ops)/sos/:id`. Without that registered channel Android
 silently downgrades the alert to the default channel and no heads-up banner
 appears. Full design: `docs/shared/SAFETY-SOS.md`.
 
-## Finances and payouts
+## Support cases
 
-`/(ops)/finances`, from the drawer's **Finances** entry (permission `finances`; without it the screen says so and **no request is made**). Five tabs like the ops console, all on `GET /v1/ops/finance/*` (same SQL as the web, from `@workspace/ops-queries`): **Overview** (revenue, money in, driver payouts, tool costs and fees, net margin, wallet funds held, the live Paystack balance, a **Needs attention** list first when it has items, charts, **Refund** and **New payout run**), **Ledger** (rows with filters, **Record transaction**), **Wallets** (per-org balance, committed and a status pill), **Payouts** and **Tool costs** (monthly USD and KES plus a donut by category). The 7d / 30d / 90d / All range applies to Overview, Ledger and Payouts. `?tab=` opens a tab directly (the attention queue uses it). The drawer badge counts settled payments nobody has looked at; opening the Ledger calls `POST /v1/ops/payments/unseen` and the badge drops to 0 without a relaunch.
+`/(ops)/support/:id` (permission `support`): status, priority and **Assign to me** as chips over the conversation. The reply box says who will read it: **Reply** goes to the person, **Team only** is an internal note, shown in yellow. The conversation refreshes every 15 seconds.
 
-**Refund** and **Record transaction** are bottom sheets that parse with the web's own functions; a synchronous in-flight latch (`createInFlightGuard`) turns away a second tap before the button re-renders, because neither carries an idempotency key.
+## Money (finances and payouts)
 
-**Payouts** tab: the range's payouts by status (Pending / Sending / Settled / Failed / Reversed), Paystack's failure reason under failed rows, and **Retry** on failed rows (permission `payouts`; same reference, so Paystack can't pay twice). **New payout run** (`/(ops)/finances/payout-run`) picks a month, lists approved drivers with method and last 4 digits only, and **Save as pending** (`finances`); rows already sent are read-only. **Disburse** (permission `payouts` only) selects pending or failed rows, shows the count, total, estimated fees and the live Paystack balance, and **blocks Send when the balance is short or can't be read** (it only trusts a balance from a fetch that just succeeded; the API also answers `402 { balanceKes, requiredKes }` and the sheet shows both numbers). **Send KES {total} to {n} drivers** then prints a receipt: one line per driver sent, fees, total, and **Not sent** with each reason. A batch Paystack partly refuses is titled "Some payouts weren't sent" and one it refuses entirely "Nothing was sent", never "Payouts sent". The pure rules (balance check, 402 parsing, receipt title and settlement) are in `@workspace/ops-contracts` (`payout-ui.ts`) and tested there.
+`/(ops)/finances`, the **Money** tab (permission `finances`; without it **no request is made**), on `GET /v1/ops/finance/*` and `/v1/ops/paystack/*` (the same data as the web). The open view lives in the address (`?tab=`), so a link from Needs you lands on it even when Money is already open.
+
+- **Overview**: wallet funds held, the Paystack balance and what is waiting to settle, **New payout run** and **Refund**, **Needs attention** (each row opens the view that fixes it), the latest movements, then the period's figures and charts.
+- **Payouts**: one month at a time, opening on the latest month with something left to pay. Someone with `payouts` ticks pending or failed rows and presses **Review and send**; **Retry** on a failed row opens the same sheet with that one row.
+- **Ledger** (with **Record a transaction**), **Wallets**, **Tools** (monthly cost).
+- **Paystack**: Paystack's own payments, settlements, transfers, refunds and disputes, live, each matched to our records. A payment it took that we never credited is red, and **Check this payment again** credits it. **Match refunds** imports refunds made on Paystack. Search takes an exact reference or email.
+- **Invoices**: quotes and invoices written by hand for work billed outside the wallet, on `/v1/ops/billing-documents`. Search, filter by unpaid, invoices, quotes or drafts, and write a new one. Opening one shows what is still owed and offers only what its state allows: edit or email a draft, mark a sent quote accepted or declined, turn a quote into an invoice, record a payment, void it. **Share PDF** shares the same PDF the web makes. The rules (`billingActions`, `matchesBillingFilter`, `blankBillingDocument`) are in `@workspace/ops-contracts` (`billing-document.ts`) and the web uses them too. A payment recorded here never changes an advertiser's wallet.
+
+The Ledger badge counts settled payments nobody has looked at; opening the Ledger clears it (`POST /v1/ops/payments/unseen`).
+
+**New payout run** (`/(ops)/finances/payout-run?month=`) lists approved drivers with method and last 4 digits only, takes an amount for each and saves them as pending (`finances`). Rows already sent are read-only. Nothing is paid there. When a driver changed where their money goes in the last 30 days, unsent rows say "Payout details changed 12 Dec", here and on the web, and the send sheet names them.
+
+**Sending** (`components/finances/send-sheet.tsx`):
+
+- Shows the total, estimated fees, the live Paystack balance and what is left after. Sending waits while the balance is short or can't be read, and the API checks again (`402 { balanceKes, requiredKes }`).
+- Takes a press and hold (`hold-button.tsx`). Letting go, leaving the app or closing the screen first sends nothing. With a screen reader on, a double tap asks for confirmation instead.
+- The receipt lists what was sent and what wasn't, with each reason. It never says "Payouts sent" when nothing was.
+- **No answer isn't a failure.** A timeout, a dropped connection or a 5xx may come after money moved (`moneyOutcomeUnknown`). The sheet then says it doesn't know and points to the payouts or the ledger, instead of "try again". These calls wait up to 310 seconds, because the API may take 300 for a large batch. A payout can't go out twice (its reference is reused); a **refund can**, so its form doesn't offer to send again.
+
+**Refund** also takes a hold. `createInFlightGuard` turns away a second press before the screen updates. The pure rules are in `@workspace/ops-contracts` (`payout-ui.ts`) and tested there, including the fee estimate the API uses too.
 
 **Deploy order:** the `/v1/ops/finance/*`, `/v1/ops/payments/unseen` and `/v1/ops/dashboards/*` routes exist only on a deployed API of this version; ship the API before any ops-mobile OTA that contains these screens. Never call disburse or refund from a script: try them with the Paystack **test** key.
 
 ## Dashboards
 
-The drawer's **Dashboards** group opens `/(ops)/dashboards/{campaigns,fleet,advertisers,support}`, the four ops-console dashboards on `GET /v1/ops/dashboards/*` (same SQL as the web, from `@workspace/ops-queries`). Each entry shows only with the web's permission: Campaigns and Advertisers need `campaigns`, Fleet `drivers`, Support `support`. Money (booked budget, budget by format, payout figures, spend and balances) is **absent from the API response** unless the user also holds `finances`, and the Support safety cards need `safety`; the screens draw only what arrived. Campaigns has the Pipeline / Delivery / Inventory mix tabs and opens on the one named by `?tab=`. Every dashboard has the 7d / 30d / 90d / All range toolbar and pull to refresh. Labels, health tones and wait wording are shared with web through `@workspace/ops-contracts` (`dashboard-format.ts`). Funnels draw as ranked bars on mobile, and the delivery gauge is a percentage.
+The **Dashboards** group in Browse opens `/(ops)/dashboards/{campaigns,fleet,advertisers,support}`, the four ops-console dashboards on `GET /v1/ops/dashboards/*` (same SQL as the web, from `@workspace/ops-queries`). Each entry shows only with the web's permission: Campaigns and Advertisers need `campaigns`, Fleet `drivers`, Support `support`. Money (booked budget, budget by format, payout figures, spend and balances) is **absent from the API response** unless the user also holds `finances`, and the Support safety cards need `safety`; the screens draw only what arrived. Campaigns has the Pipeline / Delivery / Inventory mix tabs and opens on the one named by `?tab=`. Every dashboard has the 7d / 30d / 90d / All range toolbar and pull to refresh. Labels, health tones and wait wording are shared with web through `@workspace/ops-contracts` (`dashboard-format.ts`). Funnels draw as ranked bars on mobile, and the delivery gauge is a percentage.
 
-## Attention queue (header bell)
+## Needs you (header bell)
 
-The bell in the app bar opens `/(ops)/notifications`: the same "needs attention" rows as the ops Overview (reviews waiting, campaigns at risk, driver applications, urgent cases, critical incidents, payouts pending or failed) from `GET /v1/ops/action-queue`. Any ops user can open it; the API drops each row the user has no permission for, and every row with a count of zero. The badge on the bell is the sum of the counts. Rows are grouped by urgency and open the matching dashboard or Finances tab. The screen refetches when you come back to it and on pull to refresh. Activity, which the bell used to open, is now a drawer entry (`activity` permission). The push-style QA preview moved to `/(ops)/notification-preview` (Profile → Developer tools).
+The bell at the top of every tab opens `/(ops)/notifications`, **Needs you**: the actual things waiting, in groups. **Now** (SOS not acknowledged, failed payouts), **To review** (campaigns, driver applications), **Respond** (open support cases) and **Money** (payouts ready to send, new payments). Chips filter to one kind.
+
+`lib/use-needs-you.ts` is the one source for the bell, the tab badges, the card on Overview and this screen, so their numbers always agree. Each part is only requested when the person holds its permission. Activity is in Browse (`activity` permission). The push previews are at `/(ops)/notification-preview` (Account → Alert previews).
+
+## Overview
+
+Built from what the person may open: the Needs you card first, then the period's figures for their areas. `scopeSubmissions` in `@workspace/ops-contracts` (`overview-scope.ts`, shared with ops web) decides which form figures a permission allows, and no request is sent for a figure the person can't see.
+
+## Live updates
+
+While the app is open, `components/live-updates.tsx` listens to `GET /v1/ops/live`, the same stream as the web console, and refreshes the lists an event touches (`opsKeysForEvent` in `@workspace/ops-contracts`). It shows no message of its own; the push banner is the alert. The stream closes when the app leaves the screen, and coming back refreshes everything it covers.
+
+## Search
+
+The magnifier at the top of every tab opens `/(ops)/search`, on the same `GET /v1/ops/search` as the web palette: SOS, support cases, campaigns, quotes and invoices, payments, payouts, advertisers, drivers, fleet, leads, waitlist and media kit. The API leaves out whatever the person's role doesn't include. A driver, fleet partner, lead, waitlist or media kit result opens that record rather than its list. Before anything is typed it lists the sections the person may open.
+
+## Announcements
+
+`/(ops)/announcements` (permission `announcements`) has **Sent** and **Templates**. **New** writes one of two kinds:
+
+- **Everyone**: a push or in-app notice to every user of the chosen apps, with an optional image.
+- **Chosen advertisers**: in-app notice, push and email, in any mix, to the owners and admins (or every member) of the advertisers picked. It can start from a template, and shows how many people it reaches before sending. **Message** on an at-risk account in the Advertisers dashboard opens it on that account with the matching template (`?orgs=1&intent=dormant`).
+
+**First name** and **Organisation** insert `{{first_name}}` or `{{org_name}}` at the cursor of whichever field was used last, and are refused if they would pass the limit (**65** title, **178** message). A tag that nothing would fill in stops the send. The preview uses sample values; drivers have no organisation. Templates are written, changed and archived at `/(ops)/announcements/templates/[id]`.
+
+Sending waits up to 310 seconds, because a large send takes minutes. If no answer comes back, the screen says so and points to the list instead of offering to send again. Wording, limits and rules shared with the web are in `@workspace/ops-contracts` (`announcement-ui.ts`, `outreach.ts`).
+
+## Shared list, record and form screens
+
+- Lists use `RecordList` (`components/app/record-list.tsx`): search, filter chips, rows, paging, pull to refresh, and loading rows shaped like the real ones.
+- Records and forms use `components/entity/*`.
+- Controls come from `@workspace/mobile-ui`. Charts in `@workspace/mobile-charts` use the same fonts.
 
 ## Users
 
-`/(ops)/users`, from the drawer's **Users** entry, ops admins only (as on web, where `/users` needs `requireOpsAdmin`; `GET /v1/users` is `requireOpsAdminAccess`). Anyone else gets a no-access screen and no request is made. **Customers** and **Drivers** come from `GET /v1/users?type=` with a debounced search (name, email, phone) and 25-row pages loaded as you scroll; each row shows name, company (customers), email, phone, joined date and status (Active / Banned / Locked). **Admins** is the ops team list (`GET /v1/team`), searched on the phone by email or role. There is no per-user detail screen: the web has no detail page and there is no detail endpoint.
+`/(ops)/users`, from **Browse → Users**, ops admins only (as on web, where `/users` needs `requireOpsAdmin`; `GET /v1/users` is `requireOpsAdminAccess`). Anyone else gets a no-access screen and no request is made. **Advertisers** and **Drivers** come from `GET /v1/users?type=` with a debounced search (name, email, phone) and 25-row pages loaded as you scroll; each row shows name, company (customers), email, phone, joined date and status (Active / Banned / Locked). **Staff** is the ops team list (`GET /v1/team`), searched on the phone by email or role. There is no per-user detail screen: the web has no detail page and there is no detail endpoint.
 
 ## Bulk approve and reject
 
@@ -115,11 +194,11 @@ Every entity list (Leads, Fleet, Drivers, Waitlist, Media kit), **Campaigns**, *
 
 ## Campaign funding
 
-The campaign detail screen's **Funding** row reads **Funded · KES 12,500 held** when the advertiser's budget was paid for and held (`funded_at` is set; the budget is locked and a rejection releases it), or **Not funded**. Same wording as the ops web review panel.
+A pill on the campaign screen reads **Funded · KES 12,500 held** when the advertiser's budget was paid for and held (`funded_at` is set; the budget is locked and a rejection releases it), or **Not funded**. Same wording as the ops web review panel.
 
 ## Integrations ledger
 
-Profile → **Integrations** (ops admins only) opens `/(ops)/settings/integrations`: every tool and subscription the company pays for, from `GET /v1/ops/integrations`. The header shows the monthly cost in KES and USD, annual cost, active and free counts, and a donut by category; the totals are computed on the server with the ops console's own `totals()`, so the two always agree. Tap a row to edit it, or **Add integration**; **Delete** is inside the edit sheet and asks first. The form validates with `integrationInputSchema` (`@workspace/ops-contracts/integration-costs`), the same schema the console's server actions and the API use. Seeding the starter list stays web-only. Every create, update and delete writes an audit event (entity `integration`).
+**Browse → Integrations** (ops admins only) opens `/(ops)/settings/integrations`: every tool and subscription the company pays for, from `GET /v1/ops/integrations`. The header shows the monthly cost in KES and USD, annual cost, active and free counts, and a donut by category; the totals are computed on the server with the ops console's own `totals()`, so the two always agree. Tap a row to edit it, or **Add integration**; **Delete** is inside the edit sheet and asks first. The form validates with `integrationInputSchema` (`@workspace/ops-contracts/integration-costs`), the same schema the console's server actions and the API use. Seeding the starter list stays web-only. Every create, update and delete writes an audit event (entity `integration`).
 
 ## Push notifications (ops staff)
 
@@ -149,7 +228,7 @@ The endpoint accepts either an ops session or `Authorization: Bearer $CRON_SECRE
 
 ### Resend
 
-The mobile composer (`/(ops)/announcements/new`) has **Personalise** buttons that insert `{{first_name}}` or `{{org_name}}` at the cursor of whichever of title or message was focused last (refused if it would pass the limit, as on web), live character counts against the push limits (**65** title, **178** message), and a live preview of the notification with sample values (first name "Jordan", organisation "Acme Ads"; drivers have no organisation). When a send reaches both apps the preview has a Customer / Driver switch. Tapping a past broadcast in the list opens a detail sheet with the same preview, the delivery bar (reached / no longer registered / awaiting a receipt) and who sent it. The sample values and limits live in `@workspace/ops-contracts` (`announcement-ui.ts`).
+See **Announcements** above for writing and sending from the phone.
 
 Ops web and ops-mobile list past broadcasts with a **Resend** action. It reuses `POST /v1/notifications/broadcast` with the same title/body, so a resend creates a **new** `announcement_broadcasts` row and a fresh fan-out — it does not mutate the original send.
 

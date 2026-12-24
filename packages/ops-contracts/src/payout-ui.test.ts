@@ -4,6 +4,7 @@ import {
   disburseBalanceCheck,
   disburseReceiptTitle,
   parseBalanceShortBody,
+  moneyOutcomeUnknown,
   settleDisburse,
   shiftMonth,
   type DisburseBatchItem,
@@ -19,7 +20,7 @@ describe("settleDisburse", () => {
   it("counts only what was actually sent: rows the API skipped moved no money", () => {
     const out = settleDisburse(batch, { skipped: [{ id: 2, reason: "No payout details" }] })
     expect(out.sent.map((r) => r.id)).toEqual([1, 3])
-    expect(out.skipped).toEqual([{ name: "Juma", reason: "No payout details" }])
+    expect(out.skipped).toEqual([{ name: "Juma", reason: "No payout details", amountKes: batch[1]!.amountKes }])
     expect(out.totalKes).toBe(6500)
     expect(out.feesKes).toBe(60)
   })
@@ -108,5 +109,12 @@ describe("shiftMonth", () => {
     expect(shiftMonth("2026-11", -11)).toBe("2025-12")
     expect(shiftMonth("2026-11", 14)).toBe("2028-01")
     expect(shiftMonth("2026-11", 0)).toBe("2026-11")
+  })
+})
+
+describe("moneyOutcomeUnknown", () => {
+  it("only trusts a refusal: no answer, a timeout or a server error may have moved money", () => {
+    for (const status of [400, 402, 403, 409, 422]) expect(moneyOutcomeUnknown(status)).toBe(false)
+    for (const status of [null, 408, 500, 502, 504]) expect(moneyOutcomeUnknown(status)).toBe(true)
   })
 })

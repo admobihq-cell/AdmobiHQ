@@ -1,13 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "expo-router"
-import {
-  LayoutChangeEvent,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native"
+import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, View } from "react-native"
+import { Text, useUi, type UiColors } from "@workspace/mobile-ui"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Animated, {
   runOnJS,
@@ -44,31 +38,23 @@ import {
 
 export type FlightPlanRange = { startsOn: DayIso; endsOn: DayIso }
 
-const MONTH_ROW_HEIGHT = 108
+const MONTH_ROW_HEIGHT = 80
 const MONTH_HEADER_HEIGHT = 22
 const LANE_HEIGHT = 18
 const LANE_GAP = 3
-const MONTH_MAX_LANES = 3
+const MONTH_MAX_LANES = 2
 
-/** Amber for "in queue". There's no warning token in the palette and both
- * themes read it the same way, so it's a constant rather than a theme colour —
- * same amber as the web legend. */
-export const IN_QUEUE_COLOR = "#D9A441"
-
-/** Same five colours as the web legend: an approved campaign is coloured by
- * where it sits in its flight, everything else by where it sits in review. */
-export function flightColor(
-  colors: ReturnType<typeof useThemeColors>,
-  flight: Pick<Flight, "status" | "flightPhase">,
-): string {
+/** Bar colour and the text that reads on it. Approved flights are coloured by where they sit in the
+ * flight, everything else by where it sits in review, like the status pills. */
+export function flightColors(ui: UiColors, flight: Pick<Flight, "status" | "flightPhase">): { bg: string; fg: string } {
   if (flight.status === "approved") {
-    if (flight.flightPhase === "live") return colors.primary
-    if (flight.flightPhase === "scheduled") return `${colors.primary}73`
-    return colors.mutedForeground
+    if (flight.flightPhase === "live") return { bg: ui.good, fg: "#FFFFFF" }
+    if (flight.flightPhase === "scheduled") return { bg: ui.goodSoft, fg: ui.onGoodSoft }
+    return { bg: ui.track, fg: ui.text }
   }
-  if (flight.status === "submitted") return IN_QUEUE_COLOR
-  if (flight.status === "rejected" || flight.status === "changes_requested") return colors.danger
-  return `${colors.mutedForeground}66`
+  if (flight.status === "submitted") return { bg: ui.review, fg: "#3A2B05" }
+  if (flight.status === "rejected" || flight.status === "changes_requested") return { bg: ui.badSoft, fg: ui.onBadSoft }
+  return { bg: ui.fill, fg: ui.text }
 }
 
 export function FlightCalendar({
@@ -115,7 +101,7 @@ export function FlightCalendar({
   function shift(direction: -1 | 1) {
     setAnchor((current) => {
       const next = new Date(current)
-      if (view === "month") next.setMonth(next.getMonth() + direction)
+      if (view === "month") next.setMonth(next.getMonth() + direction, 1) // the 1st: "31 February" would skip on to March
       else if (view === "week") next.setDate(next.getDate() + 7 * direction)
       else next.setDate(next.getDate() + direction)
       return next
@@ -400,15 +386,15 @@ function WeekRow({
   const rangeGesture = Gesture.Pan()
     .activateAfterLongPress(200)
     .onStart((e) => {
-      const col = Math.floor(e.x / colWidth)
+      const col = Math.max(0, Math.min(6, Math.floor(e.x / colWidth)))
       selStart.value = col
       selEnd.value = col
     })
     .onUpdate((e) => {
       selEnd.value = Math.max(0, Math.min(6, Math.floor(e.x / colWidth)))
     })
-    .onEnd(() => {
-      if (selStart.value >= 0) runOnJS(commitRange)(selStart.value, selEnd.value)
+    .onEnd((_e, finished) => {
+      if (finished && selStart.value >= 0) runOnJS(commitRange)(selStart.value, selEnd.value)
       selStart.value = -1
       selEnd.value = -1
     })
@@ -428,58 +414,55 @@ function WeekRow({
 
   return (
     <View style={[styles.weekRow, { height: rowHeight }]}>
-      {/* Day-cell backgrounds + tap targets */}
-      <View style={StyleSheet.absoluteFill}>
-        <View style={styles.cellRow}>
-          {week.map((iso) => {
-            const outside = dimOutside && !inMonth(iso, anchor)
-            const today = isToday(iso)
-            const selected = iso === selectedIso
-            return (
-              <Pressable
-                key={iso}
-                onPress={() => onSelectDay(iso)}
-                style={[
-                  styles.cell,
-                  { width: colWidth },
-                  selected && styles.cellSelected,
-                ]}
-              >
-                <View
+      {/* Day cells: tap to select, or long-press-drag across them to plan a new flight */}
+      <GestureDetector gesture={rangeGesture}>
+        <Animated.View style={StyleSheet.absoluteFill}>
+          <View style={styles.cellRow}>
+            {week.map((iso) => {
+              const outside = dimOutside && !inMonth(iso, anchor)
+              const today = isToday(iso)
+              const selected = iso === selectedIso
+              return (
+                <Pressable
+                  key={iso}
+                  onPress={() => onSelectDay(iso)}
                   style={[
-                    styles.dayNumberWrap,
-                    today && { backgroundColor: colors.primary },
+                    styles.cell,
+                    { width: colWidth },
+                    selected && styles.cellSelected,
                   ]}
                 >
-                  <Text
+                  <View
                     style={[
-                      styles.dayNumber,
-                      outside && styles.dayNumberOutside,
-                      today && { color: colors.primaryForeground },
+                      styles.dayNumberWrap,
+                      today && { backgroundColor: colors.primary },
                     ]}
                   >
-                    {parseDayIso(iso).getDate()}
-                  </Text>
-                </View>
-              </Pressable>
-            )
-          })}
-        </View>
-      </View>
-
-      {/* Long-press-drag to plan a new flight range */}
-      <GestureDetector gesture={rangeGesture}>
-        <Animated.View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-          <Animated.View
-            style={[
-              styles.rangeOverlay,
-              { top: MONTH_HEADER_HEIGHT, height: rowHeight - MONTH_HEADER_HEIGHT },
-              rangeStyle,
-            ]}
-            pointerEvents="none"
-          />
+                    <Text
+                      style={[
+                        styles.dayNumber,
+                        outside && styles.dayNumberOutside,
+                        today && { color: colors.primaryForeground },
+                      ]}
+                    >
+                      {parseDayIso(iso).getDate()}
+                    </Text>
+                  </View>
+                </Pressable>
+              )
+            })}
+          </View>
         </Animated.View>
       </GestureDetector>
+
+      <Animated.View
+        style={[
+          styles.rangeOverlay,
+          { top: MONTH_HEADER_HEIGHT, height: rowHeight - MONTH_HEADER_HEIGHT },
+          rangeStyle,
+        ]}
+        pointerEvents="none"
+      />
 
       {/* Flight bars */}
       {visibleSegments.map((seg) => (
@@ -488,6 +471,7 @@ function WeekRow({
           segment={seg}
           colWidth={colWidth}
           top={laneTop(seg.lane)}
+          acrossWeeks={dimOutside}
           onMoveFlight={onMoveFlight}
           onResizeFlight={onResizeFlight}
         />
@@ -530,17 +514,20 @@ function FlightBar({
   segment,
   colWidth,
   top,
+  acrossWeeks,
   onMoveFlight,
   onResizeFlight,
 }: {
   segment: import("@/components/calendar/calendar-model").FlightSegment
   colWidth: number
   top: number
+  /** Dragging up or down moves by whole weeks. Only the month has other weeks to move to. */
+  acrossWeeks: boolean
   onMoveFlight: (id: number, dayDelta: number) => void
   onResizeFlight: (id: number, edge: "start" | "end", dayDelta: number) => void
 }) {
   const router = useRouter()
-  const colors = useThemeColors()
+  const ui = useUi()
   const styles = useStyles()
   const { flight, colStart, colSpan, continuesLeft, continuesRight } = segment
 
@@ -569,12 +556,12 @@ function FlightBar({
     })
     .onUpdate((e) => {
       dragX.value = e.translationX
-      dragY.value = e.translationY
+      dragY.value = acrossWeeks ? e.translationY : 0
     })
-    .onEnd(() => {
+    .onEnd((_e, finished) => {
       const dayDelta =
         Math.round(dragX.value / colWidth) + Math.round(dragY.value / MONTH_ROW_HEIGHT) * 7
-      runOnJS(move)(dayDelta)
+      if (finished) runOnJS(move)(dayDelta)
       dragX.value = withTiming(0, { duration: 140 })
       dragY.value = withTiming(0, { duration: 140 })
       active.value = withTiming(0, { duration: 140 })
@@ -584,8 +571,8 @@ function FlightBar({
     .onUpdate((e) => {
       leftPad.value = e.translationX
     })
-    .onEnd(() => {
-      runOnJS(resize)("start", Math.round(leftPad.value / colWidth))
+    .onEnd((_e, finished) => {
+      if (finished) runOnJS(resize)("start", Math.round(leftPad.value / colWidth))
       leftPad.value = withTiming(0, { duration: 140 })
     })
 
@@ -593,8 +580,8 @@ function FlightBar({
     .onUpdate((e) => {
       rightPad.value = e.translationX
     })
-    .onEnd(() => {
-      runOnJS(resize)("end", Math.round(rightPad.value / colWidth))
+    .onEnd((_e, finished) => {
+      if (finished) runOnJS(resize)("end", Math.round(rightPad.value / colWidth))
       rightPad.value = withTiming(0, { duration: 140 })
     })
 
@@ -616,7 +603,7 @@ function FlightBar({
     opacity: 1 - active.value * 0.1,
   }))
 
-  const bg = flightColor(colors, flight)
+  const { bg, fg } = flightColors(ui, flight)
 
   return (
     <GestureDetector gesture={composed}>
@@ -639,7 +626,7 @@ function FlightBar({
             <View style={styles.handle} hitSlop={6} />
           </GestureDetector>
         ) : null}
-        <Text style={styles.barText} numberOfLines={1}>
+        <Text style={[styles.barText, { color: fg }]} numberOfLines={1}>
           {flight.name}
         </Text>
         {flight.editable && !continuesRight ? (
@@ -716,14 +703,14 @@ function AgendaView({ flights }: { flights: Flight[] }) {
 
 export function FlightListRow({ flight, muted }: { flight: Flight; muted?: boolean }) {
   const router = useRouter()
-  const colors = useThemeColors()
+  const ui = useUi()
   const styles = useStyles()
   return (
     <Pressable
       style={[styles.listRow, muted && { opacity: 0.65 }]}
       onPress={() => router.push(`/campaigns/${flight.id}`)}
     >
-      <View style={[styles.listDot, { backgroundColor: flightColor(colors, flight) }]} />
+      <View style={[styles.listDot, { backgroundColor: flightColors(ui, flight).bg }]} />
       <View style={{ flex: 1 }}>
         <Text style={styles.listName} numberOfLines={1}>
           {flight.name}
@@ -754,45 +741,40 @@ function useStyles() {
       flex: 1,
     },
     navButton: {
-      width: 32,
-      height: 32,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: c.border,
+      width: 44,
+      height: 44,
+      borderRadius: 12,
       alignItems: "center" as const,
       justifyContent: "center" as const,
       backgroundColor: c.surface,
     },
     title: {
-      ...typography.section,
+      ...typography.headline,
       color: c.text,
       flex: 1,
       textAlign: "center" as const,
     },
     todayButton: {
-      paddingHorizontal: 12,
-      height: 32,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: c.border,
+      paddingHorizontal: 14,
+      height: 44,
+      borderRadius: 12,
       alignItems: "center" as const,
       justifyContent: "center" as const,
       backgroundColor: c.surface,
     },
     todayText: { ...typography.label, color: c.text, fontWeight: "600" as const },
-    viewSwitch: { gap: spacing.xs, paddingVertical: 2 },
+    viewSwitch: { gap: spacing.sm, paddingVertical: 2 },
     viewChip: {
+      minHeight: 40,
+      justifyContent: "center" as const,
       paddingHorizontal: 14,
-      paddingVertical: 7,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surface,
+      borderRadius: 8,
+      backgroundColor: c.muted,
     },
-    viewChipActive: { backgroundColor: c.primary, borderColor: c.primary },
+    viewChipActive: { backgroundColor: c.primary },
     viewChipText: {
       ...typography.label,
-      color: c.mutedForeground,
+      color: c.text,
       fontWeight: "600" as const,
     },
     viewChipTextActive: { color: c.primaryForeground },
@@ -805,9 +787,6 @@ function useStyles() {
     },
     weekdayRow: {
       flexDirection: "row" as const,
-      borderBottomWidth: 1,
-      borderBottomColor: c.border,
-      backgroundColor: c.muted,
     },
     weekdayLabel: {
       ...typography.caption,
@@ -824,8 +803,6 @@ function useStyles() {
     },
     cellRow: { flexDirection: "row" as const, flex: 1 },
     cell: {
-      borderRightWidth: StyleSheet.hairlineWidth,
-      borderRightColor: c.border,
       paddingTop: 3,
       alignItems: "center" as const,
     },
@@ -858,7 +835,6 @@ function useStyles() {
     barText: {
       ...typography.caption,
       fontSize: 11,
-      color: c.primaryForeground,
       fontWeight: "600" as const,
       flex: 1,
     },

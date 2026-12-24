@@ -8,7 +8,7 @@ import {
   markCampaignSubmitted,
   type SubmittedCampaign,
 } from "@/lib/campaigns/submit-campaign"
-import { availableKes, lockOrg } from "@/lib/payments/funding"
+import { availableKes, flightEnded, lockOrg } from "@/lib/payments/funding"
 import {
   notifyPaymentFailed,
   notifyPaymentMismatch,
@@ -49,10 +49,11 @@ export async function fundFromBalance(
   await lockOrg(tx, campaign.org_id)
   const current = await tx.campaign.findUniqueOrThrow({
     where: { id: campaign.id },
-    select: { funded_at: true, budget_kes: true },
+    select: { funded_at: true, budget_kes: true, ends_on: true },
   })
   if (current.funded_at) return true
-  if (current.budget_kes == null) return false
+  // A flight that is already over wouldn't hold the money it was funded with.
+  if (current.budget_kes == null || flightEnded(current)) return false
   if ((await availableKes(tx, campaign.org_id)) < Number(current.budget_kes)) return false
   await tx.campaign.update({ where: { id: campaign.id }, data: { funded_at: new Date() } })
   return true

@@ -4,20 +4,14 @@ import { useOpsAuthReady, useOpsClient } from "@/lib/ops-client"
 
 export const actionQueueKey = ["ops-action-queue"] as const
 
-/** The attention queue behind the header bell. Every ops user may read it; the API filters rows to their permissions. */
-export function useActionQueue() {
+/** The attention queue the ops web bell shows. Six dashboard queries on the server, so only the Needs you screen asks for it. */
+export function useActionQueue(wanted = true) {
   const client = useOpsClient()
   return useQuery({
     queryKey: actionQueueKey,
     queryFn: () => client.actionQueue.list("30d"),
-    enabled: useOpsAuthReady(),
+    enabled: useOpsAuthReady() && wanted,
     staleTime: 60_000,
     select: (data) => data.items,
   })
 }
-
-/**
- * Queue rows link to ops-console paths (`/dashboards/fleet`, `/finances?tab=payouts`). Every one of
- * those exists under `(ops)` in this app with the same name, and the screens read `?tab=`.
- */
-export const mobileHref = (webHref: string) => `/(ops)${webHref}`

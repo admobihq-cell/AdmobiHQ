@@ -1,18 +1,22 @@
-import { ClerkProvider } from "@clerk/clerk-expo"
-import { tokenCache } from "@clerk/clerk-expo/token-cache"
+import { ClerkProvider } from "@clerk/expo"
+import { tokenCache } from "@clerk/expo/token-cache"
 import * as Sentry from "@sentry/react-native"
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client"
-import { Stack } from "expo-router"
+import { Stack, useRouter } from "expo-router"
 import * as SplashScreen from "expo-splash-screen"
 import { StatusBar } from "expo-status-bar"
 import * as WebBrowser from "expo-web-browser"
 import { useEffect, useState } from "react"
-import { InteractionManager, StyleSheet, Text, useColorScheme, View } from "react-native"
+import { InteractionManager, StyleSheet, useColorScheme, View } from "react-native"
+import { StackHeader, Text } from "@workspace/mobile-ui"
+import { KeyboardProvider } from "react-native-keyboard-controller"
 import { SafeAreaProvider } from "react-native-safe-area-context"
+import { enableFreeze } from "react-native-screens"
 
 import { AppErrorBoundary } from "@/components/AppErrorBoundary"
 import { AuthGate } from "@/components/AuthGate"
 import { BrandedSplashScreen } from "@/components/BrandedSplashScreen"
+import { LiveUpdates } from "@/components/live-updates"
 import { OnboardingScreen } from "@/components/onboarding/onboarding-screen"
 import { ProfileSetupGate } from "@/components/ProfileSetupGate"
 import { SosFab } from "@/components/sos/sos-fab"
@@ -25,7 +29,12 @@ import { ThemeProvider, useNavigationTheme } from "@/lib/theme"
 import { darkColors, lightColors } from "@/lib/theme/palettes"
 import { usePushRegistration } from "@/lib/use-push-registration"
 
+/** A notification that cold-starts the app still gets Home behind it, so swiping back works. */
+export const unstable_settings = { initialRouteName: "(tabs)" }
+
 initSentry()
+// Freeze blurred tabs (a mounted map above all) instead of letting them keep running.
+enableFreeze(true)
 // Required once at app root so the browser tab opened for Google OAuth
 // (via useSSO) closes and hands control back to the app after redirect.
 WebBrowser.maybeCompleteAuthSession()
@@ -71,6 +80,7 @@ function AuthenticatedApp({
 }) {
   return (
     <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
+      <LiveUpdates />
       <PushRegistrationBridge>
         <AuthGate>
           <ProfileSetupGate>{children}</ProfileSetupGate>
@@ -94,6 +104,7 @@ function RootNavigator({
   onCompleteOnboarding: () => void
 }) {
   const { screenOptions, statusBarStyle } = useNavigationTheme()
+  const router = useRouter()
 
   if (!ready) {
     return <BrandedSplashScreen />
@@ -113,13 +124,36 @@ function RootNavigator({
   return (
     <AuthenticatedApp publishableKey={publishableKey}>
       <StatusBar style={statusBarStyle} />
-      <Stack screenOptions={screenOptions}>
+      <Stack
+        screenOptions={{
+          ...screenOptions,
+          header: ({ options, navigation, back }) => (
+            <StackHeader title={options.title} onBack={() => (back ? navigation.goBack() : router.replace("/"))} />
+          ),
+        }}
+      >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="profile-setup" options={{ headerShown: false }} />
-        <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
-        <Stack.Screen name="sign-in" options={{ headerShown: false, animation: "fade" }} />
+        <Stack.Screen name="sign-in" options={{ headerShown: false, animation: "fade", gestureEnabled: false }} />
         <Stack.Screen name="sign-up" options={{ headerShown: false, animation: "fade" }} />
-        <Stack.Screen name="sos" options={{ headerShown: false, presentation: "modal" }} />
+        <Stack.Screen name="legal/[doc]" options={{ title: "Legal" }} />
+        <Stack.Screen name="notifications" options={{ headerShown: false }} />
+        <Stack.Screen name="search" options={{ headerShown: false }} />
+        <Stack.Screen name="reports" options={{ title: "Reports" }} />
+        <Stack.Screen name="payouts" options={{ headerShown: false }} />
+        <Stack.Screen name="profile-setup" options={{ headerShown: false }} />
+        <Stack.Screen name="settings/profile" options={{ title: "Personal info" }} />
+        <Stack.Screen name="settings/account" options={{ title: "Verification and documents" }} />
+        <Stack.Screen name="settings/security" options={{ title: "Sign-in and security" }} />
+        <Stack.Screen name="settings/payout" options={{ title: "Payout details" }} />
+        <Stack.Screen name="settings/change-payout" options={{ title: "Change payout details" }} />
+        <Stack.Screen name="settings/preferences" options={{ title: "Preferences" }} />
+        <Stack.Screen name="settings/data" options={{ title: "Your data" }} />
+        <Stack.Screen name="settings/support/index" options={{ title: "Help" }} />
+        <Stack.Screen name="settings/support/new" options={{ title: "New request" }} />
+        <Stack.Screen name="settings/support/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="sos/index" options={{ title: "Get help now", animation: "slide_from_bottom" }} />
+        <Stack.Screen name="sos/[id]" options={{ title: "Your report" }} />
+        <Stack.Screen name="tour" options={{ headerShown: false, animation: "slide_from_bottom" }} />
       </Stack>
       {/* Overlays every screen. Mounted here rather than per-screen so a
           screen added later gets it for free — and inside AuthenticatedApp so
@@ -153,39 +187,41 @@ function RootLayout() {
   // like useThemeColors never run outside context (Expo Router / Fast Refresh).
   return (
     <SafeAreaProvider>
-      <ThemeProvider>
-        <AppErrorBoundary>
-          <PersistQueryClientProvider
-            client={queryClient}
-            persistOptions={{
-              persister: queryPersister,
-              maxAge: 24 * 60 * 60 * 1000,
-              buster: QUERY_CACHE_BUSTER,
-              dehydrateOptions: {
-                // The persister round-trips query data through JSON. Any
-                // query holding a Date or a method (a Clerk resource's
-                // revoke(), say) comes back as a string / undefined and
-                // throws "undefined is not a function" the moment the
-                // screen renders it. Such queries opt out with
-                // `meta: { persist: false }`.
-                // (inlines TanStack's default success-only check rather than
-                // importing defaultShouldDehydrateQuery — the persist-client
-                // package resolves its own query-core copy, so the imported
-                // predicate's Query type doesn't match this one.)
-                shouldDehydrateQuery: (query) =>
-                  query.meta?.persist !== false &&
-                  query.state.status === "success",
-              },
-            }}
-          >
-            <RootNavigator
-              ready={ready}
-              onboardingCompleted={onboardingCompleted}
-              onCompleteOnboarding={completeOnboarding}
-            />
-          </PersistQueryClientProvider>
-        </AppErrorBoundary>
-      </ThemeProvider>
+      <KeyboardProvider>
+        <ThemeProvider>
+          <AppErrorBoundary>
+            <PersistQueryClientProvider
+              client={queryClient}
+              persistOptions={{
+                persister: queryPersister,
+                maxAge: 24 * 60 * 60 * 1000,
+                buster: QUERY_CACHE_BUSTER,
+                dehydrateOptions: {
+                  // The persister round-trips query data through JSON. Any
+                  // query holding a Date or a method (a Clerk resource's
+                  // revoke(), say) comes back as a string / undefined and
+                  // throws "undefined is not a function" the moment the
+                  // screen renders it. Such queries opt out with
+                  // `meta: { persist: false }`.
+                  // (inlines TanStack's default success-only check rather than
+                  // importing defaultShouldDehydrateQuery — the persist-client
+                  // package resolves its own query-core copy, so the imported
+                  // predicate's Query type doesn't match this one.)
+                  shouldDehydrateQuery: (query) =>
+                    query.meta?.persist !== false &&
+                    query.state.status === "success",
+                },
+              }}
+            >
+              <RootNavigator
+                ready={ready}
+                onboardingCompleted={onboardingCompleted}
+                onCompleteOnboarding={completeOnboarding}
+              />
+            </PersistQueryClientProvider>
+          </AppErrorBoundary>
+        </ThemeProvider>
+      </KeyboardProvider>
     </SafeAreaProvider>
   )
 }
