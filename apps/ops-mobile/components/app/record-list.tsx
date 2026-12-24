@@ -45,6 +45,7 @@ export function RecordList<T extends { id: number | string }>({
   skeleton,
   empty,
   footer,
+  inset = 62,
 }: {
   source: ListSource<T>
   header?: ReactElement
@@ -53,6 +54,8 @@ export function RecordList<T extends { id: number | string }>({
   skeleton?: ReactElement
   empty: { icon: IconName; title: string; detail?: string }
   footer?: ReactElement
+  /** Where the line between rows starts: under the words, so 14 when rows have nothing before them. */
+  inset?: number
 }) {
   const ui = useUi()
   const theme = useResolvedTheme()
@@ -114,7 +117,7 @@ export function RecordList<T extends { id: number | string }>({
               overflow: "hidden",
             }}
           >
-            {first ? null : <View style={{ height: 1, marginLeft: 62, backgroundColor: ui.hairline }} />}
+            {first ? null : <View style={{ height: 1, marginLeft: inset, backgroundColor: ui.hairline }} />}
             {selecting ? (
               <View style={{ flexDirection: "row", alignItems: "center" }}>
                 <Pressable

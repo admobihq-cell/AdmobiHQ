@@ -124,6 +124,7 @@ appears. Full design: `docs/shared/SAFETY-SOS.md`.
 - **Payouts**: one month at a time, opening on the latest month with something left to pay. Someone with `payouts` ticks pending or failed rows and presses **Review and send**; **Retry** on a failed row opens the same sheet with that one row.
 - **Ledger** (with **Record a transaction**), **Wallets**, **Tools** (monthly cost).
 - **Paystack**: Paystack's own payments, settlements, transfers, refunds and disputes, live, each matched to our records. A payment it took that we never credited is red, and **Check this payment again** credits it. **Match refunds** imports refunds made on Paystack. Search takes an exact reference or email.
+- **Invoices**: quotes and invoices written by hand for work billed outside the wallet, on `/v1/ops/billing-documents`. Search, filter by unpaid, invoices, quotes or drafts, and write a new one. Opening one shows what is still owed and offers only what its state allows: edit or email a draft, mark a sent quote accepted or declined, turn a quote into an invoice, record a payment, void it. **Share PDF** shares the same PDF the web makes. The rules (`billingActions`, `matchesBillingFilter`, `blankBillingDocument`) are in `@workspace/ops-contracts` (`billing-document.ts`) and the web uses them too. A payment recorded here never changes an advertiser's wallet.
 
 The Ledger badge counts settled payments nobody has looked at; opening the Ledger clears it (`POST /v1/ops/payments/unseen`).
 

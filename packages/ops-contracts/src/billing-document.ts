@@ -217,3 +217,78 @@ export type CustomerBillingDocumentDto = Pick<
   | "balanceKes"
   | "paymentState"
 >
+
+/* ---- Editing, shared by ops web and ops mobile ---- */
+
+/** A new document starts with no organization. Defaulting to one would attach a
+ * prospect's invoice to whichever org sorts first — and show it to them on send. */
+export function blankBillingDocument(options: BillingDocumentOptionsDto, today: string): BillingDocumentInput {
+  return {
+    kind: "invoice",
+    orgId: null,
+    campaignId: null,
+    customer: { name: "", contact: "", email: "", phone: "", address: "", taxPin: "", reference: "" },
+    issueDate: today,
+    dueDate: new Date(Date.parse(`${today}T00:00:00Z`) + 14 * 86_400_000).toISOString().slice(0, 10),
+    reference: "",
+    lines: [{ description: "", unit: "", quantity: 1, unitPriceKes: 0, taxable: true }],
+    discountPct: 0,
+    taxPct: 0,
+    feeLabel: "",
+    feeKes: 0,
+    note: options.defaults.note,
+    paymentInstructions: options.defaults.paymentInstructions,
+    terms: options.defaults.invoiceTerms,
+  }
+}
+
+/** Only the editable fields — a DTO carries totals, payments and status too. */
+export function toBillingInput(doc: BillingDocumentDto): BillingDocumentInput {
+  return {
+    kind: doc.kind,
+    orgId: doc.orgId,
+    campaignId: doc.campaignId,
+    customer: doc.customer,
+    issueDate: doc.issueDate,
+    dueDate: doc.dueDate,
+    reference: doc.reference,
+    lines: doc.lines,
+    discountPct: doc.discountPct,
+    taxPct: doc.taxPct,
+    feeLabel: doc.feeLabel,
+    feeKes: doc.feeKes,
+    note: doc.note,
+    paymentInstructions: doc.paymentInstructions,
+    terms: doc.terms,
+  }
+}
+
+/** What can be done to a saved document now. The API enforces the same rules. */
+export function billingActions(doc: Pick<BillingDocumentDto, "kind" | "status" | "paymentState" | "convertedInvoiceId">) {
+  const isQuote = doc.kind === "quote"
+  return {
+    edit: doc.status === "draft",
+    send: doc.status === "draft",
+    answer: isQuote && doc.status === "sent",
+    convert: isQuote && (doc.status === "sent" || doc.status === "accepted") && !doc.convertedInvoiceId,
+    pay: !isQuote && doc.status === "sent" && doc.paymentState !== "paid",
+    /** A saved draft holds a number too; voiding retires it without showing anyone. */
+    void: doc.status !== "void",
+  }
+}
+
+export const isUnpaidBillingDocument = (doc: Pick<BillingDocumentDto, "paymentState">) =>
+  doc.paymentState === "unpaid" || doc.paymentState === "overdue" || doc.paymentState === "part_paid"
+
+export type BillingDocumentFilter = "all" | "invoices" | "quotes" | "unpaid" | "drafts"
+
+export function matchesBillingFilter(
+  doc: Pick<BillingDocumentDto, "kind" | "status" | "paymentState">,
+  filter: BillingDocumentFilter
+): boolean {
+  if (filter === "invoices") return doc.kind === "invoice"
+  if (filter === "quotes") return doc.kind === "quote"
+  if (filter === "unpaid") return isUnpaidBillingDocument(doc)
+  if (filter === "drafts") return doc.status === "draft"
+  return true
+}

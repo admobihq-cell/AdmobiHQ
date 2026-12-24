@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter } from "expo-router"
 import { useState } from "react"
 import { View } from "react-native"
 
+import { DocumentsTab } from "@/components/finances/documents-tab"
 import { LedgerTab } from "@/components/finances/ledger-tab"
 import { OverviewTab } from "@/components/finances/overview-tab"
 import { PayoutsTab } from "@/components/finances/payouts-tab"
@@ -14,7 +15,7 @@ import { WalletsTab } from "@/components/finances/wallets-tab"
 import { usePageHeader } from "@/lib/page-header"
 import { useUnseenPayments } from "@/lib/use-finance"
 
-const TABS = ["overview", "payouts", "ledger", "wallets", "paystack", "tool-costs"] as const
+const TABS = ["overview", "payouts", "ledger", "wallets", "documents", "paystack", "tool-costs"] as const
 type MoneyTab = (typeof TABS)[number]
 
 /**
@@ -43,6 +44,7 @@ export default function MoneyScreen() {
             { value: "payouts", label: "Payouts" },
             { value: "ledger", label: "Ledger", badge: unseen.data },
             { value: "wallets", label: "Wallets" },
+            { value: "documents", label: "Invoices" },
             { value: "paystack", label: "Paystack" },
             { value: "tool-costs", label: "Tools" },
           ]}
@@ -52,6 +54,7 @@ export default function MoneyScreen() {
       {tab === "payouts" ? <PayoutsTab /> : null}
       {tab === "ledger" ? <LedgerTab range={range} onRange={setRange} /> : null}
       {tab === "wallets" ? <WalletsTab /> : null}
+      {tab === "documents" ? <DocumentsTab /> : null}
       {tab === "paystack" ? <PaystackTab range={range} onRange={setRange} /> : null}
       {tab === "tool-costs" ? <ToolCostsTab /> : null}
     </View>

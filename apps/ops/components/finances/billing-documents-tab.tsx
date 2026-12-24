@@ -5,7 +5,13 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
 import { Plus, Search } from "lucide-react"
-import { formatKes, type BillingDocumentListItemDto } from "@workspace/ops-contracts"
+import {
+  formatKes,
+  isUnpaidBillingDocument,
+  matchesBillingFilter,
+  type BillingDocumentFilter,
+  type BillingDocumentListItemDto,
+} from "@workspace/ops-contracts"
 import { formatApiError } from "@workspace/ops-api-client"
 
 import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
@@ -18,9 +24,7 @@ import { billingPillProps, formatDay } from "@/components/finances/billing-statu
 import { matchesSearch } from "@/lib/format"
 import { useOpsClient } from "@/lib/ops-client"
 
-type Filter = "all" | "invoices" | "quotes" | "unpaid" | "drafts"
-
-const FILTER_TABS: { value: Filter; label: string }[] = [
+const FILTER_TABS: { value: BillingDocumentFilter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "invoices", label: "Invoices" },
   { value: "quotes", label: "Quotes" },
@@ -28,24 +32,7 @@ const FILTER_TABS: { value: Filter; label: string }[] = [
   { value: "drafts", label: "Drafts" },
 ]
 
-const isOpen = (d: BillingDocumentListItemDto) =>
-  d.paymentState === "unpaid" || d.paymentState === "overdue" || d.paymentState === "part_paid"
 const balance = (d: BillingDocumentListItemDto) => Math.max(d.totalKes - d.paidKes, 0)
-
-function matchesFilter(doc: BillingDocumentListItemDto, filter: Filter): boolean {
-  switch (filter) {
-    case "invoices":
-      return doc.kind === "invoice"
-    case "quotes":
-      return doc.kind === "quote"
-    case "unpaid":
-      return isOpen(doc)
-    case "drafts":
-      return doc.status === "draft"
-    default:
-      return true
-  }
-}
 
 const columns: LedgerColumn<BillingDocumentListItemDto>[] = [
   {
@@ -87,7 +74,7 @@ const columns: LedgerColumn<BillingDocumentListItemDto>[] = [
 export function BillingDocumentsTab() {
   const client = useOpsClient()
   const router = useRouter()
-  const [filter, setFilter] = useState<Filter>("all")
+  const [filter, setFilter] = useState<BillingDocumentFilter>("all")
   const [search, setSearch] = useState("")
 
   const query = useQuery({
@@ -97,7 +84,7 @@ export function BillingDocumentsTab() {
   const docs = useMemo(() => query.data?.items ?? [], [query.data])
 
   const rows = useMemo(
-    () => docs.filter((d) => matchesFilter(d, filter) && matchesSearch(search, d.number, d.customerName, d.campaignName)),
+    () => docs.filter((d) => matchesBillingFilter(d, filter) && matchesSearch(search, d.number, d.customerName, d.campaignName)),
     [docs, filter, search]
   )
 
@@ -106,7 +93,7 @@ export function BillingDocumentsTab() {
   }
   if (query.isError) return <ApiErrorBanner message={formatApiError(query.error)} />
 
-  const open = docs.filter(isOpen)
+  const open = docs.filter(isUnpaidBillingDocument)
   const overdue = docs.filter((d) => d.paymentState === "overdue")
   const quotesOut = docs.filter((d) => d.kind === "quote" && d.status === "sent")
 
@@ -120,9 +107,9 @@ export function BillingDocumentsTab() {
         { label: "Quotes awaiting reply", value: String(quotesOut.length) },
       ]}
       filterTabs={{
-        tabs: FILTER_TABS.map((t) => ({ ...t, count: docs.filter((d) => matchesFilter(d, t.value)).length })),
+        tabs: FILTER_TABS.map((t) => ({ ...t, count: docs.filter((d) => matchesBillingFilter(d, t.value)).length })),
         value: filter,
-        onChange: (value) => setFilter(value as Filter),
+        onChange: (value) => setFilter(value as BillingDocumentFilter),
       }}
       toolbar={
         <div className="flex items-center gap-2">

@@ -234,6 +234,7 @@ export function PaystackTab({ range, onRange }: { range: DateRangeKey; onRange: 
   return (
     <>
       <RecordList
+        inset={14}
         source={pagedSource(list)}
         header={
           <>

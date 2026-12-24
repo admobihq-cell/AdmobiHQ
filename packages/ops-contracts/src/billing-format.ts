@@ -1,5 +1,5 @@
 import type { FinanceSummaryDto, InvoiceStatus, StatusTone, WalletTransactionKind } from "./analytics"
-import type { CustomerBillingDocumentDto } from "./billing-document"
+import type { BillingDocumentKind, BillingDocumentStatus, BillingPaymentState, CustomerBillingDocumentDto } from "./billing-document"
 import { formatKes } from "./format"
 
 export const KIND_LABELS: Record<WalletTransactionKind, string> = {
@@ -24,6 +24,32 @@ export function billingDocumentStatus(doc: CustomerBillingDocumentDto): { label:
     if (doc.status === "accepted") return { label: "Accepted", tone: "good" }
     if (doc.status === "declined") return { label: "Declined", tone: "neutral" }
     return { label: "Quote", tone: "neutral" }
+  }
+  switch (doc.paymentState) {
+    case "paid":
+      return { label: "Paid", tone: "good" }
+    case "part_paid":
+      return { label: "Part-paid", tone: "warning" }
+    case "overdue":
+      return { label: "Overdue", tone: "serious" }
+    default:
+      return { label: "Unpaid", tone: "serious" }
+  }
+}
+
+/** One label and tone per document state, shared by the list and the editor on ops web and mobile.
+ * Unpaid and overdue invoices read red, as on the PDF. */
+export function billingPillProps(doc: {
+  kind: BillingDocumentKind
+  status: BillingDocumentStatus
+  paymentState: BillingPaymentState | null
+}): { label: string; tone: StatusTone } {
+  if (doc.status === "draft") return { label: "Draft", tone: "neutral" }
+  if (doc.status === "void") return { label: "Void", tone: "neutral" }
+  if (doc.kind === "quote") {
+    if (doc.status === "accepted") return { label: "Accepted", tone: "good" }
+    if (doc.status === "declined") return { label: "Declined", tone: "neutral" }
+    return { label: "Sent", tone: "warning" }
   }
   switch (doc.paymentState) {
     case "paid":

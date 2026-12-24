@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  billingActions,
   billingDocumentInputSchema,
   billingPaymentState,
+  blankBillingDocument,
   computeBillingTotals,
   formatBillingNumber,
   recordBillingPaymentSchema,
@@ -125,5 +127,24 @@ describe("billingDocumentInputSchema", () => {
   })
   it("rejects a document with no lines", () => {
     expect(billingDocumentInputSchema.safeParse({ ...sample, lines: [] }).success).toBe(false)
+  })
+})
+
+describe("billingActions", () => {
+  const doc = { kind: "invoice", status: "draft", paymentState: null, convertedInvoiceId: null } as const
+  it("offers only what the state allows", () => {
+    expect(billingActions(doc)).toEqual({ edit: true, send: true, answer: false, convert: false, pay: false, void: true })
+    expect(billingActions({ ...doc, status: "sent", paymentState: "unpaid" })).toMatchObject({ edit: false, send: false, pay: true })
+    expect(billingActions({ ...doc, status: "sent", paymentState: "paid" }).pay).toBe(false)
+    expect(billingActions({ ...doc, kind: "quote", status: "accepted" })).toMatchObject({ answer: false, convert: true, pay: false })
+    expect(billingActions({ ...doc, kind: "quote", status: "accepted", convertedInvoiceId: 4 }).convert).toBe(false)
+    expect(Object.values(billingActions({ ...doc, status: "void" })).some(Boolean)).toBe(false)
+  })
+})
+
+describe("blankBillingDocument", () => {
+  it("belongs to no one and is due in 14 days, across a year end", () => {
+    const blank = blankBillingDocument({ orgs: [], defaults: { note: "", paymentInstructions: "", quoteTerms: "", invoiceTerms: "" } }, "2026-12-24")
+    expect(blank).toMatchObject({ orgId: null, dueDate: "2027-01-07" })
   })
 })

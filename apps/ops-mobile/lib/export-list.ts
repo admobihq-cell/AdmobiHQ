@@ -17,6 +17,20 @@ function blobToBase64(blob: Blob): Promise<string> {
   })
 }
 
+async function writePdf(uri: string, blob: Blob): Promise<void> {
+  const base64 = await blobToBase64(blob)
+  if (!isPdfBase64(base64)) throw new Error("The server didn't return a PDF. Try again in a moment.")
+  await FileSystem.writeAsStringAsync(uri, base64, { encoding: FileSystem.EncodingType.Base64 })
+}
+
+/** Opens the share sheet on a PDF the API made, such as an invoice. */
+export async function sharePdf(blob: Blob, fileName: string, title: string): Promise<void> {
+  if (!(await Sharing.isAvailableAsync())) throw new Error("Sharing isn't available on this device")
+  const uri = `${FileSystem.cacheDirectory}${fileName}`
+  await writePdf(uri, blob)
+  await Sharing.shareAsync(uri, { mimeType: "application/pdf", UTI: "com.adobe.pdf", dialogTitle: title })
+}
+
 /**
  * Writes `rows` to a CSV or PDF in the cache folder and opens the share sheet. Exactly the rows given:
  * the visible list, or the selection (the PDF route stops at 500 rows). Same file names as ops web.
@@ -49,9 +63,7 @@ export async function exportRows({
     const records = rows.map((row) => Object.fromEntries(headers.map((h, i) => [h, row[i]])))
     await FileSystem.writeAsStringAsync(uri, toCsv(records, headers), { encoding: FileSystem.EncodingType.UTF8 })
   } else {
-    const base64 = await blobToBase64(await client.documents.exportPdf({ entity, title, headers, rows }))
-    if (!isPdfBase64(base64)) throw new Error("The server didn't return a PDF. Try again in a moment.")
-    await FileSystem.writeAsStringAsync(uri, base64, { encoding: FileSystem.EncodingType.Base64 })
+    await writePdf(uri, await client.documents.exportPdf({ entity, title, headers, rows }))
   }
 
   await Sharing.shareAsync(uri, {

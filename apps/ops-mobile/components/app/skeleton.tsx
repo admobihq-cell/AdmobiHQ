@@ -212,6 +212,31 @@ export function SkeletonReview() {
   )
 }
 
+/** What's owed, the status beside Share PDF, the facts, then the items: a quote or invoice. */
+export function SkeletonDocument() {
+  return (
+    <Screen>
+      <Skeleton style={{ gap: 12 }}>
+        <Bone h={118} r={radii.card} />
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+          <Bone w={73} h={26} />
+          <Bone w={122} h={36} r={radii.compact} />
+        </View>
+        {[6, 3].map((rows) => (
+          <Card key={rows} flush>
+            {Array.from({ length: rows }, (_, i) => (
+              <View key={i} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 14, minHeight: 49 }}>
+                <BoneText w={56 + (i % 3) * 12} />
+                <BoneText w={i % 2 ? 128 : 92} />
+              </View>
+            ))}
+          </Card>
+        ))}
+      </Skeleton>
+    </Screen>
+  )
+}
+
 /** Labelled inputs under their section names, and the save button: `EntityFormScreen`. */
 export function SkeletonFormRecord() {
   return (

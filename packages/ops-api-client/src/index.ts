@@ -435,8 +435,11 @@ export type PayoutRunDto = {
 
 export type PayoutDisburseResult = { queued: number; skipped: { id: number; reason: string }[] }
 
-/** Sending a large batch takes the API minutes (it may run for five). Giving up sooner would say "try again" while money moves. */
-const MONEY_TIMEOUT_MS = 310_000
+/**
+ * For sends the API may take minutes over (it may run for five): payouts, refunds, announcements. Giving
+ * up sooner says "try again" while money moves or everyone is being messaged, and it happens twice.
+ */
+const SLOW_TIMEOUT_MS = 310_000
 
 function normalizeBaseUrl(baseUrl: string): string {
   return baseUrl.replace(/\/$/, "")
@@ -654,7 +657,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
         request<AnnouncementDto>(`${apiPrefix}/notifications/broadcast`, {
           method: "POST",
           body: JSON.stringify(body),
-        }),
+        }, SLOW_TIMEOUT_MS),
       list: (params) => {
         const query = buildListQueryParams({
           page: params?.page,
@@ -684,7 +687,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
         request<AnnouncementDto>(`${apiPrefix}/notifications/broadcast-orgs`, {
           method: "POST",
           body: JSON.stringify(body),
-        }),
+        }, SLOW_TIMEOUT_MS),
       previewOrgBroadcast: (body) =>
         request<OrgBroadcastPreview>(`${apiPrefix}/notifications/broadcast-orgs/preview`, {
           method: "POST",
@@ -940,7 +943,8 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
         request<BillingDocumentDto & BillingSendOutcome>(`${apiPrefix}/ops/billing-documents/${id}/status`, {
           method: "POST",
           body: JSON.stringify({ action }),
-        }),
+          // Sending renders the PDF and emails it before it answers.
+        }, 60_000),
       convert: (id) =>
         request<BillingDocumentDto>(`${apiPrefix}/ops/billing-documents/${id}/convert`, { method: "POST" }),
       recordPayment: (id, body) =>
@@ -981,7 +985,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
         request<{ refundIds: number[] }>(`${apiPrefix}/ops/payments/refunds`, {
           method: "POST",
           body: JSON.stringify(body),
-        }, MONEY_TIMEOUT_MS),
+        }, SLOW_TIMEOUT_MS),
       paystackBalance: () => request<{ balanceKes: number }>(`${apiPrefix}/ops/payments/balance`),
       paystack: {
         summary: (range = {}) => request<PaystackSummaryDto>(`${apiPrefix}/ops/paystack/summary?${paystackQuery(range)}`),
@@ -1026,8 +1030,8 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
         request<PayoutDisburseResult>(`${apiPrefix}/ops/payouts/disburse`, {
           method: "POST",
           body: JSON.stringify({ payoutIds }),
-        }, MONEY_TIMEOUT_MS),
-      retry: (id) => request<PayoutDisburseResult>(`${apiPrefix}/ops/payouts/${id}/retry`, { method: "POST" }, MONEY_TIMEOUT_MS),
+        }, SLOW_TIMEOUT_MS),
+      retry: (id) => request<PayoutDisburseResult>(`${apiPrefix}/ops/payouts/${id}/retry`, { method: "POST" }, SLOW_TIMEOUT_MS),
     },
   }
 }
