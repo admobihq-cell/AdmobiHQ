@@ -52,7 +52,7 @@
     "@workspace/vitest-config": "*",
     "dotenv-cli": "^8.0.0",
     "eslint": "^9.39.2",
-    "prisma": "^7.10.1",
+    "prisma": "^8.0.1",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
