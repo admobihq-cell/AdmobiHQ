@@ -200,7 +200,9 @@ export default function TeamMembersScreen() {
         {error ? <ApiErrorBanner message={error} onRetry={() => void teamQuery.refetch()} /> : null}
 
         {loading ? (
-          <SkeletonListRows count={4} />
+          <GroupedList>
+            <SkeletonListRows count={4} end="chip" />
+          </GroupedList>
         ) : team ? (
           <>
             <View>

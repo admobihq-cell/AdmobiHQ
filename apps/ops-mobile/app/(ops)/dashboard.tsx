@@ -383,7 +383,7 @@ export default function DashboardScreen() {
           ) : null}
           <View style={styles.group}>
             {recentLoading ? (
-              <SkeletonListRows count={4} />
+              <SkeletonListRows count={4} lead="icon" end="chevron" />
             ) : recentItems.length === 0 ? (
               <View style={styles.emptyRecent}>
                 <Text style={styles.emptyText}>No recent submissions</Text>

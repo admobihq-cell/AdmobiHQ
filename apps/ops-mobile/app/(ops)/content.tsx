@@ -46,7 +46,20 @@ export default function ContentScreen() {
         {error ? <ApiErrorBanner message={error} onRetry={() => void refetch()} /> : null}
 
         {loading && !content ? (
-          <SkeletonListRows count={3} />
+          <>
+            <View style={styles.statsGrid}>
+              <StatCard icon={FileText} label="Blog posts" value="…" emphasis />
+              <StatCard icon={HelpCircle} label="Help articles" value="…" />
+              <StatCard icon={ImageIcon} label="Media library" value="…" />
+            </View>
+            <View>
+              <Text style={styles.sectionTitle}>Recent drafts</Text>
+              <Text style={styles.sectionDescription}>Latest unpublished blog and help content</Text>
+              <GroupedList>
+                <SkeletonListRows count={3} lead="none" />
+              </GroupedList>
+            </View>
+          </>
         ) : !content ? (
           <EmptyState
             icon={Newspaper}

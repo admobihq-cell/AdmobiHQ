@@ -80,7 +80,9 @@ export default function RolesScreen() {
         {error ? (
           <ApiErrorBanner message={error} onRetry={() => void rolesQuery.refetch()} />
         ) : rolesQuery.isPending ? (
-          <SkeletonListRows count={4} />
+          <GroupedList>
+            <SkeletonListRows count={4} lead="none" end="chevron" />
+          </GroupedList>
         ) : roles.length === 0 ? (
           <EmptyState
             icon={ShieldCheck}

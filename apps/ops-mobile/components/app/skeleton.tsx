@@ -49,17 +49,34 @@ export function SkeletonBlock({
   )
 }
 
-/** Avatar + two-line row — matches generic `ListRow`. */
-export function SkeletonListRows({ count = 6 }: { count?: number }) {
+/** Two-line rows: `ListRow`. `lead` and `end` say what the real row has on each side. */
+export function SkeletonListRows({
+  count = 6,
+  lead = "person",
+  end = "none",
+}: {
+  count?: number
+  lead?: "person" | "icon" | "none"
+  end?: "chip" | "chevron" | "buttons" | "none"
+}) {
   return (
-    <View style={staticStyles.list}>
+    <View style={staticStyles.list} accessible accessibilityLabel="Loading">
       {Array.from({ length: count }).map((_, index) => (
         <View key={index} style={staticStyles.row}>
-          <SkeletonBlock width={40} height={40} borderRadius={20} />
+          {lead === "person" ? <SkeletonBlock width={40} height={40} borderRadius={20} /> : null}
+          {lead === "icon" ? <SkeletonBlock width={36} height={36} borderRadius={radius.md} /> : null}
           <View style={staticStyles.rowContent}>
-            <SkeletonBlock width="70%" height={14} />
+            <SkeletonBlock width={index % 2 ? "56%" : "70%"} height={14} />
             <SkeletonBlock width="45%" height={12} style={staticStyles.rowGap} />
           </View>
+          {end === "chip" ? <SkeletonBlock width={64} height={22} borderRadius={999} /> : null}
+          {end === "chevron" ? <SkeletonBlock width={12} height={12} /> : null}
+          {end === "buttons" ? (
+            <>
+              <SkeletonBlock width={32} height={32} borderRadius={radius.md} />
+              <SkeletonBlock width={32} height={32} borderRadius={radius.md} />
+            </>
+          ) : null}
         </View>
       ))}
     </View>
@@ -136,6 +153,45 @@ export function SkeletonConversation() {
       <SkeletonBlock width="78%" height={84} borderRadius={14} />
       <SkeletonBlock width="66%" height={60} borderRadius={14} style={staticStyles.ours} />
       <SkeletonBlock width="54%" height={44} borderRadius={14} />
+    </View>
+  )
+}
+
+/** The acknowledged line, then the report, driver and actions cards: an SOS case. */
+export function SkeletonIncident() {
+  const styles = useThemedStyles((c) => ({
+    root: { flex: 1, backgroundColor: c.bg, padding: spacing.lg, gap: spacing.md },
+    card: {
+      borderRadius: radius.lg,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surface,
+      padding: spacing.md,
+      gap: spacing.sm,
+    },
+  }))
+  return (
+    <View style={styles.root} accessible accessibilityLabel="Loading">
+      <SkeletonBlock height={44} borderRadius={radius.md} />
+      <View style={styles.card}>
+        <View style={staticStyles.cardHead}>
+          <SkeletonBlock width="40%" height={18} />
+          <SkeletonBlock width={64} height={22} borderRadius={999} />
+          <SkeletonBlock width={56} height={22} borderRadius={999} />
+        </View>
+        <SkeletonBlock width="86%" height={14} />
+        <SkeletonBlock width="44%" height={11} />
+      </View>
+      {["48%", "62%"].map((width) => (
+        <View key={width} style={styles.card}>
+          <SkeletonBlock width="28%" height={18} />
+          <SkeletonBlock width={width as `${number}%`} height={14} />
+          <View style={staticStyles.cardHead}>
+            <SkeletonBlock width={148} height={36} borderRadius={radius.md} />
+            <SkeletonBlock width={104} height={36} borderRadius={radius.md} />
+          </View>
+        </View>
+      ))}
     </View>
   )
 }

@@ -19,7 +19,7 @@ import {
   formatRelativeTime,
 } from "@workspace/ops-contracts"
 
-import { SkeletonDetailRecord } from "@/components/app/skeleton"
+import { SkeletonIncident } from "@/components/app/skeleton"
 import { Navigate, PhoneCall, ShieldCheck } from "@/components/icons"
 import { StatusChip } from "@/components/app/status-chip"
 import { IncidentPhotos } from "@/components/safety/incident-photos"
@@ -158,7 +158,7 @@ export default function SosDetailScreen() {
 
   if (incidentQuery.isPending) {
     return (
-      <SkeletonDetailRecord />
+      <SkeletonIncident />
     )
   }
 

@@ -241,7 +241,7 @@ export default function AnnouncementsScreen() {
       <View style={styles.container}>
         {listHeader}
         <View style={styles.grouped}>
-          <SkeletonListRows count={6} />
+          <SkeletonListRows count={6} lead="none" end="buttons" />
         </View>
       </View>
     )
