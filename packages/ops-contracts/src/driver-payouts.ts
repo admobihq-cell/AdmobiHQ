@@ -44,6 +44,22 @@ export function payoutFocus(data: DriverPayoutsDto): PayoutFocus {
   }
 }
 
+/**
+ * The local 0XXXXXXXXX form of a Kenyan M-Pesa number, or null when it isn't one. Accepts 07/01,
+ * 2547/2541 and +2547/+2541, with spaces and dashes.
+ */
+export function normalizeMpesaNumber(phone: string): string | null {
+  const m = /^(?:\+?254|0)([71]\d{8})$/.exec(phone.replace(/[\s-]/g, ""))
+  return m ? `0${m[1]}` : null
+}
+
+/** "Payout details changed 12 Dec": shown to ops beside money that hasn't been sent yet. */
+export function payoutDetailsChangedLabel(changedAt: string | null | undefined): string | null {
+  if (!changedAt) return null
+  const day = new Date(changedAt).toLocaleDateString("en-KE", { day: "numeric", month: "short", timeZone: "Africa/Nairobi" })
+  return `Payout details changed ${day}`
+}
+
 /** "M-Pesa ••• 4521" / "KCB ••• 9012", or null when the profile has no payout details. */
 export function payoutDestinationLabel(
   profile: Pick<

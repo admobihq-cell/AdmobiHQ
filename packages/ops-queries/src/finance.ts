@@ -343,14 +343,19 @@ export async function queryFinancePayouts(db: Db, range: DateRangeKey): Promise<
     rows<{
       id: number; driver_profile_id: number | null; driver_name: string | null; amount: number; status: string; period: string
       paid_at: Date | null; mpesa_ref: string | null; provider: string; method: string | null; destination: string | null
-      failure_reason: string | null
+      failure_reason: string | null; details_changed_at: Date | null
     }>(
       `SELECT p.id, p.driver_profile_id, COALESCE(${driverLabelSql("dp")}, d.name) AS driver_name, p.amount_kes::float8 AS amount, p.status,
               to_char(p.period_month, 'YYYY-MM') AS period, p.paid_at, p.mpesa_ref, p.provider, dp.payout_method AS method,
               CASE dp.payout_method WHEN 'mpesa' THEN dp.payout_mpesa_msisdn WHEN 'bank' THEN dp.payout_bank_account END AS destination,
-              p.failure_reason
+              p.failure_reason, changed.at AS details_changed_at
        FROM payouts p
        LEFT JOIN driver_profiles dp ON dp.id = p.driver_profile_id
+       LEFT JOIN (
+         SELECT entity_id, max(created_at) AS at FROM audit_events
+         WHERE entity_type = 'driver_profile' AND action = 'payout_change' AND created_at > now() - interval '30 days'
+         GROUP BY entity_id
+       ) changed ON changed.entity_id = dp.id::text
        LEFT JOIN drivers d ON d.id = p.driver_id
        WHERE ${where} ORDER BY p.period_month DESC, p.id DESC LIMIT ${LEDGER_ROW_LIMIT}`,
       [w.start, w.end]
@@ -377,6 +382,7 @@ export async function queryFinancePayouts(db: Db, range: DateRangeKey): Promise<
       provider: r.provider,
       method: r.method === "mpesa" || r.method === "bank" ? r.method : null,
       destinationMasked: maskDestination(r.destination),
+      detailsChangedAt: r.details_changed_at ? new Date(r.details_changed_at).toISOString() : null,
       failureReason: r.failure_reason,
     })),
   }

@@ -12,7 +12,7 @@ import { cn } from "@workspace/ui/lib/utils"
 
 import { formatKes, formatPayoutDate, monthName, PAYOUT_STATUS_LABEL, useDriverPayouts } from "@/lib/use-driver-payouts"
 
-export const PAYOUT_DETAILS_HREF = "/settings/account"
+export const PAYOUT_DETAILS_HREF = "/settings/account#payout"
 export const SUPPORT_HREF = "/settings/support"
 
 export const PAYOUT_TONE: Record<string, StatusTone> = {

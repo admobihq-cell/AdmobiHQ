@@ -71,8 +71,8 @@ result, a notification or a shared link opens the same thing in both.
 | **Routes** (tab) | `/routes` | Map plus the areas ranked by hours. Sample figures from `@workspace/ops-contracts/driver-sample`, the same as driver-web. Moves to a Home button when Deliveries takes its tab |
 | **Account** (tab) | `/settings` | Verification status, where payouts go, and every settings screen, help, legal document and sign out |
 | Reports | `/reports` | Same periods and figures as driver-web (`driver-reports`), shared as a PDF (`driverReportHtml` printed on the phone with `expo-print`) or a spreadsheet |
-| Payout details | `/settings/payout` | Read-only once approved: the API only accepts profile changes in `draft`, `changes_requested` or `rejected`, so a stolen phone can't redirect a payout. **Ask us to change this** opens a filled-in support request |
-| Personal info, Verification and documents | `/settings/profile`, `/settings/account` | Read-only once approved, the same way. ID and KRA PIN show their last four characters. Document pictures are never saved on the phone |
+| Payout details | `/settings/payout`, `/settings/change-payout` | An approved driver changes them here after confirming it's them (`PATCH /v1/driver/payout-details`), so a stolen phone can't redirect a payout. Before approval they're part of the application, and while it's being checked they're locked |
+| Personal info, Verification and documents | `/settings/profile`, `/settings/account` | Read-only once approved: the API only accepts profile changes in `draft`, `changes_requested` or `rejected`. ID and KRA PIN show their last four characters. Document pictures are never saved on the phone |
 | Sign-in and security, Preferences, Your data | `/settings/security`, `/settings/preferences`, `/settings/data` | Devices; appearance and phone alerts; data download (PDF, after an emailed code), correction and account deletion |
 | Getting verified | `/profile-setup/*` | Three steps: about you, how you're paid, check and send. When the team sends it back, their reason is on every step. Until approval, Home, Earnings, Routes, Deliveries and Reports show the status instead (`with-profile-gate.tsx`) |
 | Help | `/settings/support`, `/new`, `/[id]` | Requests, a new one, and the conversation. Requests opened on the web work too, through the account's own session |
@@ -153,7 +153,7 @@ Deliveries ships as **placeholder screens behind one ops-controlled platform fla
 ## What is still out of scope
 
 - **Computed earnings** — per-hour / per-km / revenue-share pay needs telemetry (`Device`, `EarningsLedger`); today ops types each driver's monthly amount ([ROADMAP.md](../shared/ROADMAP.md) milestones 5–6).
-- **Payouts** are sent by ops through Paystack Transfers to the M-Pesa number or bank account on the profile. The driver gets a push and inbox notice when a payout is sent or fails, and a notice (plus email) whenever their payout details change. The bank field is a picker fed by `GET /v1/driver/payout-banks` (Paystack's Kenyan bank list), which stores the bank code with the name.
+- **Payouts** are sent by ops through Paystack Transfers to the M-Pesa number or bank account on the profile. The driver gets a push and inbox notice when a payout is sent or fails, and a notice (plus email) whenever their payout details change. An approved driver changes them under **Settings → Account status → View your submitted information** (or in the phone app) after confirming it's them. The change also applies to payouts saved but not sent yet, so ops sees "Payout details changed 12 Dec" beside those for 30 days. The bank field is a picker fed by `GET /v1/driver/payout-banks` (Paystack's Kenyan bank list), which stores the bank code with the name.
 - **CRM join** — `DriverProfile.clerk_user_id` is not linked to the marketing `Driver` row.
 - **Real deliveries** — dispatch, job assignment, proof-of-delivery, and per-driver `delivers`.
 

@@ -12,3 +12,12 @@ export async function getOrCreateDriverProfile(clerkUserId: string) {
 }
 
 export const EDITABLE_STATUSES = new Set(["draft", "changes_requested", "rejected"])
+
+/** Everything that decides where a driver's money goes. */
+export const PAYOUT_FIELDS = [
+  "payout_method",
+  "payout_mpesa_msisdn",
+  "payout_bank_name",
+  "payout_bank_account",
+  "payout_bank_code",
+] as const

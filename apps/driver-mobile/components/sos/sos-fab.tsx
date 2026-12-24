@@ -17,6 +17,7 @@ const HIDDEN_PREFIXES = [
   "/legal",
   "/settings/support",
   "/settings/data",
+  "/settings/change-payout",
   "/search",
   "/reports",
 ]

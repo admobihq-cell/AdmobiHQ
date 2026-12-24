@@ -288,6 +288,8 @@ export const AUDIT_ACTIONS = [
   "broadcast",
   /** A personal data export (privacy download). */
   "export",
+  /** An approved driver changed where their payouts go. */
+  "payout_change",
 ] as const
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]
 

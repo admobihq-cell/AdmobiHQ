@@ -65,7 +65,8 @@ export function DriverVerificationSection() {
   const { getToken } = useAuth()
   const queryClient = useQueryClient()
   const [stepperOpen, setStepperOpen] = useState(false)
-  const [showInfo, setShowInfo] = useState(false)
+  // "Change payout details" links elsewhere open straight onto the details.
+  const [showInfo, setShowInfo] = useState(() => typeof window !== "undefined" && window.location.hash === "#payout")
 
   const profileQuery = useQuery({
     queryKey: ["driver-profile"],

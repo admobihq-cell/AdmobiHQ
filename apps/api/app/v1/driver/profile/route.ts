@@ -3,18 +3,10 @@ import { NextResponse } from "next/server"
 import { driverProfileUpdateSchema } from "@workspace/ops-contracts"
 
 import { jsonError, parseJsonBody, requireDriverAccess } from "@/lib/api-utils"
-import { EDITABLE_STATUSES, getOrCreateDriverProfile } from "@/lib/driver/driver-profile-store"
+import { EDITABLE_STATUSES, PAYOUT_FIELDS, getOrCreateDriverProfile } from "@/lib/driver/driver-profile-store"
 import { toDriverProfileDto } from "@/lib/driver/driver-profile-dto"
 import { notifyPayoutDetailsChanged } from "@/lib/payments/money-notify"
 import { prisma } from "@/lib/prisma"
-
-const PAYOUT_FIELDS = [
-  "payout_method",
-  "payout_mpesa_msisdn",
-  "payout_bank_name",
-  "payout_bank_account",
-  "payout_bank_code",
-] as const
 
 export async function GET() {
   const auth = await requireDriverAccess()
@@ -39,15 +31,21 @@ export async function PATCH(req: Request) {
     )
   }
 
+  // A new bank typed by hand must not keep the old bank's code: payouts go by the code.
+  const data = { ...parsed.data } as Omit<typeof parsed.data, "payout_bank_code"> & { payout_bank_code?: string | null }
+  if (data.payout_bank_name !== undefined && data.payout_bank_name !== existing.payout_bank_name && !data.payout_bank_code) {
+    data.payout_bank_code = null
+  }
+
   // A changed number or account redirects money: drop the cached Paystack
   // recipient so the next payout creates a fresh one, and tell the driver (D3).
   const payoutChanged = PAYOUT_FIELDS.some(
-    (field) => parsed.data[field] !== undefined && parsed.data[field] !== existing[field],
+    (field) => data[field] !== undefined && data[field] !== existing[field],
   )
 
   const updated = await prisma.driverProfile.update({
     where: { id: existing.id },
-    data: { ...parsed.data, ...(payoutChanged ? { paystack_recipient_code: null } : {}) },
+    data: { ...data, ...(payoutChanged ? { paystack_recipient_code: null } : {}) },
     include: { documents: { orderBy: { created_at: "asc" } } },
   })
 

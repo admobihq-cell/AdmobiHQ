@@ -7,7 +7,7 @@ import { AskToChange } from "@/components/settings/ask-to-change"
 import { ProfileState } from "@/components/settings/profile-state"
 import { canEditProfile } from "@/lib/driver-profile"
 
-/** Where the money goes. Read-only once approved: the API refuses changes, so a stolen phone can't redirect a payout. */
+/** Where the money goes. Once approved it's changed on its own screen, after checking it's really them. */
 export default function PayoutDetailsScreen() {
   const ui = useUi()
   const router = useRouter()
@@ -47,11 +47,13 @@ export default function PayoutDetailsScreen() {
             ) : null}
             {canEditProfile(profile) ? (
               <Button label={to ? "Change payout details" : "Add payout details"} onPress={() => router.push("/profile-setup/tax-payout")} />
+            ) : profile.status === "approved" ? (
+              <Button kind="secondary" label="Change payout details" onPress={() => router.push("/settings/change-payout")} />
             ) : (
               <AskToChange
                 category="billing"
                 subject="Change my payout details"
-                detail="To keep your money safe, only the Admobi team can change where it goes. Tell us the new number or account and we'll check it's you."
+                detail="We're checking your application now, so these are locked. You can change them yourself once you're approved, or ask us today."
               />
             )}
           </>

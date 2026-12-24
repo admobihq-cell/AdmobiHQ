@@ -4,6 +4,7 @@ import type {
   DriverPayoutsDto,
   DriverDocumentDto,
   DriverDocumentType,
+  DriverPayoutDetailsInput,
   DriverProfileDto,
   DriverProfileUpdateInput,
 } from "@workspace/ops-contracts"
@@ -39,6 +40,16 @@ export async function patchDriverProfile(
   data: DriverProfileUpdateInput,
 ): Promise<DriverProfileDto> {
   const res = await authedFetch(getToken, "/v1/driver/profile", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  })
+  return res.json()
+}
+
+/** An approved driver's new payout destination. Needs the token from `useIdentityCheck`. */
+export async function changePayoutDetails(getToken: GetToken, data: DriverPayoutDetailsInput): Promise<DriverProfileDto> {
+  const res = await authedFetch(getToken, "/v1/driver/payout-details", {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
@@ -106,7 +117,7 @@ export function useDriverProfile() {
   }
 }
 
-/** The server refuses edits in any other state, so nobody can redirect an approved driver's pay. */
+/** The application can only be edited in these. Once approved, payout details have their own screen and check. */
 const EDITABLE = new Set(["draft", "changes_requested", "rejected"])
 export const canEditProfile = (profile: Pick<DriverProfileDto, "status">) => EDITABLE.has(profile.status)
 

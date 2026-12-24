@@ -145,6 +145,7 @@ function RootNavigator({
         <Stack.Screen name="settings/account" options={{ title: "Verification and documents" }} />
         <Stack.Screen name="settings/security" options={{ title: "Sign-in and security" }} />
         <Stack.Screen name="settings/payout" options={{ title: "Payout details" }} />
+        <Stack.Screen name="settings/change-payout" options={{ title: "Change payout details" }} />
         <Stack.Screen name="settings/preferences" options={{ title: "Preferences" }} />
         <Stack.Screen name="settings/data" options={{ title: "Your data" }} />
         <Stack.Screen name="settings/support/index" options={{ title: "Help" }} />

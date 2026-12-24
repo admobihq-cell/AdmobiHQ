@@ -23,6 +23,17 @@ export async function GET(req: Request) {
     eligibleDriverProfiles(),
     prisma.payout.findMany({ where: { period_month: periodMonth, driver_profile_id: { not: null } } }),
   ])
+  const changes = await prisma.auditEvent.groupBy({
+    by: ["entity_id"],
+    where: {
+      entity_type: "driver_profile",
+      action: "payout_change",
+      entity_id: { in: profiles.map((p) => String(p.id)) },
+      created_at: { gt: new Date(Date.now() - 30 * 86_400_000) },
+    },
+    _max: { created_at: true },
+  })
+  const changedAt = new Map(changes.map((c) => [c.entity_id, c._max.created_at?.toISOString() ?? null]))
   const byProfile = new Map(payouts.map((p) => [p.driver_profile_id!, p]))
 
   return NextResponse.json({
@@ -36,6 +47,7 @@ export async function GET(req: Request) {
         method,
         destinationMasked: mask(method === "mpesa" ? p.payout_mpesa_msisdn : p.payout_bank_account),
         bankName: method === "bank" ? p.payout_bank_name : null,
+        detailsChangedAt: changedAt.get(String(p.id)) ?? null,
         payout: payout
           ? {
               id: payout.id,

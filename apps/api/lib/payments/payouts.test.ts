@@ -226,4 +226,19 @@ describe.skipIf(!databaseUrl)("driver payouts", { timeout: 60_000 }, () => {
     expect((await prisma.driverProfile.findUniqueOrThrow({ where: { id: profileId } })).paystack_recipient_code).toBeNull()
     await prisma.driverProfile.update({ where: { id: profileId }, data: { status: "approved" } })
   })
+
+  it("a bank typed by hand drops the old bank's code", async () => {
+    const bank = { payout_method: "bank", payout_bank_name: "KCB", payout_bank_account: "11029012", payout_bank_code: "01" }
+    await prisma.driverProfile.update({ where: { id: profileId }, data: { status: "changes_requested", ...bank } })
+    const send = (body: object) => patchProfile(new Request("http://localhost", { method: "PATCH", body: JSON.stringify(body) }))
+    expect((await send({ payout_bank_name: "Equity Bank" })).status).toBe(200)
+    expect(await prisma.driverProfile.findUniqueOrThrow({ where: { id: profileId } })).toMatchObject({
+      payout_bank_name: "Equity Bank",
+      payout_bank_code: null,
+    })
+    await prisma.driverProfile.update({
+      where: { id: profileId },
+      data: { status: "approved", payout_method: "mpesa", payout_bank_name: null, payout_bank_account: null, payout_bank_code: null },
+    })
+  })
 })

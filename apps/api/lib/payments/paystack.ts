@@ -1,5 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto"
 
+import { normalizeMpesaNumber } from "@workspace/ops-contracts"
+
 const BASE = "https://api.paystack.co"
 
 export const toSubunit = (kes: number) => Math.round(kes * 100)
@@ -31,9 +33,9 @@ export function verifyWebhookSignature(rawBody: string, header: string | null, s
  */
 // ponytail: Paystack's expected M-Pesa recipient format is unconfirmed until the Task 0 spike; change it here only.
 export function toPaystackMpesaNumber(phone: string): string {
-  const m = /^(?:\+?254|0)([71]\d{8})$/.exec(phone.replace(/[\s-]/g, ""))
-  if (!m) throw new Error("Invalid Kenyan M-Pesa number")
-  return `0${m[1]}`
+  const number = normalizeMpesaNumber(phone)
+  if (!number) throw new Error("Invalid Kenyan M-Pesa number")
+  return number
 }
 
 /**

@@ -310,6 +310,7 @@ const NOTES: Record<string, string> = {
   "/v1/ops/live": "Server-sent live events for ops queues (ids only)",
   "/v1/ops/payouts/[id]/retry": "Resend a failed payout",
   "/v1/driver/payout-banks": "Kenyan banks for payout details",
+  "/v1/driver/payout-details": "Change where an approved driver's payouts go, after an identity check",
   "/v1/driver/payouts": "The driver's own payouts and totals",
 }
 

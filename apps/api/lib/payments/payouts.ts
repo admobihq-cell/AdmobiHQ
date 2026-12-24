@@ -78,9 +78,11 @@ export async function ensureRecipient(profile: DriverProfile): Promise<string> {
   await prisma.driverProfile.updateMany({
     where: {
       id: profile.id,
+      payout_method: profile.payout_method,
       payout_mpesa_msisdn: profile.payout_mpesa_msisdn,
       payout_bank_account: profile.payout_bank_account,
       payout_bank_code: profile.payout_bank_code,
+      payout_bank_name: profile.payout_bank_name,
     },
     data: { paystack_recipient_code: recipient.recipientCode },
   })

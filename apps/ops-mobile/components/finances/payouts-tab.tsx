@@ -1,6 +1,6 @@
 import { Button, Card, Divided, EDGE, Icon, Pill, Skeleton, Text, Bone, BoneText, type as typeScale, useUi, type Tone } from "@workspace/mobile-ui"
 import { ChartCard, StackedBars } from "@workspace/mobile-charts"
-import { estimateTransferFeeKes, formatCompact, formatKes, monthLabel, nairobiDay, payoutStatus } from "@workspace/ops-contracts"
+import { estimateTransferFeeKes, formatCompact, formatKes, monthLabel, nairobiDay, payoutDetailsChangedLabel, payoutStatus } from "@workspace/ops-contracts"
 import { useRouter } from "expo-router"
 import { useMemo, useState } from "react"
 import { Pressable, View } from "react-native"
@@ -98,6 +98,9 @@ export function PayoutsTab() {
                         {row.method ? `${row.method === "mpesa" ? "M-Pesa" : "Bank"} ${row.destinationMasked ?? ""}` : "Recorded by hand"}
                         {row.mpesaRef ? ` · ${row.mpesaRef}` : ""}
                       </Text>
+                      {waiting(row.status) && row.detailsChangedAt ? (
+                        <Text style={{ ...typeScale.meta, fontWeight: "600" }}>{payoutDetailsChangedLabel(row.detailsChangedAt)}</Text>
+                      ) : null}
                       {failed && row.failureReason ? <Text style={{ ...typeScale.meta, fontWeight: "600", color: ui.bad }}>{`${status.label} · ${row.failureReason}`}</Text> : null}
                     </View>
                     <View style={{ alignItems: "flex-end", gap: 4 }}>
@@ -119,7 +122,7 @@ export function PayoutsTab() {
                     onPress={() => toggle(row.id)}
                     accessibilityRole="checkbox"
                     accessibilityState={{ checked: on }}
-                    accessibilityLabel={`${row.driverName}, ${formatKes(row.amountKes)}, ${status.label}`}
+                    accessibilityLabel={[row.driverName, formatKes(row.amountKes), status.label, payoutDetailsChangedLabel(row.detailsChangedAt)].filter(Boolean).join(", ")}
                     style={({ pressed }) => [style, pressed ? { backgroundColor: ui.hairline } : null]}
                   >
                     <Icon name={on ? "check-square" : "square"} size={22} color={on ? ui.text : ui.faint} />
@@ -188,6 +191,7 @@ export function PayoutsTab() {
       <SendPayoutsSheet
         visible={sending !== null}
         batch={batch}
+        changed={sendable.filter((row) => sending?.includes(row.id) && row.detailsChangedAt).map((row) => row.driverName)}
         month={monthName(month)}
         refreshing={payouts.isFetching}
         onOpen={() => void payouts.refetch()}

@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query"
 import { Button, Card, Divided, EmptyState, Notice, Pill, Screen, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
-import { createInFlightGuard, formatKes, nairobiDay, payoutStatus } from "@workspace/ops-contracts"
+import { createInFlightGuard, formatKes, nairobiDay, payoutDetailsChangedLabel, payoutStatus } from "@workspace/ops-contracts"
 import type { PayoutRunDto } from "@workspace/ops-api-client"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useMemo, useState } from "react"
@@ -116,6 +116,9 @@ export default function PayoutRunScreen() {
                   <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
                     <Text style={typeScale.row}>{driver.name}</Text>
                     <Text style={{ ...typeScale.meta, color: ui.muted }}>{`${driver.method === "mpesa" ? "M-Pesa" : (driver.bankName ?? "Bank")} ${driver.destinationMasked ?? ""}`}</Text>
+                    {editable(driver) && driver.detailsChangedAt ? (
+                      <Text style={{ ...typeScale.meta, fontWeight: "600" }}>{payoutDetailsChangedLabel(driver.detailsChangedAt)}</Text>
+                    ) : null}
                     {bad ? <Text style={{ ...typeScale.meta, color: ui.bad }}>Between 1 and 1,000,000</Text> : null}
                   </View>
                   {editable(driver) ? (

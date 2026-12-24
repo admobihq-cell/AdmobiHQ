@@ -429,6 +429,8 @@ export type PayoutRunDto = {
     method: "mpesa" | "bank"
     destinationMasked: string | null
     bankName: string | null
+    /** When the driver last changed where payouts go, if in the last 30 days. Absent on an older API. */
+    detailsChangedAt?: string | null
     payout: { id: number; amountKes: number; status: string; failureReason: string | null; estimatedFeeKes: number } | null
   }[]
 }

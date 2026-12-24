@@ -36,6 +36,7 @@ export function SendPayoutsSheet({
   visible,
   onClose,
   batch: chosen,
+  changed,
   month,
   refreshing,
   onOpen,
@@ -43,6 +44,8 @@ export function SendPayoutsSheet({
   visible: boolean
   onClose: () => void
   batch: DisburseBatchItem[]
+  /** Drivers in the batch who changed where their money goes in the last 30 days. */
+  changed: string[]
   /** "November 2026". */
   month: string
   /** The amounts are being read again, so they may be about to change. */
@@ -156,6 +159,14 @@ export function SendPayoutsSheet({
       ) : null}
       {!checking && check.state === "unavailable" ? (
         <Notice icon="alert-triangle" title="We can't read the Paystack balance, so sending is paused." detail="Tap to check again." onPress={() => void balance.refetch()} />
+      ) : null}
+      {changed.length ? (
+        <Notice
+          tone="review"
+          icon="alert-circle"
+          title={`${changed.join(", ")} recently changed where payouts go`}
+          detail="Check with them first if you weren't expecting it."
+        />
       ) : null}
       <Card flush>
         <Divided>
