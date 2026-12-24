@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { Alert, Switch } from "react-native"
-import { Button, Card, Divided, LoadError, Row, Screen, Sheet, Text, type, useUi } from "@workspace/mobile-ui"
+import { Button, Card, Divided, LoadError, Row, Screen, Sheet, SkeletonRows, Text, type, useUi } from "@workspace/mobile-ui"
 import {
   ADVERTISER_PERMISSIONS,
   ADVERTISER_PERMISSION_LABELS,
@@ -9,7 +9,6 @@ import {
   type AdvertiserRoleDto,
 } from "@workspace/ops-contracts"
 
-import { SkeletonListRows } from "@/components/app/skeleton"
 import { Field } from "@/components/ui/field"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
 import { createOrgRole, deleteOrgRole, listOrgRoles, updateOrgRole } from "@/lib/org-client"
@@ -164,7 +163,7 @@ export default function RolesScreen() {
       ) : (
         <Card flush>
           {roles.isPending ? (
-            <SkeletonListRows count={2} />
+            <SkeletonRows count={3} />
           ) : (
             <Divided inset={66}>
               {roles.data.map((role) => (

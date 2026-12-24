@@ -2,6 +2,7 @@ import { Redirect } from "expo-router"
 import { View } from "react-native"
 import { Button, Card, Screen, TabHeader, Text, type, useUi } from "@workspace/mobile-ui"
 
+import { DeliveriesLoading } from "@/components/app/skeleton"
 import { withProfileGate } from "@/components/profile-setup/with-profile-gate"
 import { SampleTag } from "@/components/ui/sample-tag"
 import { usePlatformFlags } from "@/lib/flags"
@@ -60,4 +61,4 @@ function DeliveriesScreen() {
   )
 }
 
-export default withProfileGate(DeliveriesScreen)
+export default withProfileGate(DeliveriesScreen, DeliveriesLoading)

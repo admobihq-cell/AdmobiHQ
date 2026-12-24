@@ -16,7 +16,7 @@ import {
 } from "@workspace/ops-contracts/report-format"
 import { sum } from "@workspace/ops-contracts/report-takeaways"
 
-import { SkeletonStatCards } from "@/components/app/skeleton"
+import { SkeletonCampaignReport } from "@/components/app/skeleton"
 import { CreativesPanel, DailyLogPanel, MeasurementRow, PacingPanel, RANGES, Stats, count } from "@/components/reports/parts"
 import { MarketHeatPanel, hasValues } from "@/components/reports/tabs"
 import { ChipRow } from "@/components/ui/chip-row"
@@ -67,7 +67,7 @@ export default function CampaignReportScreen() {
         {query.isError ? (
           <LoadError message={formatCampaignError(query.error)} onRetry={() => void query.refetch()} />
         ) : (
-          <SkeletonStatCards count={6} />
+          <SkeletonCampaignReport />
         )}
       </Screen>
     )

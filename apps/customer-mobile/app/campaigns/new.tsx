@@ -1,7 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router"
-import { Card, EmptyState, LoadError, Screen, StackHeader } from "@workspace/mobile-ui"
+import { Card, EmptyState, LoadError, Screen, SkeletonFields, StackHeader } from "@workspace/mobile-ui"
 
-import { SkeletonCampaignCards } from "@/components/app/skeleton"
 import { CampaignWizard } from "@/components/campaigns/campaign-wizard"
 import { formatCampaignError, useCampaign } from "@/lib/use-campaigns"
 
@@ -37,7 +36,7 @@ export default function NewCampaignScreen() {
   return (
     <Screen header={<StackHeader title="Edit campaign" close onBack={back} />}>
       {query.isPending ? (
-        <SkeletonCampaignCards count={2} />
+        <SkeletonFields count={4} />
       ) : campaign ? (
         <Card>
           <EmptyState

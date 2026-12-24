@@ -9,6 +9,7 @@ import {
   IconButton,
   LoadError,
   Screen,
+  SkeletonThread,
   StackHeader,
   Text,
   TextInput,
@@ -18,7 +19,6 @@ import {
 } from "@workspace/mobile-ui"
 import type { SupportLink } from "@workspace/ops-contracts"
 
-import { SkeletonListRows } from "@/components/app/skeleton"
 import { SupportStatusPill, isSettled } from "@/components/support/support-ui"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
 import { getSupportCase, replyToSupportCase, type SupportMessage } from "@/lib/support"
@@ -195,9 +195,7 @@ export default function SupportCaseScreen() {
       ) : query.isError ? (
         <LoadError message={query.error.message} onRetry={() => void query.refetch()} />
       ) : query.isPending && Number.isFinite(caseId) ? (
-        <Card flush>
-          <SkeletonListRows count={3} />
-        </Card>
+        <SkeletonThread />
       ) : (
         <Card>
           <EmptyState icon="message-circle" title="We can't find this request" detail="It may belong to another account." />

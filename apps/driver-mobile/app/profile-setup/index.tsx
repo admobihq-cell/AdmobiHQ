@@ -1,7 +1,6 @@
 import { Redirect, useRouter } from "expo-router"
-import { Card, LoadError, Screen, StackHeader } from "@workspace/mobile-ui"
+import { Card, LoadError, Screen, SkeletonFields, StackHeader } from "@workspace/mobile-ui"
 
-import { SkeletonListRows } from "@/components/app/skeleton"
 import { canEditProfile, nextProfileSetupStep, useDriverProfile } from "@/lib/driver-profile"
 
 export default function ProfileSetupIndex() {
@@ -20,9 +19,7 @@ export default function ProfileSetupIndex() {
       {error ? (
         <LoadError message="We couldn't load your application. Check your connection and try again." onRetry={() => void refetch()} />
       ) : (
-        <Card flush>
-          <SkeletonListRows count={4} />
-        </Card>
+        <SkeletonFields count={4} />
       )}
     </Screen>
   )

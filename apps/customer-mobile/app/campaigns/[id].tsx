@@ -34,7 +34,7 @@ import {
 import { flightLabel, flightOf, flightRange, shortDate, shortTimestamp } from "@workspace/ops-contracts/campaign-flight"
 import { HEALTH_LABEL, HEALTH_TONE, compactOrDash, percentOrDash } from "@workspace/ops-contracts/report-format"
 
-import { SkeletonCampaignCards } from "@/components/app/skeleton"
+import { SkeletonCampaignDetail } from "@/components/app/skeleton"
 import { CreativePicker } from "@/components/campaigns/creative-picker"
 import { FORMAT_NAMES, budgetOf, campaignJourney, campaignPill, sentBack, uiTone } from "@/lib/campaign-view"
 import { useFinanceSummary, useReportCampaigns } from "@/lib/use-analytics"
@@ -108,7 +108,7 @@ export default function CampaignDetailScreen() {
     return (
       <Screen header={<StackHeader onBack={back} />}>
         {id != null && query.isPending ? (
-          <SkeletonCampaignCards count={2} />
+          <SkeletonCampaignDetail />
         ) : query.error ? (
           <LoadError message={formatCampaignError(query.error)} onRetry={() => void query.refetch()} />
         ) : (

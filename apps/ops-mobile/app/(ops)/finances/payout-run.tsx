@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { ActivityIndicator, Alert, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native"
+import { Alert, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native"
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 import { useMutation } from "@tanstack/react-query"
 import { StatusPill } from "@workspace/mobile-charts"
@@ -12,6 +12,7 @@ import {
   type DisburseBatchItem,
 } from "@workspace/ops-contracts"
 
+import { SkeletonPayoutCards } from "@/components/app/skeleton"
 import { DisburseSheet } from "@/components/finances/disburse-sheet"
 import { Wallet } from "@/components/icons"
 import { EmptyState, Field, PrimaryButton, SecondaryButton } from "@/components/ui"
@@ -97,8 +98,8 @@ export default function PayoutRunScreen() {
 
   if (loading) {
     return (
-      <View style={styles.centered}>
-        <ActivityIndicator />
+      <View style={[styles.container, styles.content]}>
+        <SkeletonPayoutCards />
       </View>
     )
   }
@@ -147,7 +148,7 @@ export default function PayoutRunScreen() {
         </Text>
 
         {run.isError ? <ApiErrorBanner message={formatOpsError(run.error, API_URL)} onRetry={() => run.refetch()} /> : null}
-        {run.isPending ? <ActivityIndicator /> : null}
+        {run.isPending ? <SkeletonPayoutCards /> : null}
         {run.data && drivers.length === 0 ? (
           <Text style={[local.help, { color: palette.muted }]}>No approved drivers have payout details yet.</Text>
         ) : null}

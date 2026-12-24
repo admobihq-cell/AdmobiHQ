@@ -13,6 +13,7 @@ import {
   Row,
   Screen,
   Sheet,
+  SkeletonRows,
   Text,
   type,
   useUi,
@@ -26,7 +27,6 @@ import {
   type AdvertiserRoleDto,
 } from "@workspace/ops-contracts"
 
-import { SkeletonListRows } from "@/components/app/skeleton"
 import { ADMIN_REQUESTS_KEY, AdminRequestsSection } from "@/components/settings/admin-requests-section"
 import { UserAvatar } from "@/components/settings/user-avatar"
 import { Field } from "@/components/ui/field"
@@ -332,7 +332,7 @@ function Team({ org }: { org: AdvertiserOrgDto }) {
         <Card flush>
           <CardHeader title="Members" detail={members.data ? String(people.length) : undefined} />
           {members.isPending ? (
-            <SkeletonListRows count={3} />
+            <SkeletonRows count={3} lead="person" />
           ) : (
             <Divided inset={66}>
               {people.map((m) => {
@@ -416,7 +416,7 @@ export default function TeamSettingsScreen() {
         <LoadError message={query.error.message} onRetry={() => void query.refetch()} />
       ) : (
         <Card flush>
-          <SkeletonListRows count={3} />
+          <SkeletonRows count={3} lead="person" />
         </Card>
       )}
     </Screen>

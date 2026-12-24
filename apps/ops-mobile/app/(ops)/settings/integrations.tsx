@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native"
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native"
 import { useQuery } from "@tanstack/react-query"
 import {
   ChartCard,
@@ -74,8 +74,10 @@ export default function IntegrationsScreen() {
 
   if (loading) {
     return (
-      <View style={styles.centered}>
-        <ActivityIndicator />
+      <View style={[styles.container, styles.content]}>
+        <KpiStripSkeleton palette={palette} />
+        <ChartSkeleton palette={palette} />
+        <ListSkeleton palette={palette} />
       </View>
     )
   }

@@ -1,6 +1,7 @@
 export * from "./chrome"
 export * from "./controls"
 export * from "./surfaces"
+export * from "./skeleton"
 export * from "./text"
 export * from "./theme"
 export * from "./tokens"

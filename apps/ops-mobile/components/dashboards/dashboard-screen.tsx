@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react"
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native"
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native"
 import { useQuery } from "@tanstack/react-query"
 import { ChartSkeleton, KpiStripSkeleton, RangeToolbar, StatusPill, type ChartPalette } from "@workspace/mobile-charts"
 import type { OpsClient } from "@workspace/ops-api-client"
@@ -59,8 +59,10 @@ export function DashboardScreen<T>({
 
   if (loading) {
     return (
-      <View style={styles.centered}>
-        <ActivityIndicator />
+      <View style={[styles.container, styles.content]}>
+        <KpiStripSkeleton palette={palette} />
+        <ChartSkeleton palette={palette} />
+        <ChartSkeleton palette={palette} />
       </View>
     )
   }

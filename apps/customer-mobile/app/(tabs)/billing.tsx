@@ -18,6 +18,9 @@ import {
   ProgressBar,
   Row,
   Screen,
+  SkeletonAmount,
+  SkeletonBars,
+  SkeletonRows,
   TabHeader,
   Text,
   radii,
@@ -30,7 +33,6 @@ import { shortDate } from "@workspace/ops-contracts/campaign-flight"
 import { cleanKes, moneyBreakdown, monthLabel } from "@workspace/ops-contracts/wallet"
 
 import { LightStatusBar } from "@/components/app/light-status-bar"
-import { SkeletonListRows } from "@/components/app/skeleton"
 import { RefundSheet } from "@/components/wallet/refund-sheet"
 import { TopUpSheet } from "@/components/wallet/top-up-sheet"
 import { TransactionRow } from "@/components/wallet/transaction-row"
@@ -135,7 +137,7 @@ export default function WalletScreen() {
           </Text>
           <View style={{ alignItems: "center", gap: 10 }}>
             <Text style={{ ...type.label, color: ui.onMoneyMuted }}>Available now</Text>
-            <BigAmount value={available} onMoney />
+            {f || wallet.isError ? <BigAmount value={available} onMoney /> : <SkeletonAmount onMoney />}
             {f ? (
               <View
                 style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: radii.pill, backgroundColor: "rgba(28, 26, 23, 0.24)" }}
@@ -191,7 +193,7 @@ export default function WalletScreen() {
             {spending.error && !s ? (
               <Text style={{ ...type.body, color: ui.muted }}>We couldn&apos;t load this. Pull down to try again.</Text>
             ) : !s ? (
-              <SkeletonListRows count={2} />
+              <SkeletonBars />
             ) : (
               <>
                 <Bars rows={s.spendByCampaign} empty={spendEmpty} />
@@ -209,7 +211,7 @@ export default function WalletScreen() {
           <Card flush>
             <CardHeader title="Activity" action={{ label: "See all", onPress: () => router.push("/wallet/transactions") }} />
             {recent.isPending ? (
-              <SkeletonListRows count={4} />
+              <SkeletonRows count={5} end="amount" />
             ) : recent.error && !recent.data ? (
               <Text style={{ ...type.body, color: ui.muted, padding: 14 }}>
                 We couldn&apos;t load this. Pull down to try again.

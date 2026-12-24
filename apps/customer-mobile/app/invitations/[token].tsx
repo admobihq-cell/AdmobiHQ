@@ -3,10 +3,24 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useState, type ReactNode } from "react"
 import { View } from "react-native"
-import { Button, Card, Divided, InfoRow, LoadError, Notice, Pill, Screen, StackHeader, Text, type, useUi } from "@workspace/mobile-ui"
+import {
+  Button,
+  Card,
+  Divided,
+  InfoRow,
+  LoadError,
+  Notice,
+  Pill,
+  Screen,
+  SkeletonInfoRows,
+  StackHeader,
+  Text,
+  type,
+  useUi,
+} from "@workspace/mobile-ui"
 import type { AdvertiserInvitationPreviewDto } from "@workspace/ops-contracts"
 
-import { SkeletonListRows } from "@/components/app/skeleton"
+import { SkeletonInvitation } from "@/components/app/skeleton"
 import { initialsOf } from "@/components/settings/user-avatar"
 import { rememberInvitation } from "@/lib/auth/pending-invitation"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
@@ -89,9 +103,9 @@ export default function InvitationScreen() {
 
   if (!isLoaded || (preview.isPending && token)) {
     return page(
-      null,
+      <SkeletonInvitation />,
       <Card flush>
-        <SkeletonListRows count={3} />
+        <SkeletonInfoRows count={2} />
       </Card>,
     )
   }

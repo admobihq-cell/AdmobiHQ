@@ -1,8 +1,8 @@
 import { useState } from "react"
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from "react-native"
+import { RefreshControl, ScrollView, StyleSheet, View } from "react-native"
 import { useIsFetching } from "@tanstack/react-query"
 import { useLocalSearchParams, useRouter } from "expo-router"
-import { RangeToolbar, SegmentTabs } from "@workspace/mobile-charts"
+import { ChartSkeleton, KpiStripSkeleton, RangeToolbar, SegmentTabs } from "@workspace/mobile-charts"
 import type { DateRangeKey } from "@workspace/ops-contracts"
 
 import { LedgerTab } from "@/components/finances/ledger-tab"
@@ -49,8 +49,10 @@ export default function FinancesScreen() {
 
   if (loading) {
     return (
-      <View style={styles.centered}>
-        <ActivityIndicator />
+      <View style={[styles.container, styles.content]}>
+        <KpiStripSkeleton palette={palette} />
+        <ChartSkeleton palette={palette} />
+        <ChartSkeleton palette={palette} />
       </View>
     )
   }

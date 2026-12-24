@@ -1,10 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useRouter } from "expo-router"
 import { useState } from "react"
-import { Button, Card, EmptyState, LoadError, Screen, Text, type, useUi } from "@workspace/mobile-ui"
+import { Button, Card, EmptyState, LoadError, Screen, SkeletonFields, Text, type, useUi } from "@workspace/mobile-ui"
 import { orgCan, type AdvertiserOrgDto } from "@workspace/ops-contracts"
 
-import { SkeletonListRows } from "@/components/app/skeleton"
 import { Field } from "@/components/ui/field"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
 import { updateOrg } from "@/lib/org-client"
@@ -71,9 +70,7 @@ export default function BillingDetailsScreen() {
   return (
     <Screen>
       {query.isPending ? (
-        <Card flush>
-          <SkeletonListRows count={2} />
-        </Card>
+        <SkeletonFields />
       ) : query.isError ? (
         <LoadError message={query.error.message} onRetry={() => void query.refetch()} />
       ) : (

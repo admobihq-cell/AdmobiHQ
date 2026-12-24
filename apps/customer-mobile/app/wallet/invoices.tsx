@@ -13,6 +13,8 @@ import {
   Row,
   Screen,
   Sheet,
+  SkeletonInfoRows,
+  SkeletonRows,
   Text,
   type,
   useUi,
@@ -20,7 +22,6 @@ import {
 import { exportFileName, formatKes, type CustomerBillingDocumentDto, type InvoiceDto } from "@workspace/ops-contracts"
 import { INVOICE_STATUS, billingDocumentStatus, formatDate } from "@workspace/ops-contracts/billing-format"
 
-import { SkeletonListRows } from "@/components/app/skeleton"
 import { plainKes, uiTone } from "@/lib/campaign-view"
 import { useBillingDocuments, useInvoices } from "@/lib/use-analytics"
 import { formatCampaignError, useDownloadFile } from "@/lib/use-campaigns"
@@ -124,9 +125,14 @@ export default function InvoicesScreen() {
         ) : null}
 
         {loading && !error ? (
-          <Card flush>
-            <SkeletonListRows count={4} />
-          </Card>
+          <>
+            <Card flush>
+              <SkeletonInfoRows />
+            </Card>
+            <Card flush>
+              <SkeletonRows end="amount" />
+            </Card>
+          </>
         ) : entries.length > 0 ? (
           <Card flush>
             <Divided>

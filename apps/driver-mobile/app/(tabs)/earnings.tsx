@@ -17,7 +17,7 @@ import {
 } from "@workspace/mobile-ui"
 import { payoutDestinationLabel, payoutMonthBars, payoutTakeaway, type DriverPayoutDto } from "@workspace/ops-contracts"
 
-import { SkeletonListRows } from "@/components/app/skeleton"
+import { EarningsLoading, SkeletonEarnings } from "@/components/app/skeleton"
 import { PayoutRow } from "@/components/payouts/payout-row"
 import { PayoutSheet } from "@/components/payouts/payout-sheet"
 import { RoundAction } from "@/components/payouts/round-action"
@@ -104,9 +104,7 @@ function EarningsScreen() {
           payouts.isError ? (
             <LoadError message="Your money is safe. Check your connection and try again." onRetry={() => void payouts.refetch()} />
           ) : (
-            <Card flush>
-              <SkeletonListRows count={5} />
-            </Card>
+            <SkeletonEarnings />
           )
         ) : (
           <>
@@ -167,4 +165,4 @@ function EarningsScreen() {
   )
 }
 
-export default withProfileGate(EarningsScreen)
+export default withProfileGate(EarningsScreen, EarningsLoading)

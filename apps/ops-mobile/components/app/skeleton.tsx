@@ -66,35 +66,76 @@ export function SkeletonListRows({ count = 6 }: { count?: number }) {
   )
 }
 
-/** Three-line content + trailing chip/time — matches triage entity rows. */
+/** Avatar, three lines and a status chip: `ListRow` as the long lists use it. */
 export function SkeletonTriageRows({ count = 6 }: { count?: number }) {
   return (
-    <View style={staticStyles.list}>
+    <View style={staticStyles.list} accessible accessibilityLabel="Loading">
       {Array.from({ length: count }).map((_, index) => (
-        <View key={index} style={staticStyles.triageRow}>
-          <View style={staticStyles.triageContent}>
-            <SkeletonBlock width="62%" height={15} />
-            <SkeletonBlock
-              width="48%"
-              height={12}
-              style={staticStyles.triageLineGap}
-            />
-            <SkeletonBlock
-              width="72%"
-              height={11}
-              style={staticStyles.triageMetaGap}
-            />
+        <View key={index} style={staticStyles.row}>
+          <SkeletonBlock width={40} height={40} borderRadius={20} />
+          <View style={staticStyles.rowContent}>
+            <SkeletonBlock width={index % 2 ? "56%" : "72%"} height={15} />
+            <SkeletonBlock width="64%" height={12} style={staticStyles.rowGap} />
+            <SkeletonBlock width="40%" height={11} style={staticStyles.rowGap} />
           </View>
-          <View style={staticStyles.triageTrailing}>
-            <SkeletonBlock width={56} height={22} borderRadius={999} />
-            <SkeletonBlock
-              width={36}
-              height={10}
-              style={staticStyles.triageTimeGap}
-            />
-          </View>
+          <SkeletonBlock width={64} height={22} borderRadius={999} />
         </View>
       ))}
+    </View>
+  )
+}
+
+/** Bordered cards with a name, a line under it, a status and an input: the payout run. */
+export function SkeletonPayoutCards({ count = 4 }: { count?: number }) {
+  const styles = useThemedStyles((c) => ({
+    card: {
+      borderWidth: 1,
+      borderRadius: 12,
+      padding: 12,
+      gap: 8,
+      borderColor: c.border,
+      backgroundColor: c.surface,
+    },
+  }))
+  return (
+    <View style={staticStyles.cards} accessible accessibilityLabel="Loading">
+      {Array.from({ length: count }).map((_, index) => (
+        <View key={index} style={styles.card}>
+          <View style={staticStyles.cardHead}>
+            <View style={staticStyles.rowContent}>
+              <SkeletonBlock width="52%" height={14} />
+              <SkeletonBlock width="38%" height={12} style={staticStyles.lineGap} />
+            </View>
+            <SkeletonBlock width={64} height={20} borderRadius={999} />
+          </View>
+          <SkeletonBlock height={44} borderRadius={radius.md} />
+        </View>
+      ))}
+    </View>
+  )
+}
+
+/** Who wrote in, the status controls, then the conversation: a support case. */
+export function SkeletonConversation() {
+  const styles = useThemedStyles((c) => ({
+    root: { flex: 1, backgroundColor: c.bg, padding: spacing.lg, gap: spacing.md },
+  }))
+  return (
+    <View style={styles.root} accessible accessibilityLabel="Loading">
+      <View style={staticStyles.cardHead}>
+        <SkeletonBlock width={36} height={36} borderRadius={18} />
+        <View style={staticStyles.rowContent}>
+          <SkeletonBlock width="74%" height={12} />
+          <SkeletonBlock width="36%" height={12} style={staticStyles.lineGap} />
+        </View>
+      </View>
+      <View style={staticStyles.cardHead}>
+        <SkeletonBlock width={84} height={28} borderRadius={999} />
+        <SkeletonBlock width={84} height={28} borderRadius={999} />
+      </View>
+      <SkeletonBlock width="78%" height={84} borderRadius={14} />
+      <SkeletonBlock width="66%" height={60} borderRadius={14} style={staticStyles.ours} />
+      <SkeletonBlock width="54%" height={44} borderRadius={14} />
     </View>
   )
 }
@@ -279,28 +320,19 @@ const staticStyles = StyleSheet.create({
   rowGap: {
     marginTop: 8,
   },
-  triageRow: {
+  lineGap: {
+    marginTop: 6,
+  },
+  cards: {
+    gap: 12,
+  },
+  cardHead: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    minHeight: 64,
+    gap: 10,
   },
-  triageContent: {
-    flex: 1,
-  },
-  triageLineGap: {
-    marginTop: 6,
-  },
-  triageMetaGap: {
-    marginTop: 6,
-  },
-  triageTrailing: {
-    alignItems: "flex-end",
-  },
-  triageTimeGap: {
-    marginTop: 8,
+  ours: {
+    alignSelf: "flex-end",
   },
   detailField: {
     paddingHorizontal: spacing.md,

@@ -1,12 +1,28 @@
 import { useMutation } from "@tanstack/react-query"
 import { useState } from "react"
 import { View } from "react-native"
-import { Button, Card, CardHeader, Divided, InfoRow, LoadError, Pill, ProgressBar, Row, Screen, Text, type, useUi } from "@workspace/mobile-ui"
+import {
+  BoneText,
+  Button,
+  Card,
+  CardHeader,
+  Divided,
+  InfoRow,
+  LoadError,
+  Pill,
+  ProgressBar,
+  Row,
+  Screen,
+  Skeleton,
+  Text,
+  type,
+  useUi,
+} from "@workspace/mobile-ui"
 import { exportFileName, formatCompact, nairobiDay } from "@workspace/ops-contracts"
 import { driverReportCsv, paidBetween, reportPeriods, type PeriodKey } from "@workspace/ops-contracts/driver-reports"
 import { formatHours, formatKm, sampleTelemetry, shortDay } from "@workspace/ops-contracts/driver-sample"
 
-import { SkeletonListRows } from "@/components/app/skeleton"
+import { ReportsLoading } from "@/components/app/skeleton"
 import { withProfileGate } from "@/components/profile-setup/with-profile-gate"
 import { ChipRow } from "@/components/ui/chip-row"
 import { SampleTag } from "@/components/ui/sample-tag"
@@ -70,7 +86,10 @@ function ReportsScreen() {
         ) : payouts.isError ? (
           <LoadError message="Your payouts didn't load." onRetry={() => void payouts.refetch()} />
         ) : (
-          <SkeletonListRows count={1} />
+          <Skeleton style={{ gap: 2 }}>
+            <BoneText w={168} line={18} />
+            <BoneText w={128} line={31} />
+          </Skeleton>
         )}
       </Card>
 
@@ -124,4 +143,4 @@ function ReportsScreen() {
   )
 }
 
-export default withProfileGate(ReportsScreen)
+export default withProfileGate(ReportsScreen, ReportsLoading, { pushed: true })

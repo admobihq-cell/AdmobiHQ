@@ -1,9 +1,19 @@
 import { useRouter, type Href } from "expo-router"
 import { useEffect, useState } from "react"
 import { Pressable, View } from "react-native"
-import { Card, Divided, EmptyState, LoadError, Screen, StackHeader, Text, type, useUi } from "@workspace/mobile-ui"
+import {
+  Card,
+  Divided,
+  EmptyState,
+  LoadError,
+  Screen,
+  SkeletonNotifications,
+  StackHeader,
+  Text,
+  type,
+  useUi,
+} from "@workspace/mobile-ui"
 
-import { SkeletonListRows } from "@/components/app/skeleton"
 import { NotificationRow } from "@/components/notifications/notification-row"
 import type { NotificationItem } from "@/lib/notifications-data"
 import { useDriverInbox } from "@/lib/use-driver-inbox"
@@ -50,7 +60,7 @@ export default function NotificationsScreen() {
       {failed ? <LoadError message="We couldn't load all your updates." onRetry={() => void refetch()} /> : null}
       {loading && items.length === 0 ? (
         <Card flush>
-          <SkeletonListRows count={6} />
+          <SkeletonNotifications />
         </Card>
       ) : groups.length === 0 && !failed ? (
         <Card>

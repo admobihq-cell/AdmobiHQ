@@ -2,7 +2,7 @@ import { useRouter } from "expo-router"
 import { Button, LoadError, Screen, StackHeader } from "@workspace/mobile-ui"
 import { exportFileName } from "@workspace/ops-contracts"
 
-import { SkeletonCampaignCards } from "@/components/app/skeleton"
+import { SkeletonCalendar } from "@/components/app/skeleton"
 import { CampaignCalendarView } from "@/components/calendar/campaign-calendar-view"
 import { formatCampaignError, useCampaigns, useDownloadFile } from "@/lib/use-campaigns"
 
@@ -36,7 +36,7 @@ export default function CalendarScreen() {
     >
       {download.error ? <LoadError message={formatCampaignError(download.error)} /> : null}
       {query.error ? <LoadError message={formatCampaignError(query.error)} onRetry={() => void query.refetch()} /> : null}
-      {query.isPending ? <SkeletonCampaignCards count={3} /> : query.data ? <CampaignCalendarView campaigns={query.data} /> : null}
+      {query.isPending ? <SkeletonCalendar /> : query.data ? <CampaignCalendarView campaigns={query.data} /> : null}
     </Screen>
   )
 }

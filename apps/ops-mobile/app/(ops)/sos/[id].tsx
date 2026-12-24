@@ -2,7 +2,6 @@ import { useState } from "react"
 import { useLocalSearchParams } from "expo-router"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
-  ActivityIndicator,
   Alert,
   Linking,
   Pressable,
@@ -20,6 +19,7 @@ import {
   formatRelativeTime,
 } from "@workspace/ops-contracts"
 
+import { SkeletonDetailRecord } from "@/components/app/skeleton"
 import { Navigate, PhoneCall, ShieldCheck } from "@/components/icons"
 import { StatusChip } from "@/components/app/status-chip"
 import { IncidentPhotos } from "@/components/safety/incident-photos"
@@ -86,7 +86,6 @@ export default function SosDetailScreen() {
   const styles = useThemedStyles((c) => ({
     root: { flex: 1, backgroundColor: c.bg },
     content: { padding: spacing.lg, gap: spacing.lg, paddingBottom: insets.bottom + spacing.xl },
-    center: { flex: 1, alignItems: "center" as const, justifyContent: "center" as const },
     ackBanner: {
       borderRadius: radius.lg,
       borderWidth: 1,
@@ -159,9 +158,7 @@ export default function SosDetailScreen() {
 
   if (incidentQuery.isPending) {
     return (
-      <View style={[styles.root, styles.center]}>
-        <ActivityIndicator />
-      </View>
+      <SkeletonDetailRecord />
     )
   }
 

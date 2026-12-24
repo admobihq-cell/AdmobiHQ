@@ -4,6 +4,7 @@ import { Card, ProgressBar, Screen, TabHeader, Text, type, useUi } from "@worksp
 import { bestTimes, formatHours, formatKm, sampleTelemetry } from "@workspace/ops-contracts/driver-sample"
 
 import { RoutesMap } from "@/components/maps/routes-map"
+import { RoutesLoading } from "@/components/app/skeleton"
 import { withProfileGate } from "@/components/profile-setup/with-profile-gate"
 import { SampleTag } from "@/components/ui/sample-tag"
 
@@ -74,4 +75,4 @@ function RoutesScreen() {
   )
 }
 
-export default withProfileGate(RoutesScreen)
+export default withProfileGate(RoutesScreen, RoutesLoading)

@@ -3,7 +3,7 @@ import { View } from "react-native"
 import { Button, Card, EmptyState, LoadError, Pill, Sheet, Text, radii, type, useUi } from "@workspace/mobile-ui"
 import { checkCreativeDimensions, type CreativeSpec, type MediaAssetDto } from "@workspace/ops-contracts"
 
-import { SkeletonListRows } from "@/components/app/skeleton"
+import { SkeletonMediaChoices } from "@/components/app/skeleton"
 import { MediaImage } from "@/components/media/media-image"
 import { SearchField } from "@/components/ui/search-field"
 import { mediaFileUrl } from "@/lib/media-client"
@@ -54,7 +54,7 @@ export function MediaPickerSheet({
       {error ? <LoadError message={formatCampaignError(error)} /> : null}
       {query.error ? <LoadError message={formatCampaignError(query.error)} onRetry={() => void query.refetch()} /> : null}
       {query.isPending ? (
-        <SkeletonListRows count={3} />
+        <SkeletonMediaChoices />
       ) : items.length === 0 && !query.error ? (
         <EmptyState
           icon="image"

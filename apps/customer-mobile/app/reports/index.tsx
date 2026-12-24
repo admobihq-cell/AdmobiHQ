@@ -13,7 +13,7 @@ import {
 } from "@workspace/ops-contracts"
 import { reportPath, type ReportFilterParams } from "@workspace/ops-contracts/customer-paths"
 
-import { SkeletonStatCards } from "@/components/app/skeleton"
+import { SkeletonReport } from "@/components/app/skeleton"
 import { MeasurementRow, RANGES } from "@/components/reports/parts"
 import { AudienceTab, CampaignsTab, DeliveryTab, OverviewTab, SpendTab } from "@/components/reports/tabs"
 import { ChipRow } from "@/components/ui/chip-row"
@@ -117,7 +117,7 @@ export default function ReportsScreen() {
     if (tab === "audience" && audience.data) return <AudienceTab report={audience.data} />
     if (tab === "spend" && spend.data) return <SpendTab report={spend.data} />
     if (tab === "campaigns" && campaigns.data) return <CampaignsTab rows={campaigns.data.items} />
-    return <SkeletonStatCards count={6} />
+    return <SkeletonReport tab={tab} />
   }
 
   return (

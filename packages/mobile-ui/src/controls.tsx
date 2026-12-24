@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, View, type StyleProp, type ViewStyle } fr
 
 import { Text } from "./text"
 import { useUi } from "./theme"
-import { radii, toneColors, type, type Tone } from "./tokens"
+import { radii, toneColors, type, type Tone, lightUi } from "./tokens"
 
 export type IconName = keyof typeof Feather.glyphMap
 
@@ -46,7 +46,8 @@ export function Button({
     primary: { bg: ui.ink, fg: ui.onInk },
     secondary: { bg: ui.fill, fg: ui.text },
     text: { bg: "transparent", fg: ui.muted },
-    danger: { bg: ui.bad, fg: "#FFFFFF" },
+    // The light theme's red in both: dark mode's is too pale to carry white words.
+    danger: { bg: lightUi.bad, fg: "#FFFFFF" },
     onMoney: { bg: "#FAF9F7", fg: "#1C1A17" },
     onMoneySoft: { bg: "rgba(28, 26, 23, 0.24)", fg: ui.onMoney },
   }[kind]
@@ -123,9 +124,8 @@ export function IconButton({
             ink: ui.ink,
             onMoney: "rgba(255, 255, 255, 0.16)",
           }[tone],
-          opacity: disabled ? 0.4 : 1,
         },
-        pressedStyle(pressed),
+        pressedStyle(pressed, disabled),
       ]}
     >
       <Icon name={icon} size={20} color={tone === "onMoney" ? ui.onMoney : tone === "ink" ? ui.onInk : ui.text} />

@@ -19,6 +19,7 @@ import {
   SUPPORT_STATUSES,
 } from "@workspace/ops-contracts"
 
+import { SkeletonConversation } from "@/components/app/skeleton"
 import { KeyboardView } from "@/components/app/keyboard-view"
 import { Call, CheckboxOff, CheckboxOn, Lock, Send, UserCircle, X } from "@/components/icons"
 import { CategoryIcon } from "@/components/support/category-icon"
@@ -272,9 +273,7 @@ export default function SupportCaseDetailScreen() {
 
   if (loading) {
     return (
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-        <ActivityIndicator />
-      </View>
+      <SkeletonConversation />
     )
   }
 

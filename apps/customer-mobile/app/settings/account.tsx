@@ -3,9 +3,22 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useRouter } from "expo-router"
 import { useState } from "react"
 import { Alert, View } from "react-native"
-import { Button, Card, CardHeader, Divided, LoadError, Pill, Row, Screen, Sheet, Text, type, useUi } from "@workspace/mobile-ui"
+import {
+  Button,
+  Card,
+  CardHeader,
+  Divided,
+  LoadError,
+  Pill,
+  Row,
+  Screen,
+  Sheet,
+  SkeletonRows,
+  Text,
+  type,
+  useUi,
+} from "@workspace/mobile-ui"
 
-import { SkeletonListRows } from "@/components/app/skeleton"
 import { IdentityCheckCancelled, useIdentityCheck } from "@/components/settings/identity-check"
 import { TypeDeleteSheet } from "@/components/settings/type-delete-sheet"
 import { UserAvatar } from "@/components/settings/user-avatar"
@@ -176,7 +189,7 @@ export default function ProfileScreen() {
           {sessions.isError ? (
             <LoadError message="We couldn't check your devices." onRetry={() => void sessions.refetch()} />
           ) : !sessions.data ? (
-            <SkeletonListRows count={2} />
+            <SkeletonRows count={2} end="button" />
           ) : (
             <Divided inset={66}>
               {sessions.data.map((s) => (

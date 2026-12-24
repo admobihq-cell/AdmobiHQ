@@ -1,9 +1,22 @@
 import { useState } from "react"
-import { Button, Card, Divided, EmptyState, InfoRow, LoadError, Row, Screen, Sheet, Text, type, useUi } from "@workspace/mobile-ui"
+import {
+  Button,
+  Card,
+  Divided,
+  EmptyState,
+  InfoRow,
+  LoadError,
+  Row,
+  Screen,
+  Sheet,
+  SkeletonRows,
+  Text,
+  type,
+  useUi,
+} from "@workspace/mobile-ui"
 import { exportFileName, formatKes, type StatementRowDto } from "@workspace/ops-contracts"
 import { monthLabel } from "@workspace/ops-contracts/wallet"
 
-import { SkeletonListRows } from "@/components/app/skeleton"
 import { plainKes } from "@/lib/campaign-view"
 import { useStatements } from "@/lib/use-analytics"
 import { formatCampaignError, useDownloadFile } from "@/lib/use-campaigns"
@@ -46,7 +59,7 @@ export default function StatementsScreen() {
         {download.error ? <LoadError message={formatCampaignError(download.error)} /> : null}
         {query.isPending ? (
           <Card flush>
-            <SkeletonListRows count={4} />
+            <SkeletonRows end="amount" />
           </Card>
         ) : rows.length > 0 ? (
           <Card flush>

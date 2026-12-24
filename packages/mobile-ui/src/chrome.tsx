@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react"
+import { useEffect, useMemo, useState, type ReactNode, type Ref } from "react"
 import {
   Modal,
   PanResponder,

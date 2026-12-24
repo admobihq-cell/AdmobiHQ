@@ -12,6 +12,7 @@ import {
   LoadError,
   Row,
   Screen,
+  SkeletonRows,
   Text,
   radii,
   type,
@@ -26,7 +27,6 @@ import {
   type DataExportHistoryItem,
 } from "@workspace/ops-contracts"
 
-import { SkeletonListRows } from "@/components/app/skeleton"
 import { IdentityCheckCancelled, useIdentityCheck } from "@/components/settings/identity-check"
 import { TypeDeleteSheet } from "@/components/settings/type-delete-sheet"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
@@ -157,7 +157,7 @@ export default function YourDataScreen() {
         <Card flush>
           <CardHeader title="Your last downloads" />
           {history.isPending ? (
-            <SkeletonListRows count={1} />
+            <SkeletonRows count={1} />
           ) : history.isError ? (
             <LoadError message="We couldn't load your downloads." onRetry={() => void history.refetch()} />
           ) : history.data.length === 0 ? (

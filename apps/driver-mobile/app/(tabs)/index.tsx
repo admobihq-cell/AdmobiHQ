@@ -1,9 +1,8 @@
 import { useScrollToTop } from "@react-navigation/native"
 import { useUser } from "@clerk/expo"
 import { useRouter, type Href } from "expo-router"
-import { useRef, useState, type ReactNode } from "react"
+import { useRef, useState } from "react"
 import { Pressable, View, type ScrollView } from "react-native"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
 import {
   BigAmount,
   Button,
@@ -19,16 +18,16 @@ import {
   Row,
   Screen,
   Text,
-  radii,
   type,
   useUi,
 } from "@workspace/mobile-ui"
 import { PAYOUT_STAGES, payoutDestinationLabel, payoutFocus, type DriverPayoutDto } from "@workspace/ops-contracts"
 
 import { LightStatusBar } from "@/components/app/light-status-bar"
-import { SkeletonListRows } from "@/components/app/skeleton"
+import { HomeLoading, SkeletonPayoutBand, SkeletonRecentPayouts } from "@/components/app/skeleton"
 import { PayoutRow } from "@/components/payouts/payout-row"
 import { PayoutSheet } from "@/components/payouts/payout-sheet"
+import { PlainBand } from "@/components/payouts/plain-band"
 import { RoundAction } from "@/components/payouts/round-action"
 import { withProfileGate } from "@/components/profile-setup/with-profile-gate"
 import { UserAvatar } from "@/components/settings/user-avatar"
@@ -40,30 +39,6 @@ import { useDriverInbox } from "@/lib/use-driver-inbox"
 function greeting(): string {
   const hour = new Date().getHours()
   return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"
-}
-
-/** The band without the terracotta: that colour is for money coming in, never for a problem or a blank. */
-function PlainBand({ children }: { children: ReactNode }) {
-  const ui = useUi()
-  const insets = useSafeAreaInsets()
-  return (
-    <View
-      style={{
-        backgroundColor: ui.card,
-        borderBottomLeftRadius: radii.sheet,
-        borderBottomRightRadius: radii.sheet,
-        borderWidth: 1,
-        borderTopWidth: 0,
-        borderColor: ui.border,
-        paddingTop: insets.top + 14,
-        paddingHorizontal: EDGE,
-        paddingBottom: 18,
-        gap: 18,
-      }}
-    >
-      {children}
-    </View>
-  )
 }
 
 /** Saved, Sending, Paid, on the terracotta band. */
@@ -190,7 +165,7 @@ function HomeScreen() {
                 onRetry={() => void payouts.refetch()}
               />
             ) : (
-              <SkeletonListRows count={2} />
+              <SkeletonPayoutBand />
             )
           ) : focus.kind === "none" ? (
             <>
@@ -276,7 +251,9 @@ function HomeScreen() {
                 </>
               )}
             </Card>
-          ) : null}
+          ) : payouts.isError ? null : (
+            <SkeletonRecentPayouts />
+          )}
 
           {news ? (
             <Card flush>
@@ -292,4 +269,4 @@ function HomeScreen() {
   )
 }
 
-export default withProfileGate(HomeScreen)
+export default withProfileGate(HomeScreen, HomeLoading)

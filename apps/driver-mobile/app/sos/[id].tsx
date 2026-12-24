@@ -10,6 +10,7 @@ import {
   LoadError,
   Pill,
   Screen,
+  SkeletonThread,
   Text,
   TextInput,
   radii,
@@ -18,7 +19,7 @@ import {
 } from "@workspace/mobile-ui"
 import { formatLabel, SAFETY_TERMINAL_STATUSES } from "@workspace/ops-contracts"
 
-import { SkeletonListRows } from "@/components/app/skeleton"
+import { SkeletonReportCard } from "@/components/app/skeleton"
 import { incidentLabel } from "@/components/sos/incident-types"
 import {
   cancelIncident,
@@ -143,9 +144,12 @@ export default function SosTrackingScreen() {
     return (
       <Screen>
         {incidentQuery.isPending && Number.isFinite(id) ? (
-          <Card flush>
-            <SkeletonListRows count={3} />
-          </Card>
+          <>
+            {/* Never a wait between a driver and 999. */}
+            <CallButton />
+            <SkeletonReportCard />
+            <SkeletonThread />
+          </>
         ) : (
           <>
             <LoadError

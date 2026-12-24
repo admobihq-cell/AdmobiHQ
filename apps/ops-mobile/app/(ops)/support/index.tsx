@@ -13,6 +13,7 @@ import { useInfiniteQuery } from "@tanstack/react-query"
 
 import { formatLabel, formatRelativeTime, SUPPORT_STATUSES, type SupportCaseDto } from "@workspace/ops-contracts"
 
+import { SkeletonTriageRows } from "@/components/app/skeleton"
 import { Inbox, LifeBuoy, Search } from "@/components/icons"
 import { FilterChips } from "@/components/app/filter-chips"
 import { ListRow } from "@/components/app/list-row"
@@ -152,9 +153,7 @@ export default function SupportListScreen() {
       ) : null}
 
       {loading && items.length === 0 ? (
-        <View style={styles.emptyWrap}>
-          <ActivityIndicator />
-        </View>
+        <SkeletonTriageRows />
       ) : (
         <FlatList
           data={items}

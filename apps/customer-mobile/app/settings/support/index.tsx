@@ -11,12 +11,12 @@ import {
   Icon,
   LoadError,
   Screen,
+  SkeletonRequests,
   Text,
   type,
   useUi,
 } from "@workspace/mobile-ui"
 
-import { SkeletonListRows } from "@/components/app/skeleton"
 import { SupportStatusPill, shortWhen } from "@/components/support/support-ui"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
 import { listMySupportCases } from "@/lib/support"
@@ -56,7 +56,7 @@ export default function SupportScreen() {
         <LoadError message={cases.error.message} onRetry={() => void refetch()} />
       ) : cases.isPending ? (
         <Card flush>
-          <SkeletonListRows count={3} />
+          <SkeletonRequests />
         </Card>
       ) : cases.data.length ? (
         <Card flush>

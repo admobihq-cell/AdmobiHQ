@@ -21,7 +21,7 @@ import {
 import { MEDIA_ASSET_NAME_MAX, MEDIA_FOLDER_NAME_MAX, formatBytes, type MediaAssetDto, type MediaFolderDto } from "@workspace/ops-contracts"
 import type { MediaFilter, MediaSort } from "@workspace/ops-contracts/customer-paths"
 
-import { SkeletonListRows } from "@/components/app/skeleton"
+import { SkeletonMediaGrid } from "@/components/app/skeleton"
 import { MediaImage } from "@/components/media/media-image"
 import { ChipRow } from "@/components/ui/chip-row"
 import { Field } from "@/components/ui/field"
@@ -335,9 +335,7 @@ export default function MediaScreen() {
 
             {query.isError ? <LoadError message={formatCampaignError(query.error)} onRetry={() => void query.refetch()} /> : null}
             {query.isPending ? (
-              <Card flush>
-                <SkeletonListRows count={5} />
-              </Card>
+              <SkeletonMediaGrid />
             ) : items.length > 0 ? (
               <>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>

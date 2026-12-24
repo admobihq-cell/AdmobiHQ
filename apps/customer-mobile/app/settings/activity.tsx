@@ -1,9 +1,21 @@
 import { useInfiniteQuery } from "@tanstack/react-query"
 import { View } from "react-native"
-import { Button, Card, Divided, EmptyState, LoadError, Row, Screen, Text, type, useUi, type IconName } from "@workspace/mobile-ui"
+import {
+  Button,
+  Card,
+  Divided,
+  EmptyState,
+  LoadError,
+  Row,
+  Screen,
+  SkeletonRows,
+  Text,
+  type,
+  useUi,
+  type IconName,
+} from "@workspace/mobile-ui"
 import type { AdvertiserActivityItemDto } from "@workspace/ops-contracts"
 
-import { SkeletonListRows } from "@/components/app/skeleton"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
 import { formatDayHeading, toDayIso } from "@/lib/campaign-calendar"
 import { dayDiff } from "@/lib/notifications-data"
@@ -49,7 +61,7 @@ export default function ActivityScreen() {
       <Text style={{ ...type.body, color: ui.muted }}>Who did what in {org?.name || "your organization"}, newest first.</Text>
       {query.isPending ? (
         <Card flush>
-          <SkeletonListRows count={6} />
+          <SkeletonRows count={6} />
         </Card>
       ) : denied ? (
         <Card>

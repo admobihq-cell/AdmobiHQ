@@ -1,9 +1,8 @@
 import { useAuth, useUser } from "@clerk/expo"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Alert } from "react-native"
-import { Button, Card, CardHeader, Divided, LoadError, Pill, Row, Screen } from "@workspace/mobile-ui"
+import { Button, Card, CardHeader, Divided, LoadError, Pill, Row, Screen, SkeletonRows } from "@workspace/mobile-ui"
 
-import { SkeletonListRows } from "@/components/app/skeleton"
 import { formatRelativeTime } from "@/lib/notifications-data"
 
 type SessionActivity = { browserName?: string; deviceType?: string; isMobile?: boolean; city?: string; country?: string }
@@ -70,7 +69,7 @@ export default function SecurityScreen() {
         {sessions.isError ? (
           <LoadError message="We couldn't check your devices." onRetry={() => void sessions.refetch()} />
         ) : !sessions.data ? (
-          <SkeletonListRows count={2} />
+          <SkeletonRows count={2} end="button" />
         ) : (
           <Divided inset={66}>
             {sessions.data.map((s) => (

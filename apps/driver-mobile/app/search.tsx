@@ -1,9 +1,19 @@
 import { useRouter, type Href } from "expo-router"
 import { useState } from "react"
-import { Card, CardHeader, Divided, EmptyState, LoadError, Row, Screen, StackHeader, type IconName } from "@workspace/mobile-ui"
+import {
+  Card,
+  CardHeader,
+  Divided,
+  EmptyState,
+  LoadError,
+  Row,
+  Screen,
+  SkeletonRows,
+  StackHeader,
+  type IconName,
+} from "@workspace/mobile-ui"
 import { shouldSearch } from "@workspace/ops-contracts"
 
-import { SkeletonListRows } from "@/components/app/skeleton"
 import { SearchField } from "@/components/ui/search-field"
 import { useSearch } from "@/lib/search-client"
 import { useDebounced } from "@/lib/use-debounced"
@@ -48,7 +58,7 @@ export default function SearchScreen() {
         <LoadError message="Search didn't load. Check your connection and try again." onRetry={() => void query.refetch()} />
       ) : !query.data ? (
         <Card flush>
-          <SkeletonListRows count={4} />
+          <SkeletonRows />
         </Card>
       ) : query.data.groups.length === 0 ? (
         <Card>

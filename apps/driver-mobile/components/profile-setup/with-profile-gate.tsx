@@ -1,26 +1,24 @@
 import type { ComponentType } from "react"
-import { Card, Screen as Page, TabHeader } from "@workspace/mobile-ui"
+import { Screen as Page, TabHeader } from "@workspace/mobile-ui"
 
-import { SkeletonListRows } from "@/components/app/skeleton"
 import { VerificationStatus } from "@/components/profile-setup/verification-status"
 import { useDriverProfile } from "@/lib/driver-profile"
 
-/** Shows how to get verified in place of a tab until the driver is approved. Account always opens. */
-export function withProfileGate<P extends object>(Screen: ComponentType<P>) {
+/**
+ * Shows how to get verified in place of a screen until the driver is approved. Account always opens.
+ * `Loading` is that screen's own placeholder. A `pushed` screen already has a header from the stack.
+ */
+export function withProfileGate<P extends object>(Screen: ComponentType<P>, Loading: ComponentType, { pushed = false } = {}) {
   return function GatedScreen(props: P) {
     const { profile, loading, refetch, refreshing } = useDriverProfile()
-    if (loading) {
-      return (
-        <Page header={<TabHeader title="Admobi Driver" />}>
-          <Card flush>
-            <SkeletonListRows count={5} />
-          </Card>
-        </Page>
-      )
-    }
+    if (loading) return <Loading />
     if (profile && profile.status !== "approved") {
       return (
-        <Page header={<TabHeader title="Getting verified" />} refreshing={refreshing} onRefresh={() => void refetch()}>
+        <Page
+          header={pushed ? undefined : <TabHeader title="Getting verified" />}
+          refreshing={refreshing}
+          onRefresh={() => void refetch()}
+        >
           <VerificationStatus profile={profile} />
         </Page>
       )

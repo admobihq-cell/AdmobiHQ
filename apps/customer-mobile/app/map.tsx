@@ -6,7 +6,7 @@ import { Chip, EDGE, IconButton, LoadError, Pill, Text, radii, type, useUi } fro
 import { marketsIn, MARKET_KEYS } from "@workspace/geo"
 import { flightRange } from "@workspace/ops-contracts/campaign-flight"
 
-import { SkeletonBlock } from "@/components/app/skeleton"
+import { SkeletonMapPanel } from "@/components/app/skeleton"
 import { CustomerMap } from "@/components/maps/customer-map"
 import type { MapLayers } from "@/components/maps/map-data"
 import { campaignPill } from "@/lib/campaign-view"
@@ -134,7 +134,7 @@ export default function MapScreen() {
         ) : query.isError ? (
           <LoadError message={formatCampaignError(query.error)} onRetry={() => void query.refetch()} />
         ) : (
-          <SkeletonBlock style={{ height: 96, borderRadius: radii.card }} />
+          <SkeletonMapPanel />
         )}
       </View>
     </View>

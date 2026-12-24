@@ -13,6 +13,8 @@ import {
   Row,
   Screen,
   Sheet,
+  SkeletonInfoRows,
+  SkeletonRows,
   Text,
   TextInput,
   radii,
@@ -28,7 +30,6 @@ import {
 } from "@workspace/ops-contracts"
 import { transactionsPath } from "@workspace/ops-contracts/customer-paths"
 
-import { SkeletonListRows } from "@/components/app/skeleton"
 import { TransactionRow, signedAmount } from "@/components/wallet/transaction-row"
 import { TransactionSheet } from "@/components/wallet/transaction-sheet"
 import { useTransactions } from "@/lib/use-analytics"
@@ -161,9 +162,14 @@ export default function TransactionsScreen() {
         ) : null}
 
         {query.isPending ? (
-          <Card flush>
-            <SkeletonListRows count={8} />
-          </Card>
+          <>
+            <Card flush>
+              <SkeletonInfoRows />
+            </Card>
+            <Card flush>
+              <SkeletonRows count={6} end="amount" />
+            </Card>
+          </>
         ) : data?.items.length ? (
           <Card flush>
             {data.items.map((t) => (

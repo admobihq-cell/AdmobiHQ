@@ -17,6 +17,8 @@ import {
   Notice,
   Row,
   Screen,
+  SkeletonAmount,
+  SkeletonRows,
   Text,
   radii,
   toneColors,
@@ -29,7 +31,6 @@ import { buildAttentionItems } from "@workspace/ops-contracts/attention"
 import { percentOrDash } from "@workspace/ops-contracts/report-format"
 
 import { LightStatusBar } from "@/components/app/light-status-bar"
-import { SkeletonListRows } from "@/components/app/skeleton"
 import { budgetOf, campaignMoment, campaignPill, plainKes, sentBack, uiTone } from "@/lib/campaign-view"
 import { formatRelativeTime } from "@/lib/notifications-data"
 import { useFinanceSummary, useReportOverview } from "@/lib/use-analytics"
@@ -233,7 +234,7 @@ export default function HomeScreen() {
 
         <View style={{ alignItems: "center", gap: 8 }}>
           <Text style={{ ...type.label, color: ui.onMoneyMuted }}>Wallet · available now</Text>
-          <BigAmount value={canBilling ? available : null} onMoney />
+          {canBilling && finance.isPending ? <SkeletonAmount onMoney /> : <BigAmount value={canBilling ? available : null} onMoney />}
           <Text style={{ ...type.body, color: ui.onMoney, textAlign: "center" }}>{walletLine}</Text>
           {finance.isError ? (
             <Button kind="onMoneySoft" size="medium" label="Try again" onPress={() => void finance.refetch()} />
@@ -283,7 +284,7 @@ export default function HomeScreen() {
           <Card flush>
             <CardHeader title="Campaigns" detail={campaignsQuery.isSuccess ? `${live} live · ${inReview} in review` : undefined} />
             {campaignsQuery.isPending ? (
-              <SkeletonListRows count={2} />
+              <SkeletonRows count={3} end="amount" />
             ) : shown.length === 0 ? (
               <Text style={{ ...type.body, color: ui.muted, paddingHorizontal: 14, paddingVertical: 12 }}>
                 Nothing is running or in review right now.
@@ -344,7 +345,7 @@ export default function HomeScreen() {
           <Card flush>
             <CardHeader title="Recent activity" action={{ label: "See all", onPress: () => go("/notifications") }} />
             {inbox.loading ? (
-              <SkeletonListRows count={2} />
+              <SkeletonRows lead="dot" detail={false} end="time" />
             ) : (
               recent.map((item) => (
                 <Row

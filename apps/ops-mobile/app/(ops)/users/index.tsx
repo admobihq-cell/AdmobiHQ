@@ -5,7 +5,7 @@ import { SegmentTabs } from "@workspace/mobile-charts"
 import { formatDateTime, type PlatformUserDto, type PlatformUserType, type TeamMemberDto } from "@workspace/ops-contracts"
 
 import { ListRow } from "@/components/app/list-row"
-import { SkeletonListRows } from "@/components/app/skeleton"
+import { SkeletonTriageRows } from "@/components/app/skeleton"
 import type { StatusChipVariant } from "@/components/app/status-chip"
 import { Search, Users } from "@/components/icons"
 import { EmptyState } from "@/components/ui"
@@ -144,7 +144,7 @@ export default function UsersScreen() {
       renderItem={({ item }) => <View style={styles.list}>{renderPerson(item)}</View>}
       ListEmptyComponent={
         active.isPending ? (
-          <SkeletonListRows />
+          <SkeletonTriageRows />
         ) : active.isError ? null : (
           <EmptyState icon={Users} title={query ? "No one matches" : "No accounts yet"} description={query ? `Nothing found for "${query}".` : undefined} />
         )
