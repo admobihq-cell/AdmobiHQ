@@ -1,123 +1,59 @@
-import { useState } from "react"
-import { RefreshControl, ScrollView, StyleSheet, View } from "react-native"
-import { useIsFetching } from "@tanstack/react-query"
-import { useLocalSearchParams, useRouter } from "expo-router"
-import { ChartSkeleton, KpiStripSkeleton, RangeToolbar, SegmentTabs } from "@workspace/mobile-charts"
+import { SegmentTabs } from "@workspace/mobile-charts"
+import { EDGE, useUi } from "@workspace/mobile-ui"
 import type { DateRangeKey } from "@workspace/ops-contracts"
+import { useLocalSearchParams, useRouter } from "expo-router"
+import { useState } from "react"
+import { View } from "react-native"
 
 import { LedgerTab } from "@/components/finances/ledger-tab"
 import { OverviewTab } from "@/components/finances/overview-tab"
 import { PayoutsTab } from "@/components/finances/payouts-tab"
+import { PaystackTab } from "@/components/finances/paystack-tab"
 import { ToolCostsTab } from "@/components/finances/tool-costs-tab"
 import { WalletsTab } from "@/components/finances/wallets-tab"
-import { Wallet } from "@/components/icons"
-import { EmptyState } from "@/components/ui"
-import { useChartPalette } from "@/lib/chart-palette"
 import { usePageHeader } from "@/lib/page-header"
-import { spacing, useThemedStyles } from "@/lib/theme"
-import { financeKeys, useFinanceAccess, useRefreshFinance, useUnseenPayments } from "@/lib/use-finance"
+import { useUnseenPayments } from "@/lib/use-finance"
 
-type FinanceTab = "overview" | "ledger" | "wallets" | "payouts" | "tool-costs"
-const FINANCE_TABS: readonly string[] = ["overview", "ledger", "wallets", "payouts", "tool-costs"]
-
-/** Tabs that read a date range. Wallets and Tool costs are all-time or run-rate, so they take none. */
-const RANGED: FinanceTab[] = ["overview", "ledger", "payouts"]
+const TABS = ["overview", "payouts", "ledger", "wallets", "paystack", "tool-costs"] as const
+type MoneyTab = (typeof TABS)[number]
 
 /**
- * Real money, from the wallet ledger, payouts and the integrations list, in five tabs like the ops
- * console. Without the `finances` permission nothing is requested: `useFinanceAccess` reads it from
- * the cached `me` query, so a missing permission never turns into a failed request.
+ * Real money, from the wallet ledger, payouts, Paystack and the integrations list. The access gate
+ * keeps out anyone without `finances`, so nothing here is asked for without it.
  */
-export default function FinancesScreen() {
-  usePageHeader("Finances")
-  const palette = useChartPalette()
-  const { allowed, loading } = useFinanceAccess()
-  const unseen = useUnseenPayments()
+export default function MoneyScreen() {
+  usePageHeader("Money")
+  const ui = useUi()
   const router = useRouter()
-  const refresh = useRefreshFinance()
-  const fetching = useIsFetching({ queryKey: financeKeys.all }) > 0
-  // `?tab=payouts` opens straight onto a tab (the attention queue links there); anything else is the overview.
+  const unseen = useUnseenPayments()
+  // The address holds the tab, so a link from Needs you lands on the right one even when Money is already open.
   const params = useLocalSearchParams<{ tab?: string }>()
-  const [tab, setTab] = useState<FinanceTab>(FINANCE_TABS.includes(params.tab ?? "") ? (params.tab as FinanceTab) : "overview")
+  const tab: MoneyTab = TABS.find((name) => name === params.tab) ?? "overview"
+  const setTab = (next: MoneyTab) => router.setParams({ tab: next })
   const [range, setRange] = useState<DateRangeKey>("30d")
 
-  const styles = useThemedStyles((c) => ({
-    container: { flex: 1, backgroundColor: c.bg },
-    centered: { flex: 1, backgroundColor: c.bg, alignItems: "center" as const, justifyContent: "center" as const },
-    content: { padding: spacing.lg, gap: 12, paddingBottom: spacing.xl },
-  }))
-
-  if (loading) {
-    return (
-      <View style={[styles.container, styles.content]}>
-        <KpiStripSkeleton palette={palette} />
-        <ChartSkeleton palette={palette} />
-        <ChartSkeleton palette={palette} />
+  return (
+    <View style={{ flex: 1, backgroundColor: ui.ground }}>
+      <View style={{ paddingHorizontal: EDGE, paddingTop: 4 }}>
+        <SegmentTabs<MoneyTab>
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { value: "overview", label: "Overview" },
+            { value: "payouts", label: "Payouts" },
+            { value: "ledger", label: "Ledger", badge: unseen.data },
+            { value: "wallets", label: "Wallets" },
+            { value: "paystack", label: "Paystack" },
+            { value: "tool-costs", label: "Tools" },
+          ]}
+        />
       </View>
-    )
-  }
-  if (!allowed) {
-    return (
-      <View style={styles.centered}>
-        <EmptyState icon={Wallet} title="You don't have access to Finances" description="Ask an admin to grant the Finances permission." />
-      </View>
-    )
-  }
-
-  const header = (
-    <View style={stack.header}>
-      <SegmentTabs<FinanceTab>
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          { value: "overview", label: "Overview" },
-          { value: "ledger", label: "Ledger", badge: unseen.data },
-          { value: "wallets", label: "Wallets" },
-          { value: "payouts", label: "Payouts" },
-          { value: "tool-costs", label: "Tool costs" },
-        ]}
-      />
-      {RANGED.includes(tab) ? <RangeToolbar value={range} onChange={setRange} /> : null}
+      {tab === "overview" ? <OverviewTab range={range} onRange={setRange} onOpen={setTab} /> : null}
+      {tab === "payouts" ? <PayoutsTab /> : null}
+      {tab === "ledger" ? <LedgerTab range={range} onRange={setRange} /> : null}
+      {tab === "wallets" ? <WalletsTab /> : null}
+      {tab === "paystack" ? <PaystackTab range={range} onRange={setRange} /> : null}
+      {tab === "tool-costs" ? <ToolCostsTab /> : null}
     </View>
   )
-
-  // The list tabs own the scroll (paging, pull to refresh), so they take the header as part of the list.
-  if (tab === "ledger") {
-    return (
-      <View style={[styles.container, stack.listPad]}>
-        <LedgerTab key="ledger" range={range} header={header} />
-      </View>
-    )
-  }
-  if (tab === "wallets") {
-    return (
-      <View style={[styles.container, stack.listPad]}>
-        <WalletsTab header={header} />
-      </View>
-    )
-  }
-  if (tab === "payouts") {
-    return (
-      <View style={[styles.container, stack.listPad]}>
-        <PayoutsTab range={range} header={header} onNewRun={() => router.push("/(ops)/finances/payout-run")} />
-      </View>
-    )
-  }
-
-  return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={fetching} onRefresh={() => void refresh()} />}
-    >
-      {header}
-      {tab === "overview" ? <OverviewTab range={range} onOpenPayouts={() => setTab("payouts")} /> : null}
-      {tab === "tool-costs" ? <ToolCostsTab /> : null}
-    </ScrollView>
-  )
 }
-
-const stack = StyleSheet.create({
-  header: { gap: 12 },
-  listPad: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
-})

@@ -1,228 +1,188 @@
-import { useState } from "react"
-import { Pressable, StyleSheet, View } from "react-native"
-import { Text } from "@workspace/mobile-ui"
+import { ChartCard, ChartSkeleton, DonutChart, RankBars, RangeToolbar, StackedBars } from "@workspace/mobile-charts"
+import { BigAmount, Bone, Button, Card, Divided, Row, Skeleton, Text, radii, type as typeScale, useUi } from "@workspace/mobile-ui"
 import {
-  ChartCard,
-  ChartSkeleton,
-  DonutChart,
-  HeroMetric,
-  KpiStrip,
-  KpiStripSkeleton,
-  RankBars,
-  StackedBars,
-} from "@workspace/mobile-charts"
-import {
+  LEDGER_KIND_LABEL,
   NO_LEDGER,
   formatCompact,
   formatKes,
+  formatRelativeTime,
   monthLabel,
   netMarginNote,
   type AttentionItemDto,
   type DateRangeKey,
+  type Delta,
 } from "@workspace/ops-contracts"
+import { useRouter } from "expo-router"
+import { useState } from "react"
+import { View } from "react-native"
 
+import { SectionLabel } from "@/components/app/section-label"
+import { MoneyScroll } from "@/components/finances/parts"
 import { RefundSheet } from "@/components/finances/refund-sheet"
-import { SecondaryButton } from "@/components/ui"
 import { ApiErrorBanner } from "@/components/ui/api-error-banner"
+import { SkeletonStatGrid, StatCard, StatGrid } from "@/components/ui/stat-card"
 import { useChartPalette } from "@/lib/chart-palette"
 import { formatOpsError } from "@/lib/format-error"
 import { API_URL } from "@/lib/ops-client"
 import {
   useFinanceAttention,
+  useFinanceLedger,
   useFinanceOverview,
+  useFinanceWallets,
   usePaystackBalance,
+  usePaystackSummary,
   useRecordOptions,
 } from "@/lib/use-finance"
 
-/** Money problems first when there are any; an empty list sinks to the foot, as on the web. */
-function NeedsAttention({
-  items,
-  onOpenPayouts,
-}: {
-  items: AttentionItemDto[]
-  onOpenPayouts: () => void
-}) {
-  const palette = useChartPalette()
-  return (
-    <ChartCard
-      title="Needs attention"
-      description="Payment mismatches, payments pending over an hour, failed refunds and failed driver payouts"
-      isEmpty={items.length === 0}
-      emptyMessage="Nothing needs attention."
-      palette={palette}
-    >
-      <View>
-        {items.map((item, i) => {
-          const body = (
-            <>
-              <View style={styles.attentionCopy}>
-                <Text style={[styles.attentionLabel, { color: palette.text }]}>{item.label}</Text>
-                <Text style={[styles.attentionDetail, { color: palette.muted }]}>{item.detail}</Text>
-              </View>
-              <Text style={[styles.amount, { color: palette.text }]}>{formatKes(item.amountKes)}</Text>
-            </>
-          )
-          return item.kind === "payout" ? (
-            <Pressable
-              key={`${item.kind}-${i}`}
-              onPress={onOpenPayouts}
-              accessibilityRole="button"
-              accessibilityLabel={`${item.label}. Open payouts`}
-              style={styles.attentionRow}
-            >
-              {body}
-            </Pressable>
-          ) : (
-            <View key={`${item.kind}-${i}`} style={styles.attentionRow}>
-              {body}
-            </View>
-          )
-        })}
-      </View>
-    </ChartCard>
-  )
+const versus = (delta: Delta) =>
+  delta.change === null || delta.change === undefined ? undefined : `${delta.change >= 0 ? "Up" : "Down"} ${Math.abs(Math.round(delta.change))}% on before`
+
+/** Where each kind of problem is dealt with. */
+const FIX: Record<AttentionItemDto["kind"], "payouts" | "ledger" | "paystack"> = {
+  payout: "payouts",
+  amount_mismatch: "paystack",
+  stale_payment: "paystack",
+  refund: "paystack",
 }
 
-export function OverviewTab({ range, onOpenPayouts }: { range: DateRangeKey; onOpenPayouts: () => void }) {
+/** What's held, what's in Paystack and what needs a person, then the period's figures. */
+export function OverviewTab({ range, onRange, onOpen }: { range: DateRangeKey; onRange: (range: DateRangeKey) => void; onOpen: (tab: "payouts" | "ledger" | "paystack") => void }) {
+  const ui = useUi()
   const palette = useChartPalette()
+  const router = useRouter()
   const overview = useFinanceOverview(range)
+  const wallets = useFinanceWallets()
   const attention = useFinanceAttention()
+  const recent = useFinanceLedger("30d")
   const options = useRecordOptions()
   const balance = usePaystackBalance()
-  const [refundOpen, setRefundOpen] = useState(false)
-
-  if (overview.isPending) {
-    return (
-      <View style={styles.stack}>
-        <KpiStripSkeleton palette={palette} />
-        <ChartSkeleton palette={palette} />
-        <ChartSkeleton palette={palette} />
-      </View>
-    )
-  }
-  if (overview.isError) {
-    return <ApiErrorBanner message={formatOpsError(overview.error, API_URL)} onRetry={() => overview.refetch()} />
-  }
+  const summary = usePaystackSummary("30d")
+  const [refunding, setRefunding] = useState(false)
 
   const data = overview.data
-  const attentionItems = attention.data ?? []
-  const flow = data.moneyInOut.map((r) => ({
-    label: monthLabel(r.period),
-    segments: [
-      { key: "in", value: r.inKes },
-      { key: "out", value: r.outKes },
-    ],
-  }))
-  const attentionCard = <NeedsAttention items={attentionItems} onOpenPayouts={onOpenPayouts} />
+  const committed = wallets.data?.reduce((sum, wallet) => sum + wallet.committedKes, 0)
+  const figure = (value: number | undefined, query: { isError: boolean }) => (value === undefined ? (query.isError ? "—" : "…") : formatKes(value))
 
   return (
-    <View style={styles.stack}>
-      {attentionItems.length > 0 ? attentionCard : null}
-
-      <HeroMetric
-        label="Revenue"
-        value={formatKes(data.revenue.current)}
-        delta={{ delta: data.revenue, good: "up" }}
-        palette={palette}
-      />
-      <Text style={[styles.note, { color: palette.muted }]}>Spend net of refunds, tax left out</Text>
-
-      <KpiStrip
-        palette={palette}
-        items={[
-          { label: "Money in", value: formatKes(data.moneyIn.current), note: "Top-ups", delta: { delta: data.moneyIn, good: "up" } },
-          { label: "Driver payouts", value: formatKes(data.payoutsKes), note: "Settled in the period" },
-          {
-            label: "Tool costs and fees",
-            value: formatKes(data.toolCostsKes + data.feesKes),
-            note: `Run-rate tools, plus ${formatKes(data.feesKes)} Paystack fees`,
-          },
-          { label: "Net margin", value: formatKes(data.netMarginKes), note: netMarginNote(data.netMarginKes, data.revenue.current) },
-        ]}
-      />
-
-      <KpiStrip
-        palette={palette}
-        items={[
-          { label: "Wallet funds held", value: formatKes(data.fundsHeldKes), note: "Owed to advertisers, all time. This is not revenue" },
-          {
-            label: "Paystack balance",
-            value: balance.data ? formatKes(balance.data.balanceKes) : "–",
-            note: balance.isError ? "Couldn't reach Paystack" : balance.isPending ? "Checking…" : "Live balance",
-          },
-        ]}
-      />
-
-      <ChartCard
-        title="Money in vs out"
-        description="Advertiser top-ups against spend, by month"
-        isEmpty={flow.length === 0}
-        emptyMessage={NO_LEDGER}
-        palette={palette}
-      >
-        <StackedBars
-          bars={flow}
-          keys={[
-            { key: "in", label: "Top-ups" },
-            { key: "out", label: "Spend and refunds" },
-          ]}
-          format={formatCompact}
-          palette={palette}
-        />
-      </ChartCard>
-
-      <ChartCard
-        title="Revenue by category"
-        description="Where revenue came from in the period"
-        isEmpty={data.revenueByCategory.length === 0}
-        emptyMessage={NO_LEDGER}
-        palette={palette}
-      >
-        <DonutChart
-          data={data.revenueByCategory}
-          centerLabel="Revenue"
-          centerValue={formatCompact(data.revenue.current)}
-          format={formatKes}
-          palette={palette}
-        />
-      </ChartCard>
-
-      <ChartCard
-        title="Revenue by market"
-        description="The market of the campaign that was charged"
-        isEmpty={data.revenueByMarket.length === 0}
-        emptyMessage={NO_LEDGER}
-        palette={palette}
-      >
-        <RankBars data={data.revenueByMarket} format={formatKes} palette={palette} />
-      </ChartCard>
-
-      <ChartCard title="Margin" description="How net margin is worked out" isEmpty={false} emptyMessage="" palette={palette}>
-        <View style={styles.marginCard}>
-          <Text style={[styles.note, { color: palette.muted }]}>
-            Net margin is revenue, less driver payouts settled in the period, less Paystack fees (absorbed, never passed on),
-            less tool costs. Tool costs are today&rsquo;s monthly run-rate scaled to the period, because the integrations list
-            keeps no history.
+    <MoneyScroll>
+      {data ? (
+        <View style={{ backgroundColor: ui.money, borderRadius: radii.card, padding: 16, gap: 4 }}>
+          <Text style={{ ...typeScale.meta, fontWeight: "600", color: ui.onMoneyMuted }}>Advertiser wallets · total</Text>
+          <View style={{ alignItems: "flex-start" }}>
+            <BigAmount value={data.fundsHeldKes} onMoney />
+          </View>
+          <Text style={{ ...typeScale.meta, color: ui.onMoneyMuted }}>
+            {committed === undefined ? "Owed to advertisers, not revenue" : `${formatKes(committed)} of it held for booked campaigns`}
           </Text>
-          <SecondaryButton label="New payout run" onPress={onOpenPayouts} />
-          <SecondaryButton label="Refund" onPress={() => setRefundOpen(true)} disabled={!options.data} />
         </View>
-      </ChartCard>
+      ) : overview.isError ? null : (
+        <Skeleton>
+          <Bone h={132} r={radii.card} />
+        </Skeleton>
+      )}
+      <StatGrid>
+        <StatCard label="Paystack balance" value={figure(balance.data?.balanceKes, balance)} note={balance.isError ? "Can't reach Paystack" : "For driver payouts"} />
+        <StatCard label="Waiting to settle" value={figure(summary.data?.waitingToSettleKes, summary)} note={summary.isError ? "Can't reach Paystack" : "From Paystack"} />
+      </StatGrid>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <Button size="medium" label="New payout run" onPress={() => router.push("/(ops)/finances/payout-run")} />
+        <Button size="medium" kind="secondary" label="Refund" disabled={!options.data} onPress={() => setRefunding(true)} />
+      </View>
 
-      {attentionItems.length === 0 ? attentionCard : null}
+      <SectionLabel title="Needs attention" />
+      {attention.isError ? (
+        <ApiErrorBanner message={formatOpsError(attention.error, API_URL)} onRetry={() => void attention.refetch()} />
+      ) : attention.data?.length === 0 ? (
+        <Text style={{ ...typeScale.body, color: ui.muted }}>Nothing right now.</Text>
+      ) : attention.data ? (
+        <Card flush>
+          <Divided inset={62}>
+            {attention.data.map((item, i) => (
+              <Row
+                key={i}
+                icon={item.kind === "stale_payment" ? "clock" : "alert-circle"}
+                tone={item.kind === "stale_payment" ? "review" : "bad"}
+                title={item.label}
+                detail={`${formatKes(item.amountKes)} · ${item.detail}`}
+                onPress={() => onOpen(FIX[item.kind])}
+              />
+            ))}
+          </Divided>
+        </Card>
+      ) : (
+        <Skeleton>
+          <Bone h={112} r={radii.card} />
+        </Skeleton>
+      )}
 
-      <RefundSheet visible={refundOpen} onClose={() => setRefundOpen(false)} orgs={options.data?.orgs ?? []} />
-    </View>
+      {recent.data?.rows.length ? (
+        <>
+          <SectionLabel title="Recent" />
+          <Card flush>
+            <Divided inset={62}>
+              {recent.data.rows.slice(0, 3).map((row) => (
+                <Row
+                  key={row.id}
+                  icon={row.amountKes < 0 ? "arrow-up-right" : "arrow-down-left"}
+                  tone={row.amountKes < 0 ? "neutral" : "good"}
+                  title={`${LEDGER_KIND_LABEL[row.kind] ?? row.kind} · ${row.orgName}`}
+                  detail={formatRelativeTime(row.occurredAt)}
+                  value={`${row.amountKes > 0 ? "+" : "−"}${Math.abs(row.amountKes).toLocaleString("en-KE")}`}
+                  onPress={() => onOpen("ledger")}
+                />
+              ))}
+            </Divided>
+          </Card>
+        </>
+      ) : null}
+
+      <SectionLabel title="In this period">
+        <RangeToolbar value={range} onChange={onRange} />
+      </SectionLabel>
+      {overview.isError ? <ApiErrorBanner message={formatOpsError(overview.error, API_URL)} onRetry={() => void overview.refetch()} /> : null}
+      {data ? (
+        <>
+          <StatGrid>
+            <StatCard tone="ink" label="Revenue" value={formatKes(data.revenue.current)} note={versus(data.revenue) ?? "Spend less refunds"} />
+            <StatCard label="Top-ups" value={formatKes(data.moneyIn.current)} note={versus(data.moneyIn)} />
+            <StatCard label="Driver payouts" value={formatKes(data.payoutsKes)} note="Settled" />
+            <StatCard label="Tools and fees" value={formatKes(data.toolCostsKes + data.feesKes)} note={`${formatKes(data.feesKes)} is Paystack fees`} />
+            <StatCard label="Net margin" value={formatKes(data.netMarginKes)} note={netMarginNote(data.netMarginKes, data.revenue.current)} />
+          </StatGrid>
+          <Text style={{ ...typeScale.meta, color: ui.muted }}>
+            Net margin is revenue less driver payouts, Paystack fees and tools. Tools are today&rsquo;s monthly cost scaled to the period.
+          </Text>
+          <ChartCard title="Money in and out" description="Top-ups against spend, by month" isEmpty={data.moneyInOut.length === 0} emptyMessage={NO_LEDGER} palette={palette}>
+            <StackedBars
+              bars={data.moneyInOut.map((month) => ({
+                label: monthLabel(month.period),
+                segments: [
+                  { key: "in", value: month.inKes },
+                  { key: "out", value: month.outKes },
+                ],
+              }))}
+              keys={[
+                { key: "in", label: "Top-ups" },
+                { key: "out", label: "Spend and refunds" },
+              ]}
+              format={formatCompact}
+              palette={palette}
+            />
+          </ChartCard>
+          <ChartCard title="Revenue by category" description="Where it came from" isEmpty={data.revenueByCategory.length === 0} emptyMessage={NO_LEDGER} palette={palette}>
+            <DonutChart data={data.revenueByCategory} centerLabel="Revenue" centerValue={formatCompact(data.revenue.current)} format={formatKes} palette={palette} />
+          </ChartCard>
+          <ChartCard title="Revenue by market" description="The market of the campaign that was charged" isEmpty={data.revenueByMarket.length === 0} emptyMessage={NO_LEDGER} palette={palette}>
+            <RankBars data={data.revenueByMarket} format={formatKes} palette={palette} />
+          </ChartCard>
+        </>
+      ) : overview.isError ? null : (
+        <>
+          <SkeletonStatGrid count={5} />
+          <ChartSkeleton palette={palette} />
+        </>
+      )}
+      <RefundSheet visible={refunding} onClose={() => setRefunding(false)} orgs={options.data?.orgs ?? []} />
+    </MoneyScroll>
   )
 }
-
-const styles = StyleSheet.create({
-  stack: { gap: 12 },
-  note: { fontSize: 12, lineHeight: 17 },
-  marginCard: { gap: 8 },
-  attentionRow: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12, minHeight: 44, paddingVertical: 6 },
-  attentionCopy: { flex: 1, gap: 2 },
-  attentionLabel: { fontSize: 14, fontWeight: "600" },
-  attentionDetail: { fontSize: 12 },
-  amount: { fontSize: 14, fontVariant: ["tabular-nums"] },
-})

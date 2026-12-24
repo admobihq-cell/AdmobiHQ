@@ -1,54 +1,5 @@
 import { Bone, BoneText, Card, Screen, Skeleton, radii } from "@workspace/mobile-ui"
-import { useEffect } from "react"
-import { StyleSheet, View, type ViewStyle } from "react-native"
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from "react-native-reanimated"
-
-import { radius, spacing, useThemedStyles } from "@/lib/theme"
-
-type SkeletonBlockProps = {
-  width?: number | `${number}%`
-  height?: number
-  style?: ViewStyle
-  borderRadius?: number
-}
-
-export function SkeletonBlock({
-  width = "100%",
-  height = 16,
-  style,
-  borderRadius = radius.sm,
-}: SkeletonBlockProps) {
-  const styles = useThemedStyles((c) => ({
-    block: {
-      backgroundColor: c.muted,
-    },
-  }))
-  const opacity = useSharedValue(0.4)
-
-  useEffect(() => {
-    opacity.value = withRepeat(withTiming(0.85, { duration: 900 }), -1, true)
-  }, [opacity])
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-  }))
-
-  return (
-    <Animated.View
-      style={[
-        styles.block,
-        { width, height, borderRadius },
-        animatedStyle,
-        style,
-      ]}
-    />
-  )
-}
+import { View } from "react-native"
 
 /** Stands in for `ListRow`: who, one or two lines about them, then a status and when. */
 export function SkeletonListRows({
@@ -86,97 +37,104 @@ export function SkeletonListRows({
   )
 }
 
-/** Bordered cards with a name, a line under it, a status and an input: the payout run. */
-export function SkeletonPayoutCards({ count = 4 }: { count?: number }) {
-  const styles = useThemedStyles((c) => ({
-    card: {
-      borderWidth: 1,
-      borderRadius: 12,
-      padding: 12,
-      gap: 8,
-      borderColor: c.border,
-      backgroundColor: c.surface,
-    },
-  }))
+/** The month, the line about it, then drivers each with an amount to type: the payout run. */
+export function SkeletonPayoutRun() {
   return (
-    <View style={staticStyles.cards} accessible accessibilityLabel="Loading">
-      {Array.from({ length: count }).map((_, index) => (
-        <View key={index} style={styles.card}>
-          <View style={staticStyles.cardHead}>
-            <View style={staticStyles.rowContent}>
-              <SkeletonBlock width="52%" height={14} />
-              <SkeletonBlock width="38%" height={12} style={staticStyles.lineGap} />
+    <Screen>
+      <Skeleton style={{ gap: 12 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44 }}>
+          <Bone w={36} h={36} r={radii.compact} />
+          <BoneText w={132} line={23} />
+          <Bone w={36} h={36} r={radii.compact} />
+        </View>
+        <View>
+          <BoneText w="96%" line={18} />
+          <BoneText w="88%" line={18} />
+          <BoneText w="42%" line={18} />
+        </View>
+        <Card flush>
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 8, minHeight: 64 }}>
+              <View style={{ flex: 1, gap: 1 }}>
+                <BoneText w={i % 2 ? "52%" : "66%"} />
+                <BoneText w="44%" line={18} />
+              </View>
+              <Bone w={112} h={48} r={radii.button} />
             </View>
-            <SkeletonBlock width={64} height={20} borderRadius={999} />
-          </View>
-          <SkeletonBlock height={44} borderRadius={radius.md} />
-        </View>
-      ))}
-    </View>
+          ))}
+        </Card>
+      </Skeleton>
+    </Screen>
   )
 }
 
-/** Who wrote in, the status controls, then the conversation: a support case. */
+/** Who wrote in, the case's controls, the conversation, then the reply box: a support case. */
 export function SkeletonConversation() {
-  const styles = useThemedStyles((c) => ({
-    root: { flex: 1, backgroundColor: c.bg, padding: spacing.lg, gap: spacing.md },
-  }))
   return (
-    <View style={styles.root} accessible accessibilityLabel="Loading">
-      <View style={staticStyles.cardHead}>
-        <SkeletonBlock width={36} height={36} borderRadius={18} />
-        <View style={staticStyles.rowContent}>
-          <SkeletonBlock width="74%" height={12} />
-          <SkeletonBlock width="36%" height={12} style={staticStyles.lineGap} />
+    <Screen
+      footer={
+        <Skeleton style={{ flex: 1, gap: 10 }}>
+          <Bone w={176} h={36} r={radii.compact} />
+          <Bone h={48} r={radii.button} />
+        </Skeleton>
+      }
+    >
+      <Skeleton style={{ gap: 12 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 40 }}>
+          <Bone w={36} h={36} r={18} />
+          <View style={{ flex: 1, gap: 1 }}>
+            <BoneText w="46%" />
+            <BoneText w="70%" line={18} />
+          </View>
+          <Bone w={36} h={36} r={radii.compact} />
         </View>
-      </View>
-      <View style={staticStyles.cardHead}>
-        <SkeletonBlock width={84} height={28} borderRadius={999} />
-        <SkeletonBlock width={84} height={28} borderRadius={999} />
-      </View>
-      <SkeletonBlock width="78%" height={84} borderRadius={14} />
-      <SkeletonBlock width="66%" height={60} borderRadius={14} style={staticStyles.ours} />
-      <SkeletonBlock width="54%" height={44} borderRadius={14} />
-    </View>
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <Bone w={122} h={32} r={radii.compact} />
+          <Bone w={78} h={32} r={radii.compact} />
+          <Bone w={104} h={32} r={radii.compact} />
+        </View>
+        <Bone w="78%" h={84} r={radii.card} />
+        <Bone w="66%" h={62} r={radii.card} style={{ alignSelf: "flex-end" }} />
+        <Bone w="54%" h={44} r={radii.card} />
+      </Skeleton>
+    </Screen>
   )
 }
 
-/** The acknowledged line, then the report, driver and actions cards: an SOS case. */
+/** The alert, then the driver, their note and the updates, with the actions pinned: an SOS. */
 export function SkeletonIncident() {
-  const styles = useThemedStyles((c) => ({
-    root: { flex: 1, backgroundColor: c.bg, padding: spacing.lg, gap: spacing.md },
-    card: {
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surface,
-      padding: spacing.md,
-      gap: spacing.sm,
-    },
-  }))
   return (
-    <View style={styles.root} accessible accessibilityLabel="Loading">
-      <SkeletonBlock height={44} borderRadius={radius.md} />
-      <View style={styles.card}>
-        <View style={staticStyles.cardHead}>
-          <SkeletonBlock width="40%" height={18} />
-          <SkeletonBlock width={64} height={22} borderRadius={999} />
-          <SkeletonBlock width={56} height={22} borderRadius={999} />
-        </View>
-        <SkeletonBlock width="86%" height={14} />
-        <SkeletonBlock width="44%" height={11} />
-      </View>
-      {["48%", "62%"].map((width) => (
-        <View key={width} style={styles.card}>
-          <SkeletonBlock width="28%" height={18} />
-          <SkeletonBlock width={width as `${number}%`} height={14} />
-          <View style={staticStyles.cardHead}>
-            <SkeletonBlock width={148} height={36} borderRadius={radius.md} />
-            <SkeletonBlock width={104} height={36} borderRadius={radius.md} />
+    <Screen
+      footer={
+        <Skeleton style={{ flex: 1, flexDirection: "row", gap: 10 }}>
+          {[0, 1, 2].map((i) => (
+            <Bone key={i} w="auto" h={44} r={radii.compact} style={{ flex: 1 }} />
+          ))}
+        </Skeleton>
+      }
+    >
+      <Skeleton style={{ gap: 12 }}>
+        <Bone h={96} r={radii.card} />
+        <Card>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <Bone w={40} h={40} r={20} />
+            <View style={{ flex: 1, gap: 1 }}>
+              <BoneText w="52%" />
+              <BoneText w="38%" line={18} />
+            </View>
           </View>
-        </View>
-      ))}
-    </View>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <Bone w="auto" h={36} r={radii.compact} style={{ flex: 1 }} />
+            <Bone w="auto" h={36} r={radii.compact} style={{ flex: 1 }} />
+          </View>
+        </Card>
+        <Card>
+          <BoneText w="30%" line={18} />
+          <BoneText w="88%" line={22} />
+          <BoneText w="56%" line={22} />
+        </Card>
+      </Skeleton>
+    </Screen>
   )
 }
 
@@ -213,6 +171,47 @@ export function SkeletonDetailRecord({ sections = [3, 5], actions = 2 }: { secti
   )
 }
 
+/** Artwork, thumbnails, the name and its pills, the facts, then the decision buttons: a campaign to review. */
+export function SkeletonReview() {
+  return (
+    <Screen
+      footer={
+        <Skeleton style={{ flexDirection: "row", gap: 10 }}>
+          <Bone w={78} h={44} r={radii.compact} />
+          <Bone w="auto" h={44} r={radii.compact} style={{ flex: 1 }} />
+          <Bone w={92} h={44} r={radii.compact} />
+        </Skeleton>
+      }
+    >
+      <Skeleton style={{ gap: 12 }}>
+        <Bone h={188} r={radii.card} />
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          {[0, 1, 2].map((i) => (
+            <Bone key={i} w={56} h={56} r={radii.compact} />
+          ))}
+        </View>
+        <Bone w={190} h={26} />
+        <View style={{ gap: 6 }}>
+          <BoneText w="64%" line={26} />
+          <BoneText w="78%" line={18} />
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <Bone w={76} h={26} />
+            <Bone w={168} h={26} />
+          </View>
+        </View>
+        <Card flush>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <View key={i} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 14, minHeight: 48 }}>
+              <BoneText w={64 + (i % 3) * 10} />
+              <BoneText w={i % 2 ? 112 : 88} />
+            </View>
+          ))}
+        </Card>
+      </Skeleton>
+    </Screen>
+  )
+}
+
 /** Labelled inputs under their section names, and the save button: `EntityFormScreen`. */
 export function SkeletonFormRecord() {
   return (
@@ -239,49 +238,3 @@ export function SkeletonFormRecord() {
     </Screen>
   )
 }
-
-const staticStyles = StyleSheet.create({
-  list: {
-    gap: 0,
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-  },
-  rowContent: {
-    flex: 1,
-  },
-  rowGap: {
-    marginTop: 8,
-  },
-  lineGap: {
-    marginTop: 6,
-  },
-  cards: {
-    gap: 12,
-  },
-  cardHead: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  ours: {
-    alignSelf: "flex-end",
-  },
-  detailField: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
-  },
-  detailFieldValue: {
-    marginTop: 8,
-  },
-  heroTitle: {
-    marginTop: 4,
-  },
-  formSectionTitle: {
-    marginLeft: spacing.xs,
-  },
-})

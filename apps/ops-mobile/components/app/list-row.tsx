@@ -9,7 +9,13 @@ import { StatusChip, type StatusChipVariant } from "@/components/app/status-chip
 type ListRowProps = {
   title: string
   subtitle?: string
+  /** Lines the subtitle may take: a reason needs more than one. */
+  subtitleLines?: number
+  /** The subtitle says what went wrong. */
+  subtitleBad?: boolean
   meta?: string
+  /** Money, over the status. */
+  amount?: string
   /** A name to take initials from. */
   initials?: string
   /** Round initials are for people; a company gets a square. */
@@ -33,7 +39,10 @@ const buzz = (style: Haptics.ImpactFeedbackStyle) => {
 export function ListRow({
   title,
   subtitle,
+  subtitleLines = 1,
+  subtitleBad = false,
   meta,
+  amount,
   initials,
   company = false,
   statusLabel,
@@ -55,7 +64,7 @@ export function ListRow({
           {title}
         </Text>
         {subtitle ? (
-          <Text style={line} numberOfLines={1}>
+          <Text style={subtitleBad ? { ...line, color: ui.bad } : line} numberOfLines={subtitleLines}>
             {subtitle}
           </Text>
         ) : null}
@@ -65,9 +74,14 @@ export function ListRow({
           </Text>
         ) : null}
       </View>
-      {statusLabel || time ? (
+      {amount || statusLabel || time ? (
         <View style={{ alignItems: "flex-end", gap: 4, flexShrink: 0 }}>
-          {statusLabel ? <StatusChip label={statusLabel} variant={statusVariant} /> : null}
+          {amount ? <Text style={typeScale.amount}>{amount}</Text> : null}
+          {statusLabel ? (
+            <View style={{ flexDirection: "row" }}>
+              <StatusChip label={statusLabel} variant={statusVariant} />
+            </View>
+          ) : null}
           {time ? <Text style={line}>{time}</Text> : null}
         </View>
       ) : null}
@@ -92,7 +106,7 @@ export function ListRow({
           : undefined
       }
       accessibilityRole="button"
-      accessibilityLabel={[title, subtitle, statusLabel, time].filter(Boolean).join(", ")}
+      accessibilityLabel={[title, subtitle, amount, statusLabel, time].filter(Boolean).join(", ")}
       style={({ pressed }) => [style, pressed ? { backgroundColor: ui.hairline } : null]}
     >
       {content}

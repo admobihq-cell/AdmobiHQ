@@ -14,7 +14,7 @@ export function StatCard({
   /** `null` while loading or when there's no figure: a dash, never a made-up zero. */
   value: string | number | null
   note?: string
-  tone?: "card" | "ink" | "money"
+  tone?: "card" | "ink" | "money" | "good" | "bad"
   onPress?: () => void
 }) {
   const ui = useUi()
@@ -22,6 +22,8 @@ export function StatCard({
     card: { bg: ui.card, fg: ui.text, soft: ui.muted, border: ui.border },
     ink: { bg: ui.ink, fg: ui.onInk, soft: ui.onInk, border: ui.ink },
     money: { bg: ui.moneySoft, fg: ui.onMoneySoft, soft: ui.onMoneySoft, border: ui.moneySoft },
+    good: { bg: ui.goodSoft, fg: ui.onGoodSoft, soft: ui.onGoodSoft, border: ui.goodSoft },
+    bad: { bg: ui.badSoft, fg: ui.onBadSoft, soft: ui.onBadSoft, border: ui.badSoft },
   }[tone]
   return (
     <Pressable

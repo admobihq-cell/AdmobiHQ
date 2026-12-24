@@ -1,63 +1,48 @@
-import { StyleSheet, View } from "react-native"
-import { Text } from "@workspace/mobile-ui"
-import { ChartCard, ChartSkeleton, KpiStrip, KpiStripSkeleton, RankBars } from "@workspace/mobile-charts"
+import { ChartCard, ChartSkeleton, RankBars } from "@workspace/mobile-charts"
+import { Button, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
 import { formatKes } from "@workspace/ops-contracts"
 import { CATEGORY_LABEL, RATES_AS_OF, USD_KES } from "@workspace/ops-contracts/integration-costs"
+import { useRouter } from "expo-router"
 
+import { MoneyScroll } from "@/components/finances/parts"
 import { ApiErrorBanner } from "@/components/ui/api-error-banner"
+import { SkeletonStatGrid, StatCard, StatGrid } from "@/components/ui/stat-card"
 import { useChartPalette } from "@/lib/chart-palette"
 import { formatOpsError } from "@/lib/format-error"
-import { API_URL } from "@/lib/ops-client"
+import { API_URL, useOpsAccess } from "@/lib/ops-client"
 import { useToolCosts } from "@/lib/use-finance"
 
-/** A run-rate summary of the integrations list. The list itself is edited under Settings. */
+/** What the tools cost each month. Admins edit the list itself under Integrations. */
 export function ToolCostsTab() {
+  const ui = useUi()
   const palette = useChartPalette()
+  const router = useRouter()
+  const { role } = useOpsAccess()
   const costs = useToolCosts()
-
-  if (costs.isPending) {
-    return (
-      <View style={styles.stack}>
-        <KpiStripSkeleton palette={palette} count={3} />
-        <ChartSkeleton palette={palette} />
-      </View>
-    )
-  }
-  if (costs.isError) {
-    return <ApiErrorBanner message={formatOpsError(costs.error, API_URL)} onRetry={() => costs.refetch()} />
-  }
-
   const data = costs.data
-  const byCategory = data.byCategory.map((c) => ({ ...c, name: CATEGORY_LABEL[c.name] ?? c.name }))
   return (
-    <View style={styles.stack}>
-      <KpiStrip
-        palette={palette}
-        columns={3}
-        items={[
-          { label: "Monthly run-rate", value: formatKes(data.monthlyKes), note: "Active and trial tools" },
-          { label: "Yearly run-rate", value: formatKes(data.monthlyKes * 12), note: "Twelve times the monthly figure" },
-          { label: "Tools counted", value: String(data.activeCount), note: "Active and trial" },
-        ]}
-      />
-      <ChartCard
-        title="By category"
-        description="Monthly run-rate in KES"
-        isEmpty={byCategory.length === 0}
-        emptyMessage="Add tools under Settings > Integrations to see their cost here."
-        palette={palette}
-      >
-        <RankBars data={byCategory} format={formatKes} palette={palette} />
-      </ChartCard>
-      <Text style={[styles.note, { color: palette.muted }]}>
-        Free and usage-priced tools count as zero, and canceled or under-review tools are left out. Costs in dollars and euros
-        are converted at KES {USD_KES} to the dollar, as of {RATES_AS_OF}.
-      </Text>
-    </View>
+    <MoneyScroll>
+      {costs.isError ? <ApiErrorBanner message={formatOpsError(costs.error, API_URL)} onRetry={() => void costs.refetch()} /> : null}
+      {data ? (
+        <>
+          <StatGrid>
+            <StatCard tone="ink" label="A month" value={formatKes(data.monthlyKes)} note={`${data.activeCount} tools`} />
+            <StatCard label="A year" value={formatKes(data.monthlyKes * 12)} note="At today's rate" />
+          </StatGrid>
+          <ChartCard title="By category" description="KES a month" isEmpty={data.byCategory.length === 0} emptyMessage="Add tools under Integrations to see their cost here." palette={palette}>
+            <RankBars data={data.byCategory.map((c) => ({ ...c, name: CATEGORY_LABEL[c.name] ?? c.name }))} format={formatKes} palette={palette} />
+          </ChartCard>
+          <Text style={{ ...typeScale.meta, color: ui.muted }}>
+            Free and pay-as-you-go tools count as zero, and cancelled ones are left out. Dollars are KES {USD_KES}, as of {RATES_AS_OF}.
+          </Text>
+          {role === "admin" ? <Button size="medium" kind="secondary" label="Edit the list" onPress={() => router.push("/(ops)/settings/integrations")} /> : null}
+        </>
+      ) : costs.isError ? null : (
+        <>
+          <SkeletonStatGrid count={2} />
+          <ChartSkeleton palette={palette} />
+        </>
+      )}
+    </MoneyScroll>
   )
 }
-
-const styles = StyleSheet.create({
-  stack: { gap: 12 },
-  note: { fontSize: 12, lineHeight: 17 },
-})

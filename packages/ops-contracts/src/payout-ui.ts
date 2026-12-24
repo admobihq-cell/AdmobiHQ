@@ -10,7 +10,7 @@ export type DisburseOutcome = {
   /** Rows the API accepted: these are the ones that moved money. */
   sent: DisburseBatchItem[]
   /** Rows the API refused, with its reason. No money moved for these. */
-  skipped: { name: string; reason: string }[]
+  skipped: { name: string; reason: string; amountKes: number }[]
   totalKes: number
   feesKes: number
 }
@@ -22,7 +22,7 @@ export function settleDisburse(
 ): DisburseOutcome {
   const reasons = new Map(result.skipped.map((s) => [s.id, s.reason]))
   const sent = batch.filter((b) => !reasons.has(b.id))
-  const skipped = batch.filter((b) => reasons.has(b.id)).map((b) => ({ name: b.name, reason: reasons.get(b.id)! }))
+  const skipped = batch.filter((b) => reasons.has(b.id)).map((b) => ({ name: b.name, reason: reasons.get(b.id)!, amountKes: b.amountKes }))
   return {
     sent,
     skipped,
@@ -63,6 +63,21 @@ export function parseBalanceShortBody(body: unknown): { balanceKes: number; requ
     Number.isFinite(requiredKes)
     ? { balanceKes, requiredKes }
     : null
+}
+
+/** Paystack Kenya transfer fees, for the confirmation and the balance check. */
+export function estimateTransferFeeKes(method: "mpesa" | "bank", amountKes: number): number {
+  if (method === "mpesa") return amountKes <= 1500 ? 20 : amountKes <= 20000 ? 40 : 60
+  return amountKes <= 10000 ? 80 : amountKes <= 50000 ? 120 : 140
+}
+
+/**
+ * Whether money may have moved even though the request failed. A refusal (4xx) moved nothing. No answer
+ * at all (`null`), a timeout or a server error says nothing either way, so nobody should be told to
+ * simply try again: a refund sent twice is paid twice.
+ */
+export function moneyOutcomeUnknown(status: number | null): boolean {
+  return status === null || status === 408 || status >= 500
 }
 
 /** "2026-12" plus one month is "2027-01"; negative steps go back. Months are `YYYY-MM`. */

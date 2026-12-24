@@ -83,7 +83,7 @@ Download the APK from the EAS dashboard when the build completes. See [MOBILE-BU
 
 `/(ops)/campaigns` is a tab. Chips pick a stage (In review, Live, Scheduled, Needs changes and so on, the same stages and counts as the web board, from `GET /v1/campaigns/board`). It opens on In review, longest wait first (`GET /v1/campaigns?sort=oldest`), and each row says Funded or Not funded. An API without those fields still works: the word is hidden and the order is newest first.
 
-List + detail, gated on the `campaigns` permission (label already in `permission-labels.ts`). Uses `client.campaigns.*` from `@workspace/ops-api-client`. Same decisions as ops web (Approve / Request changes / Reject / Unapprove); reason required for non-approve and is **advertiser-visible**. Image creatives load via the authenticated proxy; video uses a play affordance. Ops push for a new submission uses alert type `campaign_submission` and deep-links to `/(ops)/campaigns/:id`.
+List + detail, gated on the `campaigns` permission (label already in `permission-labels.ts`). Uses `client.campaigns.*` from `@workspace/ops-api-client`. Same decisions as ops web (Approve / Request changes / Reject / Unapprove); reason required for non-approve and is **advertiser-visible**. The artwork comes first, with a thumbnail for each file and whether its size fits the screens; tap to see it full size. Decisions stay at the bottom of the screen, and Reject and Request changes offer common reasons to start from. Files load via the authenticated proxy. Ops push for a new submission uses alert type `campaign_submission` and deep-links to `/(ops)/campaigns/:id`.
 
 ## Advertiser orgs
 
@@ -96,6 +96,8 @@ List + detail, gated on the `campaigns` permission (label already in `permission
 float to the top of the list regardless of the active filter, with a red
 banner counting them; the list polls every 15s while anything is live and
 every 60s when quiet.
+
+The driver's name, **Call driver** and **Open map** are first. Updates are marked **To the driver** or **Team only** before they are sent.
 
 Actions: Acknowledge / In progress / Resolve (resolution note **required** —
 the API returns 400 without one). Only the driver can cancel. Photos the
@@ -110,13 +112,31 @@ deep-links to `/(ops)/sos/:id`. Without that registered channel Android
 silently downgrades the alert to the default channel and no heads-up banner
 appears. Full design: `docs/shared/SAFETY-SOS.md`.
 
-## Finances and payouts
+## Support cases
 
-`/(ops)/finances`, the **Money** tab (permission `finances`; without it the screen says so and **no request is made**). Five tabs like the ops console, all on `GET /v1/ops/finance/*` (same SQL as the web, from `@workspace/ops-queries`): **Overview** (revenue, money in, driver payouts, tool costs and fees, net margin, wallet funds held, the live Paystack balance, a **Needs attention** list first when it has items, charts, **Refund** and **New payout run**), **Ledger** (rows with filters, **Record transaction**), **Wallets** (per-org balance, committed and a status pill), **Payouts** and **Tool costs** (monthly USD and KES plus a donut by category). The 7d / 30d / 90d / All range applies to Overview, Ledger and Payouts. `?tab=` opens a tab directly (the attention queue uses it). The tab's badge counts settled payments nobody has looked at; opening the Ledger calls `POST /v1/ops/payments/unseen` and the badge drops to 0 without a relaunch.
+`/(ops)/support/:id` (permission `support`): status, priority and **Assign to me** as chips over the conversation. The reply box says who will read it: **Reply** goes to the person, **Team only** is an internal note, shown in yellow. The conversation refreshes every 15 seconds.
 
-**Refund** and **Record transaction** are bottom sheets that parse with the web's own functions; a synchronous in-flight latch (`createInFlightGuard`) turns away a second tap before the button re-renders, because neither carries an idempotency key.
+## Money (finances and payouts)
 
-**Payouts** tab: the range's payouts by status (Pending / Sending / Settled / Failed / Reversed), Paystack's failure reason under failed rows, and **Retry** on failed rows (permission `payouts`; same reference, so Paystack can't pay twice). **New payout run** (`/(ops)/finances/payout-run`) picks a month, lists approved drivers with method and last 4 digits only, and **Save as pending** (`finances`); rows already sent are read-only. **Disburse** (permission `payouts` only) selects pending or failed rows, shows the count, total, estimated fees and the live Paystack balance, and **blocks Send when the balance is short or can't be read** (it only trusts a balance from a fetch that just succeeded; the API also answers `402 { balanceKes, requiredKes }` and the sheet shows both numbers). **Send KES {total} to {n} drivers** then prints a receipt: one line per driver sent, fees, total, and **Not sent** with each reason. A batch Paystack partly refuses is titled "Some payouts weren't sent" and one it refuses entirely "Nothing was sent", never "Payouts sent". The pure rules (balance check, 402 parsing, receipt title and settlement) are in `@workspace/ops-contracts` (`payout-ui.ts`) and tested there.
+`/(ops)/finances`, the **Money** tab (permission `finances`; without it **no request is made**), on `GET /v1/ops/finance/*` and `/v1/ops/paystack/*` (the same data as the web). The open view lives in the address (`?tab=`), so a link from Needs you lands on it even when Money is already open.
+
+- **Overview**: wallet funds held, the Paystack balance and what is waiting to settle, **New payout run** and **Refund**, **Needs attention** (each row opens the view that fixes it), the latest movements, then the period's figures and charts.
+- **Payouts**: one month at a time, opening on the latest month with something left to pay. Someone with `payouts` ticks pending or failed rows and presses **Review and send**; **Retry** on a failed row opens the same sheet with that one row.
+- **Ledger** (with **Record a transaction**), **Wallets**, **Tools** (monthly cost).
+- **Paystack**: Paystack's own payments, settlements, transfers, refunds and disputes, live, each matched to our records. A payment it took that we never credited is red, and **Check this payment again** credits it. **Match refunds** imports refunds made on Paystack. Search takes an exact reference or email.
+
+The Ledger badge counts settled payments nobody has looked at; opening the Ledger clears it (`POST /v1/ops/payments/unseen`).
+
+**New payout run** (`/(ops)/finances/payout-run?month=`) lists approved drivers with method and last 4 digits only, takes an amount for each and saves them as pending (`finances`). Rows already sent are read-only. Nothing is paid there.
+
+**Sending** (`components/finances/send-sheet.tsx`):
+
+- Shows the total, estimated fees, the live Paystack balance and what is left after. Sending waits while the balance is short or can't be read, and the API checks again (`402 { balanceKes, requiredKes }`).
+- Takes a press and hold (`hold-button.tsx`). Letting go, leaving the app or closing the screen first sends nothing. With a screen reader on, a double tap asks for confirmation instead.
+- The receipt lists what was sent and what wasn't, with each reason. It never says "Payouts sent" when nothing was.
+- **No answer isn't a failure.** A timeout, a dropped connection or a 5xx may come after money moved (`moneyOutcomeUnknown`). The sheet then says it doesn't know and points to the payouts or the ledger, instead of "try again". These calls wait up to 310 seconds, because the API may take 300 for a large batch. A payout can't go out twice (its reference is reused); a **refund can**, so its form doesn't offer to send again.
+
+**Refund** also takes a hold. `createInFlightGuard` turns away a second press before the screen updates. The pure rules are in `@workspace/ops-contracts` (`payout-ui.ts`) and tested there, including the fee estimate the API uses too.
 
 **Deploy order:** the `/v1/ops/finance/*`, `/v1/ops/payments/unseen` and `/v1/ops/dashboards/*` routes exist only on a deployed API of this version; ship the API before any ops-mobile OTA that contains these screens. Never call disburse or refund from a script: try them with the Paystack **test** key.
 
@@ -154,7 +174,7 @@ Every entity list (Leads, Fleet, Drivers, Waitlist, Media kit), **Campaigns**, *
 
 ## Campaign funding
 
-The campaign detail screen's **Funding** row reads **Funded · KES 12,500 held** when the advertiser's budget was paid for and held (`funded_at` is set; the budget is locked and a rejection releases it), or **Not funded**. Same wording as the ops web review panel.
+A pill on the campaign screen reads **Funded · KES 12,500 held** when the advertiser's budget was paid for and held (`funded_at` is set; the budget is locked and a rejection releases it), or **Not funded**. Same wording as the ops web review panel.
 
 ## Integrations ledger
 

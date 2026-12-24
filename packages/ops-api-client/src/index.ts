@@ -435,6 +435,9 @@ export type PayoutRunDto = {
 
 export type PayoutDisburseResult = { queued: number; skipped: { id: number; reason: string }[] }
 
+/** Sending a large batch takes the API minutes (it may run for five). Giving up sooner would say "try again" while money moves. */
+const MONEY_TIMEOUT_MS = 310_000
+
 function normalizeBaseUrl(baseUrl: string): string {
   return baseUrl.replace(/\/$/, "")
 }
@@ -463,6 +466,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
   async function request<T>(
     path: string,
     init: RequestInit = {},
+    timeoutMs: number = requestTimeoutMs,
   ): Promise<T> {
     const token = await options.getToken()
     const headers = new Headers(init.headers)
@@ -481,7 +485,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
       if (callerSignal.aborted) controller.abort()
       else callerSignal.addEventListener("abort", onCallerAbort)
     }
-    const timer = setTimeout(() => controller.abort(), requestTimeoutMs)
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
 
     let res: Response
     try {
@@ -977,7 +981,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
         request<{ refundIds: number[] }>(`${apiPrefix}/ops/payments/refunds`, {
           method: "POST",
           body: JSON.stringify(body),
-        }),
+        }, MONEY_TIMEOUT_MS),
       paystackBalance: () => request<{ balanceKes: number }>(`${apiPrefix}/ops/payments/balance`),
       paystack: {
         summary: (range = {}) => request<PaystackSummaryDto>(`${apiPrefix}/ops/paystack/summary?${paystackQuery(range)}`),
@@ -1022,8 +1026,8 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
         request<PayoutDisburseResult>(`${apiPrefix}/ops/payouts/disburse`, {
           method: "POST",
           body: JSON.stringify({ payoutIds }),
-        }),
-      retry: (id) => request<PayoutDisburseResult>(`${apiPrefix}/ops/payouts/${id}/retry`, { method: "POST" }),
+        }, MONEY_TIMEOUT_MS),
+      retry: (id) => request<PayoutDisburseResult>(`${apiPrefix}/ops/payouts/${id}/retry`, { method: "POST" }, MONEY_TIMEOUT_MS),
     },
   }
 }

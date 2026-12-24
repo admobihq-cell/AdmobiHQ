@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react"
-import { Alert, Modal, Pressable, ScrollView } from "react-native"
-import { Text } from "@workspace/mobile-ui"
-import { KeyboardAvoidingView } from "react-native-keyboard-controller"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { View } from "react-native"
+import { Button, Notice, Sheet, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { OpsApiError } from "@workspace/ops-api-client"
 import { useMutation } from "@tanstack/react-query"
 import {
   LEDGER_KIND_HELP,
@@ -11,18 +10,18 @@ import {
   SPEND_CATEGORY_LABELS,
   WALLET_TRANSACTION_KINDS,
   createInFlightGuard,
+  moneyOutcomeUnknown,
   parseRecordTransactionForm,
   type RecordOptionsDto,
   type RecordTransactionInput,
   type WalletTransactionKind,
 } from "@workspace/ops-contracts"
 
-import { Field, Label, PrimaryButton, SecondaryButton } from "@/components/ui"
+import { Field, Label } from "@/components/ui"
 import { PickerField } from "@/components/finances/picker-field"
 import { formatOpsError } from "@/lib/format-error"
 import { API_URL, useOpsClient } from "@/lib/ops-client"
 import { useRefreshFinance } from "@/lib/use-finance"
-import { radius, spacing, typography, useThemedStyles } from "@/lib/theme"
 
 const NONE = "none"
 
@@ -40,8 +39,8 @@ export function RecordTransactionSheet({
   onClose: () => void
   options: RecordOptionsDto
 }) {
+  const ui = useUi()
   const client = useOpsClient()
-  const insets = useSafeAreaInsets()
   const refresh = useRefreshFinance()
   // With no reference, a duplicate tap would write two ledger rows; turn it away synchronously.
   const guard = useMemo(() => createInFlightGuard(), [])
@@ -68,18 +67,23 @@ export function RecordTransactionSheet({
     setError(null)
   }
   const close = () => {
+    if (record.isPending) return
     reset()
     onClose()
   }
 
   const record = useMutation({
     mutationFn: (body: RecordTransactionInput) => client.finance.recordTransaction(body),
-    onSuccess: async () => {
-      await refresh()
-      close()
-      Alert.alert("Transaction recorded")
+    onSuccess: () => {
+      void refresh()
+      reset()
+      onClose()
     },
-    onError: (e) => setError(formatOpsError(e, API_URL)),
+    onError: (failure) => {
+      if (!moneyOutcomeUnknown(failure instanceof OpsApiError ? failure.status : null)) return setError(formatOpsError(failure, API_URL))
+      void refresh()
+      setError("We didn't get an answer, so this may already be recorded. Check the ledger before you record it again.")
+    },
     onSettled: () => guard.finish(),
   })
 
@@ -103,110 +107,87 @@ export function RecordTransactionSheet({
   }
 
   const busy = record.isPending
-  const styles = useThemedStyles((c) => ({
-    backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" as const },
-    sheet: {
-      backgroundColor: c.surface,
-      borderTopLeftRadius: radius.lg,
-      borderTopRightRadius: radius.lg,
-      padding: spacing.lg,
-      paddingBottom: insets.bottom + spacing.lg,
-      maxHeight: "92%" as const,
-    },
-    title: { ...typography.headline, color: c.text, marginBottom: spacing.md },
-    hint: { ...typography.caption, color: c.mutedForeground, marginTop: spacing.xs, marginBottom: spacing.md },
-    error: { ...typography.bodySm, color: c.danger, marginBottom: spacing.sm },
-  }))
-
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={busy ? undefined : close}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-        <Pressable style={styles.backdrop} onPress={busy ? undefined : close}>
-          <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()} accessibilityViewIsModal>
-            <ScrollView keyboardShouldPersistTaps="handled">
-              <Text style={styles.title}>Record a transaction</Text>
-
-              <PickerField
-                label="Organization"
-                placeholder="Choose an organization"
-                options={options.orgs.map((o) => ({ value: String(o.id), label: o.name }))}
-                value={orgId}
-                onSelect={(next) => {
-                  setOrgId(next)
-                  setCampaignId(NONE)
-                }}
-                disabled={busy}
-              />
-
-              <PickerField
-                label="Type"
-                placeholder="Choose a type"
-                options={WALLET_TRANSACTION_KINDS.map((k) => ({ value: k, label: LEDGER_KIND_LABEL[k] }))}
-                value={kind}
-                onSelect={(next) => setKind(next as WalletTransactionKind)}
-                disabled={busy}
-              />
-
-              <Label>Amount (KES)</Label>
-              <Field
-                value={amount}
-                onChangeText={setAmount}
-                placeholder="0"
-                keyboardType="numbers-and-punctuation"
-                editable={!busy}
-              />
-              <Text style={styles.hint}>{LEDGER_KIND_HELP[kind]}</Text>
-
-              <PickerField
-                label="Campaign (optional)"
-                title="Campaign"
-                placeholder={orgId ? "None" : "Choose an organization first"}
-                options={[{ value: NONE, label: "None" }, ...campaigns.map((c) => ({ value: String(c.id), label: c.name }))]}
-                value={campaignId}
-                onSelect={setCampaignId}
-                disabled={busy || !orgId}
-              />
-
-              <PickerField
-                label={needsCategory ? "Category" : "Category (optional)"}
-                title="Category"
-                placeholder="None"
-                options={[
-                  { value: NONE, label: "None" },
-                  ...SPEND_CATEGORIES.map((c) => ({ value: c, label: SPEND_CATEGORY_LABELS[c] })),
-                ]}
-                value={category}
-                onSelect={setCategory}
-                disabled={busy}
-              />
-
-              <Label>Reference (optional)</Label>
-              <Field
-                value={reference}
-                onChangeText={setReference}
-                placeholder="M-Pesa code or invoice number"
-                autoCapitalize="characters"
-                editable={!busy}
-              />
-
-              <Label>Reason</Label>
-              <Field
-                value={reason}
-                onChangeText={setReason}
-                placeholder="Why this entry is being made"
-                multiline
-                numberOfLines={3}
-                editable={!busy}
-              />
-
-              {error ? <Text style={styles.error}>{error}</Text> : null}
-
-              <PrimaryButton label={busy ? "Saving…" : "Record transaction"} onPress={submit} disabled={busy} />
-              <SecondaryButton label="Cancel" onPress={close} disabled={busy} />
-            </ScrollView>
-          </Pressable>
-        </Pressable>
-      </KeyboardAvoidingView>
-    </Modal>
+    <Sheet
+      visible={visible}
+      onClose={close}
+      title="Record a transaction"
+      footer={
+        <>
+          {error ? <Notice title={error} /> : null}
+          <Button label="Record transaction" loading={busy} onPress={submit} />
+          <Button label="Cancel" kind="text" disabled={busy} onPress={close} />
+        </>
+      }
+    >
+      <PickerField
+        label="Advertiser"
+        placeholder="Choose an advertiser"
+        options={options.orgs.map((o) => ({ value: String(o.id), label: o.name }))}
+        value={orgId}
+        onSelect={(next) => {
+          setOrgId(next)
+          setCampaignId(NONE)
+        }}
+        disabled={busy}
+      />
+      <PickerField
+        label="Type"
+        placeholder="Choose a type"
+        options={WALLET_TRANSACTION_KINDS.map((k) => ({ value: k, label: LEDGER_KIND_LABEL[k] }))}
+        value={kind}
+        onSelect={(next) => setKind(next as WalletTransactionKind)}
+        disabled={busy}
+      />
+      <View style={{ gap: 6 }}>
+        <View>
+          <Label>Amount in KES</Label>
+          <Field value={amount} onChangeText={setAmount} placeholder="0" keyboardType="numbers-and-punctuation" accessibilityLabel="Amount in KES" editable={!busy} />
+        </View>
+        <Text style={{ ...typeScale.meta, color: ui.muted }}>{LEDGER_KIND_HELP[kind]}</Text>
+      </View>
+      <PickerField
+        label="Campaign (optional)"
+        title="Campaign"
+        placeholder={orgId ? "None" : "Choose an advertiser first"}
+        options={[{ value: NONE, label: "None" }, ...campaigns.map((c) => ({ value: String(c.id), label: c.name }))]}
+        value={campaignId}
+        onSelect={setCampaignId}
+        disabled={busy || !orgId}
+      />
+      <PickerField
+        label={needsCategory ? "Category" : "Category (optional)"}
+        title="Category"
+        placeholder="None"
+        options={[{ value: NONE, label: "None" }, ...SPEND_CATEGORIES.map((c) => ({ value: c, label: SPEND_CATEGORY_LABELS[c] }))]}
+        value={category}
+        onSelect={setCategory}
+        disabled={busy}
+      />
+      <View>
+        <Label>Reference (optional)</Label>
+        <Field
+          value={reference}
+          onChangeText={setReference}
+          placeholder="M-Pesa code or invoice number"
+          accessibilityLabel="Reference"
+          autoCapitalize="characters"
+          editable={!busy}
+        />
+      </View>
+      <View>
+        <Label>Reason</Label>
+        <Field
+          value={reason}
+          onChangeText={setReason}
+          placeholder="Why this entry is being made"
+          accessibilityLabel="Reason"
+          autoCapitalize="sentences"
+          multiline
+          style={{ minHeight: 76 }}
+          editable={!busy}
+        />
+      </View>
+    </Sheet>
   )
 }

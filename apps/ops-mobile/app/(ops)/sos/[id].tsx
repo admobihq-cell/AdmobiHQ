@@ -1,393 +1,277 @@
-import { useState } from "react"
-import { useLocalSearchParams } from "expo-router"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Alert, Linking, Pressable, View } from "react-native"
-import { Text, TextInput } from "@workspace/mobile-ui"
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { Button, Card, CardHeader, Divided, Segmented, Sheet, Screen, Text, lightUi, radii, toneColors, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { formatDateTime, formatRelativeTime, type SafetyIncidentDetailDto } from "@workspace/ops-contracts"
+import { useLocalSearchParams } from "expo-router"
+import { useState } from "react"
+import { Linking, View } from "react-native"
 
-import {
-  SAFETY_TERMINAL_STATUSES,
-  formatDateTime,
-  formatLabel,
-  formatRelativeTime,
-} from "@workspace/ops-contracts"
-
+import { Avatar, initialsOf } from "@/components/app/header-actions"
 import { SkeletonIncident } from "@/components/app/skeleton"
-import { Navigate, PhoneCall, ShieldCheck } from "@/components/icons"
-import { StatusChip } from "@/components/app/status-chip"
 import { IncidentPhotos } from "@/components/safety/incident-photos"
+import { Field, Label } from "@/components/ui"
 import { ApiErrorBanner } from "@/components/ui/api-error-banner"
-import { API_URL, useOpsClient } from "@/lib/ops-client"
 import { formatOpsError } from "@/lib/format-error"
+import { API_URL, useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
-import { radius, spacing, typography, useThemeColors, useThemedStyles } from "@/lib/theme"
-
-const TERMINAL = new Set<string>(SAFETY_TERMINAL_STATUSES)
+import { incidentLook, isLive, needsAck } from "@/lib/respond"
+import { sentence } from "@/lib/sentence"
 
 export default function SosDetailScreen() {
   usePageHeader("SOS")
+  const ui = useUi()
   const { id: rawId } = useLocalSearchParams<{ id: string }>()
   const id = Number(rawId)
-  const insets = useSafeAreaInsets()
-  const colors = useThemeColors()
   const client = useOpsClient()
   const queryClient = useQueryClient()
-
-  const [reply, setReply] = useState("")
-  const [internalNote, setInternalNote] = useState(false)
-  const [resolution, setResolution] = useState("")
   const [resolving, setResolving] = useState(false)
+  const [resolution, setResolution] = useState("")
 
-  const incidentQuery = useQuery({
+  const query = useQuery({
     queryKey: ["safety", "detail", id],
     queryFn: () => client.safety.get(id),
     enabled: Number.isFinite(id),
-    refetchInterval: (query) => {
-      const status = query.state.data?.status
-      return status && TERMINAL.has(status) ? false : 15_000
-    },
+    refetchInterval: (q) => (q.state.data && !isLive(q.state.data) ? false : 15_000),
   })
-
-  const incident = incidentQuery.data
-
-  const invalidate = () => {
-    void queryClient.invalidateQueries({ queryKey: ["safety"] })
-  }
-
-  const updateMutation = useMutation({
-    mutationFn: (body: Parameters<typeof client.safety.update>[1]) =>
-      client.safety.update(id, body),
+  const update = useMutation({
+    mutationFn: (body: Parameters<typeof client.safety.update>[1]) => client.safety.update(id, body),
     onSuccess: () => {
       setResolving(false)
       setResolution("")
-      invalidate()
     },
-    onError: (error) => Alert.alert("Didn't save", formatOpsError(error, API_URL)),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["safety"] }),
   })
 
-  const replyMutation = useMutation({
-    mutationFn: () =>
-      client.safety.reply(id, { body: reply.trim(), internal_note: internalNote }),
-    onSuccess: () => {
-      setReply("")
-      setInternalNote(false)
-      invalidate()
-    },
-    onError: (error) => Alert.alert("Not sent", formatOpsError(error, API_URL)),
-  })
-
-  const styles = useThemedStyles((c) => ({
-    root: { flex: 1, backgroundColor: c.bg },
-    content: { padding: spacing.lg, gap: spacing.lg, paddingBottom: insets.bottom + spacing.xl },
-    ackBanner: {
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      padding: spacing.md,
-      borderColor: c.border,
-      backgroundColor: c.mutedSurface,
-    },
-    ackBannerLate: { borderColor: c.destructive, backgroundColor: c.destructiveMuted },
-    ackText: { ...typography.label, color: c.text },
-    ackTextLate: { ...typography.label, color: c.destructive },
-    card: {
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surface,
-      padding: spacing.md,
-      gap: spacing.sm,
-    },
-    cardTitle: { ...typography.section, color: c.text },
-    body: { ...typography.body, color: c.text },
-    meta: { ...typography.caption, color: c.mutedForeground },
-    row: { flexDirection: "row" as const, gap: spacing.sm, flexWrap: "wrap" as const },
-    action: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      gap: spacing.xs,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.bg,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-    },
-    actionPrimary: { backgroundColor: c.primary, borderColor: c.primary },
-    actionPrimaryText: { ...typography.label, color: c.primaryForeground },
-    actionText: { ...typography.label, color: c.text },
-    update: {
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: c.border,
-      padding: spacing.sm,
-      gap: 2,
-    },
-    updateSystem: { borderColor: "transparent", backgroundColor: c.mutedSurface },
-    updateInternal: { borderColor: c.accent, backgroundColor: c.accentSurface },
-    input: {
-      ...typography.body,
-      color: c.text,
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: radius.md,
-      backgroundColor: c.bg,
-      padding: spacing.md,
-      minHeight: 72,
-      textAlignVertical: "top" as const,
-    },
-    toggle: { flexDirection: "row" as const, alignItems: "center" as const, gap: spacing.sm },
-    checkbox: {
-      width: 18,
-      height: 18,
-      borderRadius: 4,
-      borderWidth: 1,
-      borderColor: c.border,
-      alignItems: "center" as const,
-      justifyContent: "center" as const,
-    },
-    checkboxOn: { backgroundColor: c.primary, borderColor: c.primary },
-    checkMark: { color: c.primaryForeground, fontSize: 12, fontWeight: "700" as const },
-  }))
-
-  if (incidentQuery.isPending) {
+  const incident = query.data
+  if (query.isPending && Number.isFinite(id)) return <SkeletonIncident />
+  if (!incident) {
     return (
-      <SkeletonIncident />
+      <Screen>
+        <ApiErrorBanner message={query.error ? formatOpsError(query.error, API_URL) : "Incident not found."} onRetry={() => void query.refetch()} />
+      </Screen>
     )
   }
 
-  if (incidentQuery.isError || !incident) {
-    return (
-      <View style={[styles.root, { padding: spacing.lg }]}>
-        <ApiErrorBanner
-          message={formatOpsError(incidentQuery.error, API_URL)}
-          onRetry={() => void incidentQuery.refetch()}
-        />
-      </View>
-    )
-  }
-
+  const live = isLive(incident)
+  const waiting = needsAck(incident)
+  const busy = update.isPending
+  const driver = incident.driver_name ?? "Unnamed driver"
   const lat = incident.last_lat ?? incident.reported_lat
   const lng = incident.last_lng ?? incident.reported_lng
-  const mapsHref = lat !== null && lng !== null ? `https://www.google.com/maps?q=${lat},${lng}` : null
-  const live = !TERMINAL.has(incident.status)
-  const unacked = !incident.acknowledged_at && live
+  const map = lat !== null && lng !== null ? `https://www.google.com/maps?q=${lat},${lng}` : null
+  const failed = update.error ? <ApiErrorBanner message={formatOpsError(update.error, API_URL)} /> : null
 
   return (
-    <KeyboardAwareScrollView
-      bottomOffset={24}
-      style={styles.root}
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
-    >
-      <View style={[styles.ackBanner, unacked && styles.ackBannerLate]}>
-        <Text style={unacked ? styles.ackTextLate : styles.ackText}>
-          {incident.acknowledged_at
-            ? `Acknowledged by ${incident.acknowledged_by_email ?? "ops"} ${formatRelativeTime(incident.acknowledged_at)}`
-            : live
-              ? "Nobody has acknowledged this yet."
-              : formatLabel(incident.status)}
-        </Text>
-      </View>
-
-      <View style={styles.card}>
-        <View style={styles.row}>
-          <Text style={styles.cardTitle}>
-            {formatLabel(incident.type)} · #{incident.id}
-          </Text>
-          <StatusChip label={formatLabel(incident.status)} variant={live ? "attention" : "muted"} />
-          <StatusChip label={formatLabel(incident.severity)} variant="default" />
-        </View>
-        <Text style={styles.body}>
-          {incident.description || "No description given — call them."}
-        </Text>
-        <Text style={styles.meta}>
-          Filed {formatDateTime(incident.created_at)}
-          {incident.photo_count > 0 ? ` · ${incident.photo_count} photo(s)` : ""}
-        </Text>
-        <IncidentPhotos incidentId={incident.id} photos={incident.photos} />
-      </View>
-
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Driver</Text>
-        <Text style={styles.body}>{incident.driver_name ?? "Unnamed driver"}</Text>
-        <View style={styles.row}>
-          {incident.driver_phone ? (
-            <Pressable
-              accessibilityRole="button"
-              style={[styles.action, styles.actionPrimary]}
-              onPress={() => Linking.openURL(`tel:${incident.driver_phone}`)}
-            >
-              <PhoneCall color={colors.primaryForeground} size={16} />
-              <Text style={styles.actionPrimaryText}>Call {incident.driver_phone}</Text>
-            </Pressable>
-          ) : (
-            <Text style={styles.meta}>No number on file — reply in the thread.</Text>
-          )}
-          {mapsHref ? (
-            <Pressable
-              accessibilityRole="button"
-              style={styles.action}
-              onPress={() => Linking.openURL(mapsHref)}
-            >
-              <Navigate color={colors.text} size={16} />
-              <Text style={styles.actionText}>Open map</Text>
-            </Pressable>
-          ) : null}
-        </View>
-        {!mapsHref ? (
-          <Text style={styles.meta}>
-            No location — the device had no fix. Ask the driver where they are.
-          </Text>
-        ) : null}
-      </View>
-
-      {live ? (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Actions</Text>
-          <View style={styles.row}>
-            {!incident.acknowledged_at ? (
-              <Pressable
-                accessibilityRole="button"
-                style={[styles.action, styles.actionPrimary]}
-                disabled={updateMutation.isPending}
-                onPress={() => updateMutation.mutate({ status: "acknowledged" })}
-              >
-                <Text style={styles.actionPrimaryText}>Acknowledge</Text>
-              </Pressable>
+    <Screen
+      refreshing={query.isRefetching}
+      onRefresh={() => void query.refetch()}
+      footer={
+        live ? (
+          <>
+            {waiting ? (
+              <Button
+                label="Acknowledge"
+                style={{ flexGrow: 1 }}
+                loading={busy && update.variables?.status === "acknowledged"}
+                disabled={busy}
+                onPress={() => update.mutate({ status: "acknowledged" })}
+              />
             ) : null}
             {incident.status !== "in_progress" ? (
-              <Pressable
-                accessibilityRole="button"
-                style={styles.action}
-                disabled={updateMutation.isPending}
-                onPress={() => updateMutation.mutate({ status: "in_progress" })}
-              >
-                <Text style={styles.actionText}>In progress</Text>
-              </Pressable>
-            ) : null}
-            {!resolving ? (
-              <Pressable
-                accessibilityRole="button"
-                style={styles.action}
-                onPress={() => setResolving(true)}
-              >
-                <ShieldCheck color={colors.text} size={16} />
-                <Text style={styles.actionText}>Resolve…</Text>
-              </Pressable>
-            ) : null}
-          </View>
-
-          {resolving ? (
-            <>
-              <TextInput
-                style={styles.input}
-                value={resolution}
-                onChangeText={setResolution}
-                multiline
-                placeholder="What happened and how it was handled — the driver sees this."
-                placeholderTextColor={colors.mutedForeground}
+              <Button
+                label="In progress"
+                kind="secondary"
+                style={{ flexGrow: 1 }}
+                loading={busy && update.variables?.status === "in_progress"}
+                disabled={busy}
+                onPress={() => update.mutate({ status: "in_progress" })}
               />
-              <View style={styles.row}>
-                <Pressable
-                  accessibilityRole="button"
-                  // The API rejects an empty note with a 400; blocking it here
-                  // keeps that from surfacing as a failure alert.
-                  disabled={!resolution.trim() || updateMutation.isPending}
-                  style={[
-                    styles.action,
-                    styles.actionPrimary,
-                    (!resolution.trim() || updateMutation.isPending) && { opacity: 0.5 },
-                  ]}
-                  onPress={() =>
-                    updateMutation.mutate({ status: "resolved", resolution: resolution.trim() })
-                  }
-                >
-                  <Text style={styles.actionPrimaryText}>Resolve</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  style={styles.action}
-                  onPress={() => setResolving(false)}
-                >
-                  <Text style={styles.actionText}>Cancel</Text>
-                </Pressable>
-              </View>
-            </>
-          ) : null}
+            ) : null}
+            <Button label="Resolve" kind={waiting ? "secondary" : "primary"} style={{ flexGrow: 1 }} disabled={busy} onPress={() => setResolving(true)} />
+          </>
+        ) : undefined
+      }
+    >
+      <Banner incident={incident} driver={driver} />
+      {resolving ? null : failed}
+
+      <Card>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <Avatar initials={initialsOf(driver)} size={40} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={typeScale.row}>{driver}</Text>
+            <Text style={{ ...typeScale.meta, color: ui.muted }} selectable>
+              {incident.driver_phone ?? "No number on file. Reply below instead."}
+            </Text>
+          </View>
         </View>
-      ) : incident.resolution ? (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Resolution</Text>
-          <Text style={styles.body}>{incident.resolution}</Text>
-          <Text style={styles.meta}>
-            {incident.resolved_by_email} · {formatDateTime(incident.resolved_at)}
+        {incident.driver_phone || map ? (
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {incident.driver_phone ? (
+              <Button size="medium" icon="phone" label="Call driver" style={{ flex: 1 }} onPress={() => void Linking.openURL(`tel:${incident.driver_phone}`)} />
+            ) : null}
+            {map ? <Button size="medium" kind="secondary" icon="map-pin" label="Open map" style={{ flex: 1 }} onPress={() => void Linking.openURL(map)} /> : null}
+          </View>
+        ) : null}
+        <Text style={{ ...typeScale.meta, color: ui.muted }}>
+          {map
+            ? incident.last_location_at
+              ? `Last seen on the map ${formatRelativeTime(incident.last_location_at)}`
+              : "The map shows where it was reported"
+            : "No location: the phone had no signal. Ask the driver where they are."}
+        </Text>
+      </Card>
+
+      <Card>
+        <View style={{ gap: 2 }}>
+          <Text style={{ ...typeScale.meta, fontWeight: "600", color: ui.muted }}>Driver&rsquo;s note</Text>
+          <Text style={typeScale.body} selectable>
+            {incident.description || "No note. Call them."}
           </Text>
         </View>
+        <IncidentPhotos incidentId={incident.id} photos={incident.photos} />
+      </Card>
+
+      {incident.resolution ? (
+        <Card>
+          <View style={{ gap: 2 }}>
+            <Text style={{ ...typeScale.meta, fontWeight: "600", color: ui.muted }}>How it was resolved</Text>
+            <Text style={typeScale.body}>{incident.resolution}</Text>
+            <Text style={{ ...typeScale.meta, color: ui.muted }}>
+              {[incident.resolved_by_email, incident.resolved_at ? formatDateTime(incident.resolved_at) : null].filter(Boolean).join(" · ")}
+            </Text>
+          </View>
+        </Card>
       ) : null}
 
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Updates</Text>
-        {incident.updates.length === 0 ? (
-          <Text style={styles.meta}>Nothing yet.</Text>
-        ) : (
-          incident.updates.map((update) => (
-            <View
-              key={update.id}
-              style={[
-                styles.update,
-                update.author_type === "system" && styles.updateSystem,
-                update.internal_note && styles.updateInternal,
-              ]}
-            >
-              {update.author_type !== "system" ? (
-                <Text style={styles.meta}>
-                  {update.author_type === "driver"
-                    ? (incident.driver_name ?? "Driver")
-                    : (update.author_email ?? "Ops")}
-                  {update.internal_note ? " · internal" : ""} ·{" "}
-                  {formatRelativeTime(update.created_at)}
-                </Text>
-              ) : null}
-              <Text style={update.author_type === "system" ? styles.meta : styles.body}>
-                {update.body}
+      <Updates incident={incident} driver={driver} />
+      {live ? <Text style={{ ...typeScale.meta, color: ui.muted }}>Only the driver can cancel an SOS. Resolving needs a note.</Text> : null}
+
+      <Sheet
+        visible={resolving}
+        onClose={() => {
+          if (!busy) setResolving(false)
+        }}
+        title="Resolve incident"
+        footer={
+          <>
+            <Button
+              label="Resolve incident"
+              loading={busy}
+              disabled={!resolution.trim()}
+              onPress={() => update.mutate({ status: "resolved", resolution: resolution.trim() })}
+            />
+            <Button label="Cancel" kind="text" disabled={busy} onPress={() => setResolving(false)} />
+          </>
+        }
+      >
+        <Text style={{ ...typeScale.body, color: ui.muted }}>{`${driver} · ${sentence(incident.type)}`}</Text>
+        {failed}
+        <View>
+          <Label>Resolution note</Label>
+          <Field
+            value={resolution}
+            onChangeText={setResolution}
+            placeholder="What happened and what you did"
+            accessibilityLabel="Resolution note"
+            autoCapitalize="sentences"
+            multiline
+            editable={!busy}
+          />
+        </View>
+        <Text style={{ ...typeScale.meta, color: ui.muted }}>The driver sees this, and it stays on the incident&rsquo;s record.</Text>
+      </Sheet>
+    </Screen>
+  )
+}
+
+/** Solid red until someone acknowledges it, then calmer. */
+function Banner({ incident, driver }: { incident: SafetyIncidentDetailDto; driver: string }) {
+  const ui = useUi()
+  const waiting = needsAck(incident)
+  const look = incidentLook(incident)
+  // The light theme's red in both: dark mode's is too pale to carry white words.
+  const { bg, fg } = waiting ? { bg: lightUi.bad, fg: "#FFFFFF" } : toneColors(ui, look.tone)
+  return (
+    <View accessibilityRole="alert" style={{ backgroundColor: bg, borderRadius: radii.card, padding: 16, gap: 2 }}>
+      <Text style={{ ...typeScale.small, fontWeight: "700", letterSpacing: 0.4, textTransform: "uppercase", color: fg }}>{look.label}</Text>
+      <Text style={{ ...typeScale.section, fontWeight: "800", color: fg }} accessibilityRole="header">
+        {isLive(incident) ? `${driver} needs help` : driver}
+      </Text>
+      <Text style={{ ...typeScale.meta, color: fg }}>
+        {`${sentence(incident.type)} · ${incident.severity} · reported ${formatRelativeTime(incident.created_at)}`}
+      </Text>
+      {incident.acknowledged_at ? (
+        <Text style={{ ...typeScale.meta, color: fg }}>
+          {`Acknowledged ${formatRelativeTime(incident.acknowledged_at)} by ${incident.acknowledged_by_email ?? "the ops team"}`}
+        </Text>
+      ) : null}
+    </View>
+  )
+}
+
+function Updates({ incident, driver }: { incident: SafetyIncidentDetailDto; driver: string }) {
+  const ui = useUi()
+  const client = useOpsClient()
+  const queryClient = useQueryClient()
+  const [text, setText] = useState("")
+  const [to, setTo] = useState<"driver" | "team">("driver")
+  const send = useMutation({
+    mutationFn: () => client.safety.reply(incident.id, { body: text.trim(), internal_note: to === "team" }),
+    onSuccess: () => {
+      setText("")
+      setTo("driver")
+      return queryClient.invalidateQueries({ queryKey: ["safety"] })
+    },
+  })
+  const note = toneColors(ui, "review")
+
+  return (
+    <Card flush>
+      <CardHeader title="Updates" />
+      {incident.updates.length === 0 ? (
+        <Text style={{ ...typeScale.meta, color: ui.muted, paddingHorizontal: 14, paddingBottom: 8 }}>Nothing yet.</Text>
+      ) : (
+        <Divided>
+          {incident.updates.map((item) => (
+            <View key={item.id} style={{ paddingHorizontal: 14, paddingVertical: 10, gap: 2, backgroundColor: item.internal_note ? note.bg : undefined }}>
+              <Text style={{ ...typeScale.meta, color: item.internal_note ? note.fg : ui.muted }}>
+                {[
+                  item.author_type === "system" ? "Automatic" : item.author_type === "driver" ? driver : (item.author_email ?? "Ops"),
+                  item.internal_note ? "team only" : null,
+                  formatRelativeTime(item.created_at),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </Text>
+              <Text style={{ ...typeScale.body, color: item.internal_note ? note.fg : ui.text }} selectable>
+                {item.body}
               </Text>
             </View>
-          ))
-        )}
-
-        <TextInput
-          style={styles.input}
-          value={reply}
-          onChangeText={setReply}
-          multiline
-          placeholder="Reply to the driver…"
-          placeholderTextColor={colors.mutedForeground}
-        />
-        <Pressable
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: internalNote }}
-          style={styles.toggle}
-          onPress={() => setInternalNote((v) => !v)}
-        >
-          <View style={[styles.checkbox, internalNote && styles.checkboxOn]}>
-            {internalNote ? <Text style={styles.checkMark}>✓</Text> : null}
-          </View>
-          <Text style={styles.meta}>Internal note — the driver won&apos;t see this</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          disabled={!reply.trim() || replyMutation.isPending}
-          style={[
-            styles.action,
-            styles.actionPrimary,
-            (!reply.trim() || replyMutation.isPending) && { opacity: 0.5 },
+          ))}
+        </Divided>
+      )}
+      <View style={{ padding: 14, gap: 10 }}>
+        <Segmented
+          options={[
+            { value: "driver", label: "To the driver" },
+            { value: "team", label: "Team only" },
           ]}
-          onPress={() => replyMutation.mutate()}
-        >
-          <Text style={styles.actionPrimaryText}>Send</Text>
-        </Pressable>
+          value={to}
+          onChange={setTo}
+        />
+        <Field
+          value={text}
+          onChangeText={setText}
+          placeholder={to === "team" ? "A note only the team sees" : "Write to the driver"}
+          accessibilityLabel={to === "team" ? "Note to the team" : "Message to the driver"}
+          autoCapitalize="sentences"
+          multiline
+          editable={!send.isPending}
+          style={{ minHeight: 76 }}
+        />
+        {send.error ? <ApiErrorBanner message={formatOpsError(send.error, API_URL)} /> : null}
+        <Button size="medium" label={to === "team" ? "Save note" : "Send to driver"} loading={send.isPending} disabled={!text.trim()} onPress={() => send.mutate()} />
       </View>
-    </KeyboardAwareScrollView>
+    </Card>
   )
 }

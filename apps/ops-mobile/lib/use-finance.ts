@@ -90,6 +90,25 @@ export function usePaystackBalance() {
   })
 }
 
+/** Paystack's own figures for the range: the balance, and what it hasn't settled yet. */
+export function usePaystackSummary(range: DateRangeKey) {
+  const client = useOpsClient()
+  return useQuery({
+    queryKey: ["ops-finance", "paystack", "summary", range] as const,
+    queryFn: () => client.finance.paystack.summary({ from: rangeStart(range) }),
+    enabled: useFinanceEnabled(),
+    retry: false,
+  })
+}
+
+const RANGE_DAYS: Record<DateRangeKey, number | null> = { "7d": 7, "30d": 30, "90d": 90, all: null }
+
+/** When a range begins, for lists that take a date. Nothing for "all". */
+export function rangeStart(range: DateRangeKey): string | undefined {
+  const days = RANGE_DAYS[range]
+  return days === null ? undefined : new Date(Date.now() - days * 86_400_000).toISOString()
+}
+
 /** Settled payments nobody has looked at yet: the badge on the Money tab. */
 export function useUnseenPayments() {
   const client = useOpsClient()

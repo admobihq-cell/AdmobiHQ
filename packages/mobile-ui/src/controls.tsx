@@ -17,7 +17,7 @@ const pressedStyle = (pressed: boolean, disabled?: boolean): ViewStyle => ({
   opacity: disabled ? 0.45 : pressed ? 0.8 : 1,
 })
 
-export type ButtonKind = "primary" | "secondary" | "text" | "danger" | "onMoney" | "onMoneySoft"
+export type ButtonKind = "primary" | "secondary" | "text" | "danger" | "dangerSoft" | "onMoney" | "onMoneySoft"
 
 export function Button({
   label,
@@ -49,6 +49,7 @@ export function Button({
     text: { bg: "transparent", fg: ui.muted },
     // The light theme's red in both: dark mode's is too pale to carry white words.
     danger: { bg: lightUi.bad, fg: "#FFFFFF" },
+    dangerSoft: { bg: ui.badSoft, fg: ui.onBadSoft },
     onMoney: { bg: "#FAF9F7", fg: "#1C1A17" },
     onMoneySoft: { bg: "rgba(28, 26, 23, 0.24)", fg: ui.onMoney },
   }[kind]

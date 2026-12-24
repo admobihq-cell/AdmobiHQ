@@ -1,408 +1,263 @@
-import { useEffect, useState } from "react"
-import { Modal, Pressable, RefreshControl, View } from "react-native"
-import { Text } from "@workspace/mobile-ui"
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
-import { Image } from "expo-image"
-import { useLocalSearchParams } from "expo-router"
-import { useAuth } from "@clerk/clerk-expo"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Card, CardHeader, Divided, Icon, IconButton, InfoRow, Notice, Pill, Screen, Text, radii, type as typeScale, useUi, type Tone } from "@workspace/mobile-ui"
 import {
+  campaignFundingLabel,
   checkCreativeForFormat,
   describeCampaignObjectives,
   formatBytes,
-  formatDateTime,
-  formatLabel,
+  formatDate,
+  formatRelativeTime,
   specsForFormat,
-  campaignFundingLabel,
+  type CampaignCreativeDto,
+  type CampaignFormat,
 } from "@workspace/ops-contracts"
-import type {
-  CampaignCreativeDto,
-  CampaignFormat,
-  CampaignReviewInput,
-} from "@workspace/ops-contracts"
+import { useLocalSearchParams, useRouter } from "expo-router"
+import { useState } from "react"
+import { Linking, Pressable, ScrollView, View } from "react-native"
 
-import { SkeletonDetailRecord } from "@/components/app/skeleton"
-import { StatusChip, type StatusChipVariant } from "@/components/app/status-chip"
-import { PlayCircle, X } from "@/components/icons"
+import { PhotoViewer, PrivateImage, type OpenPhoto } from "@/components/app/private-image"
+import { SkeletonReview } from "@/components/app/skeleton"
+import { ReviewActions, canDecide, type ReviewInput } from "@/components/review/review-actions"
 import { ApiErrorBanner } from "@/components/ui/api-error-banner"
-import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { Card, DestructiveButton, Field, PrimaryButton, SecondaryButton } from "@/components/ui"
 import { formatOpsError } from "@/lib/format-error"
 import { API_URL, useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
-import { radius, spacing, typography, useThemeColors, useThemedStyles } from "@/lib/theme"
+import { sentence } from "@/lib/sentence"
 
 const FORMAT_LABELS: Record<string, string> = {
   taxi_top: "Taxi-top LED",
   delivery_bike: "Delivery bike",
-  both: "Taxi-top LED + delivery bike",
+  both: "Taxi-top LED and delivery bike",
 }
 
-const STATUS_VARIANTS: Record<string, StatusChipVariant> = {
-  submitted: "progress",
-  approved: "success",
-  rejected: "muted",
-  changes_requested: "attention",
-  cancelled: "muted",
-  draft: "muted",
+const STATUS: Record<string, { label: string; tone: Tone }> = {
+  submitted: { label: "In review", tone: "review" },
+  approved: { label: "Approved", tone: "good" },
+  rejected: { label: "Rejected", tone: "bad" },
+  changes_requested: { label: "Needs changes", tone: "review" },
 }
 
-type Deciding = "rejected" | "changes_requested" | "unapprove" | null
+const QUICK_REASONS = [
+  { label: "Logo missing", text: "The logo is missing or cut off. Please resend the artwork with the full logo visible." },
+  { label: "Text too small", text: "The text is too small to read from the road. Please make it larger." },
+  { label: "Offer unclear", text: "The offer isn't clear. Please say what it is and how to get it." },
+]
 
-/** File facts a reviewer needs regardless of whether the bytes render here:
- * dimensions against the panel spec, size, duration, and which face it plays
- * on. Computed with the same checker the upload route gated on. */
-function creativeMetaLines(
-  creative: CampaignCreativeDto,
-  format: CampaignFormat,
-): { spec: string; specLevel: "ok" | "warn" | "fail"; file: string } {
-  const parts = [creative.content_type, formatBytes(creative.size_bytes)]
-  if (creative.duration_seconds) parts.push(`${Number(creative.duration_seconds).toFixed(1)}s`)
-  if (creative.slot !== "all") parts.push(formatLabel(creative.slot))
-
-  if (!creative.width || !creative.height) {
-    return { spec: "Dimensions unknown", specLevel: "fail", file: parts.join(" · ") }
+/** Dimensions against the panel's spec, with the same checker the upload was held to. */
+function artworkSpec(creative: CampaignCreativeDto, format: CampaignFormat): { label: string; tone: Tone } {
+  if (!creative.width || !creative.height) return { label: "Size unknown", tone: "bad" }
+  const { level } = checkCreativeForFormat(format, creative.width, creative.height)
+  const size = `${creative.width} × ${creative.height}`
+  if (level === "fail") {
+    const expected = specsForFormat(format)
+      .map((spec) => spec.aspectLabel)
+      .join(" or ")
+    return { label: `${size} · needs ${expected}`, tone: "bad" }
   }
-
-  const check = checkCreativeForFormat(format, creative.width, creative.height)
-  const ratio = (creative.width / creative.height).toFixed(2)
-  const expected = specsForFormat(format)
-    .map((spec) => spec.aspectLabel)
-    .join(" or ")
-  const suffix =
-    check.level === "fail"
-      ? ` — expected ${expected}`
-      : check.level === "warn"
-        ? " — below panel canvas"
-        : ""
-
-  return {
-    spec: `${creative.width} x ${creative.height} · ${ratio}:1${suffix}`,
-    specLevel: check.level,
-    file: parts.join(" · "),
-  }
+  return level === "warn" ? { label: `${size} · smaller than the screen`, tone: "review" } : { label: `${size} · fits the screen`, tone: "good" }
 }
+
+const artworkFile = (creative: CampaignCreativeDto) =>
+  [
+    creative.original_filename,
+    formatBytes(creative.size_bytes),
+    creative.duration_seconds ? `${Number(creative.duration_seconds).toFixed(1)}s` : null,
+    creative.slot === "all" ? null : sentence(creative.slot),
+  ]
+    .filter(Boolean)
+    .join(" · ")
 
 export default function CampaignDetailScreen() {
+  usePageHeader("Review")
   const { id: rawId } = useLocalSearchParams<{ id: string }>()
   const id = Number.parseInt(rawId ?? "", 10)
+  const router = useRouter()
   const client = useOpsClient()
-  const colors = useThemeColors()
   const queryClient = useQueryClient()
-  const { getToken } = useAuth()
 
-  const [token, setToken] = useState<string | null>(null)
-  useEffect(() => {
-    void getToken().then(setToken)
-  }, [getToken])
-
-  const detailQuery = useQuery({
+  const detail = useQuery({
     queryKey: ["campaigns", "detail", id],
     queryFn: () => client.campaigns.get(id),
     enabled: Number.isFinite(id) && id > 0,
   })
-  const data = detailQuery.data ?? null
-  usePageHeader(data?.name ?? "Campaign")
-
-  const [deciding, setDeciding] = useState<Deciding>(null)
-  const [reason, setReason] = useState("")
-  const [approveVisible, setApproveVisible] = useState(false)
-  const [lightbox, setLightbox] = useState<{ uri: string; label: string } | null>(null)
-
-  const reviewMutation = useMutation({
-    mutationFn: (input: CampaignReviewInput) => client.campaigns.review(id, input),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["campaigns", "detail", id] })
-      void queryClient.invalidateQueries({ queryKey: ["campaigns", "list"] })
-      setDeciding(null)
-      setReason("")
-      setApproveVisible(false)
-    },
+  const review = useMutation<unknown, Error, ReviewInput>({
+    mutationFn: (input) => client.campaigns.review(id, input),
+    // Also when it failed: someone else may have decided first.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["campaigns"] }),
   })
 
-  const styles = useThemedStyles((c) => ({
-    container: { flex: 1, backgroundColor: c.bg },
-    content: { padding: spacing.lg, paddingBottom: spacing.xl, gap: spacing.lg },
-    headerRow: { flexDirection: "row" as const, alignItems: "flex-start" as const, justifyContent: "space-between" as const, gap: spacing.sm },
-    headerCopy: { flex: 1, minWidth: 0, gap: 2 },
-    name: { ...typography.headline, fontSize: 20, color: c.text },
-    submitted: { ...typography.bodySm, color: c.mutedForeground },
-    rejectionBox: {
-      borderWidth: 1,
-      borderColor: c.danger,
-      backgroundColor: c.destructiveMuted,
-      borderRadius: radius.md,
-      padding: spacing.md,
-      gap: 2,
-    },
-    rejectionTitle: { ...typography.label, color: c.danger },
-    rejectionBody: { ...typography.bodySm, color: c.danger },
-    fieldRow: {
-      flexDirection: "row" as const,
-      justifyContent: "space-between" as const,
-      paddingVertical: spacing.sm,
-      borderBottomWidth: 1,
-      borderBottomColor: c.border,
-    },
-    fieldRowLast: { borderBottomWidth: 0 },
-    fieldLabel: { ...typography.bodySm, color: c.mutedForeground },
-    fieldValue: { ...typography.bodySm, fontWeight: "600" as const, color: c.text, flexShrink: 1, textAlign: "right" as const },
-    sectionTitle: { ...typography.section, color: c.text },
-    creativesGrid: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: spacing.sm },
-    creativeTile: { width: "47%" as const, gap: spacing.xs },
-    creativeImage: {
-      height: 140,
-      width: "100%" as const,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.muted,
-    },
-    videoTile: {
-      height: 140,
-      width: "100%" as const,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.muted,
-      alignItems: "center" as const,
-      justifyContent: "center" as const,
-      gap: spacing.xs,
-    },
-    videoHint: { ...typography.caption, color: c.mutedForeground, textAlign: "center" as const, paddingHorizontal: spacing.sm },
-    specOk: { ...typography.caption, color: c.success },
-    specWarn: { ...typography.caption, color: c.primary },
-    specFail: { ...typography.caption, color: c.danger },
-    creativeFile: { ...typography.caption, color: c.mutedForeground },
-    noCreatives: { ...typography.bodySm, color: c.mutedForeground },
-    lightboxBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.9)", alignItems: "center" as const, justifyContent: "center" as const },
-    lightboxImage: { width: "94%" as const, height: "70%" as const },
-    lightboxClose: { position: "absolute" as const, top: 56, right: 20 },
-    actionsRow: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: spacing.sm },
-  }))
-
-  if (detailQuery.isPending || !Number.isFinite(id)) {
-    return <SkeletonDetailRecord />
-  }
-
+  const data = detail.data
+  if (detail.isPending && Number.isFinite(id)) return <SkeletonReview />
   if (!data) {
     return (
-      <View style={styles.container}>
-        <View style={styles.content}>
-          <ApiErrorBanner
-            message={detailQuery.error ? formatOpsError(detailQuery.error, API_URL) : "Campaign not found."}
-          />
-        </View>
-      </View>
+      <Screen>
+        <ApiErrorBanner message={detail.error ? formatOpsError(detail.error, API_URL) : "Campaign not found."} onRetry={() => void detail.refetch()} />
+      </Screen>
     )
   }
 
-  const format = data.format as CampaignFormat
-  const canReview = data.status === "submitted"
-  const canUnapprove = data.status === "approved"
-  const authHeaders = token ? { Authorization: `Bearer ${token}` } : undefined
-
-  const fields: Array<[string, string]> = [
-    ["Advertiser", data.contact_email ?? "—"],
-    ["Contact name", data.contact_name ?? "—"],
-    ["Phone", data.contact_phone ?? "—"],
-    ["Market", data.market ?? "—"],
-    ["Corridors", data.corridors ?? "—"],
-    ["Format", FORMAT_LABELS[data.format] ?? data.format],
-    ["Objective", describeCampaignObjectives(data.objective)],
-    [
-      "Flight",
-      data.starts_on && data.ends_on ? `${data.starts_on} → ${data.ends_on}` : "Not scheduled",
-    ],
-    ["Budget", data.budget_kes ? `KES ${Number(data.budget_kes).toLocaleString("en-KE")}` : "—"],
-    ["Funding", campaignFundingLabel(data.funded_at, data.budget_kes)],
-    ["Notes", data.notes ?? "—"],
-  ]
-
-  function submitReview(decision: "approved" | "rejected" | "changes_requested") {
-    if (decision !== "approved" && !reason.trim()) return
-    reviewMutation.mutate({ decision, reason: reason.trim() || undefined })
-  }
-
+  const status = STATUS[data.status] ?? { label: sentence(data.status), tone: "neutral" as const }
+  const company = data.company_name ?? data.contact_name ?? "Advertiser"
   return (
-    <View style={styles.container}>
-      <KeyboardAwareScrollView
-        bottomOffset={24}
-        contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl
-            refreshing={detailQuery.isRefetching}
-            onRefresh={() => void detailQuery.refetch()}
-            tintColor={colors.primary}
-            colors={[colors.primary]}
-          />
-        }
-      >
-        <View style={styles.headerRow}>
-          <View style={styles.headerCopy}>
-            <Text style={styles.name}>{data.name}</Text>
-            <Text style={styles.submitted}>Submitted {formatDateTime(data.submitted_at)}</Text>
-          </View>
-          <StatusChip label={formatLabel(data.status)} variant={STATUS_VARIANTS[data.status] ?? "muted"} />
+    <Screen
+      refreshing={detail.isRefetching}
+      onRefresh={() => void detail.refetch()}
+      footer={canDecide(data.status) ? (
+        <ReviewActions
+          status={data.status}
+          name={`${data.name} · ${company}`}
+          reader="advertiser"
+          approving={data.funded_at ? "The advertiser is told straight away." : "The advertiser is told straight away. They haven't paid for this campaign yet."}
+          quickReasons={QUICK_REASONS}
+          review={review}
+        />
+      ) : undefined}
+    >
+      <Artwork campaignId={id} creatives={data.creatives} format={data.format as CampaignFormat} />
+
+      <View style={{ gap: 6 }}>
+        <Text style={typeScale.section} accessibilityRole="header">
+          {data.name}
+        </Text>
+        <Submitted company={company} at={data.submitted_at} by={data.created_by_name} />
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          <Pill label={status.label} tone={status.tone} />
+          <Pill label={campaignFundingLabel(data.funded_at, data.budget_kes)} tone={data.funded_at ? "good" : "neutral"} />
         </View>
+      </View>
 
-        {data.review_reason ? (
-          <View style={styles.rejectionBox}>
-            <Text style={styles.rejectionTitle}>Last review note (visible to the advertiser)</Text>
-            <Text style={styles.rejectionBody}>{data.review_reason}</Text>
-          </View>
-        ) : null}
+      {data.review_reason ? <Notice tone="review" icon="message-square" title="Last note to the advertiser" detail={data.review_reason} /> : null}
 
-        {reviewMutation.error ? (
-          <ApiErrorBanner message={formatOpsError(reviewMutation.error, API_URL)} />
-        ) : null}
+      <Card flush>
+        <Divided>
+          <InfoRow label="Markets" value={data.market ? sentence(data.market) : "Not given"} />
+          {data.corridors ? <InfoRow label="Routes" value={data.corridors} /> : null}
+          <InfoRow label="Format" value={FORMAT_LABELS[data.format] ?? sentence(data.format)} />
+          <InfoRow label="Objectives" value={describeCampaignObjectives(data.objective)} />
+          <InfoRow label="Dates" value={data.starts_on && data.ends_on ? `${formatDate(data.starts_on)} – ${formatDate(data.ends_on)}` : "Not chosen"} />
+          <InfoRow label="Budget" tone="money" value={data.budget_kes ? `KES ${Number(data.budget_kes).toLocaleString("en-KE")}` : "Not given"} />
+        </Divided>
+      </Card>
 
+      {data.notes ? (
         <Card>
-          {fields.map(([label, value], index) => (
-            <View key={label} style={[styles.fieldRow, index === fields.length - 1 && styles.fieldRowLast]}>
-              <Text style={styles.fieldLabel}>{label}</Text>
-              <Text style={styles.fieldValue}>{value}</Text>
-            </View>
-          ))}
+          <Brief text={data.notes} />
         </Card>
+      ) : null}
 
-        <View style={{ gap: spacing.sm }}>
-          <Text style={styles.sectionTitle}>Creative</Text>
-          {data.creatives.length === 0 ? (
-            <Text style={styles.noCreatives}>No creative uploaded yet.</Text>
-          ) : (
-            <View style={styles.creativesGrid}>
-              {data.creatives.map((creative) => {
-                const meta = creativeMetaLines(creative, format)
-                const label = creative.original_filename ?? `Creative ${creative.id}`
-                const uri = client.campaigns.creativeFileUrl(id, creative.id)
-                const specStyle =
-                  meta.specLevel === "fail"
-                    ? styles.specFail
-                    : meta.specLevel === "warn"
-                      ? styles.specWarn
-                      : styles.specOk
-
-                return (
-                  <View key={creative.id} style={styles.creativeTile}>
-                    {creative.resource_type === "video" ? (
-                      // No video player ships in this app, and adding one is a
-                      // native dependency and a new dev-client build. The tile
-                      // states everything a reviewer can check here and says
-                      // plainly where the footage can be watched, rather than
-                      // implying it has been seen.
-                      <View style={styles.videoTile}>
-                        <PlayCircle color={colors.mutedForeground} size={32} />
-                        <Text style={styles.videoHint}>Video — watch on ops web</Text>
-                      </View>
-                    ) : (
-                      <Pressable onPress={() => setLightbox({ uri, label })}>
-                        <Image
-                          source={{ uri, headers: authHeaders }}
-                          style={styles.creativeImage}
-                          contentFit="cover"
-                          transition={150}
-                        />
-                      </Pressable>
-                    )}
-                    <Text style={specStyle}>{meta.spec}</Text>
-                    <Text style={styles.creativeFile} numberOfLines={2}>
-                      {meta.file}
-                    </Text>
-                  </View>
-                )
-              })}
-            </View>
-          )}
+      <Card flush>
+        <CardHeader title="Contact" action={data.org_id ? { label: "See advertiser", onPress: () => router.push(`/(ops)/advertiser-orgs/${data.org_id}` as never) } : undefined} />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingTop: 4, paddingBottom: 12 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={typeScale.row}>{data.contact_name ?? "No name given"}</Text>
+            <ContactLine text={[data.contact_email, data.contact_phone].filter(Boolean).join(" · ") || "No email or phone"} />
+          </View>
+          {data.contact_email ? <IconButton icon="mail" label={`Email ${data.contact_email}`} onPress={() => void Linking.openURL(`mailto:${data.contact_email}`)} /> : null}
+          {data.contact_phone ? <IconButton icon="phone" label={`Call ${data.contact_phone}`} onPress={() => void Linking.openURL(`tel:${data.contact_phone}`)} /> : null}
         </View>
+      </Card>
+    </Screen>
+  )
+}
 
-        {canReview || canUnapprove ? (
-          <Card>
-            {deciding ? (
-              <View style={{ gap: spacing.sm }}>
-                <Field
-                  value={reason}
-                  onChangeText={setReason}
-                  placeholder={
-                    deciding === "rejected"
-                      ? "Why is this campaign being rejected?"
-                      : deciding === "unapprove"
-                        ? "Why is this campaign being unapproved?"
-                        : "What needs to change before this can be approved?"
-                  }
-                  multiline
-                  textAlignVertical="top"
-                  editable={!reviewMutation.isPending}
-                />
-                <Text style={styles.creativeFile}>
-                  The advertiser sees this text exactly as written, in the app and by email.
-                </Text>
-                <View style={styles.actionsRow}>
-                  <SecondaryButton
-                    label="Cancel"
-                    onPress={() => {
-                      setDeciding(null)
-                      setReason("")
-                    }}
-                    disabled={reviewMutation.isPending}
-                  />
-                  <DestructiveButton
-                    label={
-                      reviewMutation.isPending
-                        ? "Submitting…"
-                        : deciding === "rejected"
-                          ? "Confirm rejection"
-                          : deciding === "unapprove"
-                            ? "Confirm unapprove"
-                            : "Confirm request"
-                    }
-                    onPress={() =>
-                      submitReview(deciding === "unapprove" ? "changes_requested" : deciding)
-                    }
-                    disabled={reviewMutation.isPending || !reason.trim()}
-                  />
-                </View>
-              </View>
-            ) : canReview ? (
-              <View style={styles.actionsRow}>
-                <SecondaryButton label="Request changes" onPress={() => setDeciding("changes_requested")} />
-                <DestructiveButton label="Reject" onPress={() => setDeciding("rejected")} />
-                <PrimaryButton
-                  label={reviewMutation.isPending ? "Approving…" : "Approve"}
-                  onPress={() => setApproveVisible(true)}
-                  disabled={reviewMutation.isPending}
-                />
-              </View>
-            ) : (
-              <DestructiveButton label="Unapprove" onPress={() => setDeciding("unapprove")} />
-            )}
-          </Card>
-        ) : null}
-      </KeyboardAwareScrollView>
+function Submitted({ company, at, by }: { company: string; at: string | null; by: string | null }) {
+  const ui = useUi()
+  return (
+    <Text style={{ ...typeScale.meta, color: ui.muted }}>
+      {company}
+      {at ? ` · submitted ${formatRelativeTime(at)}` : ""}
+      {by && by !== company ? ` by ${by}` : ""}
+    </Text>
+  )
+}
 
-      <ConfirmDialog
-        visible={approveVisible}
-        title="Approve this campaign?"
-        confirmLabel={reviewMutation.isPending ? "Approving…" : "Approve"}
-        onConfirm={() => submitReview("approved")}
-        onCancel={() => setApproveVisible(false)}
-      />
+function Brief({ text }: { text: string }) {
+  const ui = useUi()
+  return (
+    <View style={{ gap: 2 }}>
+      <Text style={{ ...typeScale.meta, fontWeight: "600", color: ui.muted }}>Advertiser&rsquo;s brief</Text>
+      <Text style={typeScale.body} selectable>
+        {text}
+      </Text>
+    </View>
+  )
+}
 
-      <Modal visible={lightbox !== null} transparent animationType="fade" onRequestClose={() => setLightbox(null)}>
-        <Pressable style={styles.lightboxBackdrop} onPress={() => setLightbox(null)}>
-          {lightbox ? (
-            <Image
-              source={{ uri: lightbox.uri, headers: authHeaders }}
-              style={styles.lightboxImage}
-              contentFit="contain"
-              transition={150}
-            />
-          ) : null}
-          <Pressable style={styles.lightboxClose} onPress={() => setLightbox(null)} hitSlop={12}>
-            <X color="#fff" size={28} />
-          </Pressable>
+function ContactLine({ text }: { text: string }) {
+  const ui = useUi()
+  return (
+    <Text style={{ ...typeScale.meta, color: ui.muted }} selectable>
+      {text}
+    </Text>
+  )
+}
+
+/** The chosen piece large, the rest as thumbnails under it, and whether it fits the screens it's for. */
+function Artwork({ campaignId, creatives, format }: { campaignId: number; creatives: CampaignCreativeDto[]; format: CampaignFormat }) {
+  const ui = useUi()
+  const client = useOpsClient()
+  const [index, setIndex] = useState(0)
+  const [open, setOpen] = useState<OpenPhoto | null>(null)
+  const shown = creatives[Math.min(index, creatives.length - 1)]
+  const frame = { height: 188, borderRadius: radii.card, borderWidth: 1, borderColor: ui.border, backgroundColor: ui.fill, overflow: "hidden" } as const
+
+  if (!shown) {
+    return (
+      <View style={{ ...frame, alignItems: "center", justifyContent: "center", gap: 8 }}>
+        <Icon name="image" size={24} color={ui.muted} />
+        <Text style={{ ...typeScale.label, color: ui.muted }}>No artwork uploaded</Text>
+      </View>
+    )
+  }
+  const spec = artworkSpec(shown, format)
+  const uri = client.campaigns.creativeFileUrl(campaignId, shown.id)
+  const label = `Artwork ${creatives.indexOf(shown) + 1} of ${creatives.length}`
+  return (
+    <View style={{ gap: 8 }}>
+      {shown.resource_type === "video" ? (
+        // The app ships no video player, so it says where the video can be watched.
+        <View style={{ ...frame, alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 24 }}>
+          <Icon name="film" size={24} color={ui.muted} />
+          <Text style={{ ...typeScale.label, color: ui.muted, textAlign: "center" }}>{label}. Watch this video in the ops console before you approve it.</Text>
+        </View>
+      ) : (
+        <Pressable onPress={() => setOpen({ uri, label })} accessibilityRole="imagebutton" accessibilityLabel={`${label}. Open full size`} style={frame}>
+          <PrivateImage uri={uri} label={label} contentFit="contain" style={{ flex: 1 }} />
         </Pressable>
-      </Modal>
+      )}
+      {creatives.length > 1 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          {creatives.map((creative, i) => (
+            <Pressable
+              key={creative.id}
+              onPress={() => setIndex(i)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: creative === shown }}
+              accessibilityLabel={`Show artwork ${i + 1}${creative.resource_type === "video" ? ", a video" : ""}`}
+              style={{
+                width: 56,
+                height: 56,
+                borderRadius: radii.compact,
+                borderWidth: creative === shown ? 2 : 1,
+                borderColor: creative === shown ? ui.ink : ui.border,
+                backgroundColor: ui.fill,
+                overflow: "hidden",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              {creative.resource_type === "video" ? (
+                <Icon name="play" size={18} />
+              ) : (
+                <PrivateImage uri={client.campaigns.creativeFileUrl(campaignId, creative.id)} label="" style={{ width: "100%", height: "100%" }} />
+              )}
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null}
+      <Pill label={spec.label} tone={spec.tone} />
+      <Text style={{ ...typeScale.meta, color: ui.muted }}>{artworkFile(shown)}</Text>
+      <PhotoViewer photo={open} onClose={() => setOpen(null)} />
     </View>
   )
 }
