@@ -10,7 +10,7 @@ export const SHEETS = [
   { id: "sheet-space", index: "03", label: "Space & radius" },
   { id: "sheet-motion", index: "04", label: "Elevation & motion" },
   { id: "sheet-components", index: "05", label: "Components" },
-  { id: "sheet-brand", index: "06", label: "Brand mark" },
+  { id: "sheet-brand", index: "06", label: "Logo" },
 ] as const
 
 /**
