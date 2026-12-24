@@ -34,6 +34,8 @@ const nextConfig = {
     "@workspace/geo",
     "@workspace/query-client",
   ],
+  // Exports run in the browser. Bundling it for the server also pulls in an optional S3 module we do not install.
+  serverExternalPackages: ["exceljs"],
   images: {
     minimumCacheTTL: 60 * 60 * 24 * 31,
   },
