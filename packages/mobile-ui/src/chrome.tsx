@@ -1,0 +1,241 @@
+import type { ReactNode } from "react"
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View, useWindowDimensions } from "react-native"
+import Animated, { FadeIn, SlideInDown, useReducedMotion } from "react-native-reanimated"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
+
+import { Icon, IconButton, type IconName } from "./controls"
+import { Text } from "./text"
+import { useUi } from "./theme"
+import { EDGE, radii, type } from "./tokens"
+
+/** A tab's own title, with its round-the-corner actions on the right. */
+export function TabHeader({ title, children }: { title: string; children?: ReactNode }) {
+  const insets = useSafeAreaInsets()
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        minHeight: 48,
+        paddingTop: insets.top + 12,
+        paddingHorizontal: EDGE,
+        paddingBottom: 10,
+      }}
+    >
+      <Text style={{ ...type.title, flex: 1 }} accessibilityRole="header">
+        {title}
+      </Text>
+      {children}
+    </View>
+  )
+}
+
+/** A pushed screen: back button, title, optional actions. */
+export function StackHeader({
+  title,
+  onBack,
+  close = false,
+  children,
+}: {
+  title?: string
+  onBack: () => void
+  close?: boolean
+  children?: ReactNode
+}) {
+  const insets = useSafeAreaInsets()
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        paddingTop: insets.top + 12,
+        paddingHorizontal: EDGE,
+        paddingBottom: 10,
+      }}
+    >
+      <IconButton icon={close ? "x" : "chevron-left"} label={close ? "Close" : "Back"} onPress={onBack} />
+      <Text style={{ ...type.section, fontSize: 22, lineHeight: 28, fontWeight: "800", flex: 1 }} accessibilityRole="header">
+        {title ?? ""}
+      </Text>
+      {children}
+    </View>
+  )
+}
+
+/** Terracotta header for the wallet. The only place that colour fills a surface. */
+export function MoneyBand({ children }: { children: ReactNode }) {
+  const ui = useUi()
+  const insets = useSafeAreaInsets()
+  return (
+    <View
+      style={{
+        backgroundColor: ui.money,
+        borderBottomLeftRadius: radii.sheet,
+        borderBottomRightRadius: radii.sheet,
+        paddingTop: insets.top + 14,
+        paddingHorizontal: EDGE,
+        paddingBottom: 18,
+        gap: 14,
+      }}
+    >
+      {children}
+    </View>
+  )
+}
+
+/** "KES 120,000" with the unit small. `null` is a dash: no figure is not zero. */
+export function BigAmount({ value, onMoney = false }: { value: number | null; onMoney?: boolean }) {
+  const ui = useUi()
+  const text = value === null ? "—" : Math.abs(value).toLocaleString("en-KE", { maximumFractionDigits: 0 })
+  const fg = onMoney ? ui.onMoney : ui.text
+  return (
+    <View
+      accessible
+      accessibilityLabel={value === null ? "Amount not available" : `${value < 0 ? "minus " : ""}KES ${text}`}
+      style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "center", gap: 6 }}
+    >
+      {value === null ? null : (
+        <Text style={{ ...type.row, fontSize: 18, lineHeight: 24, color: onMoney ? ui.onMoneyMuted : ui.muted }}>KES</Text>
+      )}
+      <Text style={{ ...type.hero, color: fg, flexShrink: 1 }} numberOfLines={1} adjustsFontSizeToFit>
+        {value !== null && value < 0 ? `−${text}` : text}
+      </Text>
+    </View>
+  )
+}
+
+/** Pinned actions at the bottom of a pushed screen. */
+export function FooterBar({ children }: { children: ReactNode }) {
+  const ui = useUi()
+  const insets = useSafeAreaInsets()
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        paddingHorizontal: EDGE,
+        paddingTop: 12,
+        paddingBottom: Math.max(insets.bottom, 12),
+        borderTopWidth: 1,
+        borderTopColor: ui.border,
+        backgroundColor: ui.ground,
+      }}
+    >
+      {children}
+    </View>
+  )
+}
+
+export function Sheet({
+  visible,
+  onClose,
+  title,
+  children,
+  footer,
+}: {
+  visible: boolean
+  onClose: () => void
+  title: string
+  children: ReactNode
+  /** Stays in view while the content scrolls. */
+  footer?: ReactNode
+}) {
+  const ui = useUi()
+  const insets = useSafeAreaInsets()
+  const { height } = useWindowDimensions()
+  const still = useReducedMotion()
+  return (
+    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1, justifyContent: "flex-end" }}>
+        <Animated.View entering={FadeIn.duration(160)} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
+          <Pressable
+            style={{ flex: 1, backgroundColor: ui.scrim }}
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+          />
+        </Animated.View>
+        <Animated.View
+          entering={still ? FadeIn.duration(160) : SlideInDown.duration(260)}
+          accessibilityViewIsModal
+          style={{
+            maxHeight: height * 0.9,
+            borderTopLeftRadius: radii.sheet,
+            borderTopRightRadius: radii.sheet,
+            backgroundColor: ui.ground,
+            paddingTop: 10,
+            paddingBottom: Math.max(insets.bottom, 16),
+          }}
+        >
+          <View style={{ alignSelf: "center", width: 40, height: 5, borderRadius: 3, backgroundColor: ui.track }} />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: EDGE, paddingTop: 12, paddingBottom: 8 }}>
+            <Text style={{ ...type.heading, flex: 1 }} accessibilityRole="header">
+              {title}
+            </Text>
+            <IconButton icon="x" label="Close" size={44} onPress={onClose} />
+          </View>
+          <ScrollView
+            style={{ flexGrow: 0 }}
+            contentContainerStyle={{ paddingHorizontal: EDGE, paddingTop: 4, paddingBottom: 12, gap: 12 }}
+            keyboardShouldPersistTaps="handled"
+          >
+            {children}
+          </ScrollView>
+          {footer ? <View style={{ paddingHorizontal: EDGE, paddingTop: 4, gap: 4 }}>{footer}</View> : null}
+        </Animated.View>
+      </KeyboardAvoidingView>
+    </Modal>
+  )
+}
+
+export type TabItem = { key: string; label: string; icon: IconName; active: boolean; onPress: () => void }
+
+/** Solid rather than blurred: a blur needs a native module none of the apps ship. */
+export function TabBar({ items }: { items: TabItem[] }) {
+  const ui = useUi()
+  const insets = useSafeAreaInsets()
+  return (
+    <View
+      accessibilityRole="tablist"
+      style={{
+        flexDirection: "row",
+        paddingHorizontal: 12,
+        paddingTop: 8,
+        paddingBottom: Math.max(insets.bottom, 10),
+        backgroundColor: ui.ground,
+        borderTopWidth: 1,
+        borderTopColor: ui.border,
+      }}
+    >
+      {items.map((item) => (
+        <Pressable
+          key={item.key}
+          onPress={item.onPress}
+          accessibilityRole="tab"
+          accessibilityLabel={item.label}
+          accessibilityState={{ selected: item.active }}
+          style={{ flex: 1, alignItems: "center", gap: 4 }}
+        >
+          <View
+            style={{
+              width: 56,
+              height: 30,
+              borderRadius: radii.tile,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: item.active ? ui.ink : "transparent",
+            }}
+          >
+            <Icon name={item.icon} size={20} color={item.active ? ui.onInk : ui.muted} />
+          </View>
+          <Text numberOfLines={1} style={{ ...type.small, fontWeight: item.active ? "700" : "600", color: item.active ? ui.text : ui.muted }}>
+            {item.label}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  )
+}
