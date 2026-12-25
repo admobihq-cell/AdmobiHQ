@@ -104,6 +104,8 @@ The advertiser product surface — briefs, review, and creative assets.
 | Model | Table | Purpose |
 |---|---|---|
 | `Campaign` | `campaigns` | One advertiser campaign brief. `funded_at` is set, in the same transaction as `status = submitted`, once its budget has been paid for and held. `status` holds **only** the review lifecycle (`draft → submitted → approved/rejected/changes_requested/cancelled`) — the flight phase (scheduled/live/completed) is derived from `starts_on`/`ends_on`, never stored |
+| `AreaCapacity` | `area_capacity` | Screen hours per market and daypart on a typical day, typed by ops: the space for sale. No row means not limited |
+| `SlotBooking` | `slot_bookings` | Plays and 15-second units a campaign booked per market, day and daypart. Whether a row counts is **derived** from its campaign (approved, or funded and in review, or `slots_held_until` in the future), so nothing deletes old holds. Written only by `apps/api/lib/slots/slot-store.ts`, under a lock on `area_capacity` |
 | `MediaAsset` | `media_assets` | A file in an advertiser org's Media Library. Org-owned (`org_id`, null once the org is deleted), reusable across campaigns. Only PNG/JPG/GIF/MP4 accepted — the supplier LED player can't decode anything else. `width`/`height`/`duration_seconds` are captured eagerly at upload, never backfilled |
 | `MediaFolder` | `media_folders` | An org-shared folder in the Media Manager. One level, names unique per org. Deleting one sets its files' `folder_id` to null |
 | `MediaAssetStar` | `media_asset_stars` | One person's star on a file, keyed by asset and Clerk user |

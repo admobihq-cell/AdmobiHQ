@@ -103,6 +103,8 @@ export type PaymentStatusView = {
   channel: string | null
   paidAt: string | null
   invoiceNumber: string | null
+  /** Whether the campaign this paid for went to review; null for a top-up. The money can land after its space went. */
+  campaignSubmitted: boolean | null
 }
 
 /** Org-scoped status for the return page. Asks Paystack itself once the webhook is late. */
@@ -127,6 +129,9 @@ export async function refreshPayment(reference: string, orgId: number): Promise<
           select: { id: true, number: true },
         })
       : null
+  const campaign = payment.campaign_id
+    ? await prisma.campaign.findUnique({ where: { id: payment.campaign_id }, select: { funded_at: true } })
+    : null
 
   return {
     status: payment.status === "initiated" ? "pending" : (payment.status as PaymentStatus),
@@ -137,5 +142,6 @@ export async function refreshPayment(reference: string, orgId: number): Promise<
     channel: payment.channel,
     paidAt: payment.paid_at?.toISOString() ?? null,
     invoiceNumber: invoice?.number ?? null,
+    campaignSubmitted: campaign ? campaign.funded_at !== null : null,
   }
 }

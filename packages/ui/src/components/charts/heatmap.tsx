@@ -12,12 +12,15 @@ export type HeatmapCell = { row: string; column: string; value: number | null }
 export function Heatmap({
   rows,
   columns,
+  columnHints,
   cells,
   valueFormatter = defaultFormat,
   className,
 }: {
   rows: string[]
   columns: string[]
+  /** A second line under each column heading, such as the hours it covers. */
+  columnHints?: string[]
   cells: HeatmapCell[]
   valueFormatter?: (value: number) => string
   className?: string
@@ -30,22 +33,24 @@ export function Heatmap({
       <div
         role="table"
         aria-label="Heatmap"
-        className="grid min-w-max gap-0.5 text-xs"
-        style={{ gridTemplateColumns: `minmax(6rem, auto) repeat(${columns.length}, minmax(3.25rem, 1fr))` }}
+        className="grid gap-1 text-xs"
+        style={{ gridTemplateColumns: `minmax(4.5rem, auto) repeat(${columns.length}, minmax(3rem, 1fr))` }}
       >
         <div role="row" className="contents">
-          <span role="columnheader" className="sr-only">
-            Row
+          {/* The outer span holds the corner: a bare sr-only one leaves the grid and shifts every row label. */}
+          <span role="columnheader">
+            <span className="sr-only">Row</span>
           </span>
-          {columns.map((column) => (
-            <span key={column} role="columnheader" className="px-1 pb-1 text-center text-muted-foreground">
+          {columns.map((column, i) => (
+            <span key={column} role="columnheader" className="px-1 pb-1 text-center font-medium">
               {column}
+              {columnHints ? <span className="block font-normal text-muted-foreground">{columnHints[i]}</span> : null}
             </span>
           ))}
         </div>
         {rows.map((row) => (
           <div key={row} role="row" className="contents">
-            <span role="rowheader" className="flex items-center pr-2 text-muted-foreground">
+            <span role="rowheader" className="flex items-center pr-2 text-sm font-medium">
               {row}
             </span>
             {columns.map((column) => {
@@ -56,7 +61,7 @@ export function Heatmap({
                   <span
                     role="cell"
                     tabIndex={0}
-                    className="flex h-9 items-center justify-center rounded tabular-nums outline-none transition-shadow hover:ring-2 hover:ring-foreground/60 focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex h-11 items-center justify-center rounded-md tabular-nums outline-none transition-shadow hover:ring-2 hover:ring-foreground/60 focus-visible:ring-2 focus-visible:ring-ring"
                     style={{
                       background: intensity
                         ? `color-mix(in oklch, var(--chart-1) ${intensity}%, transparent)`

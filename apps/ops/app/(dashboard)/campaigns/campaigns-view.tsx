@@ -20,6 +20,7 @@ import { useDebouncedValue } from "@/lib/use-debounced-value"
 import { useRowSelection } from "@/lib/use-row-selection"
 import { useOpsClient } from "@/lib/ops-client"
 import { CAMPAIGNS_PAGE } from "@/lib/entity-pages"
+import { CampaignsCalendar } from "./campaigns-calendar"
 import { CampaignsBoard, OpsCampaignsModeToggle, useOpsCampaignsMode } from "./campaigns-board"
 
 const STATUS_FILTERS = [
@@ -227,6 +228,8 @@ export function CampaignsView({
             setMode("table")
           }}
         />
+      ) : mode === "calendar" ? (
+        <CampaignsCalendar />
       ) : (
         <>
       <TableToolbar

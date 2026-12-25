@@ -16,6 +16,7 @@ export function Heatmap({
   cells,
   rows,
   columns,
+  columnHints,
   palette,
   format = formatCompact,
   accessibilityLabel,
@@ -23,6 +24,8 @@ export function Heatmap({
   cells: HeatCell[]
   rows: string[]
   columns: string[]
+  /** A second line under each column heading, such as the hours it covers. */
+  columnHints?: string[]
   palette: ChartPalette
   format?: (value: number) => string
   accessibilityLabel?: string
@@ -44,10 +47,17 @@ export function Heatmap({
       </Text>
       <View style={styles.line}>
         <View style={styles.rowLabel} />
-        {columns.map((c) => (
-          <Text key={c} style={[styles.colLabel, { color: palette.muted }]} numberOfLines={1}>
-            {c}
-          </Text>
+        {columns.map((c, i) => (
+          <View key={c} style={styles.colHead}>
+            <Text style={[styles.colLabel, { color: palette.text }]} numberOfLines={1}>
+              {c}
+            </Text>
+            {columnHints ? (
+              <Text style={[styles.colLabel, { color: palette.muted }]} numberOfLines={2}>
+                {columnHints[i]}
+              </Text>
+            ) : null}
+          </View>
         ))}
       </View>
       {rows.map((row) => (
@@ -68,7 +78,13 @@ export function Heatmap({
                     : { backgroundColor: withAlpha(tint, heatAlpha(v, max)) },
                 ]}
                 accessibilityLabel={`${row}, ${column}: ${v === null ? "no data" : format(v)}`}
-              />
+              >
+                {v === null ? null : (
+                  <Text style={[styles.value, { color: palette.text }]} numberOfLines={1}>
+                    {format(v)}
+                  </Text>
+                )}
+              </Pressable>
             )
           })}
         </View>
@@ -81,6 +97,8 @@ const styles = StyleSheet.create({
   caption: { fontSize: 12, marginBottom: 6 },
   line: { flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 4 },
   rowLabel: { width: 84, fontSize: 12 },
-  colLabel: { flex: 1, fontSize: 10, textAlign: "center" },
-  cell: { flex: 1, height: 28, borderRadius: 4 },
+  colHead: { flex: 1, alignSelf: "flex-start" },
+  colLabel: { fontSize: 10, textAlign: "center" },
+  cell: { flex: 1, height: 44, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+  value: { fontSize: 11 },
 })

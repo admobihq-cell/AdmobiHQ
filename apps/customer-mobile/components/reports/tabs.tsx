@@ -18,6 +18,7 @@ import {
 } from "@workspace/mobile-ui"
 import {
   DAYPARTS,
+  DAYPART_HOURS,
   DAYPART_LABELS,
   REPORT_MARKETS,
   formatCompact,
@@ -55,6 +56,7 @@ import { useChartPalette } from "@/lib/chart-palette"
 const NO_ESTIMATE = "Audience estimates appear here once your campaigns have modelled data."
 const NO_SPEND = "Spend appears here once your campaigns are charged."
 const DAYPART_COLUMNS = DAYPARTS.map((d) => DAYPART_LABELS[d])
+const DAYPART_HINTS = DAYPARTS.map((d) => DAYPART_HOURS[d].label)
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 const asCells = (heat: HeatCell[]) => heat.map((c) => ({ row: c.x, column: c.y, value: c.value }))
@@ -65,12 +67,12 @@ export function MarketHeatPanel({ cells, subject, empty }: { cells: HeatCell[]; 
   const top = topCell(asCells(cells))
   return (
     <Panel
-      title="Where and when"
+      title="Areas and times"
       description="Estimated impressions by area and time of day. Bolder means more"
       empty={empty}
       takeaway={top ? `${subject} seen most in ${top.row} in the ${top.column.toLowerCase()}.` : undefined}
     >
-      <Heatmap rows={[...REPORT_MARKETS]} columns={DAYPART_COLUMNS} cells={cells} palette={palette} />
+      <Heatmap rows={[...REPORT_MARKETS]} columns={DAYPART_COLUMNS} columnHints={DAYPART_HINTS} cells={cells} palette={palette} />
     </Panel>
   )
 }
@@ -290,7 +292,7 @@ export function AudienceTab({ report }: { report: ReportAudienceDto }) {
         empty={none}
         takeaway={slot ? `Your strongest slot: ${slot.row} ${slot.column.toLowerCase()}.` : undefined}
       >
-        <Heatmap rows={WEEKDAYS} columns={DAYPART_COLUMNS} cells={report.weekdayByDaypart} palette={palette} />
+        <Heatmap rows={WEEKDAYS} columns={DAYPART_COLUMNS} columnHints={DAYPART_HINTS} cells={report.weekdayByDaypart} palette={palette} />
       </Panel>
       {report.reach ? (
         <Stats

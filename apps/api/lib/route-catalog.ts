@@ -142,6 +142,7 @@ const NOTES: Record<string, string> = {
   "/v1/campaigns/[id]/review": "Approve or reject a submitted campaign",
   "/v1/campaigns/board": "Every non-draft campaign grouped by stage for the ops board, 50 per column",
   "/v1/campaigns/bulk-review": "Approve or reject several submitted campaigns at once",
+  "/v1/campaigns/[id]/slots": "Book space for an approved campaign that has none",
   "/v1/campaigns/[id]/creatives/[creativeId]/file": "Stream a campaign creative",
   "/v1/advertiser-orgs": "List advertiser organizations",
   "/v1/advertiser-orgs/[id]": "Read one advertiser organization",
@@ -185,6 +186,8 @@ const NOTES: Record<string, string> = {
   "/v1/ops/finance/attention": "Finances: payments and payouts that need a person",
   "/v1/ops/finance/record-options": "Organizations and campaigns for the record and refund forms",
   "/v1/ops/finance/tool-costs": "Monthly KES run-rate of paid-for tools",
+  "/v1/ops/campaign-calendar": "Campaigns by date and how full each area is, for the ops calendar",
+  "/v1/ops/area-capacity": "Hours screens spend in each area and time of day; the space for sale",
   "/v1/ops/dashboards/campaigns": "Campaigns dashboard: pipeline, delivery and inventory tabs",
   "/v1/ops/dashboards/fleet": "Fleet dashboard: drivers, applications and payouts",
   "/v1/ops/dashboards/advertisers": "Advertisers dashboard: new, live and at-risk organizations",
@@ -207,6 +210,7 @@ const NOTES: Record<string, string> = {
   "/v1/ops/billing-documents/preview": "Live PDF preview of unsaved quote/invoice editor state",
 
   // Advertiser app
+  "/v1/customer/slots": "Free space per area, day and time of day",
   "/v1/customer/campaigns": "List and create campaigns",
   "/v1/customer/campaigns/[id]": "Read, edit or delete a campaign",
   "/v1/customer/campaigns/[id]/submit": "Submit a campaign for review",

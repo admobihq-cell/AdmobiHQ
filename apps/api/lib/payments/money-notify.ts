@@ -19,6 +19,7 @@ import { notifyDriver } from "@/lib/driver/notify-driver"
 import { prisma } from "@/lib/prisma"
 import { notifyOpsStaffAlert } from "@/lib/push/ops-alerts"
 import { liveChannel, publishLive } from "@/lib/realtime"
+import { refusalMessage, type SlotRefusal } from "@/lib/slots/slot-store"
 
 type CampaignRef = { id: number; name: string }
 
@@ -167,12 +168,16 @@ export function notifyPaymentNotApplied(p: {
   campaign: CampaignRef
   /** Still needed to fund the campaign; null when the campaign is no longer editable. */
   shortKes?: number | null
+  /** The campaign was paid for but couldn't be booked. */
+  refusal?: SlotRefusal | null
 }): Promise<void> {
   return safely("notifyPaymentNotApplied", () =>
     noticeBillingReaders(p.orgId, {
       type: "payment_not_applied",
       title: "Payment received, campaign not submitted",
-      body: p.shortKes
+      body: p.refusal
+        ? `${kes(p.amountKes)} is safe in your balance. ${p.campaign.name}: ${refusalMessage(p.refusal)}`
+        : p.shortKes
         ? `${kes(p.amountKes)} is in your balance, but ${p.campaign.name} still needs ${kes(p.shortKes)} to be funded. Pay the rest to send it for review.`
         : `${kes(p.amountKes)} is in your balance. Submit ${p.campaign.name} again to use it.`,
       href: `/campaigns/${p.campaign.id}`,

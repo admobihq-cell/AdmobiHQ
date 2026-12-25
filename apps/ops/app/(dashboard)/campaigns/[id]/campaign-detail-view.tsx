@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner"
 import {
   checkCreativeForFormat,
+  bookingRows,
   describeCampaignObjectives,
   specsForFormat,
   type CampaignDto,
@@ -439,6 +440,9 @@ export function CampaignDetailView({ campaignId }: { campaignId: number }) {
               <SectionRow label="Corridors" value={data.corridors ?? "—"} />
               <SectionRow label="Format" value={FORMAT_LABELS[data.format] ?? data.format} />
               <SectionRow label="Flight" value={flightLabel} />
+              {bookingRows(data).map(([label, value]) => (
+                <SectionRow key={label} label={label} value={value} />
+              ))}
               <SectionRow
                 label="Budget"
                 value={

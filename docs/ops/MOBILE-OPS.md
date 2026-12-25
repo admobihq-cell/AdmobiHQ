@@ -84,6 +84,8 @@ Download the APK from the EAS dashboard when the build completes. See [MOBILE-BU
 
 `/(ops)/campaigns` is a tab. Chips pick a stage (In review, Live, Scheduled, Needs changes and so on, the same stages and counts as the web board, from `GET /v1/campaigns/board`). It opens on In review, longest wait first (`GET /v1/campaigns?sort=oldest`), and each row says Funded or Not funded. An API without those fields still works: the word is hidden and the order is newest first.
 
+**Calendar and free space** opens `/(ops)/campaigns/calendar`: one day at a time, how full each area is and which campaigns run. Setting screen hours and booking space stay on the website.
+
 List + detail, gated on the `campaigns` permission (label already in `permission-labels.ts`). Uses `client.campaigns.*` from `@workspace/ops-api-client`. Same decisions as ops web (Approve / Request changes / Reject / Unapprove); reason required for non-approve and is **advertiser-visible**. The artwork comes first, with a thumbnail for each file and whether its size fits the screens; tap to see it full size. Decisions stay at the bottom of the screen, and Reject and Request changes offer common reasons to start from. Files load via the authenticated proxy. Ops push for a new submission uses alert type `campaign_submission` and deep-links to `/(ops)/campaigns/:id`.
 
 ## Advertiser orgs

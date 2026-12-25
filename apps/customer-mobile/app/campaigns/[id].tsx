@@ -23,6 +23,7 @@ import {
 } from "@workspace/mobile-ui"
 import {
   canWithdrawCampaign,
+  bookingRows,
   describeCampaignObjectives,
   dueNowKes,
   exportFileName,
@@ -186,6 +187,7 @@ export default function CampaignDetailScreen() {
     ...(c.corridors ? ([["Corridors", c.corridors]] as [string, string][]) : []),
     ["Goals", describeCampaignObjectives(c.objective)],
     ["Where it plays", FORMAT_NAMES[c.format] ?? c.format],
+    ...bookingRows(c),
     ["Created", [shortTimestamp(c.created_at), c.created_by_name].filter(Boolean).join(" · ")],
     ...(c.submitted_at ? ([["Sent for review", shortTimestamp(c.submitted_at)]] as [string, string][]) : []),
     ...(c.reviewed_at && c.status === "approved" ? ([["Approved", shortTimestamp(c.reviewed_at)]] as [string, string][]) : []),
@@ -245,6 +247,12 @@ export default function CampaignDetailScreen() {
             icon="credit-card"
             title={`${formatKes(shortKes)} still to pay`}
             detail="A campaign goes to our team once your available balance covers its budget."
+          />
+        ) : c.status === "draft" && available != null && budget && !c.funded_at ? (
+          <Notice
+            tone="review"
+            title="Not sent for review yet"
+            detail="Your wallet covers this budget. Continue to check the space is still free, then submit."
           />
         ) : null}
 

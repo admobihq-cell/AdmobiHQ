@@ -9,6 +9,7 @@ import {
   type SubmittedCampaign,
 } from "@/lib/campaigns/submit-campaign"
 import { availableKes, flightEnded, lockOrg } from "@/lib/payments/funding"
+import { bookSlots, lockCampaign, type SlotRefusal } from "@/lib/slots/slot-store"
 import {
   notifyPaymentFailed,
   notifyPaymentMismatch,
@@ -36,27 +37,29 @@ export function invoiceNumber(paymentId: number, paidAt: Date): string {
   return `INV-${nairobiDay(paidAt).slice(0, 4)}-${String(paymentId).padStart(6, "0")}`
 }
 
+export type FundResult = { ok: true } | { ok: false; reason: "unfunded" } | ({ ok: false } & SlotRefusal)
+
 /**
- * Funds `campaign` from the org's available balance if it covers the budget.
- * Takes the org lock, so it must run inside a transaction. Re-reads the
- * campaign under the lock so a concurrent submit can't fund it twice.
+ * Funds `campaign` from the org's available balance and books its screen space, both or neither.
+ * Takes the org, campaign and area locks in that order, so it must run inside a transaction.
+ * Re-reads the campaign under the lock so a concurrent submit can't fund it twice, and so the space
+ * booked is for the campaign as it is now, not as it was when checkout opened.
  */
-export async function fundFromBalance(
+export async function fundAndBook(
   tx: Prisma.TransactionClient,
   campaign: Pick<Campaign, "id" | "org_id">,
-): Promise<boolean> {
-  if (campaign.org_id == null) return false
+): Promise<FundResult> {
+  if (campaign.org_id == null) return { ok: false, reason: "unfunded" }
   await lockOrg(tx, campaign.org_id)
-  const current = await tx.campaign.findUniqueOrThrow({
-    where: { id: campaign.id },
-    select: { funded_at: true, budget_kes: true, ends_on: true },
-  })
-  if (current.funded_at) return true
+  const current = await lockCampaign(tx, campaign.id)
+  if (current.funded_at) return { ok: true }
   // A flight that is already over wouldn't hold the money it was funded with.
-  if (current.budget_kes == null || flightEnded(current)) return false
-  if ((await availableKes(tx, campaign.org_id)) < Number(current.budget_kes)) return false
+  if (current.budget_kes == null || flightEnded(current)) return { ok: false, reason: "unfunded" }
+  if ((await availableKes(tx, campaign.org_id)) < Number(current.budget_kes)) return { ok: false, reason: "unfunded" }
+  const refusal = await bookSlots(tx, current)
+  if (refusal) return { ok: false, ...refusal }
   await tx.campaign.update({ where: { id: campaign.id }, data: { funded_at: new Date() } })
-  return true
+  return { ok: true }
 }
 
 /** The verified Paystack object minus card/customer PII (spec §11). */
@@ -78,6 +81,8 @@ type Outcome =
       submitted: SubmittedCampaign | null
       /** Still owed to fund the campaign when this payment wasn't enough; null otherwise. */
       shortKes: number | null
+      /** The money covered it, but the space was gone by the time it arrived. */
+      refusal: SlotRefusal | null
       campaign: { id: number; name: string } | null
     }
 
@@ -196,9 +201,13 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
       // Still to pay when the payment wasn't enough to fund the campaign (a balance below zero, or a
       // budget raised after checkout opened). Read under the same lock, so the notice can't disagree.
       let shortKes: number | null = null
+      let refusal: SlotRefusal | null = null
       if (campaign && EDITABLE_STATUSES.has(campaign.status)) {
-        if (await fundFromBalance(tx, campaign)) {
+        const funded = await fundAndBook(tx, campaign)
+        if (funded.ok) {
           submitted = await markCampaignSubmitted(tx, campaign.id)
+        } else if (funded.reason !== "unfunded") {
+          refusal = { reason: funded.reason, maxBudgetKes: funded.maxBudgetKes }
         } else {
           const { budget_kes } = await tx.campaign.findUniqueOrThrow({ where: { id: campaign.id }, select: { budget_kes: true } })
           shortKes = dueNowKes(Number(budget_kes ?? 0), await availableKes(tx, payment.org_id))
@@ -211,6 +220,7 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
         invoiceNumber: number,
         submitted,
         shortKes,
+        refusal,
         campaign: campaign ? { id: campaign.id, name: campaign.name } : null,
       }
     },
@@ -233,7 +243,7 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
       if (outcome.submitted) {
         await announceCampaignSubmitted(outcome.submitted, { userId: payment.created_by })
       } else if (outcome.campaign) {
-        await notifyPaymentNotApplied({ orgId: payment.org_id, amountKes, campaign: outcome.campaign, shortKes: outcome.shortKes })
+        await notifyPaymentNotApplied({ orgId: payment.org_id, amountKes, campaign: outcome.campaign, shortKes: outcome.shortKes, refusal: outcome.refusal })
       }
     } else if (outcome.result === "amount_mismatch") {
       await notifyPaymentMismatch({ orgId: payment.org_id, payerUserId: payment.created_by, reference })

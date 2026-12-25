@@ -229,6 +229,14 @@ export type CampaignDto = {
   notes: string | null
   /** Decimal in the DB, so it crosses the wire as a string. */
   budget_kes: string | null
+  /** Ad length in seconds; null on campaigns made before slots. */
+  slot_seconds: number | null
+  /** ", "-joined times of day; null means all of them. */
+  dayparts: string | null
+  bikes: number | null
+  bike_sides: number | null
+  /** Plays booked across the flight; null when nothing is booked yet. */
+  plays_booked: number | null
   /** `YYYY-MM-DD`, or null when unscheduled. */
   starts_on: string | null
   ends_on: string | null

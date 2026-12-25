@@ -11,6 +11,7 @@ import { availableKes, dueNowKes, flightEnded } from "@/lib/payments/funding"
 import { payerEmail, startCheckout } from "@/lib/payments/start-checkout"
 import { prisma } from "@/lib/prisma"
 import { checkoutErrorResponse } from "@/lib/payments/checkout-errors"
+import { holdSlots, refusalMessage, releaseHold } from "@/lib/slots/slot-store"
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -51,11 +52,18 @@ export async function POST(_req: Request, { params }: Params) {
   const email = await payerEmail(auth.access.userId, auth.access.orgId)
   if (!email) return jsonError("Add an email address to your account before paying", 400)
 
+  // Keep the space while they pay. settlePayment books it for good, checking again.
+  const refusal = await holdSlots(id)
+  if (refusal) {
+    return jsonError(refusalMessage(refusal), refusal.reason === "no_space" ? 409 : 400, { slots: refusal })
+  }
+
   try {
     return NextResponse.json(
       await startCheckout({ orgId: auth.access.orgId, campaignId: id, amountKes: dueKes, userId: auth.access.userId, email }),
     )
   } catch (error) {
+    await releaseHold(id)
     return checkoutErrorResponse(error)
   }
 }

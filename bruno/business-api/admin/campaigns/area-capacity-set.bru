@@ -1,0 +1,27 @@
+meta {
+  name: Set screen hours
+  type: http
+  seq: 12
+}
+
+put {
+  url: {{API_URL}}/v1/ops/area-capacity
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+body:json {
+  {
+    "cells": [
+      { "market": "Westlands", "daypart": "morning", "screen_hours": 40 }
+    ]
+  }
+}
+
+docs {
+  Only the cells sent change. null removes the limit; 0 means nothing is for sale.
+}

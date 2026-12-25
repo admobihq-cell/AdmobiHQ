@@ -236,7 +236,7 @@ export function formatKesPrecise(amount: number, maximumFractionDigits = 2): str
 // The two simulators above are the marketing site's shape: a visitor picks a
 // zone and a model by hand. A campaign already knows both — the advertiser
 // chose a market and a format in the wizard's first step — so this section
-// derives what it can and prices the *campaign*, not a hypothetical.
+// maps what it picked onto the rate card. Booking itself is in area-slots.ts.
 // ---------------------------------------------------------------------------
 
 /**
@@ -257,10 +257,9 @@ export const marketZoneIds: Record<CampaignMarket, ZoneTier["id"]> = {
   Eastlands: "community",
 }
 
-/** The zone tier a campaign bills at. A campaign can run in several markets
- * (a ", "-joined list); it quotes at the HIGHEST tier among them, so picking
- * more markets can never under-quote — the account manager refines it in
- * review. Falls back to community — the base rate — when nothing is picked or
+/** The zone tier a campaign's bikes bill at, and the one ops maps show. Plays bill at each area's own
+ * rate instead (`pricePerPlayKes`). A campaign can run in several markets (a ", "-joined list); this is
+ * the HIGHEST tier among them, because a bike isn't tied to one of them. Falls back to community — the base rate — when nothing is picked or
  * a name isn't mapped, so that case never silently over-quotes. */
 export function zoneForMarket(market: string | null | undefined): ZoneTier {
   const zones = splitCampaignList(market)
@@ -268,72 +267,6 @@ export function zoneForMarket(market: string | null | undefined): ZoneTier {
     .map((id) => zoneTiers.find((zone) => zone.id === id))
     .filter((zone): zone is ZoneTier => zone != null)
   return zones.reduce((top, zone) => (zone.multiplier > top.multiplier ? zone : top), zoneTiers[0]!)
-}
-
-/** The one-line "why this rate" note under the estimator, for 0, 1 or many markets. */
-export function marketRateNote(market: string | null | undefined): string {
-  const names = splitCampaignList(market)
-  const zone = zoneForMarket(market).name.toLowerCase()
-  if (names.length === 0) return "No market picked yet — quoted at the base rate."
-  if (names.length === 1) return `${names[0]} bills at the ${zone} rate.`
-  return `${names.length} markets picked, so the highest zone rate applies (${zone}). Your account manager prices each market in review.`
-}
-
-export type CampaignEstimateInput = {
-  /** "taxi_top" | "delivery_bike" | "both" — the campaign's format. */
-  format: string
-  zoneMultiplier: number
-  days: number
-  /** Taxi-top side, ignored for a delivery_bike-only campaign. */
-  screens: number
-  slotSeconds: number
-  playsPerDay: number
-  /** Delivery-bike side, ignored for a taxi_top-only campaign. */
-  bikes: number
-  sides: number
-}
-
-export type CampaignEstimate = {
-  /** Present only for the formats that actually run on that panel. */
-  screen: SimulatorResult | null
-  bike: BikeSimulatorResult | null
-  total: number
-}
-
-/**
- * Prices a campaign against the panels it actually books.
- *
- * The two panels are priced by genuinely different models — a taxi-top LED
- * sells rotations of a loop (per play), while a bike enclosure is static and
- * sells a side outright for the flight (per side, per day) — so quoting a
- * delivery-bike campaign off the per-play rate would be wrong, not merely
- * imprecise. A "both" campaign is the sum of the two, because it books both
- * pieces of hardware.
- */
-export function calculateCampaignEstimate(input: CampaignEstimateInput): CampaignEstimate {
-  const wantsScreens = input.format === "taxi_top" || input.format === "both"
-  const wantsBikes = input.format === "delivery_bike" || input.format === "both"
-
-  const screen = wantsScreens
-    ? calculateSimulatorPrice({
-        screens: input.screens,
-        slotSeconds: input.slotSeconds,
-        zoneMultiplier: input.zoneMultiplier,
-        playsPerDay: input.playsPerDay,
-        days: input.days,
-      })
-    : null
-
-  const bike = wantsBikes
-    ? calculateBikeSimulatorPrice({
-        bikes: input.bikes,
-        sides: input.sides,
-        zoneMultiplier: input.zoneMultiplier,
-        days: input.days,
-      })
-    : null
-
-  return { screen, bike, total: (screen?.total ?? 0) + (bike?.total ?? 0) }
 }
 
 /** Inclusive flight length from two `YYYY-MM-DD` strings — a one-day flight is

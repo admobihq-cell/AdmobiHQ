@@ -1,7 +1,7 @@
 "use client"
 
 import dynamic from "next/dynamic"
-import { DAYPARTS, DAYPART_LABELS, REPORT_MARKETS, formatCompact, reachReading, type ReportAudienceDto } from "@workspace/ops-contracts"
+import { DAYPARTS, DAYPART_HOURS, DAYPART_LABELS, REPORT_MARKETS, formatCompact, reachReading, type ReportAudienceDto } from "@workspace/ops-contracts"
 
 import { ChartCard } from "@workspace/ui/components/charts/chart-card"
 import { Heatmap } from "@workspace/ui/components/charts/heatmap"
@@ -22,6 +22,7 @@ const MarketMapCard = dynamic(() => import("@/components/reports/market-map-card
 
 const NO_ESTIMATE_MESSAGE = "Audience estimates appear here once your campaigns have modelled data."
 const DAYPART_COLUMNS = DAYPARTS.map((d) => DAYPART_LABELS[d])
+const DAYPART_HINTS = DAYPARTS.map((d) => DAYPART_HOURS[d].label)
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 /** Reports > Audience: where and when your ads were seen. */
@@ -37,7 +38,7 @@ export function AudienceTab({ report }: { report: ReportAudienceDto }) {
   return (
     <div className="grid gap-4">
       <ChartCard
-        title="Market × time of day"
+        title="Areas and times"
         description="Estimated impressions by area and time of day. Darker means more"
         takeaway={(() => {
           const top = topCell(cells(report.marketByDaypart))
@@ -50,7 +51,7 @@ export function AudienceTab({ report }: { report: ReportAudienceDto }) {
           rows: report.marketByDaypart.map((c) => [c.x, c.y, c.value]),
         }}
       >
-        <Heatmap rows={[...REPORT_MARKETS]} columns={DAYPART_COLUMNS} cells={cells(report.marketByDaypart)} valueFormatter={formatCompact} />
+        <Heatmap rows={[...REPORT_MARKETS]} columns={DAYPART_COLUMNS} columnHints={DAYPART_HINTS} cells={cells(report.marketByDaypart)} valueFormatter={formatCompact} />
       </ChartCard>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -96,7 +97,7 @@ export function AudienceTab({ report }: { report: ReportAudienceDto }) {
           rows: report.weekdayByDaypart.map((c) => [c.x, c.y, c.value]),
         }}
       >
-        <Heatmap rows={WEEKDAYS} columns={DAYPART_COLUMNS} cells={cells(report.weekdayByDaypart)} valueFormatter={formatCompact} />
+        <Heatmap rows={WEEKDAYS} columns={DAYPART_COLUMNS} columnHints={DAYPART_HINTS} cells={cells(report.weekdayByDaypart)} valueFormatter={formatCompact} />
       </ChartCard>
 
       <div className="grid gap-4 lg:grid-cols-2">

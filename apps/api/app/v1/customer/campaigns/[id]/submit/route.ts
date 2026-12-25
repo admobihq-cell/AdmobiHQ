@@ -10,8 +10,9 @@ import {
 } from "@/lib/campaigns/campaign-store"
 import { announceCampaignSubmitted, markCampaignSubmitted } from "@/lib/campaigns/submit-campaign"
 import { availableKes, dueNowKes, flightEnded } from "@/lib/payments/funding"
-import { fundFromBalance } from "@/lib/payments/settle-payment"
+import { fundAndBook } from "@/lib/payments/settle-payment"
 import { prisma } from "@/lib/prisma"
+import { bookSlots, lockCampaign, refusalMessage, type SlotRefusal } from "@/lib/slots/slot-store"
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -42,14 +43,29 @@ export async function POST(_req: Request, { params }: Params) {
 
   // Pay at submission (spec §5.1): an unfunded campaign is funded from the
   // balance and submitted in one transaction, or refused with what's due.
-  // An already-funded one (a resubmit after changes) just submits.
+  // An already-funded one (a resubmit after changes) only books its space again:
+  // its dates, areas and times may have changed.
+  const noSpace = ({ reason, maxBudgetKes }: SlotRefusal) =>
+    jsonError(refusalMessage({ reason, maxBudgetKes }), reason === "no_space" ? 409 : 400, {
+      slots: { reason, maxBudgetKes },
+    })
   let updated
   if (campaign.funded_at) {
-    updated = await markCampaignSubmitted(prisma, id)
+    const booked = await prisma.$transaction(
+      async (tx) => {
+        const refusal = await bookSlots(tx, await lockCampaign(tx, id), { share: true })
+        return refusal ? { refusal } : { campaign: await markCampaignSubmitted(tx, id) }
+      },
+      { maxWait: 10_000, timeout: 20_000 },
+    )
+    if (booked.refusal) return noSpace(booked.refusal)
+    updated = booked.campaign
   } else {
     const funded = await prisma.$transaction(
       async (tx) => {
-        if (!(await fundFromBalance(tx, campaign))) {
+        const result = await fundAndBook(tx, campaign)
+        if (!result.ok && result.reason !== "unfunded") return { refusal: result }
+        if (!result.ok) {
           const available = await availableKes(tx, auth.access.orgId)
           // owedKes: a negative balance is part of what's due, so the client can say why.
           return { dueKes: dueNowKes(Number(campaign.budget_kes ?? 0), available), owedKes: Math.max(0, -available) }
@@ -58,6 +74,7 @@ export async function POST(_req: Request, { params }: Params) {
       },
       { maxWait: 10_000, timeout: 20_000 },
     )
+    if (funded.refusal) return noSpace(funded.refusal)
     if (!funded.campaign) {
       return NextResponse.json(
         { error: "Payment required", dueKes: funded.dueKes, owedKes: funded.owedKes },

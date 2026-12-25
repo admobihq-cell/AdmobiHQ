@@ -4,6 +4,7 @@ import type {
   CampaignDto,
   CampaignUpdateInput,
   MediaUploadTicketDto,
+  SlotAvailabilityDto,
 } from "@workspace/ops-contracts"
 
 import { apiPublicUrl } from "@/lib/site-urls"
@@ -100,6 +101,15 @@ export async function submitCampaign(getToken: GetToken, id: number): Promise<Ca
   return res.json()
 }
 
+/** Free space per area, day and time of day. Leaves out what this campaign itself is holding. */
+export async function getSlots(
+  getToken: GetToken,
+  query: { market: string; from: string; to: string; campaignId?: string },
+): Promise<SlotAvailabilityDto> {
+  const res = await authedFetch(getToken, `/v1/customer/slots?${new URLSearchParams(query)}`)
+  return res.json()
+}
+
 export type CheckoutStart = { authorizationUrl: string; reference: string; amountKes: number }
 
 /** Opens a Paystack checkout for what the balance doesn't cover. */
@@ -112,6 +122,11 @@ export async function checkoutCampaign(getToken: GetToken, id: number): Promise<
 export function dueKesOf(error: unknown): number | null {
   const due = (error as { body?: { dueKes?: unknown } } | null)?.body?.dueKes
   return typeof due === "number" ? due : null
+}
+
+/** True when submit or checkout was refused because the space went to someone else. */
+export function isSpaceRefusal(error: unknown): boolean {
+  return Boolean((error as { issues?: { slots?: unknown } } | null)?.issues?.slots)
 }
 
 /** Attaches a file already in the Media Library. Same response as an upload,

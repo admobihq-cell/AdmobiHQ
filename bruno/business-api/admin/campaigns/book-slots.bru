@@ -1,0 +1,19 @@
+meta {
+  name: Book space for an approved campaign
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{API_URL}}/v1/campaigns/{{resource_id}}/slots
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+docs {
+  For campaigns approved before space was tracked. Books even over a full area; returns `{ plays }`.
+}

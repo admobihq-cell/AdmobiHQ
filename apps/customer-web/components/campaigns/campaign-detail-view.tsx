@@ -12,6 +12,7 @@ import {
   Wallet,
 } from "lucide-react"
 import {
+  bookingRows,
   describeCampaignObjectives,
   dueNowKes,
   exportFileName,
@@ -233,6 +234,7 @@ export function CampaignDetailView({ id }: { id: number }) {
     },
     { label: "Format", value: format },
     { label: "Objective", value: describeCampaignObjectives(campaign.objective) },
+    ...bookingRows(campaign).map(([label, value]) => ({ label, value })),
     { label: "Corridors", value: campaign.corridors ?? "—" },
     ...(campaign.created_by_name
       ? [{ label: "Created by", value: `${campaign.created_by_name} · ${shortTimestamp(campaign.created_at)}` }]
@@ -319,6 +321,16 @@ export function CampaignDetailView({ id }: { id: number }) {
             <Button size="sm" className="shrink-0" asChild>
               <Link href={`/campaigns/new?id=${campaign.id}`}>Pay and submit</Link>
             </Button>
+        </div>
+      ) : campaign.status === "draft" && availableKes != null && budgetKes > 0 && !campaign.funded_at ? (
+        <div className="flex flex-col gap-3 rounded-lg border bg-card p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 space-y-1">
+            <p className="font-medium">Not sent for review yet</p>
+            <p className="text-muted-foreground">Your balance covers this budget. Check the space is still free, then submit.</p>
+          </div>
+          <Button size="sm" className="shrink-0" asChild>
+            <Link href={`/campaigns/new?id=${campaign.id}`}>Finish and submit</Link>
+          </Button>
         </div>
       ) : null}
 

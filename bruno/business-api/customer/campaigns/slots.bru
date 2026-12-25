@@ -1,0 +1,19 @@
+meta {
+  name: Free space
+  type: http
+  seq: 20
+}
+
+get {
+  url: {{API_URL}}/v1/customer/slots?market=Westlands&from=2027-01-01&to=2027-01-14
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+docs {
+  Free units per area, day and time of day; null means not limited. Pass `campaignId` to leave out your own hold.
+}

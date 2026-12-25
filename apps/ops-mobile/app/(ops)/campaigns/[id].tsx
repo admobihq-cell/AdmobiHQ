@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Card, CardHeader, Divided, Icon, IconButton, InfoRow, Notice, Pill, Screen, Text, radii, type as typeScale, useUi, type Tone } from "@workspace/mobile-ui"
 import {
+  bookingRows,
   campaignFundingLabel,
   checkCreativeForFormat,
   describeCampaignObjectives,
@@ -135,6 +136,9 @@ export default function CampaignDetailScreen() {
           <InfoRow label="Format" value={FORMAT_LABELS[data.format] ?? sentence(data.format)} />
           <InfoRow label="Objectives" value={describeCampaignObjectives(data.objective)} />
           <InfoRow label="Dates" value={data.starts_on && data.ends_on ? `${formatDate(data.starts_on)} – ${formatDate(data.ends_on)}` : "Not chosen"} />
+          {bookingRows(data).map(([label, value]) => (
+            <InfoRow key={label} label={label} value={value} />
+          ))}
           <InfoRow label="Budget" tone="money" value={data.budget_kes ? `KES ${Number(data.budget_kes).toLocaleString("en-KE")}` : "Not given"} />
         </Divided>
       </Card>

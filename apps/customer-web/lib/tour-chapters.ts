@@ -93,7 +93,7 @@ export const customerTourChapters: TourChapter[] = [
         route: "/campaigns/new",
         title: "Flight & budget",
         description:
-          "Next, choose start and end dates and a budget in KES. Not sure what to spend? The estimator prices it on our published rate card, and one click copies its figure into the budget.",
+          "Next, choose your dates, areas and times of day, then type a budget in KES. You see straight away how many plays it buys in each area, and any times that are already full.",
         selector: '[data-tour-id="wizard-stepper"]',
       },
       {

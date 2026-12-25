@@ -16,6 +16,14 @@ export const DAYPART_LABELS: Record<Daypart, string> = {
   night: "Night",
 }
 
+/** Nairobi clock hours each time of day covers, first hour in, last hour out. Night runs past midnight. */
+export const DAYPART_HOURS: Record<Daypart, { from: number; to: number; label: string }> = {
+  morning: { from: 6, to: 11, label: "6–11 am" },
+  midday: { from: 11, to: 16, label: "11 am–4 pm" },
+  evening: { from: 16, to: 21, label: "4–9 pm" },
+  night: { from: 21, to: 6, label: "9 pm–6 am" },
+}
+
 /** A proposed split, not yet confirmed commercially. `tax` is never revenue. */
 /** The campaign markets a report can filter on. Mirrors `MARKET_KEYS` in @workspace/geo/markets. */
 export const REPORT_MARKETS = ["CBD", "Westlands", "Karen", "Kilimani", "Mombasa Rd", "Eastlands"] as const

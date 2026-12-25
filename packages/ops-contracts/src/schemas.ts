@@ -8,6 +8,7 @@ import {
   ANNOUNCEMENT_TARGET_APPS,
   BUDGET_RANGES,
   CAMPAIGN_FORMATS,
+  CAMPAIGN_MARKETS,
   CAMPAIGN_OBJECTIVES,
   CITIES,
   CREATIVE_STATUS,
@@ -40,8 +41,9 @@ import {
   WAITLIST_PERSONA,
   splitCampaignList,
 } from "./enums"
-import { SPEND_CATEGORIES, WALLET_TRANSACTION_KINDS } from "./analytics"
+import { DAYPARTS, SPEND_CATEGORIES, WALLET_TRANSACTION_KINDS } from "./analytics"
 import { CREATIVE_SLOTS } from "./creative-specs"
+import { slotLengthOptions } from "./pricing"
 
 export const leadCreateSchema = z.object({
   contact_name: z.string().trim().min(1),
@@ -238,6 +240,23 @@ const campaignFieldsSchema = z.object({
   format: z.enum(CAMPAIGN_FORMATS).optional(),
   notes: z.string().trim().max(2000).optional(),
   budget_kes: z.coerce.number().positive().max(1_000_000_000).optional(),
+  /** Ad length, times of day (", "-joined like market) and bikes. The API works out the plays itself. */
+  slot_seconds: z
+    .number()
+    .int()
+    .refine((value) => slotLengthOptions.some((option) => option.seconds === value), "Pick a listed ad length")
+    .optional(),
+  dayparts: z
+    .string()
+    .trim()
+    .max(60)
+    .refine((value) => {
+      const items = splitCampaignList(value)
+      return items.length > 0 && items.every((item) => (DAYPARTS as readonly string[]).includes(item))
+    }, "Pick from the listed times of day")
+    .optional(),
+  bikes: z.number().int().min(1).max(500).optional(),
+  bike_sides: z.number().int().min(1).max(3).optional(),
   starts_on: dayIsoSchema.optional(),
   ends_on: dayIsoSchema.optional(),
   contact_name: z.string().trim().max(120).optional(),
@@ -272,10 +291,28 @@ export const campaignUpdateSchema = campaignFieldsSchema
     objective: campaignFieldsSchema.shape.objective.nullable(),
     market: campaignFieldsSchema.shape.market.nullable(),
     budget_kes: campaignFieldsSchema.shape.budget_kes.nullable(),
+    dayparts: campaignFieldsSchema.shape.dayparts.nullable(),
+    bikes: campaignFieldsSchema.shape.bikes.nullable(),
+    bike_sides: campaignFieldsSchema.shape.bike_sides.nullable(),
     starts_on: campaignFieldsSchema.shape.starts_on.nullable(),
     ends_on: campaignFieldsSchema.shape.ends_on.nullable(),
   })
   .refine(flightWindowIsOrdered, FLIGHT_WINDOW_ISSUE)
+
+/** Hours all screens together spend in an area in one period. Null clears it, so the area stops
+ * being limited; 0 means nothing is for sale there. 500 screens x 8 hours is the ceiling. */
+export const areaCapacityUpdateSchema = z.object({
+  cells: z
+    .array(
+      z.object({
+        market: z.enum(CAMPAIGN_MARKETS),
+        daypart: z.enum(DAYPARTS),
+        screen_hours: z.number().min(0).max(4_000).nullable(),
+      }),
+    )
+    .min(1)
+    .max(CAMPAIGN_MARKETS.length * DAYPARTS.length),
+})
 
 /** Mirrors driverProfileReviewSchema. `reason` is optional here and required
  * by the route for any non-approve decision — the same split the driver

@@ -15,6 +15,7 @@ import {
   deleteCreative,
   downloadCampaignPdf,
   getCampaign,
+  getSlots,
   listCampaigns,
   submitCampaign,
   updateCampaign,
@@ -53,6 +54,21 @@ export function useCampaign(id: number | null) {
     queryKey: detailKey(id ?? 0),
     queryFn: () => getCampaign(getToken, id!),
     enabled: id != null,
+  })
+}
+
+export const SLOTS_QUERY_KEY = ["customer-slots"] as const
+
+/** What's free to book. A guide while planning: submitting checks again. */
+export function useSlots(query: { market: string | null; from: string; to: string; campaignId: number | null }) {
+  const { getToken } = useAuth()
+  const { market, from, to, campaignId } = query
+  return useQuery({
+    queryKey: [...SLOTS_QUERY_KEY, market, from, to, campaignId],
+    queryFn: () =>
+      getSlots(getToken, { market: market!, from, to, ...(campaignId ? { campaignId: String(campaignId) } : {}) }),
+    enabled: Boolean(market && from && to && from <= to),
+    staleTime: 30_000,
   })
 }
 

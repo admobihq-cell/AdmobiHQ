@@ -7,7 +7,7 @@ import { useState } from "react"
 import { ArrowLeft, FileDown } from "lucide-react"
 import {
   DAYPARTS,
-  DAYPART_LABELS,
+  DAYPART_HOURS, DAYPART_LABELS,
   REPORT_MARKETS,
   exportFileName,
   formatCompact,
@@ -57,6 +57,7 @@ const MarketMapCard = dynamic(() => import("@/components/reports/market-map-card
 })
 
 const DAYPART_COLUMNS = DAYPARTS.map((d) => DAYPART_LABELS[d])
+const DAYPART_HINTS = DAYPARTS.map((d) => DAYPART_HOURS[d].label)
 const LOG_PAGE_SIZE = 15
 
 /** The pacing card takes the overview's shape; a campaign report has the same numbers per day. */
@@ -219,7 +220,7 @@ export function CampaignReportView({ id }: { id: number }) {
           <DeliveryPacingCard pacing={pacingOf(report)} hasRows={report.hasDeliveryRows} />
 
           <ChartCard
-            title="Market × time of day"
+            title="Areas and times"
             description="Estimated impressions by area and time of day. Darker means more"
             takeaway={(() => {
               const top = topCell(heatCells)
@@ -229,7 +230,7 @@ export function CampaignReportView({ id }: { id: number }) {
             emptyMessage={report.hasDeliveryRows ? "Audience estimates appear here once this campaign has modelled data." : NO_DELIVERY_MESSAGE}
             table={{ columns: ["Market", "Time of day", "Est. impressions"], rows: report.marketByDaypart.map((x) => [x.x, x.y, x.value]) }}
           >
-            <Heatmap rows={[...REPORT_MARKETS]} columns={DAYPART_COLUMNS} cells={heatCells} valueFormatter={formatCompact} />
+            <Heatmap rows={[...REPORT_MARKETS]} columns={DAYPART_COLUMNS} columnHints={DAYPART_HINTS} cells={heatCells} valueFormatter={formatCompact} />
           </ChartCard>
 
           {hasEstimate ? <MarketMapCard markets={report.marketImpressions} /> : null}

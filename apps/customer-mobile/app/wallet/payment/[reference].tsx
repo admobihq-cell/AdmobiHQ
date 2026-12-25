@@ -77,6 +77,8 @@ export default function PaymentScreen() {
   const leave = (href: Href) => goToTab(router, href)
   const status = view?.status ?? "pending"
   const paid = status === "success"
+  // Paid, but not in review: the space went while they paid, or there is more to pay.
+  const waiting = view?.campaignSubmitted === false
   const stopped = status === "failed" || status === "abandoned"
   const checkoutUrl = checkoutUrlFor(reference)
   const checking = status === "pending" && !payment.gaveUp && !payment.isError
@@ -84,7 +86,11 @@ export default function PaymentScreen() {
   const copy = paid
     ? {
         title: "Payment received",
-        body: view?.campaignId ? "It's in your wallet, and your campaign is with our team for review." : "It's in your wallet and ready to use.",
+        body: !view?.campaignId
+          ? "It's in your wallet and ready to use."
+          : waiting
+            ? "It's safe in your wallet, but your campaign hasn't gone to review yet. Open it to check the space and submit."
+            : "It's in your wallet, and your campaign is with our team for review.",
       }
     : stopped
       ? { title: "Payment didn't go through", body: "Nothing was charged. You can try again." }
@@ -101,7 +107,7 @@ export default function PaymentScreen() {
       footer={
         <View style={{ flex: 1, gap: 4 }}>
           {paid && view?.campaignId ? (
-            <Button label="Back to campaign" onPress={() => leave(`/campaigns/${view.campaignId}`)} />
+            <Button label={waiting ? "Open campaign" : "Back to campaign"} onPress={() => leave(`/campaigns/${view.campaignId}`)} />
           ) : paid || status === "amount_mismatch" ? (
             <Button label="Back to wallet" onPress={() => leave("/billing")} />
           ) : stopped ? (

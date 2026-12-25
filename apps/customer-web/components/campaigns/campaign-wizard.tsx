@@ -8,36 +8,50 @@ import {
   CAMPAIGN_MARKETS,
   CAMPAIGN_OBJECTIVES,
   CAMPAIGN_OBJECTIVE_LABELS,
+  DAYPARTS,
+  DAYPART_LABELS,
+  DEFAULT_SLOT_SECONDS,
+  bikeSidesOptions,
+  campaignDayparts,
   creativesForPanel,
   describeCampaignObjectives,
   dueNowKes,
+  flightDaysBetween,
   joinCampaignList,
   missingPanels,
+  nairobiDay,
+  previewBooking,
+  slotLengthOptions,
   specsForFormat,
   splitCampaignList,
   toggleCampaignListItem,
   type CampaignCreativeDto,
   type CampaignDto,
   type CampaignFormat,
+  type Daypart,
 } from "@workspace/ops-contracts"
 
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Label } from "@workspace/ui/components/label"
+import { NumberStepper } from "@workspace/ui/components/number-stepper"
 import { Stepper, type StepperStep } from "@workspace/ui/components/stepper"
 import { Textarea } from "@workspace/ui/components/textarea"
 import { cn } from "@workspace/ui/lib/utils"
-import { CampaignBudgetEstimator } from "@/components/campaigns/campaign-budget-estimator"
+import { KesAmountInput } from "@/components/billing/kes-amount-input"
+import { BudgetResult } from "@/components/campaigns/budget-result"
+import { FootfallPicker } from "@/components/campaigns/footfall-picker"
 import { CreativeUploadField } from "@/components/campaigns/creative-upload-field"
 import {
   useCampaign,
   useCreateCampaign,
   useCheckoutCampaign,
+  useSlots,
   useSubmitCampaign,
   useUpdateCampaign,
 } from "@/lib/use-campaigns"
 import { CampaignActions } from "@/components/campaigns/campaign-actions"
-import { dueKesOf } from "@/lib/campaigns-client"
+import { dueKesOf, isSpaceRefusal } from "@/lib/campaigns-client"
 import { useFinanceSummary } from "@/lib/use-analytics"
 import { useOrgPermissions } from "@/lib/use-org"
 
@@ -214,6 +228,10 @@ export function CampaignWizard({
   const [budget, setBudget] = useState(initialCampaign?.budget_kes ?? "")
   const [startsOn, setStartsOn] = useState(initialCampaign?.starts_on ?? initialStartsOn ?? "")
   const [endsOn, setEndsOn] = useState(initialCampaign?.ends_on ?? initialEndsOn ?? "")
+  const [slotSeconds, setSlotSeconds] = useState(initialCampaign?.slot_seconds ?? DEFAULT_SLOT_SECONDS)
+  const [dayparts, setDayparts] = useState<Daypart[]>(() => campaignDayparts(initialCampaign?.dayparts))
+  const [bikes, setBikes] = useState(initialCampaign?.bikes ?? 1)
+  const [bikeSides, setBikeSides] = useState(initialCampaign?.bike_sides ?? 1)
   const [error, setError] = useState<string | null>(null)
   const [draftSaving, setDraftSaving] = useState(false)
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(
@@ -265,6 +283,49 @@ export function CampaignWizard({
   const missingLabels = missing.map((spec) => spec.label).join(" and ")
   const saving = create.isPending || update.isPending
 
+  const hasScreens = format !== "delivery_bike"
+  const hasBikes = format !== "taxi_top"
+  const budgetKesValue = Number(String(budget).replace(/[^0-9.]/g, "") || 0)
+  // Paying fixes the budget; the server refuses any other figure.
+  const budgetLocked = Boolean(campaign?.funded_at)
+  const today = nairobiDay(new Date())
+  const firstDay = startsOn && startsOn < today ? today : startsOn
+  const slots = useSlots({
+    market: hasScreens ? market : null,
+    from: firstDay,
+    to: endsOn,
+    campaignId: campaign?.id ?? null,
+  })
+  const preview = previewBooking({
+    format,
+    market,
+    dayparts: joinCampaignList(dayparts),
+    slotSeconds,
+    // A paid campaign that already ran for some days has only the rest of its budget left to book.
+    budgetKes: budgetLocked
+      ? (budgetKesValue * flightDaysBetween(firstDay, endsOn)) / Math.max(1, flightDaysBetween(startsOn, endsOn))
+      : budgetKesValue,
+    bikes: hasBikes ? bikes : null,
+    bikeSides,
+    from: firstDay,
+    to: endsOn,
+    cells: slots.data?.cells,
+  })
+
+  /** The space went to someone else between planning and paying: show what's left. */
+  /** The amount due the server gave us was for the old budget. */
+  function changeBudget(value: string) {
+    setBudget(value)
+    setServerDueKes(null)
+  }
+
+  function backToPlanning(error: unknown) {
+    if (!isSpaceRefusal(error)) return
+    void slots.refetch()
+    setError(error instanceof Error ? error.message : null)
+    setStepIndex(1)
+  }
+
   /** Partial body the API accepts for create/PATCH — only include fields the
    * advertiser has actually filled, plus any they emptied since the last save
    * (null clears it; a create has nothing to clear). */
@@ -281,7 +342,19 @@ export function CampaignWizard({
     if (budgetKes > 0) payload.budget_kes = budgetKes
     if (startsOn) payload.starts_on = startsOn
     if (endsOn) payload.ends_on = endsOn
+    if (hasScreens) {
+      payload.slot_seconds = slotSeconds
+      if (dayparts.length) payload.dayparts = joinCampaignList(dayparts)
+    }
+    if (hasBikes) {
+      payload.bikes = bikes
+      payload.bike_sides = bikeSides
+    }
     if (campaign) {
+      if (!hasBikes && campaign.bikes != null) {
+        payload.bikes = null
+        payload.bike_sides = null
+      }
       if (!market && campaign.market) payload.market = null
       if (!objectives.length && campaign.objective) payload.objective = null
       if (!corridors.trim() && campaign.corridors) payload.corridors = ""
@@ -364,7 +437,7 @@ export function CampaignWizard({
     }
     // Intentionally depend on the form fields, not persist/buildPayload.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name, market, format, objectives, corridors, budget, startsOn, endsOn])
+  }, [name, market, format, objectives, corridors, budget, startsOn, endsOn, slotSeconds, dayparts, bikes, bikeSides])
 
   async function completeBrief() {
     if (!name.trim()) return setError("Give this campaign a name.")
@@ -390,13 +463,16 @@ export function CampaignWizard({
     if (!budgetKes || budgetKes <= 0) return setError("Enter a budget in KES.")
     if (!startsOn || !endsOn) return setError("Pick a start and end date.")
     if (endsOn < startsOn) return setError("The flight can't end before it starts.")
+    if (endsOn < today) return setError("Those dates have passed. Pick new ones.")
+    if (!market) return setError("Pick at least one area.")
+    if (hasScreens && dayparts.length === 0) return setError("Pick at least one time of day.")
+    if (preview?.refusal) return setError("This budget can't be booked yet. See what to change above.")
     setError(null)
     skipNextAutosave.current = true
-    const saved = await persist({ budget_kes: budgetKes, starts_on: startsOn, ends_on: endsOn })
+    const saved = await persist(buildPayload())
     if (saved) setStepIndex(2)
   }
 
-  const budgetKesValue = Number(String(budget).replace(/[^0-9.]/g, "") || 0)
   const availableKes = finance.data?.availableKes
   // A funded campaign (resubmit after changes) owes nothing. Otherwise the
   // server's figure wins; without billing access we only learn it on submit.
@@ -419,11 +495,12 @@ export function CampaignWizard({
     if (!campaign) return
     skipNextAutosave.current = true
     await persist(buildPayload())
-    if (dueKes != null && dueKes > 0) return checkout.mutate(campaign.id)
+    if (dueKes != null && dueKes > 0) return checkout.mutate(campaign.id, { onError: backToPlanning })
     const result = await submit.mutateAsync(campaign.id).catch((error: unknown) => {
       // The balance didn't cover it after all: show what's due and offer to pay.
       const due = dueKesOf(error)
       if (due != null) setServerDueKes(due)
+      backToPlanning(error)
       return null
     })
     if (result) router.push(`/campaigns/${campaign.id}`)
@@ -561,37 +638,91 @@ export function CampaignWizard({
             </div>
           </div>
 
+          {hasScreens ? (
+            <>
+              <div className="space-y-2">
+                <Label>Ad length</Label>
+                <div className="flex flex-wrap gap-2">
+                  {slotLengthOptions.map((option) => (
+                    <Button
+                      key={option.seconds}
+                      type="button"
+                      size="sm"
+                      variant={option.seconds === slotSeconds ? "default" : "outline"}
+                      aria-pressed={option.seconds === slotSeconds}
+                      onClick={() => setSlotSeconds(option.seconds)}
+                    >
+                      {option.seconds} seconds
+                    </Button>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground">Longer ads cost more for each play, so you get fewer.</p>
+              </div>
+              <FootfallPicker
+                markets={markets}
+                onToggleMarket={(option) => setMarkets((prev) => toggleCampaignListItem(CAMPAIGN_MARKETS, prev, option))}
+                dayparts={dayparts}
+                onToggleDaypart={(option) =>
+                  setDayparts((prev) => DAYPARTS.filter((d) => (d === option ? !prev.includes(d) : prev.includes(d))))
+                }
+                cells={slots.data?.cells}
+                slotSeconds={slotSeconds}
+              />
+            </>
+          ) : null}
+
+          {hasBikes ? (
+            <div className="space-y-4">
+              <NumberStepper id="campaign-bikes" label="Number of bikes" value={bikes} min={1} max={500} onChange={setBikes} />
+              <div className="space-y-2">
+                <Label>Sides on each bike</Label>
+                <div className="flex flex-wrap gap-2">
+                  {bikeSidesOptions.map((option) => (
+                    <Button
+                      key={option.sides}
+                      type="button"
+                      size="sm"
+                      variant={option.sides === bikeSides ? "default" : "outline"}
+                      aria-pressed={option.sides === bikeSides}
+                      onClick={() => setBikeSides(option.sides)}
+                    >
+                      {option.label}
+                    </Button>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  A side is yours alone for the whole flight.
+                  {format === "both" ? " Bikes are paid for first; the rest of the budget buys plays." : ""}
+                </p>
+              </div>
+            </div>
+          ) : null}
+
           <div className="space-y-2">
             <Label htmlFor="campaign-budget">Budget (KES) *</Label>
-            <Input
+            <KesAmountInput
               id="campaign-budget"
               value={budget}
-              onChange={(event) => setBudget(event.target.value)}
-              placeholder="e.g. 120000"
-              inputMode="numeric"
+              onValueChange={changeBudget}
+              decimals
+              placeholder="120,000"
+              disabled={budgetLocked}
             />
-          </div>
-
-          <section className="space-y-4 border-t border-border pt-6">
-            <div className="space-y-1">
-              <h2 className="text-sm font-semibold">Not sure what to budget?</h2>
-              <p className="text-sm text-muted-foreground">
-                Priced on the same rate card the pricing page quotes, against the market and
-                format you picked in step one.
+            {budgetLocked ? (
+              <p className="text-xs text-muted-foreground">
+                You&apos;ve already paid for this campaign, so its budget can&apos;t change.
               </p>
-            </div>
-            <CampaignBudgetEstimator
-              format={format}
-              market={market || null}
-              startsOn={startsOn}
-              endsOn={endsOn}
-              onApply={(total) => setBudget(String(Math.round(total)))}
-            />
-            <p className="text-xs text-muted-foreground">
-              Indicative only — your account manager confirms the final rate against corridor and
-              loop capacity during review.
-            </p>
-          </section>
+            ) : null}
+          </div>
+          <BudgetResult
+            preview={preview}
+            bikesOnly={!hasScreens}
+            bikes={bikes}
+            budgetKes={budgetKesValue}
+            budgetLocked={budgetLocked}
+            availabilityFailed={slots.isError}
+            onUseBudget={(kes) => changeBudget(String(kes))}
+          />
 
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
@@ -671,6 +802,14 @@ export function CampaignWizard({
                   ? `KES ${Number(String(budget).replace(/[^0-9.]/g, "") || 0).toLocaleString("en-KE")}`
                   : "—",
               ],
+              ...(hasScreens
+                ? [
+                    ["Times of day", dayparts.map((d) => DAYPART_LABELS[d]).join(", ") || "—"],
+                    ["Ad length", `${slotSeconds} seconds`],
+                    ["Plays", preview && !preview.refusal ? preview.plays.toLocaleString("en-KE") : "Not enough space yet"],
+                  ]
+                : []),
+              ...(hasBikes ? [["Bikes", `${bikes}, ${bikeSidesOptions.find((o) => o.sides === bikeSides)?.label ?? ""}`]] : []),
               [
                 "Creative",
                 specsForFormat(format).length > 1

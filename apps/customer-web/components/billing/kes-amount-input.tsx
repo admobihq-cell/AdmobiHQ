@@ -53,6 +53,7 @@ export function KesAmountInput({
         className={cn(
           "h-14 w-full min-w-0 rounded-lg border border-input bg-transparent pr-4 pl-15 text-3xl font-semibold tracking-tight tabular-nums caret-primary transition-colors outline-none",
           "placeholder:font-normal placeholder:text-muted-foreground/60 selection:bg-primary/20",
+          "disabled:cursor-not-allowed disabled:opacity-50",
           "focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
           "aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:bg-input/30",
         )}

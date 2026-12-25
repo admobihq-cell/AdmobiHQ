@@ -747,6 +747,15 @@ model Campaign {
   /// When the campaign's budget was paid for and held (set with status = submitted, in one transaction).
   funded_at         DateTime?
 
+  slot_seconds     Int? // ad length: 10, 15, 30, 60. Null = 15 (made before slots)
+  dayparts         String? // ", "-joined: morning, midday, evening, night. Null = all
+  bikes            Int?
+  bike_sides       Int?
+  /// Plays across the campaign's slot bookings. Null when nothing is booked.
+  plays_booked     Int?
+  /// While checkout is open the bookings hold space until this moment. Null otherwise.
+  slots_held_until DateTime?
+
   contact_name  String?
   contact_email String?
   contact_phone String?
@@ -762,6 +771,7 @@ model Campaign {
   invoices           Invoice[]
   billingDocuments   BillingDocument[]
   payments           Payment[]
+  slotBookings       SlotBooking[]
 
   org_id Int?
   org    AdvertiserOrg? @relation(fields: [org_id], references: [id])
@@ -787,6 +797,39 @@ model Campaign {
 /// response and stored eagerly — they are the exact spec fields the supplier
 /// screen API asks for, and recovering them later means re-downloading every
 /// asset. Do not make them lazy.
+/// Hours all screens together spend in an area in one period of a typical day, entered by ops until
+/// GPS data exists. No row = not limited yet. 0 = nothing for sale.
+model AreaCapacity {
+  market           String
+  daypart          String // morning, midday, evening, night
+  screen_hours     Decimal  @db.Decimal(8, 2)
+  updated_by_email String?
+  updated_at       DateTime @updatedAt
+
+  @@id([market, daypart])
+  @@map("area_capacity")
+}
+
+/// Plays a campaign holds in one area, day and period. Whether a row counts is derived from its
+/// campaign (approved, or paid and in review, or inside a checkout hold), so nothing has to delete
+/// rows to release space. See apps/api/lib/slots/slot-store.ts.
+model SlotBooking {
+  id          Int      @id @default(autoincrement())
+  campaign_id Int
+  campaign    Campaign @relation(fields: [campaign_id], references: [id], onDelete: Cascade)
+  market      String
+  day         DateTime @db.Date
+  daypart     String
+  plays       Int
+  /// plays x 15-second slots per play
+  units       Int
+  created_at  DateTime @default(now())
+
+  @@unique([campaign_id, day, market, daypart])
+  @@index([day, market, daypart])
+  @@map("slot_bookings")
+}
+
 model MediaAsset {
   id                       Int            @id @default(autoincrement())
   /// Null once the owning org is deleted. Campaigns are detached rather than

@@ -70,6 +70,8 @@ function PrintedReceipt({ view, reference, gaveUp }: { view?: PaymentStatusView;
   const paid = view?.status === "success"
   const stage = useReceiptPrinterStage(paid)
   const amount = view ? formatKes(view.amountKes) : "KES —"
+  // Paid, but not in review: the space went while they paid, or there is more to pay.
+  const waiting = view?.campaignSubmitted === false
   const purpose = view?.campaignId ? "Campaign payment" : "Balance top-up"
 
   return (
@@ -117,21 +119,27 @@ function PrintedReceipt({ view, reference, gaveUp }: { view?: PaymentStatusView;
             <ReceiptPrinter.Row label="Total paid" value={amount} strong />
             <ReceiptPrinter.Rule />
             <p className="text-center text-[11px] text-zinc-500">
-              {view?.campaignId ? "Added to your balance. Your campaign is with our team for review." : "Added to your balance."}
+              {view?.campaignId && !waiting ? "Added to your balance. Your campaign is with our team for review." : "Added to your balance."}
             </p>
             <p className="mt-2 text-center text-[11px] text-zinc-500">Thank you</p>
           </ReceiptPrinter.Paper>
         </ReceiptPrinter.Output>
       </ReceiptPrinter.Root>
 
+      {stage === "complete" && waiting ? (
+        <p role="status" className="text-center text-sm">
+          Your money is safe in your balance, but your campaign hasn&apos;t gone to review yet. Open it to check the space
+          and submit.
+        </p>
+      ) : null}
       {stage === "complete" ? (
         <div className="flex flex-wrap justify-center gap-2">
           <Button asChild variant="outline">
             <Link href="/billing?tab=invoices">View invoice</Link>
           </Button>
           <Button asChild>
-            <Link href={view?.campaignId ? `/campaigns/${view.campaignId}` : "/billing"}>
-              {view?.campaignId ? "Back to campaign" : "Go to billing"}
+            <Link href={!view?.campaignId ? "/billing" : waiting ? `/campaigns/new?id=${view.campaignId}` : `/campaigns/${view.campaignId}`}>
+              {!view?.campaignId ? "Go to billing" : waiting ? "Finish and submit" : "Back to campaign"}
             </Link>
           </Button>
         </div>

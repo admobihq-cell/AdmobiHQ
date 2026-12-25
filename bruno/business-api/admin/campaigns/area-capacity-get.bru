@@ -1,0 +1,19 @@
+meta {
+  name: Get screen hours
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{API_URL}}/v1/ops/area-capacity
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+docs {
+  Screen hours per area and time of day; null where none are set, so nothing limits sales there.
+}

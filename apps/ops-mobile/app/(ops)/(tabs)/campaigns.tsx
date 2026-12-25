@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Notice, Text, TourTarget, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { Button, Notice, Text, TourTarget, type as typeScale, useUi } from "@workspace/mobile-ui"
 import {
   CAMPAIGN_STAGE_LABELS,
   campaignStage,
@@ -141,6 +141,15 @@ export default function CampaignsScreen() {
                 embedded
               />
             </TourTarget>
+            {search.query ? null : (
+              <Button
+                kind="secondary"
+                size="medium"
+                icon="calendar"
+                label="Calendar and free space"
+                onPress={() => router.push("/(ops)/campaigns/calendar")}
+              />
+            )}
             {result ? <Notice tone={result.ok ? "good" : "review"} title={result.text} onPress={() => setResult(null)} /> : null}
             {stage === "in_review" && source.items.length > 1 ? (
               <Text style={{ ...typeScale.meta, color: ui.muted }}>Longest wait first. Hold one to select several.</Text>

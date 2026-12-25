@@ -6,6 +6,7 @@ import type {
   CampaignDto,
   CampaignUpdateInput,
   MediaUploadTicketDto,
+  SlotAvailabilityDto,
 } from "@workspace/ops-contracts"
 
 import { EXPO_PUBLIC_API_URL } from "@/lib/env"
@@ -69,6 +70,21 @@ export function jsonInit(method: string, body: unknown): RequestInit {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   }
+}
+
+/** Free space per area, day and time of day. Leaves out what this campaign itself is holding. */
+export async function getSlots(
+  getToken: GetToken,
+  { market, from, to, campaignId }: { market: string; from: string; to: string; campaignId: number | null },
+): Promise<SlotAvailabilityDto> {
+  const own = campaignId ? `&campaignId=${campaignId}` : ""
+  const res = await authedFetch(getToken, `/v1/customer/slots?market=${encodeURIComponent(market)}&from=${from}&to=${to}${own}`)
+  return res.json()
+}
+
+/** True when submit or checkout was refused because the space went to someone else. */
+export function isSpaceRefusal(error: unknown): boolean {
+  return Boolean((error as { issues?: { slots?: unknown } } | null)?.issues?.slots)
 }
 
 export async function listCampaigns(getToken: GetToken): Promise<CampaignDto[]> {

@@ -21,7 +21,9 @@ import {
   type OrgBroadcastPreview,
   type OrgBroadcastPreviewInput,
   type BulkResponse,
+  type AreaCapacityDto,
   type CampaignBoardDto,
+  type OpsCampaignCalendarDto,
   type CampaignDto,
   type CampaignListItemDto,
   type BulkReviewInput,
@@ -311,6 +313,13 @@ export type OpsClient = {
     get: (id: number) => Promise<CampaignDto>
     /** Every non-draft campaign grouped by board stage, 50 per column. */
     board: () => Promise<CampaignBoardDto>
+    /** Campaigns by date and how full each area is. At most 42 days. */
+    calendar: (from: string, to: string) => Promise<OpsCampaignCalendarDto>
+    /** Books space for an approved campaign that has none. */
+    bookSlots: (id: number) => Promise<{ plays: number }>
+    /** Hours screens spend in each area and time of day: the space for sale. */
+    areaCapacity: () => Promise<{ cells: AreaCapacityDto[] }>
+    setAreaCapacity: (cells: AreaCapacityDto[]) => Promise<{ cells: AreaCapacityDto[] }>
     review: (id: number, body: CampaignReviewInput) => Promise<CampaignDto>
     bulkReview: (body: BulkReviewInput) => Promise<BulkReviewResult>
     /** No JSON endpoint — the file route streams raw bytes, so the caller
@@ -901,6 +910,15 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
       },
       get: (id) => request<CampaignDto>(`${apiPrefix}/campaigns/${id}`),
       board: () => request<CampaignBoardDto>(`${apiPrefix}/campaigns/board`),
+      calendar: (from, to) =>
+        request<OpsCampaignCalendarDto>(`${apiPrefix}/ops/campaign-calendar?from=${from}&to=${to}`),
+      bookSlots: (id) => request<{ plays: number }>(`${apiPrefix}/campaigns/${id}/slots`, { method: "POST" }),
+      areaCapacity: () => request<{ cells: AreaCapacityDto[] }>(`${apiPrefix}/ops/area-capacity`),
+      setAreaCapacity: (cells) =>
+        request<{ cells: AreaCapacityDto[] }>(`${apiPrefix}/ops/area-capacity`, {
+          method: "PUT",
+          body: JSON.stringify({ cells }),
+        }),
       review: (id, body) =>
         request<CampaignDto>(`${apiPrefix}/campaigns/${id}/review`, {
           method: "PATCH",

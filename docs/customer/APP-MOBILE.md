@@ -174,7 +174,8 @@ case, as on the web. Amount rules, suggested amounts and labels are shared with 
 **Paying.** Top-ups and campaign payments go through `openCheckout` (`lib/payments.ts`): the app
 opens `/wallet/payment/[reference]`, then Paystack's page in the in-app browser. That screen checks
 `GET /v1/customer/payments/:reference` every 3 s for up to 5 minutes, and again whenever the app
-comes back to the front. Leaving it is safe: a notification arrives when the payment lands.
+comes back to the front. Leaving it is safe: a notification arrives when the payment lands. If the money landed but the campaign didn't go to review
+(its space went, or more is due), the screen says so and opens the campaign (`campaignSubmitted: false`).
 
 **Pay at submission.** The review step shows the budget, what's in the wallet and what's left or due.
 If the wallet doesn't cover it, a sheet offers **Pay KES {due} and submit**; on success the server has
@@ -199,14 +200,10 @@ API-backed against `/v1/customer/campaigns` (same contracts as customer-web):
 - **From our team** — shows ops `review_reason` verbatim when status is `changes_requested` or `rejected`.
 - **Multi-select brief** — Markets and Objectives are toggle chips (several can be on), stored as `", "`-joined lists with the first as primary; same contract as web, see `docs/customer/APP.md`.
 - **Wizard header + creative sections** — the step header (a labelled bar per step and "Step N of 4 · name") is rendered *above* the `ScrollView`, so it stays pinned while a long step scrolls. The creative step mirrors web: one section per panel (taxi top 3:1, bike box 1:1) with its own add button, checked against that panel's spec (`checkCreativeDimensions`), grouped by `creativesForPanel`; unfitting files get a "Doesn't fit this campaign" section. *Skip for now* is allowed without art; *Submit for review* is disabled until `missingPanels` is empty. Thumbnails use `resizeMode="contain"` so a 3:1 banner isn't cropped.
-- **Budget estimator** — the wizard's budget step prices the flight with
-  `calculateCampaignEstimate()` from `@workspace/ops-contracts`, the same rate
-  card the website and customer-web use. The layout is native (no component
-  can span React DOM and React Native) but the arithmetic is not re-implemented
-  — market picks the zone, format picks the pricing model (per-play for
-  taxi-top, per-side-per-day for delivery bike, summed for `both`), flight
-  dates give the length. Steppers instead of the web's range slider: no slider
-  dependency is installed, and a stepper is a better phone target.
+- **Booking space** — the Budget step mirrors the web: ad length, the area by time-of-day grid
+  (`footfall-picker.tsx`), bikes, and what the budget buys (`budget-result.tsx`). Sums and availability come
+  from `previewBooking()` in `@workspace/ops-contracts` and `GET /v1/customer/slots`; rules in [APP.md](APP.md).
+  If the space goes to someone else before paying, the wizard returns to this step and says so.
 - **PDF export** — parity with customer-web. The detail screen offers
   **Proof of play** on approved, dated campaigns; the calendar shows the
   active-budget total and downloads the **budget statement**. Both go through
@@ -225,7 +222,8 @@ API-backed against `/v1/customer/campaigns` (same contracts as customer-web):
   `reports:read` to open, `billing:read` for money. Delivery and Campaigns export CSV through the
   share sheet. A campaign's own report (`/reports/campaigns/[id]`) downloads the report and
   proof-of-play PDFs. The period is a preset or two dates from the calendar (`usePeriod`, also used by the
-  Wallet and Transactions). The Audience tab draws the areas shaded by impressions (`market-map.tsx`): a
+  Wallet and Transactions). The Audience grids are laid out like the one in the booking step, with each time of day's hours, but show
+  the campaign's own estimated impressions. The Audience tab draws the areas shaded by impressions (`market-map.tsx`): a
   plain drawing, so it needs no map tiles. Wording and the spend-pace rule are shared from `ops-contracts/report-format`.
 - **Media library** (`app/media.tsx`, from Campaigns and Search): upload several files, folders, stars,
   filters, rename, move, delete. A folder is the same screen with `?folder=3`, so going back leaves it.

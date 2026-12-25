@@ -1,0 +1,19 @@
+meta {
+  name: Campaign calendar
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{API_URL}}/v1/ops/campaign-calendar?from=2027-01-01&to=2027-01-31
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+docs {
+  Campaigns touching the range and how full each area is, per day and time of day. At most 42 days.
+}

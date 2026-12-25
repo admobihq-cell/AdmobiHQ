@@ -18,6 +18,8 @@ export type PaymentStatusView = {
   channel: string | null
   paidAt: string | null
   invoiceNumber: string | null
+  /** False when the money arrived but the campaign still has to be submitted. Null for a top-up. */
+  campaignSubmitted: boolean | null
 }
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong")

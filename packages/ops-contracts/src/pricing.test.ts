@@ -4,7 +4,6 @@ import {
   BASE_BIKE_SIDE_DAY_KES,
   BASE_PRICE_PER_PLAY_KES,
   calculateBikeSimulatorPrice,
-  calculateCampaignEstimate,
   calculateSimulatorPrice,
   flightDaysBetween,
   marketZoneIds,
@@ -68,59 +67,6 @@ describe("zoneForMarket", () => {
     expect(zoneForMarket(null).multiplier).toBe(1)
     expect(zoneForMarket("Atlantis").multiplier).toBe(1)
     expect(zoneForMarket(undefined).id).toBe("community")
-  })
-})
-
-describe("calculateCampaignEstimate", () => {
-  it("prices a taxi-top campaign on the per-play model only", () => {
-    const estimate = calculateCampaignEstimate({ ...base, format: "taxi_top" })
-    expect(estimate.bike).toBeNull()
-    expect(estimate.screen).not.toBeNull()
-    // 8 base x 1.3 (15s) x 1.0 zone x 0.9 volume (20 screens) = 9.36 per play
-    expect(estimate.screen!.pricePerPlay).toBeCloseTo(BASE_PRICE_PER_PLAY_KES * 1.3 * 0.9)
-    expect(estimate.total).toBe(estimate.screen!.total)
-  })
-
-  it("prices a delivery-bike campaign on the per-side-per-day model, not per play", () => {
-    const estimate = calculateCampaignEstimate({ ...base, format: "delivery_bike" })
-    expect(estimate.screen).toBeNull()
-    expect(estimate.bike).not.toBeNull()
-    expect(estimate.bike!.pricePerSidePerDay).toBeCloseTo(BASE_BIKE_SIDE_DAY_KES * 0.9)
-    expect(estimate.total).toBe(estimate.bike!.total)
-
-    // The whole point of the split: the two models must not agree by accident.
-    const screens = calculateCampaignEstimate({ ...base, format: "taxi_top" })
-    expect(estimate.total).not.toBeCloseTo(screens.total)
-  })
-
-  it("sums both panels for a 'both' campaign, because it books both", () => {
-    const both = calculateCampaignEstimate({ ...base, format: "both" })
-    const screens = calculateCampaignEstimate({ ...base, format: "taxi_top" })
-    const bikes = calculateCampaignEstimate({ ...base, format: "delivery_bike" })
-
-    expect(both.screen).not.toBeNull()
-    expect(both.bike).not.toBeNull()
-    expect(both.total).toBeCloseTo(screens.total + bikes.total)
-  })
-
-  it("scales with the zone multiplier the market resolves to", () => {
-    const community = calculateCampaignEstimate({
-      ...base,
-      format: "both",
-      zoneMultiplier: zoneForMarket("Eastlands").multiplier,
-    })
-    const elite = calculateCampaignEstimate({
-      ...base,
-      format: "both",
-      zoneMultiplier: zoneForMarket("CBD").multiplier,
-    })
-    expect(elite.total).toBeCloseTo(community.total * 2)
-  })
-
-  it("is zero for a zero-day flight, on every format", () => {
-    for (const format of ["taxi_top", "delivery_bike", "both"]) {
-      expect(calculateCampaignEstimate({ ...base, format, days: 0 }).total).toBe(0)
-    }
   })
 })
 
