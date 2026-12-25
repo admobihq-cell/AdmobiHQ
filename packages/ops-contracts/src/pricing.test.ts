@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest"
 
 import {
-  BASE_BIKE_SIDE_DAY_KES,
-  BASE_PRICE_PER_PLAY_KES,
   calculateBikeSimulatorPrice,
   calculateSimulatorPrice,
   flightDaysBetween,
@@ -31,16 +29,6 @@ describe("published blog prices", () => {
 /** The wizard's market list, duplicated here on purpose: if someone adds a
  * market to the wizard without pricing it, this test is what says so. */
 const WIZARD_MARKETS = ["CBD", "Westlands", "Karen", "Kilimani", "Mombasa Rd", "Eastlands"]
-
-const base = {
-  zoneMultiplier: 1,
-  days: 10,
-  screens: 20,
-  slotSeconds: 15,
-  playsPerDay: 20,
-  bikes: 20,
-  sides: 1,
-}
 
 describe("zoneForMarket", () => {
   it("prices every market the wizard offers", () => {
