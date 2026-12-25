@@ -15,7 +15,7 @@
     "@workspace/ops-contracts": "*"
   },
   "devDependencies": {
-    "@types/node": "^25.1.0",
+    "@types/node": "^26.6.12",
     "@types/pg": "^8.15.5",
     "@workspace/eslint-config": "*",
     "@workspace/typescript-config": "*",
