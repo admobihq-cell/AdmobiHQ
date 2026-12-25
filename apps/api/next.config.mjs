@@ -29,7 +29,8 @@ const nextConfig = {
   // bundle/rewrite that reference breaks it ("path argument must be of
   // type string ... Received an instance of URL"). Keeping it external
   // means Node requires it directly at runtime instead.
-  serverExternalPackages: ["takumi-pdf"],
+  // exceljs names an optional S3 client that isn't installed, which stops the whole build.
+  serverExternalPackages: ["takumi-pdf", "exceljs"],
   images: {
     minimumCacheTTL: 60 * 60 * 24 * 31,
   },

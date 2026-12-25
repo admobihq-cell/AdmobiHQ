@@ -179,7 +179,7 @@ List pages export either the **visible page** (toolbar **Export**) or the **sele
 | Format | Built where |
 |--------|-------------|
 | CSV | In the browser (`toCsv` from `@workspace/ops-contracts/format`, re-exported by `lib/format.ts`) |
-| XLSX | In the browser, styled header row (`buildStyledXlsx` in `lib/xlsx.ts`, `exceljs`) |
+| XLSX | In the browser, styled header row (`buildStyledXlsx` in `@workspace/ops-contracts/xlsx`, `exceljs`) |
 | PDF | Rows are posted to `POST /v1/ops/documents/export`, which renders the `EntityExportPdf` template with `takumi-pdf` (logo, footer, page numbers). See [API.md](../api/API.md). |
 
 ### Integrations ledger

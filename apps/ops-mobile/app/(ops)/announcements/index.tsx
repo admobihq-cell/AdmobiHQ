@@ -1,14 +1,17 @@
 import { useInfiniteQuery } from "@tanstack/react-query"
 import { Button, Segmented, TourTarget } from "@workspace/mobile-ui"
-import { INTENT_LABELS, describeAudience, describeChannels, formatLabel, formatRelativeTime, type AnnouncementDto } from "@workspace/ops-contracts"
+import { INTENT_LABELS, describeAudience, describeChannels, formatDateTime, formatLabel, formatRelativeTime, type AnnouncementDto } from "@workspace/ops-contracts"
 import { useRouter } from "expo-router"
 import { useState } from "react"
 
 import { AnnouncementDetailSheet } from "@/components/announcements/announcement-detail-sheet"
+import { ListExportButton } from "@/components/app/export-button"
+import { FilterMenus, useOldestFirst } from "@/components/app/filter-menus"
 import { ListRow } from "@/components/app/list-row"
 import { pagedSource, RecordList } from "@/components/app/record-list"
 import { SkeletonListRows } from "@/components/app/skeleton"
 import { SearchBox } from "@/components/ui/search-box"
+import type { ExportColumn } from "@/lib/export-list"
 import { useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
 import { sentence } from "@/lib/sentence"
@@ -19,6 +22,16 @@ type View = "sent" | "templates"
 const VIEWS: { value: View; label: string }[] = [
   { value: "sent", label: "Sent" },
   { value: "templates", label: "Templates" },
+]
+
+const EXPORT_COLUMNS: ExportColumn<AnnouncementDto>[] = [
+  { header: "Sent", value: (r) => formatDateTime(r.created_at) },
+  { header: "Title", value: (r) => r.title },
+  { header: "Category", value: (r) => r.category },
+  { header: "Audience", value: (r) => describeAudience(r) },
+  { header: "Delivered", value: (r) => `${r.delivered_count}/${r.target_count}` },
+  { header: "Status", value: (r) => (r.deleted_at ? "deleted" : r.status) },
+  { header: "Sent by", value: (r) => r.sent_by_email },
 ]
 
 /** What's been sent to advertisers and drivers and how each one went, and the ready-made wording. */
@@ -33,18 +46,20 @@ function Sent({ tabs }: { tabs: React.ReactElement }) {
   const client = useOpsClient()
   const router = useRouter()
   const search = useSearch()
+  const order = useOldestFirst()
   const [open, setOpen] = useState<AnnouncementDto | null>(null)
   const query = useInfiniteQuery({
-    queryKey: ["announcements", "list", search.query],
-    queryFn: ({ pageParam }) => client.notifications.list({ page: pageParam, pageSize: 20, search: search.query || undefined }),
+    queryKey: ["announcements", "list", order.sortDir, search.query],
+    queryFn: ({ pageParam }) => client.notifications.list({ page: pageParam, pageSize: 20, search: search.query || undefined, sortDir: order.sortDir }),
     initialPageParam: 1,
     getNextPageParam: (last) => (last.page < last.totalPages ? last.page + 1 : undefined),
   })
+  const source = pagedSource(query)
   return (
     <>
       <RecordList
         inset={14}
-        source={pagedSource(query)}
+        source={source}
         skeleton={<SkeletonListRows lead="none" />}
         header={
           <>
@@ -52,8 +67,10 @@ function Sent({ tabs }: { tabs: React.ReactElement }) {
             <TourTarget id="announcements-tools">
               <SearchBox value={search.text} onChange={search.setText} placeholder="Title or message">
                 <Button size="medium" icon="plus" label="New" onPress={() => router.push("/(ops)/announcements/new")} />
+                <ListExportButton entity="announcements" title="Announcements" columns={EXPORT_COLUMNS} rows={source.items} />
               </SearchBox>
             </TourTarget>
+            <FilterMenus menus={[]}>{order.chip}</FilterMenus>
           </>
         }
         empty={

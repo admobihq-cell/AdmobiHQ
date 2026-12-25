@@ -14,7 +14,7 @@ One stack holds every screen, with the tabs at the bottom of it, so swiping from
 
 - **Tabs.** Overview first, Browse last, and up to three between them that the person may open: Campaigns, Money, Respond, then Drivers, Fleet and Leads. Respond is called **SOS** for someone with only `safety` and **Support** for someone with only `support`. The rule is `opsTabs` in `packages/ops-contracts/src/ops-access.ts` (tested there).
 - **Browse** (`lib/sections.ts`) lists every other section the person may open. It replaced the drawer.
-- **Respond** puts live SOS reports first (unacknowledged ones at the top, refreshed every 15 seconds while someone waits), then open support cases. "All incidents" and "All cases" open the full searchable lists.
+- **Respond** puts live SOS reports first (unacknowledged ones at the top, refreshed every 15 seconds while someone waits), then open support cases. "All incidents" and "All cases" open the full searchable lists: SOS filters by status and type, support by status and category, and both can show the oldest first.
 - **Access.** `OPS_SCREEN_RULES` in the same file says which permission each route needs, matching the page guards in `apps/ops`. `components/app/access-gate.tsx` applies it to every route, so a screen someone may not open is never mounted and sends no request. The API checks again on every request. The network map needs `drivers`, as on the web.
 - **Links** from notifications, the attention queue and search go through `useOpenHref` (`lib/open-href.ts`), which switches to a tab instead of stacking a second copy of it.
 - **Product tour.** A short tour plays once by itself on Overview, covering only what the person's role can open. Account → Product tour (`/tour`) replays it and has a guide for each other task. When you move or rename something a chapter describes, update `lib/tour-chapters.ts` and keep its `TourTarget`. See [PRODUCT-TOUR.md](../shared/PRODUCT-TOUR.md#phone-apps).
@@ -32,6 +32,8 @@ npm run dev:clear -w ops-mobile  # same, clears Metro cache
 ```
 
 Staff must sign in with an **`@admobihq.com`** Clerk account (same restriction as the ops web console). Sign-in is an emailed code only; the first screen takes the name before `@admobihq.com`. The privacy policy and terms open before signing in, and from Account.
+
+**Account** also has **Edit** (your name and picture) and **Where you're signed in**, which can sign out your other devices. The email can't be changed there, because it is how staff sign in.
 
 ---
 
@@ -84,7 +86,7 @@ Download the APK from the EAS dashboard when the build completes. See [MOBILE-BU
 
 `/(ops)/campaigns` is a tab. Chips pick a stage (In review, Live, Scheduled, Needs changes and so on, the same stages and counts as the web board, from `GET /v1/campaigns/board`). It opens on In review, longest wait first (`GET /v1/campaigns?sort=oldest`), and each row says Funded or Not funded. An API without those fields still works: the word is hidden and the order is newest first.
 
-**Calendar and free space** opens `/(ops)/campaigns/calendar`: one day at a time, how full each area is and which campaigns run. Setting screen hours and booking space stay on the website.
+**Calendar and free space** opens `/(ops)/campaigns/calendar`: one day at a time, how full each area is and which campaigns run, with a search and filters by area and status. Tap an area to see who holds each time of day. Approved campaigns with no space booked are listed at the top with **Book space** (`POST /v1/campaigns/:id/slots`). **Screen hours** edits one area at a time and saves only what changed (`changedScreenHours` in `@workspace/ops-contracts`, which the web uses too): empty means no limit, 0 means nothing for sale.
 
 List + detail, gated on the `campaigns` permission (label already in `permission-labels.ts`). Uses `client.campaigns.*` from `@workspace/ops-api-client`. Same decisions as ops web (Approve / Request changes / Reject / Unapprove); reason required for non-approve and is **advertiser-visible**. The artwork comes first, with a thumbnail for each file and whether its size fits the screens; tap to see it full size. Decisions stay at the bottom of the screen, and Reject and Request changes offer common reasons to start from. Files load via the authenticated proxy. Ops push for a new submission uses alert type `campaign_submission` and deep-links to `/(ops)/campaigns/:id`.
 
@@ -127,7 +129,7 @@ appears. Full design: `docs/shared/SAFETY-SOS.md`.
 - **Payouts**: one month at a time, opening on the latest month with something left to pay. Someone with `payouts` ticks pending or failed rows and presses **Review and send**; **Retry** on a failed row opens the same sheet with that one row.
 - **Ledger** (with **Record a transaction**), **Wallets**, **Tools** (monthly cost).
 - **Paystack**: Paystack's own payments, settlements, transfers, refunds and disputes, live, each matched to our records. A payment it took that we never credited is red, and **Check this payment again** credits it. **Match refunds** imports refunds made on Paystack. Search takes an exact reference or email.
-- **Invoices**: quotes and invoices written by hand for work billed outside the wallet, on `/v1/ops/billing-documents`. Search, filter by unpaid, invoices, quotes or drafts, and write a new one. Opening one shows what is still owed and offers only what its state allows: edit or email a draft, mark a sent quote accepted or declined, turn a quote into an invoice, record a payment, void it. **Share PDF** shares the same PDF the web makes. The rules (`billingActions`, `matchesBillingFilter`, `blankBillingDocument`) are in `@workspace/ops-contracts` (`billing-document.ts`) and the web uses them too. A payment recorded here never changes an advertiser's wallet.
+- **Invoices**: quotes and invoices written by hand for work billed outside the wallet, on `/v1/ops/billing-documents`. Search, filter by unpaid, invoices, quotes or drafts, and write a new one. Opening one shows what is still owed and offers only what its state allows: edit or email a draft, mark a sent quote accepted or declined, turn a quote into an invoice, record a payment, void it. **Share PDF** shares the same PDF the web makes. While writing, **Preview the PDF** draws the real document from the form as it stands (`POST /v1/ops/billing-documents/preview`), with placeholders for blanks; it needs a connection, because the page that draws it (`components/billing/pdf-html.ts`) loads a pinned pdf.js. The rules (`billingActions`, `matchesBillingFilter`, `blankBillingDocument`) are in `@workspace/ops-contracts` (`billing-document.ts`) and the web uses them too. A payment recorded here never changes an advertiser's wallet.
 
 The Ledger badge counts settled payments nobody has looked at; opening the Ledger clears it (`POST /v1/ops/payments/unseen`).
 
@@ -152,7 +154,7 @@ The **Dashboards** group in Browse opens `/(ops)/dashboards/{campaigns,fleet,adv
 
 The bell at the top of every tab opens `/(ops)/notifications`, **Needs you**: the actual things waiting, in groups. **Now** (SOS not acknowledged, failed payouts), **To review** (campaigns, driver applications), **Respond** (open support cases) and **Money** (payouts ready to send, new payments). Chips filter to one kind.
 
-`lib/use-needs-you.ts` is the one source for the bell, the tab badges, the card on Overview and this screen, so their numbers always agree. Each part is only requested when the person holds its permission. Activity is in Browse (`activity` permission). The push previews are at `/(ops)/notification-preview` (Account → Alert previews).
+`lib/use-needs-you.ts` is the one source for the bell, the tab badges, the card on Overview and this screen, so their numbers always agree. Each part is only requested when the person holds its permission. Activity is in Browse (`activity` permission), with search, filters by record, action and app, and oldest first. The push previews are at `/(ops)/notification-preview` (Account → Alert previews).
 
 ## Overview
 
@@ -196,7 +198,7 @@ Sending waits up to 310 seconds, because a large send takes minutes. If no answe
 
 ## Users
 
-`/(ops)/users`, from **Browse → Users**, ops admins only (as on web, where `/users` needs `requireOpsAdmin`; `GET /v1/users` is `requireOpsAdminAccess`). Anyone else gets a no-access screen and no request is made. **Advertisers** and **Drivers** come from `GET /v1/users?type=` with a debounced search (name, email, phone) and 25-row pages loaded as you scroll; each row shows name, company (customers), email, phone, joined date and status (Active / Banned / Locked). **Staff** is the ops team list (`GET /v1/team`), searched on the phone by email or role. There is no per-user detail screen: the web has no detail page and there is no detail endpoint.
+`/(ops)/users`, from **Browse → Users**, ops admins only (as on web, where `/users` needs `requireOpsAdmin`; `GET /v1/users` is `requireOpsAdminAccess`). Anyone else gets a no-access screen and no request is made. **Advertisers** and **Drivers** come from `GET /v1/users?type=` with a debounced search (name, email, phone) and 25-row pages loaded as you scroll; each row shows name, company (customers), email, phone, joined date and status (Active / Banned / Locked). **Staff** is the ops team list (`GET /v1/team`), searched on the phone by email or role and filtered by Admins or Members. There is no per-user detail screen: the web has no detail page and there is no detail endpoint.
 
 ## Bulk approve and reject
 
@@ -204,7 +206,7 @@ On **Campaigns** and **Driver applications**, long-press a row to start selectin
 
 ## Exporting lists
 
-Every entity list (Leads, Fleet, Drivers, Waitlist, Media kit), **Campaigns**, **Driver applications**, **Team** and **Roles** has an **Export** button: pick **CSV** or **PDF** and the file opens in the system share sheet. It exports exactly what is on screen: the rows loaded so far, or just the selected rows when a selection is active (the button then reads "Export N selected" and the file name ends in `-selected`). At most 500 rows, the PDF route's limit. Columns match the ops web tables' CSV columns. CSV is built on the phone with `toCsv` and written with `expo-file-system`; PDF comes from `POST /v1/ops/documents/export` and is refused unless it starts with `%PDF` (a proxy error page is never shared as a PDF). File names come from `exportFileName()`, e.g. `drivers-2026-11-12.csv`. The code is `lib/export-list.ts` and `components/app/export-button.tsx`. Team and Roles export under the `admin` permission, like the web.
+Every entity list (Leads, Fleet, Drivers, Waitlist, Media kit), **Campaigns**, **Driver applications**, **SOS**, **Support**, **Activity**, **Announcements**, **Advertisers**, **Users**, **Team**, **Roles**, **Ledger**, **Integrations** and content drafts has an **Export** button: pick **Excel**, **CSV** or **PDF** and the file opens in the system share sheet. It exports exactly what is on screen: the rows loaded so far, or just the selected rows when a selection is active (the button then reads "Export N selected" and the file name ends in `-selected`). Excel and PDF hold at most 500 rows, the route's limit. Columns match the ops web tables' CSV columns. CSV is built on the phone with `toCsv` and written with `expo-file-system`; PDF and Excel come from `POST /v1/ops/documents/export` (Excel with `format: "xlsx"`) and are refused unless the file really is one (a proxy error page is never shared as a PDF, and an API that predates Excel answers with a PDF). File names come from `exportFileName()`, e.g. `drivers-2026-11-12.csv`. The code is `lib/export-list.ts` and `components/app/export-button.tsx`. Team and Roles export under the `admin` permission, like the web.
 
 ## Campaign funding
 
@@ -212,7 +214,7 @@ A pill on the campaign screen reads **Funded · KES 12,500 held** when the adver
 
 ## Integrations ledger
 
-**Browse → Integrations** (ops admins only) opens `/(ops)/settings/integrations`: every tool and subscription the company pays for, from `GET /v1/ops/integrations`. The header shows the monthly cost in KES and USD, annual cost, active and free counts, and a donut by category; the totals are computed on the server with the ops console's own `totals()`, so the two always agree. Tap a row to edit it, or **Add integration**; **Delete** is inside the edit sheet and asks first. The form validates with `integrationInputSchema` (`@workspace/ops-contracts/integration-costs`), the same schema the console's server actions and the API use. Seeding the starter list stays web-only. Every create, update and delete writes an audit event (entity `integration`).
+**Browse → Integrations** (ops admins only) opens `/(ops)/settings/integrations`: every tool and subscription the company pays for, from `GET /v1/ops/integrations`. The header shows the monthly cost in KES and USD, annual cost, active and free counts, and a donut by category; the totals are computed on the server with the ops console's own `totals()`, so the two always agree. Tap a row to edit it, or **Add integration**; **Delete** is inside the edit sheet and asks first. The form validates with `integrationInputSchema` (`@workspace/ops-contracts/integration-costs`), the same schema the console's server actions and the API use. The list has a search, and filters by category and status. An empty ledger offers **Load the starter list** (`POST /v1/ops/integrations/seed`). Every create, update and delete writes an audit event (entity `integration`).
 
 ## Push notifications (ops staff)
 

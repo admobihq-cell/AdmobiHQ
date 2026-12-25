@@ -46,6 +46,20 @@ describe("POST /v1/ops/documents/export", () => {
     expect(bytes.length).toBeGreaterThan(0)
   }, 15000)
 
+  it("returns a workbook when asked for xlsx", async () => {
+    const { POST } = await import("./route")
+    const res = await POST(
+      new Request("http://localhost/v1/ops/documents/export", {
+        method: "POST",
+        // Excel forbids / : ? in a sheet name, and titles can hold them.
+        body: JSON.stringify({ entity: "drivers", title: "Drivers: A/B?", headers: ["Name"], rows: [["Amina 🚀"]], format: "xlsx" }),
+      }),
+    )
+    expect(res.status).toBe(200)
+    expect(res.headers.get("Content-Type")).toContain("spreadsheetml")
+    expect(Buffer.from(await res.arrayBuffer()).subarray(0, 2).toString()).toBe("PK")
+  }, 15000)
+
   it("rejects a body with an unknown entity", async () => {
     const { POST } = await import("./route")
     const req = new Request("http://localhost/v1/ops/documents/export", {

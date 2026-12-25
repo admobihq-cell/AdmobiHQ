@@ -297,6 +297,27 @@ export type SlotAvailabilityDto = { cells: SlotCell[] }
 /** Hours all screens together spend in an area in one period of a typical day. */
 export type AreaCapacityDto = { market: CampaignMarket; daypart: Daypart; screen_hours: number | null }
 
+export const areaCapacityKey = (c: { market: string; daypart: string }) => `${c.market}|${c.daypart}`
+
+/**
+ * The cells whose typed hours differ from what's saved. `edits` is keyed by `areaCapacityKey`. Empty means
+ * no limit, 0 means nothing for sale, and anything that isn't 0 to 4,000 comes back as `invalid`.
+ */
+export function changedScreenHours(
+  cells: AreaCapacityDto[],
+  edits: Record<string, string>,
+): { changed: AreaCapacityDto[]; invalid: AreaCapacityDto | null } {
+  const changed: AreaCapacityDto[] = []
+  for (const cell of cells) {
+    const text = edits[areaCapacityKey(cell)]
+    if (text === undefined) continue
+    const hours = text.trim() === "" ? null : Number(text)
+    if (hours != null && !(hours >= 0 && hours <= 4000)) return { changed: [], invalid: cell }
+    if (hours !== cell.screen_hours) changed.push({ ...cell, screen_hours: hours })
+  }
+  return { changed, invalid: null }
+}
+
 export type AreaFillCell = {
   market: CampaignMarket
   day: string

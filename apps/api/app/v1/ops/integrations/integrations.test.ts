@@ -23,6 +23,7 @@ vi.mock("@/lib/audit", () => ({ auditFromOpsUser: vi.fn(async () => undefined) }
 
 import { DELETE, PATCH } from "./[id]/route"
 import { GET, POST } from "./route"
+import { POST as SEED } from "./seed/route"
 
 const json = (body: unknown) => new Request("http://localhost/v1/ops/integrations", { method: "POST", body: JSON.stringify(body) })
 const withId = (id: string | number) => ({ params: Promise.resolve({ id: String(id) }) })
@@ -41,6 +42,7 @@ describe("ops integrations: access and validation", () => {
     access = { ...access, role: "member", permissions: ["finances"] }
     expect((await GET()).status).toBe(403)
     expect((await POST(json(valid))).status).toBe(403)
+    expect((await SEED()).status).toBe(403)
     expect((await PATCH(json(valid), withId(1))).status).toBe(403)
     expect((await DELETE(new Request("http://localhost"), withId(1))).status).toBe(403)
   })

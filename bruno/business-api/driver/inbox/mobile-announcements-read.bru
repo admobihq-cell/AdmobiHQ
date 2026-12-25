@@ -1,0 +1,19 @@
+meta {
+  name: Mark one mobile announcement read or unread
+  type: http
+  seq: 20
+}
+
+patch {
+  url: {{API_URL}}/v1/driver/mobile-announcements/{{resource_id}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+body:json {
+  { "read": false }
+}

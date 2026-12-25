@@ -1,14 +1,16 @@
 import { useInfiniteQuery } from "@tanstack/react-query"
 import { Notice } from "@workspace/mobile-ui"
-import { SAFETY_INCIDENT_STATUSES, formatLabel, formatRelativeTime } from "@workspace/ops-contracts"
+import { SAFETY_INCIDENT_STATUSES, SAFETY_INCIDENT_TYPES, formatDateTime, formatLabel, formatRelativeTime, type SafetyIncidentDto } from "@workspace/ops-contracts"
 import { useRouter } from "expo-router"
 import { useState } from "react"
 
-import { FilterChips } from "@/components/app/filter-chips"
+import { ListExportButton } from "@/components/app/export-button"
+import { FilterMenus, useOldestFirst } from "@/components/app/filter-menus"
 import { ListRow } from "@/components/app/list-row"
 import { pagedSource, RecordList } from "@/components/app/record-list"
 import type { StatusChipVariant } from "@/components/app/status-chip"
 import { SearchBox } from "@/components/ui/search-box"
+import type { ExportColumn } from "@/lib/export-list"
 import { useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
 import { ackFirst, needsAck } from "@/lib/respond"
@@ -23,16 +25,39 @@ const STATUS_VARIANT: Record<string, StatusChipVariant> = {
   cancelled: "muted",
 }
 
+const toOptions = (keys: readonly string[]) => keys.map((value) => ({ value, label: sentence(value) }))
+
+const EXPORT_COLUMNS: ExportColumn<SafetyIncidentDto>[] = [
+  { header: "Reported", value: (r) => formatDateTime(r.created_at) },
+  { header: "Driver", value: (r) => r.driver_name },
+  { header: "Phone", value: (r) => r.driver_phone },
+  { header: "Type", value: (r) => formatLabel(r.type) },
+  { header: "Severity", value: (r) => formatLabel(r.severity) },
+  { header: "Status", value: (r) => formatLabel(r.status) },
+  { header: "Description", value: (r) => r.description },
+]
+
 /** Every SOS report, past ones included. The Respond tab has just the live ones. */
 export default function SosListScreen() {
   usePageHeader("All incidents")
   const router = useRouter()
   const client = useOpsClient()
   const search = useSearch()
+  const order = useOldestFirst()
   const [status, setStatus] = useState<string | null>(null)
+  const [type, setType] = useState<string | null>(null)
   const query = useInfiniteQuery({
-    queryKey: ["safety", "list", status, search.query],
-    queryFn: ({ pageParam }) => client.safety.list({ page: pageParam, pageSize: 50, search: search.query || undefined, status: status ?? undefined }),
+    queryKey: ["safety", "list", status, type, order.sortDir, search.query],
+    queryFn: ({ pageParam }) => 
+      client.safety.list({
+        page: pageParam,
+        pageSize: 50,
+        search: search.query || undefined,
+        status: status ?? undefined,
+        type: type ?? undefined,
+        sortBy: "created_at",
+        sortDir: order.sortDir,
+      }),
     initialPageParam: 1,
     getNextPageParam: (last) => (last.page < last.totalPages ? last.page + 1 : undefined),
     // As on ops web: poll hard while anything is live, back off when it's quiet.
@@ -47,8 +72,17 @@ export default function SosListScreen() {
       source={{ ...source, items }}
       header={
         <>
-          <SearchBox value={search.text} onChange={search.setText} placeholder="Search driver, phone or report" />
-          <FilterChips options={SAFETY_INCIDENT_STATUSES.map((key) => ({ key, label: formatLabel(key) }))} selected={status} onSelect={setStatus} embedded />
+          <SearchBox value={search.text} onChange={search.setText} placeholder="Search driver, phone or report">
+            <ListExportButton entity="safety" title="SOS" columns={EXPORT_COLUMNS} rows={items} />
+          </SearchBox>
+          <FilterMenus
+            menus={[
+              { label: "Status", options: toOptions(SAFETY_INCIDENT_STATUSES), value: status, onChange: setStatus },
+              { label: "Type", options: toOptions(SAFETY_INCIDENT_TYPES), value: type, onChange: setType },
+            ]}
+          >
+            {order.chip}
+          </FilterMenus>
           {unseen.length > 0 ? (
             <Notice
               icon="alert-triangle"
@@ -60,7 +94,7 @@ export default function SosListScreen() {
         </>
       }
       empty={
-        search.query || status
+        search.query || status || type
           ? { icon: "search", title: "No matches", detail: "Try other words, or clear the filter." }
           : { icon: "check", title: "No incidents", detail: "Drivers' SOS reports show up here." }
       }

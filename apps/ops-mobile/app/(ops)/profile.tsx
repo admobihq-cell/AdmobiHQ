@@ -1,6 +1,6 @@
 import { useAuth } from "@clerk/clerk-expo"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Card, CardHeader, Divided, Icon, IconTile, LoadError, Pill, Row, Screen, Segmented, SkeletonRows, Text, TourTarget, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { Button, Card, CardHeader, Divided, Icon, IconTile, LoadError, Pill, Row, Screen, Segmented, SkeletonRows, Text, TourTarget, type as typeScale, useUi } from "@workspace/mobile-ui"
 import { formatDate, type PlatformFlagDto, type PlatformFlagKey } from "@workspace/ops-contracts"
 import Constants from "expo-constants"
 import { useRouter } from "expo-router"
@@ -10,6 +10,8 @@ import { Alert, Linking, Pressable, Switch, View } from "react-native"
 
 import { Avatar } from "@/components/app/header-actions"
 import { SectionLabel } from "@/components/app/section-label"
+import { ProfileSheet } from "@/components/settings/profile-sheet"
+import { SignedInDevices } from "@/components/settings/signed-in-devices"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { checkForUpdateManually } from "@/lib/bootstrap-splash"
 import { formatOpsError } from "@/lib/format-error"
@@ -34,12 +36,13 @@ export default function AccountScreen() {
   const ui = useUi()
   const router = useRouter()
   const { signOut } = useAuth()
-  const { fullName, email, initials } = useStaff()
+  const { fullName, email, initials, imageUrl } = useStaff()
   const { role, permissions } = useOpsAccess()
   const { theme, setTheme } = useTheme()
   const can = useCan()
   const [checking, setChecking] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
+  const [editing, setEditing] = useState(false)
   const admin = role === "admin"
 
   async function checkForUpdates() {
@@ -62,12 +65,15 @@ export default function AccountScreen() {
     <>
       <Screen>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-          <Avatar initials={initials} size={56} />
+          <Avatar initials={initials} imageUrl={imageUrl} size={56} />
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={typeScale.section}>{fullName}</Text>
             {email ? <Text style={{ ...typeScale.meta, color: ui.muted }}>{email}</Text> : null}
+            <View style={{ flexDirection: "row" }}>
+              <Pill label={admin ? "Admin" : "Member"} />
+            </View>
           </View>
-          <Pill label={admin ? "Admin" : "Member"} />
+          <Button kind="secondary" size="medium" label="Edit" onPress={() => setEditing(true)} />
         </View>
 
         <Card>
@@ -101,6 +107,8 @@ export default function AccountScreen() {
 
         {can(["flags"]) ? <PlatformFlags /> : null}
 
+        <SignedInDevices />
+
         <Card flush>
           <Pressable
             onPress={() => setSigningOut(true)}
@@ -115,6 +123,7 @@ export default function AccountScreen() {
         </Card>
         <Text style={{ ...typeScale.small, color: ui.muted, textAlign: "center" }}>Connected to {API_URL.replace(/^https?:\/\//, "")}</Text>
       </Screen>
+      {editing ? <ProfileSheet onClose={() => setEditing(false)} /> : null}
       <ConfirmDialog
         visible={signingOut}
         title="Sign out"

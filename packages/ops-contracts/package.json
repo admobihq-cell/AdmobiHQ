@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "exceljs": "^4.4.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -41,6 +42,7 @@
     "./driver-sample": "./src/driver-sample.ts",
     "./driver-reports": "./src/driver-reports.ts",
     "./pricing": "./src/pricing.ts",
-    "./integration-costs": "./src/integration-costs.ts"
+    "./integration-costs": "./src/integration-costs.ts",
+    "./xlsx": "./src/xlsx.ts"
   }
 }

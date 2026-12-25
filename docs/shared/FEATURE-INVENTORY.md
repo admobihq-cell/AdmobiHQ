@@ -207,7 +207,7 @@ Transactional mail sends from `mail.admobihq.com`, and marketing broadcasts from
 
 ### PDF and spreadsheet generation
 
-`takumi-pdf` renders React templates server-side in `apps/api/lib/pdf/`: shared `document-shell`, `data-table`, and `summary-list` primitives, an embedded logo, and page numbers. There are two templates. `EntityExportPdf` serves ops list exports. `CampaignStatementPdf` serves the advertiser budget statement and proof-of-play. Proof-of-play deliberately reports the **booked schedule**, not measured plays, because no telemetry exists yet. `exceljs` builds styled XLSX exports in the browser in `apps/ops` (`lib/xlsx.ts`).
+`takumi-pdf` renders React templates server-side in `apps/api/lib/pdf/`: shared `document-shell`, `data-table`, and `summary-list` primitives, an embedded logo, and page numbers. There are two templates. `EntityExportPdf` serves ops list exports. `CampaignStatementPdf` serves the advertiser budget statement and proof-of-play. Proof-of-play deliberately reports the **booked schedule**, not measured plays, because no telemetry exists yet. `exceljs` builds styled XLSX exports (`packages/ops-contracts/src/xlsx.ts`): in the browser for `apps/ops`, and on the API for the ops phone app.
 
 ### Vercel Blob — two unrelated uses
 
@@ -448,7 +448,7 @@ Distinct from §2 (which catalogs *third-party services*), this section catalogs
 |---|---|---|
 | **Transactional email** | 12 React templates, two send paths (SDK + raw HTTP), split sending domains | `apps/api/lib/email/` |
 | **Push fan-out + delivery tracking** | Chunked Expo sends, per-recipient delivery rows, per-message tickets, merge-tag templates, targeted single-user push, daily receipt reconciliation that prunes dead tokens | `apps/api/lib/push/`, `apps/api/vercel.json` |
-| **Server-side document generation** | React-to-PDF with shared primitives; browser-side styled XLSX; filenames slugified so user input can't break out of `Content-Disposition` | `apps/api/lib/pdf/`, `apps/ops/lib/xlsx.ts`, `exportFileName()` |
+| **Server-side document generation** | React-to-PDF with shared primitives; styled XLSX; filenames slugified so user input can't break out of `Content-Disposition` | `apps/api/lib/pdf/`, `packages/ops-contracts/src/xlsx.ts`, `exportFileName()` |
 | **Object storage with signed/authenticated URLs** | One private-media module serves driver documents, campaign creatives, and incident photos through API-streamed signed reads; less-sensitive assets (CMS media, announcement images) use public Vercel Blob URLs — a deliberate two-tier trust split | `apps/api/lib/storage/private-media.ts` vs. `apps/api/app/v1/notifications/broadcast-image/route.ts` |
 
 ### 7.4 Security, platform & operational hygiene

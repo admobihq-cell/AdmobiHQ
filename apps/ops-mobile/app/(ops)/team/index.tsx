@@ -6,6 +6,7 @@ import { useState } from "react"
 import { Alert, View } from "react-native"
 
 import { ListExportButton } from "@/components/app/export-button"
+import { FilterChips } from "@/components/app/filter-chips"
 import { ListRow } from "@/components/app/list-row"
 import { SectionLabel } from "@/components/app/section-label"
 import { SkeletonListRows } from "@/components/app/skeleton"
@@ -13,10 +14,16 @@ import { InviteSheet } from "@/components/team/invite-sheet"
 import { TeamTabs } from "@/components/team/team-tabs"
 import { BottomSheetPicker } from "@/components/ui/bottom-sheet-picker"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import { SearchBox } from "@/components/ui/search-box"
 import { formatOpsError } from "@/lib/format-error"
 import { API_URL, useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
 import { ADMIN_VALUE, decodeTier, memberValue, tierOptions } from "@/lib/team-tier"
+
+const TIERS = [
+  { key: "admin", label: "Admins" },
+  { key: "member", label: "Members" },
+]
 
 /** Who can open this app and the web console, and what they can do there. */
 export default function TeamMembersScreen() {
@@ -24,6 +31,8 @@ export default function TeamMembersScreen() {
   const client = useOpsClient()
   const queryClient = useQueryClient()
   const { userId: me } = useAuth()
+  const [text, setText] = useState("")
+  const [tier, setTier] = useState<string | null>(null)
   const [inviting, setInviting] = useState<string | null>(null)
   const [changing, setChanging] = useState<TeamMemberDto | null>(null)
   const [removing, setRemoving] = useState<TeamMemberDto | null>(null)
@@ -31,6 +40,7 @@ export default function TeamMembersScreen() {
   const teamQuery = useQuery({ queryKey: ["team"], queryFn: () => client.team.list() })
   const rolesQuery = useQuery({ queryKey: ["roles"], queryFn: () => client.roles.list() })
   const team = teamQuery.data
+  const members = (team?.members ?? []).filter((m) => (!tier || m.role === tier) && m.email.toLowerCase().includes(text.trim().toLowerCase()))
   const roles = rolesQuery.data?.items ?? []
   const error = teamQuery.error ?? rolesQuery.error
   const refetch = () => {
@@ -77,7 +87,7 @@ export default function TeamMembersScreen() {
           <ListExportButton
             entity="admin"
             title="Team"
-            rows={team?.members ?? []}
+            rows={members}
             columns={[
               { header: "Email", value: (m) => m.email },
               { header: "Role", value: (m) => m.roleName ?? (m.role === "admin" ? "Admin" : "Member") },
@@ -95,12 +105,14 @@ export default function TeamMembersScreen() {
           </Card>
         ) : (
           <>
+            <SearchBox value={text} onChange={setText} placeholder="Search email" />
+            <FilterChips options={TIERS} selected={tier} onSelect={setTier} embedded />
             <Card flush>
-              {team.members.length === 0 ? (
-                <EmptyState icon="users" title="No members yet" />
+              {members.length === 0 ? (
+                <EmptyState icon="users" title={team.members.length ? "No one matches" : "No members yet"} />
               ) : (
                 <Divided inset={62}>
-                  {team.members.map((member) => {
+                  {members.map((member) => {
                     const admin = member.role === "admin"
                     return (
                       <ListRow

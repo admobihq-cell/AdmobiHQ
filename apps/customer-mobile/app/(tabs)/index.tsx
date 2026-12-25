@@ -377,7 +377,7 @@ export default function HomeScreen() {
                     <Text style={{ ...type.meta, color: ui.muted }}>{formatRelativeTime(item.createdAt)}</Text>
                   }
                   onPress={() => {
-                    void inbox.markRead(item)
+                    void inbox.setRead(item, true)
                     go(item.href ?? "/notifications")
                   }}
                 />

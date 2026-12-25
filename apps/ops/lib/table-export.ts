@@ -7,7 +7,7 @@ import {
 } from "@workspace/ops-contracts"
 
 import { downloadBlob, downloadCsv, downloadPdf, toCsv } from "@/lib/format"
-import { buildStyledXlsx } from "@/lib/xlsx"
+import { buildStyledXlsx } from "@workspace/ops-contracts/xlsx"
 
 export type ExportFormat = "csv" | "pdf" | "xlsx"
 
@@ -54,7 +54,7 @@ export async function exportTableRows<T>({
         )
       )
     } else if (format === "pdf") {
-      const blob = await client.documents.exportPdf({
+      const blob = await client.documents.export({
         entity,
         title,
         headers,

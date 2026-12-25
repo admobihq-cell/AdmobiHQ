@@ -2,12 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Loader2 } from "lucide-react"
-import { billingDocumentInputSchema, type BillingDocumentInput } from "@workspace/ops-contracts"
+import { billingDocumentInputSchema, previewable, type BillingDocumentInput } from "@workspace/ops-contracts"
 import { formatApiError } from "@workspace/ops-api-client"
 
 import { useDebouncedValue } from "@/lib/use-debounced-value"
 import { useOpsClient } from "@/lib/ops-client"
-import { previewable } from "@/components/billing/preview-input"
 
 /**
  * The right-hand A4 panel. It shows the real PDF the server renders — the same

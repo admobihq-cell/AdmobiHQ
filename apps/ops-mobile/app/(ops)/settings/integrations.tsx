@@ -1,10 +1,13 @@
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChartCard, ChartSkeleton, DonutChart, HeroMetric, KpiStrip, KpiStripSkeleton } from "@workspace/mobile-charts"
 import { Button, Card, Divided, EmptyState, LoadError, Row, Screen, SkeletonRows, Text, type, useUi } from "@workspace/mobile-ui"
 import type { IntegrationDto } from "@workspace/ops-contracts"
 import {
+  CATEGORIES,
   CATEGORY_LABEL,
   RATES_AS_OF,
+  SEED_INTEGRATIONS,
+  STATUSES,
   STATUS_LABEL,
   USD_KES,
   formatKes,
@@ -12,13 +15,30 @@ import {
   monthlyUsd,
 } from "@workspace/ops-contracts/integration-costs"
 import { useState } from "react"
+import { Alert } from "react-native"
 
+import { ListExportButton } from "@/components/app/export-button"
+import { FilterMenus } from "@/components/app/filter-menus"
 import { SectionLabel } from "@/components/app/section-label"
-import { IntegrationSheet, integrationsKey } from "@/components/settings/integration-sheet"
+import { CYCLE_LABEL, IntegrationSheet, integrationsKey } from "@/components/settings/integration-sheet"
+import { SearchBox } from "@/components/ui/search-box"
 import { useChartPalette } from "@/lib/chart-palette"
+import type { ExportColumn } from "@/lib/export-list"
 import { formatOpsError } from "@/lib/format-error"
 import { API_URL, useOpsAuthReady, useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
+
+const EXPORT_COLUMNS: ExportColumn<IntegrationDto>[] = [
+  { header: "Service", value: (i) => i.name },
+  { header: "Category", value: (i) => CATEGORY_LABEL[i.category] ?? i.category },
+  { header: "Purpose", value: (i) => i.purpose },
+  { header: "Plan", value: (i) => i.plan },
+  { header: "Cost", value: (i) => `${i.cost} ${i.currency}` },
+  { header: "Billing", value: (i) => CYCLE_LABEL[i.billing_cycle] ?? i.billing_cycle },
+  { header: "Monthly USD", value: (i) => formatUsd(monthlyUsd(i), true) },
+  { header: "Status", value: (i) => STATUS_LABEL[i.status] ?? i.status },
+  { header: "Owner", value: (i) => i.owner },
+]
 
 /**
  * The integrations ledger: every tool and subscription the company pays for, with the monthly USD and
@@ -35,6 +55,22 @@ export default function IntegrationsScreen() {
   const [sheetOpen, setSheetOpen] = useState(false)
   const query = useQuery({ queryKey: integrationsKey, queryFn: () => client.integrations.list(), enabled: authReady })
   const { data } = query
+  const queryClient = useQueryClient()
+  const [text, setText] = useState("")
+  const [category, setCategory] = useState<string | null>(null)
+  const [status, setStatus] = useState<string | null>(null)
+  const term = text.trim().toLowerCase()
+  const items = (data?.items ?? []).filter(
+    (i) =>
+      (!category || i.category === category) &&
+      (!status || i.status === status) &&
+      (!term || [i.name, i.purpose, i.plan, i.owner].some((v) => v?.toLowerCase().includes(term))),
+  )
+  const seed = useMutation({
+    mutationFn: () => client.integrations.seed(),
+    onError: (error) => Alert.alert("Couldn't load the starter list", formatOpsError(error, API_URL)),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: integrationsKey }),
+  })
 
   const open = (item: IntegrationDto | null) => {
     setEditing(item)
@@ -80,14 +116,25 @@ export default function IntegrationsScreen() {
             </ChartCard>
             {data.items.length === 0 ? (
               <Card>
-                <EmptyState icon="layers" title="No integrations yet" detail="Add the tools and subscriptions the company pays for." />
+                <EmptyState icon="layers" title="No integrations yet" detail={`Load the starter list of ${SEED_INTEGRATIONS.length} known tools, then edit or remove any of them.`} />
+                <Button kind="secondary" label="Load the starter list" loading={seed.isPending} onPress={() => seed.mutate()} />
               </Card>
             ) : (
               <>
                 <SectionLabel title="Everything we pay for" />
+                <SearchBox value={text} onChange={setText} placeholder="Search integrations">
+                  <ListExportButton entity="admin" title="Integrations" columns={EXPORT_COLUMNS} rows={items} />
+                </SearchBox>
+                <FilterMenus
+                  menus={[
+                    { label: "Category", options: CATEGORIES.map((c) => ({ value: c.value, label: c.label })), value: category, onChange: setCategory },
+                    { label: "Status", options: STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] ?? s })), value: status, onChange: setStatus },
+                  ]}
+                />
                 <Card flush>
+                  {items.length === 0 ? <EmptyState icon="search" title="No matches" detail="Try other words, or clear a filter." /> : null}
                   <Divided>
-                    {data.items.map((item) => (
+                    {items.map((item) => (
                       <Row
                         key={item.id}
                         title={item.name}

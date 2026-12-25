@@ -174,7 +174,7 @@ const NOTES: Record<string, string> = {
   "/v1/users": "Search drivers or advertisers by account",
   "/v1/flags": "Read and set platform flags",
   "/v1/audit": "Paginated audit events",
-  "/v1/ops/documents/export": "Render a table export as PDF",
+  "/v1/ops/documents/export": "Render a table export as PDF or Excel",
   "/v1/ops/finance/transactions": "Record a wallet ledger entry by hand",
   "/v1/ops/payments/refunds": "Refund unused credit to the original Paystack payments",
   "/v1/ops/payments/balance": "Live Paystack balance",
@@ -194,6 +194,7 @@ const NOTES: Record<string, string> = {
   "/v1/ops/dashboards/support": "Support dashboard: open cases, oldest, and safety incidents",
   "/v1/ops/action-queue": "The header bell: counts that need someone, per permission",
   "/v1/ops/integrations": "Integrations ledger: tools and subscriptions with monthly USD/KES totals (ops admin)",
+  "/v1/ops/integrations/seed": "Load the starter list into an empty ledger (ops admin)",
   "/v1/ops/integrations/[id]": "Edit or remove one integration (ops admin)",
   "/v1/ops/paystack/[resource]": "Live Paystack summary, transactions, settlements, transfers, refunds or disputes, matched to our records",
   "/v1/ops/paystack/sync": "Re-check one Paystack payment, or import Paystack refunds",
@@ -275,6 +276,7 @@ const NOTES: Record<string, string> = {
   "/v1/customer/announcements/[id]": "Mark one announcement read or unread",
   "/v1/customer/announcements/read": "Mark all announcements read",
   "/v1/customer/mobile-announcements": "Announcement inbox on mobile",
+  "/v1/customer/mobile-announcements/[id]": "Mark one announcement read or unread",
   "/v1/customer/mobile-announcements/read": "Mark all announcements read",
 
   // Driver app
@@ -296,6 +298,7 @@ const NOTES: Record<string, string> = {
   "/v1/driver/announcements/[id]": "Mark one announcement read or unread",
   "/v1/driver/announcements/read": "Mark all announcements read",
   "/v1/driver/mobile-announcements": "Announcement inbox on mobile",
+  "/v1/driver/mobile-announcements/[id]": "Mark one announcement read or unread",
   "/v1/driver/mobile-announcements/read": "Mark all announcements read",
   "/v1/driver/privacy/export": "Download your personal data as a PDF (identity re-check)",
   "/v1/driver/privacy/exports": "When you downloaded your personal data, and what was in it",

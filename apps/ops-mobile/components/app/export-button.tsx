@@ -10,7 +10,7 @@ import { API_URL, useOpsClient } from "@/lib/ops-client"
 import { exportRows, tableCells, type ExportColumn, type ExportKind } from "@/lib/export-list"
 
 /**
- * "Export" for a list: pick CSV or PDF, then the file goes to the share sheet. An icon beside a search box
+ * "Export" for a list: pick CSV, Excel or PDF, then the file goes to the share sheet. An icon beside a search box
  * when it says just "Export", a worded button otherwise.
  */
 export function ExportButton({
@@ -49,7 +49,8 @@ export function ExportButton({
         title="Export as"
         value=""
         options={[
-          { value: "csv", label: "CSV (spreadsheet)" },
+          { value: "xlsx", label: "Excel" },
+          { value: "csv", label: "CSV" },
           { value: "pdf", label: "PDF" },
         ]}
         onSelect={(v) => void run(v as ExportKind)}
@@ -58,7 +59,7 @@ export function ExportButton({
   )
 }
 
-/** Export for a list that holds its rows: just the selected ones while any are selected, up to 500. */
+/** Export for a list that holds its rows: just the selected ones while any are selected. The API stops at 500 rows, so Excel and PDF do too. */
 export function ListExportButton<T extends object>({
   entity,
   title,
@@ -80,7 +81,7 @@ export function ListExportButton<T extends object>({
       label={selected ? "Export selected" : "Export"}
       onExport={async (kind) => {
         const wanted = selected ? rows.filter((row) => "id" in row && selectedIds!.has(row.id as number)) : rows
-        const { headers, cells } = tableCells(columns, wanted.slice(0, 500))
+        const { headers, cells } = tableCells(columns, kind === "csv" ? wanted : wanted.slice(0, 500))
         await exportRows({ client, kind, entity, title, headers, rows: cells, selected })
       }}
     />

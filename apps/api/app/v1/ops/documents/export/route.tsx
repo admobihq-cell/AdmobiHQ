@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server"
 
+import { buildStyledXlsx } from "@workspace/ops-contracts/xlsx"
+
 import {
   jsonError,
   parseJsonBody,
@@ -25,6 +27,11 @@ export async function POST(req: Request) {
       ? await requireOpsAdminAccess()
       : await requireOpsPermissionAccess(entity)
   if (auth.error) return auth.error
+
+  if (parsed.data.format === "xlsx") {
+    const file = await buildStyledXlsx(parsed.data.title, parsed.data.headers, parsed.data.rows)
+    return new NextResponse(await file.arrayBuffer(), { status: 200, headers: { "Content-Type": file.type } })
+  }
 
   // Rows are whatever the list page shows (names, "—" placeholders, "→"
   // flight ranges), and the PDF font throws on anything outside Latin-1.

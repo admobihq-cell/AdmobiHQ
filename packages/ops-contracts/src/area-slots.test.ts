@@ -5,12 +5,14 @@ import {
   bookableMarkets,
   campaignDayparts,
   capacityUnits,
+  changedScreenHours,
   daysInRange,
   playsBudgetKes,
   previewBooking,
   pricePerPlayKes,
   slotUnits,
   spaceState,
+  type AreaCapacityDto,
   type SlotCell,
 } from "./area-slots"
 
@@ -157,5 +159,25 @@ describe("previewBooking", () => {
     expect(spaceState(cells, "CBD", "morning", 30)).toBe("some_days_full")
     expect(spaceState(cells, "Karen", "morning", 30)).toBe("full")
     expect(spaceState(cells, "CBD", "night", 15)).toBe("unknown")
+  })
+})
+
+describe("changedScreenHours", () => {
+  const cells: AreaCapacityDto[] = [
+    { market: "CBD", daypart: "morning", screen_hours: 10 },
+    { market: "Karen", daypart: "morning", screen_hours: null },
+  ]
+  const edit = (morning: string) => changedScreenHours(cells, { "CBD|morning": morning })
+
+  it("sends only what changed, with empty meaning no limit and 0 nothing for sale", () => {
+    expect(changedScreenHours(cells, {}).changed).toEqual([])
+    expect(edit("10").changed).toEqual([])
+    expect(edit("2.5").changed).toEqual([{ ...cells[0], screen_hours: 2.5 }])
+    expect(edit(" ").changed).toEqual([{ ...cells[0], screen_hours: null }])
+    expect(edit("0").changed).toEqual([{ ...cells[0], screen_hours: 0 }])
+  })
+
+  it("names the cell that isn't a number from 0 to 4,000", () => {
+    for (const bad of ["2,5", "-1", "4001", "ten"]) expect(edit(bad)).toEqual({ changed: [], invalid: cells[0] })
   })
 })

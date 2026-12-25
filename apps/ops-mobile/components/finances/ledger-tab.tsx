@@ -1,16 +1,31 @@
 import { RangeToolbar } from "@workspace/mobile-charts"
 import { Button, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
-import { LEDGER_FILTERS, LEDGER_KIND_LABEL, NO_LEDGER, SPEND_CATEGORY_LABELS, formatDate, formatKes, type DateRangeKey } from "@workspace/ops-contracts"
+import { LEDGER_FILTERS, LEDGER_KIND_LABEL, NO_LEDGER, SPEND_CATEGORY_LABELS, formatDate, formatKes, type DateRangeKey, type LedgerRowDto } from "@workspace/ops-contracts"
 import { useEffect, useRef, useState } from "react"
+import { View } from "react-native"
 
+import { ListExportButton } from "@/components/app/export-button"
 import { FilterChips } from "@/components/app/filter-chips"
 import { ListRow } from "@/components/app/list-row"
 import { RecordList } from "@/components/app/record-list"
 import { SkeletonListRows } from "@/components/app/skeleton"
 import { RecordTransactionSheet } from "@/components/finances/record-transaction-sheet"
 import { SkeletonStatGrid, StatCard, StatGrid } from "@/components/ui/stat-card"
+import type { ExportColumn } from "@/lib/export-list"
 import { sentence } from "@/lib/sentence"
 import { useFinanceLedger, useMarkPaymentsSeen, useRecordOptions } from "@/lib/use-finance"
+
+const EXPORT_COLUMNS: ExportColumn<LedgerRowDto>[] = [
+  { header: "date", value: (r) => r.occurredAt.slice(0, 10) },
+  { header: "account", value: (r) => r.orgName },
+  { header: "campaign", value: (r) => r.campaignName },
+  { header: "type", value: (r) => r.kind },
+  { header: "category", value: (r) => r.category },
+  { header: "description", value: (r) => r.description },
+  { header: "reference", value: (r) => r.reference },
+  { header: "provider", value: (r) => r.provider },
+  { header: "amount_kes", value: (r) => r.amountKes },
+]
 
 /** Every wallet movement in the period, newest first. Opening it marks new payments as seen. */
 export function LedgerTab({ range, onRange }: { range: DateRangeKey; onRange: (range: DateRangeKey) => void }) {
@@ -30,11 +45,12 @@ export function LedgerTab({ range, onRange }: { range: DateRangeKey; onRange: (r
   }, [])
 
   const data = ledger.data
+  const rows = (data?.rows ?? []).filter((row) => !kind || row.kind === kind)
   return (
     <>
       <RecordList
         source={{
-          items: (data?.rows ?? []).filter((row) => !kind || row.kind === kind),
+          items: rows,
           loading: ledger.isPending,
           refreshing: ledger.isRefetching,
           error: ledger.error,
@@ -53,7 +69,10 @@ export function LedgerTab({ range, onRange }: { range: DateRangeKey; onRange: (r
             ) : ledger.isPending ? (
               <SkeletonStatGrid />
             ) : null}
-            <Button size="medium" kind="secondary" icon="plus" label="Record a transaction" disabled={!options.data} onPress={() => setRecording(true)} />
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Button size="medium" kind="secondary" icon="plus" label="Record a transaction" disabled={!options.data} onPress={() => setRecording(true)} style={{ flex: 1 }} />
+              <ListExportButton entity="finances" title="Ledger" columns={EXPORT_COLUMNS} rows={rows} />
+            </View>
             <FilterChips options={LEDGER_FILTERS.filter((f) => f.value !== "all").map((f) => ({ key: f.value, label: f.label }))} selected={kind} onSelect={setKind} embedded />
             {data && data.totals.count > data.rows.length ? (
               <Text style={{ ...typeScale.meta, color: ui.muted }}>{`Showing the latest ${data.rows.length} of ${data.totals.count}. The totals cover them all.`}</Text>

@@ -253,7 +253,7 @@ in-app toasts: the phone's own push banner is the alert. The hook, `useLiveEvent
 
 ## Notifications + push
 
-- **Merged inbox** (`useCustomerInbox`) — announcements + `/v1/customer/notifications`, newest-first; row tap marks read and follows `href` (e.g. `/campaigns/:id`). If either feed fails, the screen says so instead of "all caught up".
+- **Merged inbox** (`useCustomerInbox`) — announcements + `/v1/customer/notifications`, newest-first; row tap marks read and follows `href` (e.g. `/campaigns/:id`); the dot on the right switches one row between read and unread. If either feed fails, the screen says so instead of "all caught up".
 - **Push deep links** — `usePushRegistration` reads `data.href` from cold start, background, and foreground taps; sign-in re-registers so `clerk_user_id` is linked immediately (`userId` in effect deps), and signing out sends `signedOut: true`, which stops the last account's alerts. Permission is asked for once per launch.
 
 ---

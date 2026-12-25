@@ -21,7 +21,7 @@ import { API_URL, useOpsClient } from "@/lib/ops-client"
 
 export const integrationsKey = ["ops-integrations"] as const
 
-const CYCLE_LABEL: Record<string, string> = { monthly: "Monthly", annual: "Annual", usage: "Usage-based", free: "Free" }
+export const CYCLE_LABEL: Record<string, string> = { monthly: "Monthly", annual: "Annual", usage: "Usage-based", free: "Free" }
 
 type Form = {
   name: string

@@ -1,0 +1,19 @@
+meta {
+  name: Load the starter list
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{API_URL}}/v1/ops/integrations/seed
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+docs {
+  Ops admin only. Works on an empty ledger; `409` when anything is there. Returns `{ count }`.
+}

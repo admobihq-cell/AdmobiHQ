@@ -1,10 +1,8 @@
-// Run: npx tsx --test apps/ops/components/billing/preview-input.test.ts
 import assert from "node:assert/strict"
-import { test } from "node:test"
+import { test } from "vitest"
 
-import { billingDocumentInputSchema } from "@workspace/ops-contracts"
-
-import { previewable } from "./preview-input"
+import { billingDocumentInputSchema } from "./billing-document"
+import { previewable } from "./billing-preview"
 
 test("a blank or half-filled form still yields a renderable document", () => {
   for (const raw of [

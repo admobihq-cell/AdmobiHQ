@@ -1,9 +1,11 @@
 import { useScrollToTop } from "@react-navigation/native"
+import { useMutation } from "@tanstack/react-query"
 import { useRouter } from "expo-router"
 import { useRef, useState } from "react"
-import { View, type ScrollView } from "react-native"
+import { Alert, View, type ScrollView } from "react-native"
 import {
   BigAmount,
+  Button,
   Card,
   Chip,
   EmptyState,
@@ -16,7 +18,15 @@ import {
   type,
   useUi,
 } from "@workspace/mobile-ui"
-import { payoutDestinationLabel, payoutMonthBars, payoutTakeaway, type DriverPayoutDto } from "@workspace/ops-contracts"
+import {
+  PAYOUT_STATUS_LABEL,
+  exportFileName,
+  payoutDestinationLabel,
+  payoutMonthBars,
+  payoutTakeaway,
+  toCsv,
+  type DriverPayoutDto,
+} from "@workspace/ops-contracts"
 
 import { EarningsLoading, SkeletonEarnings } from "@/components/app/skeleton"
 import { PayoutRow } from "@/components/payouts/payout-row"
@@ -25,6 +35,7 @@ import { RoundAction } from "@/components/payouts/round-action"
 import { withProfileGate } from "@/components/profile-setup/with-profile-gate"
 import { formatKes, monthName, payoutKind, useDriverPayouts, type PayoutKind } from "@/lib/driver-payouts"
 import { useDriverProfile } from "@/lib/driver-profile"
+import { shareCsv } from "@/lib/share-file"
 
 const FILTERS: { key: PayoutKind | "all"; label: string }[] = [
   { key: "all", label: "All" },
@@ -91,6 +102,22 @@ function EarningsScreen() {
   const items = data?.items ?? []
   const count = (key: PayoutKind | "all") => (key === "all" ? items : items.filter((p) => payoutKind(p.status) === key)).length
   const shown = filter === "all" ? items : items.filter((p) => payoutKind(p.status) === filter)
+  const download = useMutation({
+    mutationFn: () =>
+      shareCsv(
+        toCsv(
+          shown.map((p) => ({
+            month: p.periodMonth,
+            status: PAYOUT_STATUS_LABEL[p.status] ?? p.status,
+            paid_on: p.paidAt?.slice(0, 10) ?? "",
+            amount_kes: p.amountKes,
+          })),
+          ["month", "status", "paid_on", "amount_kes"],
+        ),
+        exportFileName("payouts", null, "csv"),
+      ),
+    onError: () => Alert.alert("Couldn't make the file", "Try again in a moment."),
+  })
   const coming = items.find((p) => payoutKind(p.status) === "onItsWay")
 
   return (
@@ -157,6 +184,7 @@ function EarningsScreen() {
                     <PayoutRow key={p.id} payout={p} onPress={() => setOpen(p)} />
                   ))}
                 </Card>
+                <Button kind="secondary" icon="download" label="Download as CSV" loading={download.isPending} onPress={() => download.mutate()} />
               </>
             )}
             <View style={{ height: 60 }} />

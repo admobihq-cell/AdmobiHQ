@@ -26,3 +26,7 @@ export async function markCustomerAnnouncementsRead(getToken: GetToken): Promise
     await authedHeaders(getToken),
   )
 }
+
+export async function setCustomerAnnouncementRead(getToken: GetToken, id: number, read: boolean): Promise<void> {
+  await patchJson<{ success: true }>(`/v1/customer/mobile-announcements/${id}`, { read }, await authedHeaders(getToken))
+}

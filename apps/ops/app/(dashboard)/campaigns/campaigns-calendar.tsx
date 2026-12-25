@@ -9,12 +9,13 @@ import {
   CAMPAIGN_MARKETS,
   DAYPARTS,
   DAYPART_LABELS,
+  areaCapacityKey,
   capacityUnits,
+  changedScreenHours,
   daysInRange,
   flightDaysBetween,
   nairobiDay,
   splitCampaignList,
-  type AreaCapacityDto,
   type AreaFillCell,
   type CampaignMarket,
   type OpsCalendarCampaign,
@@ -417,27 +418,19 @@ function DaySheet({
   )
 }
 
-const cellKey = (c: { market: string; daypart: string }) => `${c.market}|${c.daypart}`
-
 function ScreenHoursDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const client = useOpsClient()
   const query = useQuery({ queryKey: ["ops-area-capacity"], queryFn: () => client.campaigns.areaCapacity(), staleTime: 0 })
   const [edits, setEdits] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
-  const saved = new Map(query.data?.cells.map((c) => [cellKey(c), c.screen_hours]))
+  const saved = new Map(query.data?.cells.map((c) => [areaCapacityKey(c), c.screen_hours]))
   const value = (key: string) => edits[key] ?? saved.get(key)?.toString() ?? ""
 
   async function save() {
-    const cells: AreaCapacityDto[] = []
-    for (const c of query.data?.cells ?? []) {
-      const text = edits[cellKey(c)]
-      if (text === undefined) continue
-      const hours = text.trim() === "" ? null : Number(text)
-      if (hours != null && !(hours >= 0 && hours <= 4000)) {
-        toast.error(`${c.market}, ${DAYPART_LABELS[c.daypart].toLowerCase()}: enter 0 to 4,000 hours`)
-        return
-      }
-      if (hours !== c.screen_hours) cells.push({ ...c, screen_hours: hours })
+    const { changed: cells, invalid } = changedScreenHours(query.data?.cells ?? [], edits)
+    if (invalid) {
+      toast.error(`${invalid.market}, ${DAYPART_LABELS[invalid.daypart].toLowerCase()}: enter 0 to 4,000 hours`)
+      return
     }
     if (cells.length === 0) return onClose()
     setSaving(true)
@@ -477,7 +470,7 @@ function ScreenHoursDialog({ onClose, onSaved }: { onClose: () => void; onSaved:
                   <tr key={market}>
                     <th scope="row" className="py-1 pr-2 text-left font-medium whitespace-nowrap">{market}</th>
                     {DAYPARTS.map((daypart) => {
-                      const key = cellKey({ market, daypart })
+                      const key = areaCapacityKey({ market, daypart })
                       return (
                         <td key={daypart} className="p-1">
                           <Input

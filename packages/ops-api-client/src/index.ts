@@ -167,7 +167,8 @@ export type OpsClient = {
     get: () => Promise<MeDto>
   }
   documents: {
-    exportPdf: (body: DocumentExportRequest) => Promise<Blob>
+    /** A PDF, or a workbook with `format: "xlsx"`. */
+    export: (body: DocumentExportRequest) => Promise<Blob>
   }
   leads: EntityResource<
     LeadDto,
@@ -398,6 +399,8 @@ export type OpsClient = {
     /** Replaces the record: send every field, as the form does. */
     update: (id: number, body: IntegrationWrite) => Promise<IntegrationDto>
     remove: (id: number) => Promise<{ ok: true }>
+    /** Loads the starter list. Refused (409) once there is anything in the ledger. */
+    seed: () => Promise<{ count: number }>
   }
   actionQueue: {
     /** The header bell: counts that need someone, filtered to the caller's permissions. Any ops user. `href` is an ops-console path. */
@@ -633,7 +636,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
       get: () => request<MeDto>(`${apiPrefix}/me`),
     },
     documents: {
-      exportPdf: (body: DocumentExportRequest) =>
+      export: (body: DocumentExportRequest) =>
         requestBlob(`${apiPrefix}/ops/documents/export`, {
           method: "POST",
           body: JSON.stringify(body),
@@ -1029,6 +1032,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
       create: (body) => request<IntegrationDto>(`${apiPrefix}/ops/integrations`, { method: "POST", body: JSON.stringify(body) }),
       update: (id, body) => request<IntegrationDto>(`${apiPrefix}/ops/integrations/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
       remove: (id) => request<{ ok: true }>(`${apiPrefix}/ops/integrations/${id}`, { method: "DELETE" }),
+      seed: () => request<{ count: number }>(`${apiPrefix}/ops/integrations/seed`, { method: "POST" }),
     },
     actionQueue: {
       list: (range = "30d") => request<{ items: ActionQueueItem[] }>(`${apiPrefix}/ops/action-queue?range=${range}`),

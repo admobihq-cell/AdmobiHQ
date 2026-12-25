@@ -1,6 +1,7 @@
 import { ClerkProvider, useAuth, useUser } from "@clerk/clerk-expo"
 import { tokenCache } from "@clerk/clerk-expo/token-cache"
 import * as Sentry from "@sentry/react-native"
+import { defaultShouldDehydrateQuery } from "@tanstack/react-query"
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client"
 import { Stack, useRouter, useSegments } from "expo-router"
 import * as SplashScreen from "expo-splash-screen"
@@ -237,6 +238,8 @@ function RootLayout() {
                   persister: queryPersister,
                   maxAge: 24 * 60 * 60 * 1000,
                   buster: QUERY_CACHE_BUSTER,
+                  // gcTime 0 means "never keep this", which has to include the copy saved on the phone.
+                  dehydrateOptions: { shouldDehydrateQuery: (query) => query.gcTime !== 0 && defaultShouldDehydrateQuery(query) },
                 }}
               >
                 <RootNavigator />

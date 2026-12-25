@@ -1,13 +1,16 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { Segmented, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
-import { formatDate, type PlatformUserDto, type PlatformUserType, type TeamMemberDto } from "@workspace/ops-contracts"
+import { formatDate, formatDateTime, type PlatformUserDto, type PlatformUserType, type TeamMemberDto } from "@workspace/ops-contracts"
 import { useState } from "react"
 
+import { ListExportButton } from "@/components/app/export-button"
+import { FilterChips } from "@/components/app/filter-chips"
 import { ListRow } from "@/components/app/list-row"
 import { RecordList } from "@/components/app/record-list"
 import { SkeletonListRows } from "@/components/app/skeleton"
 import type { StatusChipVariant } from "@/components/app/status-chip"
 import { SearchBox } from "@/components/ui/search-box"
+import type { ExportColumn } from "@/lib/export-list"
 import { useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
 import { useSearch } from "@/lib/use-search"
@@ -16,11 +19,31 @@ type Segment = PlatformUserType | "admins"
 
 const PAGE_SIZE = 25
 
+const ROLES = [
+  { key: "admin", label: "Admins" },
+  { key: "member", label: "Members" },
+]
+
 const STATUS: Record<PlatformUserDto["status"], { label: string; variant: StatusChipVariant }> = {
   active: { label: "Active", variant: "success" },
   banned: { label: "Banned", variant: "attention" },
   locked: { label: "Locked", variant: "muted" },
 }
+
+const STAFF_COLUMNS: ExportColumn<TeamMemberDto>[] = [
+  { header: "Email", value: (m) => m.email },
+  { header: "Role", value: (m) => m.role },
+  { header: "Joined", value: (m) => formatDateTime(m.joinedAt) },
+]
+
+const userColumns = (type: PlatformUserType): ExportColumn<PlatformUserDto>[] => [
+  { header: "Name", value: (u) => u.name },
+  ...(type === "customers" ? [{ header: "Company", value: (u: PlatformUserDto) => u.company }] : []),
+  { header: "Email", value: (u) => u.email },
+  { header: "Phone", value: (u) => u.phone },
+  { header: "Joined", value: (u) => formatDateTime(u.createdAt) },
+  { header: "Status", value: (u) => u.status },
+]
 
 /**
  * Everyone with an account, as on the ops console's Users page: drivers and customers from the
@@ -34,6 +57,7 @@ export default function UsersScreen() {
   const search = useSearch()
   const [segment, setSegment] = useState<Segment>("customers")
   const staff = segment === "admins"
+  const [role, setRole] = useState<string | null>(null)
 
   const platform = useInfiniteQuery({
     queryKey: ["ops-users", segment, search.query] as const,
@@ -45,11 +69,12 @@ export default function UsersScreen() {
   const team = useQuery({ queryKey: ["team"], queryFn: () => client.team.list(), enabled: staff })
 
   const needle = search.query.toLowerCase()
-  const items: ((TeamMemberDto & { id: string }) | PlatformUserDto)[] = staff
-    ? (team.data?.members ?? [])
-        .filter((m) => !needle || m.email.toLowerCase().includes(needle) || (m.roleName ?? "").toLowerCase().includes(needle))
-        .map((m) => ({ ...m, id: m.userId }))
-    : (platform.data?.pages.flatMap((page) => page.users) ?? [])
+  const members = (team.data?.members ?? [])
+    .filter((m) => !role || m.role === role)
+    .filter((m) => !needle || m.email.toLowerCase().includes(needle) || (m.roleName ?? "").toLowerCase().includes(needle))
+    .map((m) => ({ ...m, id: m.userId }))
+  const users = platform.data?.pages.flatMap((page) => page.users) ?? []
+  const items: ((TeamMemberDto & { id: string }) | PlatformUserDto)[] = staff ? members : users
   const total = staff ? items.length : platform.data?.pages[0]?.total
   const active = staff ? team : platform
 
@@ -77,10 +102,22 @@ export default function UsersScreen() {
               { value: "admins", label: "Staff" },
             ]}
           />
-          <SearchBox value={search.text} onChange={search.setText} placeholder={staff ? "Search email or role" : "Search name, email or phone"} />
+          <SearchBox value={search.text} onChange={search.setText} placeholder={staff ? "Search email or role" : "Search name, email or phone"}>
+            {staff ? (
+              <ListExportButton entity="admin" title="Admins" columns={STAFF_COLUMNS} rows={members} />
+            ) : (
+              <ListExportButton
+                entity="admin"
+                title={segment === "customers" ? "Customers" : "Drivers"}
+                columns={userColumns(segment as PlatformUserType)}
+                rows={users}
+              />
+            )}
+          </SearchBox>
+          {staff ? <FilterChips options={ROLES} selected={role} onSelect={setRole} embedded /> : null}
         </>
       }
-      empty={search.query ? { icon: "search", title: "No one matches", detail: "Try another part of the name or email." } : { icon: "users", title: "No accounts yet" }}
+      empty={search.query || (staff && role) ? { icon: "search", title: "No one matches", detail: "Try another part of the name or email." } : { icon: "users", title: "No accounts yet" }}
       footer={
         total !== undefined && items.length > 0 ? (
           <Text style={{ ...typeScale.meta, color: ui.muted, textAlign: "center", paddingTop: 12 }}>

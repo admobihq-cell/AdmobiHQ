@@ -1,5 +1,7 @@
 // Plain CSV can't carry any visual styling — no colors, no fonts, no
-// striping, in any spreadsheet app. This builds a real .xlsx instead,
+// striping, in any spreadsheet app. Used in the browser by the ops console and on
+// the server for the phone app, which must never import this: exceljs is too heavy for it.
+// This builds a real .xlsx instead,
 // styled to match the PDF export's brand look. Dynamically imported so
 // exceljs (a few hundred KB) only loads when someone actually exports.
 const BRAND_COLOR = "FFB45309"
@@ -13,7 +15,7 @@ export async function buildStyledXlsx(
 ): Promise<Blob> {
   const { default: ExcelJS } = await import("exceljs")
   const workbook = new ExcelJS.Workbook()
-  const sheet = workbook.addWorksheet(title.slice(0, 31) || "Export")
+  const sheet = workbook.addWorksheet(title.replace(/[*?:\\/[\]]/g, " ").slice(0, 31) || "Export")
 
   sheet.columns = headers.map((header, i) => ({
     width: Math.min(

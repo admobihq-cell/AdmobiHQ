@@ -28,3 +28,7 @@ export async function markDriverAnnouncementsRead(getToken: GetToken): Promise<v
     await authedHeaders(getToken),
   )
 }
+
+export async function setDriverAnnouncementRead(getToken: GetToken, id: number, read: boolean): Promise<void> {
+  await patchJson<{ success: true }>(`/v1/driver/mobile-announcements/${id}`, { read }, await authedHeaders(getToken))
+}

@@ -453,6 +453,8 @@ export const documentExportRequestSchema = z.object({
   // Matches the current-page/selected-rows scope CSV export already
   // uses — this is not a full-dataset export.
   rows: z.array(z.array(z.string())).max(500),
+  /** PDF when left out. The phone app asks for xlsx here; the web console builds its own. */
+  format: z.enum(["pdf", "xlsx"]).optional(),
 })
 
 export type LeadCreateInput = z.infer<typeof leadCreateSchema>

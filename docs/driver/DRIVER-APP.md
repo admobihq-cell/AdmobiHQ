@@ -67,7 +67,7 @@ result, a notification or a shared link opens the same thing in both.
 | Screen | Route | What it does |
 |--------|-------|--------------|
 | **Home** (tab) | `/` | Answers "where is my money?": the newest payout as Saved / Sending / Paid on the terracotta band, a light band with the next step when it failed or was reversed, and three numbered steps before the first payout. Then the newest three payouts and the latest unread announcement |
-| **Earnings** (tab) | `/earnings` | Paid this year, on its way, a bar per month (`payoutMonthBars`, best month in ink), and the history filtered by All / Paid / On its way / Didn't go through. A payout opens a sheet with its steps, reference and **Ask about this payout** (a support request already filled in). `/payouts` redirects here |
+| **Earnings** (tab) | `/earnings` | Paid this year, on its way, a bar per month (`payoutMonthBars`, best month in ink), and the history filtered by All / Paid / On its way / Didn't go through. **Download as CSV** shares the payouts shown, in the web's columns. A payout opens a sheet with its steps, reference and **Ask about this payout** (a support request already filled in). `/payouts` redirects here |
 | **Routes** (tab) | `/routes` | Map plus the areas ranked by hours. Sample figures from `@workspace/ops-contracts/driver-sample`, the same as driver-web. Moves to a Home button when Deliveries takes its tab |
 | **Account** (tab) | `/settings` | Verification status, where payouts go, and every settings screen, help, legal document and sign out |
 | Reports | `/reports` | Same periods and figures as driver-web (`driver-reports`), shared as a PDF (`driverReportHtml` printed on the phone with `expo-print`) or a spreadsheet |
@@ -76,7 +76,7 @@ result, a notification or a shared link opens the same thing in both.
 | Sign-in and security, Preferences, Your data | `/settings/security`, `/settings/preferences`, `/settings/data` | Devices; appearance and phone alerts; data download (PDF, after an emailed code), correction and account deletion |
 | Getting verified | `/profile-setup/*` | Three steps: about you, how you're paid, check and send. When the team sends it back, their reason is on every step. Until approval, Home, Earnings, Routes, Deliveries and Reports show the status instead (`with-profile-gate.tsx`) |
 | Help | `/settings/support`, `/new`, `/[id]` | Requests, a new one, and the conversation. Requests opened on the web work too, through the account's own session |
-| Updates | `/notifications` | Announcements and account updates (payouts, application, SOS, support replies) in one list. A tap opens the screen the update is about |
+| Updates | `/notifications` | Announcements and account updates (payouts, application, SOS, support replies) in one list. A tap marks it read and opens the screen it is about; the dot on the right switches one update between read and unread |
 | SOS | `/sos`, `/sos/[id]` | See [SAFETY-SOS.md](../shared/SAFETY-SOS.md) |
 | Search | `/search` | `GET /v1/driver/search`: payouts, support, SOS, documents and updates |
 | Legal | `/legal/[doc]` | Privacy policy and terms, readable before signing in |

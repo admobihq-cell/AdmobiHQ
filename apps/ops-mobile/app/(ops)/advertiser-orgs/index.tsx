@@ -1,17 +1,31 @@
 import { useInfiniteQuery } from "@tanstack/react-query"
 import { TourTarget } from "@workspace/mobile-ui"
-import { formatRelativeTime } from "@workspace/ops-contracts"
+import { formatDateTime, formatRelativeTime, type OpsAdvertiserOrgListItemDto } from "@workspace/ops-contracts"
 import { useRouter } from "expo-router"
 
+import { ListExportButton } from "@/components/app/export-button"
 import { ListRow } from "@/components/app/list-row"
 import { pagedSource, RecordList } from "@/components/app/record-list"
 import { SkeletonListRows } from "@/components/app/skeleton"
 import { SearchBox } from "@/components/ui/search-box"
+import type { ExportColumn } from "@/lib/export-list"
 import { useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
 import { useSearch } from "@/lib/use-search"
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`
+
+const EXPORT_COLUMNS: ExportColumn<OpsAdvertiserOrgListItemDto>[] = [
+  { header: "Name", value: (r) => r.name },
+  { header: "Members", value: (r) => r.memberCount },
+  { header: "Campaigns", value: (r) => r.campaignCount },
+  { header: "Live campaigns", value: (r) => r.liveCampaignCount },
+  { header: "Wallet (KES)", value: (r) => r.walletBalanceKes },
+  { header: "Billing email", value: (r) => r.billingEmail },
+  { header: "KRA PIN on file", value: (r) => (r.hasTaxPin ? "Yes" : "No") },
+  { header: "Last activity", value: (r) => (r.lastActivityAt ? formatDateTime(r.lastActivityAt) : "") },
+  { header: "Created", value: (r) => formatDateTime(r.createdAt) },
+]
 
 /** Every advertiser account: who's on it and what it's running. */
 export default function AdvertiserOrgsScreen() {
@@ -25,13 +39,16 @@ export default function AdvertiserOrgsScreen() {
     initialPageParam: 1,
     getNextPageParam: (last) => (last.page < last.totalPages ? last.page + 1 : undefined),
   })
+  const source = pagedSource(query)
   return (
     <RecordList
-      source={pagedSource(query)}
+      source={source}
       skeleton={<SkeletonListRows lead="company" lines={2} end="time" />}
       header={
         <TourTarget id="advertisers-search">
-          <SearchBox value={search.text} onChange={search.setText} placeholder="Search advertisers" />
+          <SearchBox value={search.text} onChange={search.setText} placeholder="Search advertisers">
+            <ListExportButton entity="campaigns" title="Advertisers" columns={EXPORT_COLUMNS} rows={source.items} />
+          </SearchBox>
         </TourTarget>
       }
       empty={

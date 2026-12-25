@@ -3,7 +3,7 @@ import { useAuth } from "@clerk/expo"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { DriverNotificationDto } from "@workspace/ops-contracts"
 
-import { fetchDriverAnnouncements, markDriverAnnouncementsRead } from "@/lib/announcements-client"
+import { fetchDriverAnnouncements, markDriverAnnouncementsRead, setDriverAnnouncementRead } from "@/lib/announcements-client"
 import { getJson, patchJson } from "@/lib/api-client"
 import { DESIGN_PREVIEW } from "@/lib/design-preview"
 import { accountNotificationToItem, announcementToItem, type NotificationItem } from "@/lib/notifications-data"
@@ -56,16 +56,17 @@ export function useDriverInbox() {
     },
     [getToken, queryClient],
   )
-  // Announcements have no per-row read route, so opening one marks them all.
   const markAnnouncements = useCallback(async () => {
     await markDriverAnnouncementsRead(getToken).catch(() => {})
     await refetchAnnouncements()
   }, [getToken, refetchAnnouncements])
 
-  const markRead = async (item: NotificationItem) => {
-    if (item.read) return
-    if (item.source === "announcement") await markAnnouncements()
-    else await markAccount(`/v1/driver/notifications/${item.sourceId}`, { read: true })
+  const setRead = async (item: NotificationItem, read: boolean) => {
+    if (item.read === read) return
+    if (item.source === "announcement") {
+      await setDriverAnnouncementRead(getToken, item.sourceId, read).catch(() => {})
+      await refetchAnnouncements()
+    } else await markAccount(`/v1/driver/notifications/${item.sourceId}`, { read })
   }
   const markAllRead = () => Promise.all([markAnnouncements(), markAccount("/v1/driver/notifications/read", {})])
 
@@ -76,7 +77,7 @@ export function useDriverInbox() {
     /** Either feed didn't load, so a short list isn't the whole story. */
     failed: announcements.isError || account.isError,
     refetch,
-    markRead,
+    setRead,
     markAllRead,
   }
 }

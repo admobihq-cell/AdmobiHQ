@@ -21,7 +21,7 @@ import { useDriverInbox } from "@/lib/use-driver-inbox"
 export default function NotificationsScreen() {
   const ui = useUi()
   const router = useRouter()
-  const { items, unreadCount, loading, failed, refetch, markRead, markAllRead } = useDriverInbox()
+  const { items, unreadCount, loading, failed, refetch, setRead, markAllRead } = useDriverInbox()
   const [refreshing, setRefreshing] = useState(false)
   // Keeps "5m ago" true while the screen is open.
   const [, setClock] = useState(0)
@@ -31,7 +31,7 @@ export default function NotificationsScreen() {
   }, [])
 
   function open(item: NotificationItem) {
-    void markRead(item)
+    void setRead(item, true)
     if (item.href) router.push(item.href as Href)
   }
 
@@ -75,7 +75,7 @@ export default function NotificationsScreen() {
             <Card flush>
               <Divided inset={46}>
                 {group.items.map((item) => (
-                  <NotificationRow key={item.id} item={item} onPress={() => open(item)} />
+                  <NotificationRow key={item.id} item={item} onPress={() => open(item)} onToggleRead={() => void setRead(item, !item.read)} />
                 ))}
               </Divided>
             </Card>

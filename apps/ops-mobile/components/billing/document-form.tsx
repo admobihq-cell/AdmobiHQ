@@ -12,6 +12,7 @@ import { Children, useState, type ReactNode } from "react"
 import { View, type TextInputProps } from "react-native"
 
 import { SectionLabel } from "@/components/app/section-label"
+import { DocumentPreview } from "@/components/billing/document-preview"
 import { LineSheet } from "@/components/billing/line-sheet"
 import { BillingTotalsRows, lineDetail } from "@/components/billing/totals-card"
 import { billingKeys } from "@/components/finances/documents-tab"
@@ -52,6 +53,7 @@ export function DocumentForm({ id, options, initial }: { id: number | null; opti
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [line, setLine] = useState<number | null>(null)
   const [touched, setTouched] = useState(false)
+  const [previewing, setPreviewing] = useState(false)
 
   const set = (change: Partial<BillingDocumentInput>) => {
     setTouched(true)
@@ -222,12 +224,14 @@ export function DocumentForm({ id, options, initial }: { id: number | null; opti
         <Card flush>
           <BillingTotalsRows doc={totals} />
         </Card>
+        <Button size="medium" kind="secondary" icon="eye" label="Preview the PDF" disabled={busy} onPress={() => setPreviewing(true)} />
 
         <SectionLabel title="Notes and terms" />
         {field("Note to the customer", "note", doc.note, (note) => set({ note }), { multiline: true })}
         {field("How to pay", "paymentInstructions", doc.paymentInstructions, (paymentInstructions) => set({ paymentInstructions }), { multiline: true })}
         {field("Terms", "terms", doc.terms, (terms) => set({ terms }), { multiline: true })}
       </Screen>
+      {previewing ? <DocumentPreview id={id} input={doc} onClose={() => setPreviewing(false)} /> : null}
       <LineSheet
         key={line ?? "closed"}
         visible={line !== null}
