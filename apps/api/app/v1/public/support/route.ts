@@ -147,14 +147,17 @@ export async function GET(req: Request) {
   const { authenticated, customerId, driverClerkUserId, orgId, canReadAllOrgSupport } =
     await resolveSupportAuthorFromBearer(token)
   if (!authenticated) return jsonError("Unauthorized", 401)
-  if (!customerId && !driverClerkUserId) return NextResponse.json({ items: [] })
+  // A teammate who never opened a case themselves has no customer row, but may still read the org's.
+  const readable = [
+    ...(customerId ? [{ customer_id: customerId }] : []),
+    ...(canReadAllOrgSupport && orgId != null ? [{ org_id: orgId }] : []),
+  ]
+  if (!driverClerkUserId && readable.length === 0) return NextResponse.json({ items: [] })
 
   const cases = await prisma.supportCase.findMany({
     where: driverClerkUserId
       ? { driver_clerk_user_id: driverClerkUserId }
-      : canReadAllOrgSupport && orgId != null
-        ? { OR: [{ customer_id: customerId! }, { org_id: orgId }] }
-        : { customer_id: customerId! },
+      : { OR: readable },
     orderBy: { created_at: "desc" },
     take: 50,
   })

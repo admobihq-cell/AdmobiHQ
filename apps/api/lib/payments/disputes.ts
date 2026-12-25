@@ -68,15 +68,29 @@ async function applyDispute(dispute: PaystackDispute): Promise<boolean> {
     Number(payment.amount_kes),
   )
   const reference = disputeReference(payment.reference, disputeId)
+  const accepted = dispute.status === "resolved" && dispute.resolution !== "declined"
   const weWon = dispute.status === "resolved" && dispute.resolution === "declined"
 
   const outcome = await prisma.$transaction(async (tx) => {
     await lockOrg(tx, payment.org_id)
+    const existing = await tx.walletTransaction.findUnique({ where: { reference }, select: { amount_kes: true } })
+    // The payer can't get back more than they paid, so what was already refunded isn't at stake again.
+    // An accepted chargeback is paid back as a Paystack refund: if that was imported first, it is this money.
+    const refunds = await tx.refund.findMany({
+      where: { payment_id: payment.id, status: { not: "failed" } },
+      select: { amount_kes: true, reference: true },
+    })
+    const sum = (rows: typeof refunds) => rows.reduce((total, r) => total + Number(r.amount_kes), 0)
+    const imported = accepted ? sum(refunds.filter((r) => r.reference.startsWith("ps-refund-"))) : 0
+    const debitKes = existing
+      ? -Number(existing.amount_kes)
+      : Math.round(Math.max(0, Math.min(disputedKes - imported, Number(payment.amount_kes) - sum(refunds))) * 100) / 100
+    if (debitKes === 0) return { debitKes, debited: false, reversed: false, availableAfter: 0 }
     const debit = await tx.walletTransaction.createMany({
       data: [{
         org_id: payment.org_id,
         kind: "adjustment",
-        amount_kes: -disputedKes,
+        amount_kes: -debitKes,
         provider: "paystack",
         reference,
         description: `Chargeback disputed on payment ${payment.reference}`,
@@ -89,7 +103,7 @@ async function applyDispute(dispute: PaystackDispute): Promise<boolean> {
           data: [{
             org_id: payment.org_id,
             kind: "adjustment",
-            amount_kes: disputedKes,
+            amount_kes: debitKes,
             provider: "paystack",
             reference: `${reference}-reversal`,
             description: `Chargeback on payment ${payment.reference} resolved in Admobi's favour`,
@@ -98,19 +112,19 @@ async function applyDispute(dispute: PaystackDispute): Promise<boolean> {
           skipDuplicates: true,
         })
       : { count: 0 }
-    return { debited: debit.count > 0, reversed: reversal.count > 0, availableAfter: await availableKes(tx, payment.org_id) }
+    return { debitKes, debited: debit.count > 0, reversed: reversal.count > 0, availableAfter: await availableKes(tx, payment.org_id) }
   })
 
   if (outcome.debited) {
     await alertOpsFinance({
-      title: `Chargeback opened: ${disputedKes} KES on ${payment.reference} (org #${payment.org_id})`,
-      body: `Paystack dispute ${disputeId}. ${disputedKes} KES was taken off the org's balance until it is resolved; available is now ${outcome.availableAfter} KES.${outcome.availableAfter < 0 ? " That is below zero: the money was already held for or spent on campaigns." : ""} Answer the dispute in the Paystack dashboard before its due date.`,
+      title: `Chargeback opened: ${outcome.debitKes} KES on ${payment.reference} (org #${payment.org_id})`,
+      body: `Paystack dispute ${disputeId}. ${outcome.debitKes} KES was taken off the org's balance until it is resolved; available is now ${outcome.availableAfter} KES.${outcome.availableAfter < 0 ? " That is below zero: the money was already held for or spent on campaigns." : ""} Answer the dispute in the Paystack dashboard before its due date.`,
       email: true,
     })
   }
   if (outcome.reversed) {
     await alertOpsFinance({
-      title: `Chargeback won: ${disputedKes} KES back on org #${payment.org_id}`,
+      title: `Chargeback won: ${outcome.debitKes} KES back on org #${payment.org_id}`,
       body: `Paystack dispute ${disputeId} on ${payment.reference} was resolved in our favour, so the amount is back in the org's balance.`,
       email: true,
     })

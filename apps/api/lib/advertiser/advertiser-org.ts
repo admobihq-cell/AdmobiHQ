@@ -477,7 +477,14 @@ export async function isUntouchedSoloOrg(
 
   const org = await prisma.advertiserOrg.findUnique({ where: { id: orgId } })
   if (!org || !hasDefaultOrgName(org.name)) return false
+  return isEmptySoloOrg(orgId)
+}
 
+/**
+ * One member, nothing in it, whatever it is called. Someone who deletes their org gets a new one on the
+ * next request, so without this its only owner could never delete their account.
+ */
+export async function isEmptySoloOrg(orgId: number): Promise<boolean> {
   const [memberCount, impact, pendingInvites] = await Promise.all([
     prisma.advertiserMember.count({ where: { org_id: orgId, removed_at: null } }),
     getOrgDetachmentImpact(orgId),

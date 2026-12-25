@@ -31,10 +31,10 @@ import {
   DAYPART_LABELS,
   DEFAULT_SLOT_SECONDS,
   bikeSidesOptions,
+  budgetLeftToBookKes,
   campaignDayparts,
   describeCampaignObjectives,
   dueNowKes,
-  flightDaysBetween,
   formatKes,
   joinCampaignList,
   missingPanels,
@@ -173,9 +173,15 @@ export function CampaignWizard({
     dayparts: joinCampaignList(dayparts),
     slotSeconds,
     // A paid campaign that already ran for some days has only the rest of its budget left to book.
-    budgetKes: budgetLocked
-      ? (budgetKes * flightDaysBetween(firstDay, endsOn)) / Math.max(1, flightDaysBetween(startsOn, endsOn))
-      : budgetKes,
+    budgetKes: budgetLeftToBookKes({
+      budgetKes: budgetKes,
+      spentKes: slots.data?.spent?.kes ?? 0,
+      spentDays: slots.data?.spent?.days ?? [],
+      startsOn,
+      endsOn,
+      today,
+      share: budgetLocked,
+    }),
     bikes: hasBikes ? bikes : null,
     bikeSides,
     from: firstDay,

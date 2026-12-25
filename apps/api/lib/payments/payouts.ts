@@ -1,5 +1,5 @@
 import type { DriverProfile } from "@prisma/client"
-import { estimateTransferFeeKes } from "@workspace/ops-contracts"
+import { canSendPayout, estimateTransferFeeKes } from "@workspace/ops-contracts"
 
 import { alertOpsFinance, notifyPayoutUpdate } from "@/lib/payments/money-notify"
 import {
@@ -118,28 +118,37 @@ export async function savePayoutRun(
       skipped.push({ driverProfileId: item.driverProfileId, reason: "Not an approved driver with payout details" })
       continue
     }
-    const existing = await prisma.payout.findFirst({
-      where: { driver_profile_id: item.driverProfileId, period_month: month },
-    })
-    if (existing && existing.status !== "pending") {
-      skipped.push({ driverProfileId: item.driverProfileId, reason: `Already ${existing.status}` })
-      continue
-    }
     const amount_kes = roundKes(item.amountKes)
-    if (existing) {
-      await prisma.payout.updateMany({ where: { id: existing.id, status: "pending" }, data: { amount_kes, initiated_by_email: opsEmail } })
-    } else {
-      await prisma.payout.create({
-        data: { driver_profile_id: item.driverProfileId, amount_kes, period_month: month, provider: "paystack", initiated_by_email: opsEmail },
-      })
-    }
-    saved += 1
+    const taken = await prisma.$transaction(
+      async (tx) => {
+        // One save per driver at a time: two people saving the same month would both find no row and
+        // create one each, and the driver would be paid twice.
+        await tx.$queryRaw`SELECT id FROM driver_profiles WHERE id = ${item.driverProfileId} FOR UPDATE`
+        const existing = await tx.payout.findFirst({
+          where: { driver_profile_id: item.driverProfileId, period_month: month },
+        })
+        if (!existing) {
+          await tx.payout.create({
+            data: { driver_profile_id: item.driverProfileId, amount_kes, period_month: month, provider: "paystack", initiated_by_email: opsEmail },
+          })
+          return null
+        }
+        const { count } = await tx.payout.updateMany({
+          where: { id: existing.id, status: "pending" },
+          data: { amount_kes, initiated_by_email: opsEmail },
+        })
+        return count ? null : existing.status === "pending" ? "being sent" : existing.status
+      },
+      { maxWait: 10_000, timeout: 20_000 },
+    )
+    if (taken) skipped.push({ driverProfileId: item.driverProfileId, reason: `Already ${taken}` })
+    else saved += 1
   }
   return { saved, skipped }
 }
 
 /**
- * Sends `pending` (or `failed`, for a retry) payouts through Paystack bulk
+ * Sends `pending` (or `failed` or `reversed`, for a retry) payouts through Paystack bulk
  * transfers (spec §8.3). Rows move to `processing` BEFORE Paystack is called,
  * which is what lets the transfer-approval URL say yes to them and no to
  * anything else.
@@ -153,7 +162,7 @@ export async function disburse(
   for (const id of payoutIds) if (!rows.some((r) => r.id === id)) skipped.push({ id, reason: "Not found" })
 
   const sendable = rows.filter((r) => {
-    if (!["pending", "failed"].includes(r.status)) return skipped.push({ id: r.id, reason: `Already ${r.status}` }) && false
+    if (!canSendPayout(r.status)) return skipped.push({ id: r.id, reason: `Already ${r.status}` }) && false
     if (!r.driverProfile) return skipped.push({ id: r.id, reason: "Legacy payout with no driver profile" }) && false
     if (!methodOf(r.driverProfile)) return skipped.push({ id: r.id, reason: "No payout method" }) && false
     if (!(Number(r.amount_kes) > 0)) return skipped.push({ id: r.id, reason: "Amount must be above zero" }) && false
@@ -177,34 +186,45 @@ export async function disburse(
       ready.push(r)
     } catch (error) {
       const reason = error instanceof Error ? error.message : "Couldn't create the Paystack recipient"
-      await prisma.payout.update({ where: { id: r.id }, data: { status: "failed", failure_reason: reason } })
+      await prisma.payout.update({
+        where: { id: r.id },
+        // A reversed payout stays reversed: its old reference is used up, and only that status gets a new one.
+        data: { status: r.status === "reversed" ? "reversed" : "failed", failure_reason: reason },
+      })
       skipped.push({ id: r.id, reason })
     }
   }
 
   // Claim every row in one statement: two Disburse presses can't both send one.
-  // The reference is kept on retry (Paystack treats a reused reference as the same transfer).
-  const claimed = new Set(
+  // The reference is kept on retry (Paystack treats a reused reference as the same transfer), except
+  // for a reversed one: that transfer completed and came back, so paying again is a new transfer.
+  // The amount is read back too, in case the run was saved again since we loaded it.
+  const claimed = new Map(
     (
-      await prisma.$queryRaw<{ id: number }[]>`
+      await prisma.$queryRaw<{ id: number; reference: string; amount_kes: number }[]>`
         UPDATE payouts
         SET status = 'processing',
-            reference = COALESCE(reference, 'adm-payout-' || id || '-' || to_char(period_month, 'YYYYMM')),
+            reference = CASE WHEN status = 'reversed'
+              THEN 'adm-payout-' || id || '-' || to_char(period_month, 'YYYYMM') || '-r' || to_char(now(), 'YYMMDDHH24MISS')
+              ELSE COALESCE(reference, 'adm-payout-' || id || '-' || to_char(period_month, 'YYYYMM')) END,
+            transfer_code = CASE WHEN status = 'reversed' THEN NULL ELSE transfer_code END,
+            paid_at = NULL, fee_kes = NULL,
             provider = 'paystack', failure_reason = NULL, initiated_by_email = ${opsEmail}, updated_at = now()
-        WHERE id = ANY(${ready.map((r) => r.id)}::int[]) AND status IN ('pending', 'failed')
-        RETURNING id`
-    ).map((row) => row.id),
+        WHERE id = ANY(${ready.map((r) => r.id)}::int[]) AND status IN ('pending', 'failed', 'reversed')
+        RETURNING id, reference, amount_kes::float8 AS amount_kes`
+    ).map((row) => [row.id, row]),
   )
   const queued = ready.flatMap((r) => {
-    if (!claimed.has(r.id)) {
+    const row = claimed.get(r.id)
+    if (!row) {
       skipped.push({ id: r.id, reason: "Already being sent" })
       return []
     }
     return [{
       id: r.id,
-      amountKes: Number(r.amount_kes),
+      amountKes: Number(row.amount_kes),
       recipient: recipients.get(r.driverProfile!.id)!,
-      reference: r.reference ?? transferReference(r.id, r.period_month),
+      reference: row.reference,
     }]
   })
 

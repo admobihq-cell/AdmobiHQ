@@ -4,6 +4,9 @@
  * defined once, here, and tested.
  */
 
+/** Payouts that can be sent: new ones, and a retry of one that failed or that Paystack sent back. */
+export const canSendPayout = (status: string): boolean => status === "pending" || status === "failed" || status === "reversed"
+
 export type DisburseBatchItem = { id: number; name: string; amountKes: number; feeKes: number }
 
 export type DisburseOutcome = {
@@ -78,6 +81,25 @@ export function estimateTransferFeeKes(method: "mpesa" | "bank", amountKes: numb
  */
 export function moneyOutcomeUnknown(status: number | null): boolean {
   return status === null || status === 408 || status >= 500
+}
+
+/**
+ * What to say after a refund request is answered. It can be split over several payments, and Paystack
+ * can refuse or not confirm some of them. An older API sends only `refundIds`.
+ */
+export function refundOutcome(r: { refundIds: readonly number[]; rejected?: number; unconfirmed?: number }): { ok: boolean; title: string } {
+  const total = r.refundIds.length
+  const rejected = r.rejected ?? 0
+  const unconfirmed = r.unconfirmed ?? 0
+  if (rejected === total && total > 0) return { ok: false, title: "Paystack refused the refund. No money was sent, and the credit is back in the balance." }
+  if (rejected + unconfirmed > 0) {
+    const parts = [
+      rejected > 0 ? `${rejected} refused and put back in the balance` : null,
+      unconfirmed > 0 ? `${unconfirmed} not confirmed yet, so check the ledger before sending it again` : null,
+    ].filter(Boolean)
+    return { ok: false, title: `Not all of the refund went out. Of ${total} payment${total === 1 ? "" : "s"}: ${parts.join("; ")}.` }
+  }
+  return { ok: true, title: `Refund sent to Paystack (${total} payment${total === 1 ? "" : "s"})` }
 }
 
 /** "2026-12" plus one month is "2027-01"; negative steps go back. Months are `YYYY-MM`. */

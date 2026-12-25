@@ -100,7 +100,8 @@ export function AccountSettingsView() {
   const sessionsQuery = useQuery({
     queryKey: sessionsQueryKey,
     queryFn: async () => {
-      const list = await user!.getSessions()
+      // Clerk hands back the same list again, with a revoked session marked rather than gone.
+      const list = (await user!.getSessions()).filter((s) => s.status === "active")
       return list.map(
         (session): SessionRow => ({
           id: session.id,

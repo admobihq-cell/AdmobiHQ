@@ -37,13 +37,15 @@ export function invoiceNumber(paymentId: number, paidAt: Date): string {
   return `INV-${nairobiDay(paidAt).slice(0, 4)}-${String(paymentId).padStart(6, "0")}`
 }
 
-export type FundResult = { ok: true } | { ok: false; reason: "unfunded" } | ({ ok: false } & SlotRefusal)
+export type FundResult = { ok: true } | { ok: false; reason: "unfunded" | "changed" } | ({ ok: false } & SlotRefusal)
 
 /**
  * Funds `campaign` from the org's available balance and books its screen space, both or neither.
  * Takes the org, campaign and area locks in that order, so it must run inside a transaction.
  * Re-reads the campaign under the lock so a concurrent submit can't fund it twice, and so the space
- * booked is for the campaign as it is now, not as it was when checkout opened.
+ * booked is for the campaign as it is now, not as it was when checkout opened. "changed" means it was
+ * paid for or stopped being editable in the meantime, so there is nothing to fund.
+ * A start date that has passed moves to today: all of the budget is booked and charged from here on.
  */
 export async function fundAndBook(
   tx: Prisma.TransactionClient,
@@ -52,13 +54,15 @@ export async function fundAndBook(
   if (campaign.org_id == null) return { ok: false, reason: "unfunded" }
   await lockOrg(tx, campaign.org_id)
   const current = await lockCampaign(tx, campaign.id)
-  if (current.funded_at) return { ok: true }
+  if (current.funded_at || !EDITABLE_STATUSES.has(current.status)) return { ok: false, reason: "changed" }
   // A flight that is already over wouldn't hold the money it was funded with.
   if (current.budget_kes == null || flightEnded(current)) return { ok: false, reason: "unfunded" }
   if ((await availableKes(tx, campaign.org_id)) < Number(current.budget_kes)) return { ok: false, reason: "unfunded" }
-  const refusal = await bookSlots(tx, current)
+  const today = new Date(nairobiDay(new Date()))
+  const starts_on = current.starts_on && current.starts_on < today ? today : current.starts_on
+  const refusal = await bookSlots(tx, { ...current, starts_on })
   if (refusal) return { ok: false, ...refusal }
-  await tx.campaign.update({ where: { id: campaign.id }, data: { funded_at: new Date() } })
+  await tx.campaign.update({ where: { id: campaign.id }, data: { funded_at: new Date(), starts_on } })
   return { ok: true }
 }
 
@@ -177,7 +181,7 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
           lines: [
             {
               description: campaign ? `Campaign #${campaign.id} budget: ${campaign.name}` : "Account top-up",
-              amount_kes: amountKes,
+              amountKes,
             },
           ],
         },
@@ -206,12 +210,14 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
         const funded = await fundAndBook(tx, campaign)
         if (funded.ok) {
           submitted = await markCampaignSubmitted(tx, campaign.id)
-        } else if (funded.reason !== "unfunded") {
+        } else if ("maxBudgetKes" in funded) {
           refusal = { reason: funded.reason, maxBudgetKes: funded.maxBudgetKes }
-        } else {
+        } else if (funded.reason === "unfunded") {
           const { budget_kes } = await tx.campaign.findUniqueOrThrow({ where: { id: campaign.id }, select: { budget_kes: true } })
           shortKes = dueNowKes(Number(budget_kes ?? 0), await availableKes(tx, payment.org_id))
         }
+        // "changed": paid for another way already. The advertiser may be editing it, so it is left
+        // alone and this money is credit.
       }
 
       return {

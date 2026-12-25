@@ -7,6 +7,7 @@ import Link from "next/link"
 import { ChevronRight, Database, Inbox } from "lucide-react"
 import { toast } from "sonner"
 
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
 import {
   Card,
@@ -226,6 +227,8 @@ export function SupportClient({
 
           {loadingCases ? (
             <CaseListSkeleton rows={3} />
+          ) : casesQuery.isError && !casesQuery.data ? (
+            <ApiErrorBanner message="We couldn't load your requests." onRetry={() => void casesQuery.refetch()} />
           ) : cases.length === 0 ? (
             <div className="flex flex-col items-start gap-2 rounded-lg border border-dashed border-border p-5">
               <Inbox className="size-4.5 text-muted-foreground" aria-hidden />

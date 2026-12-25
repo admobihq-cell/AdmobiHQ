@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import {
   WALLET_TRANSACTION_KINDS,
   exportFileName,
+  nairobiDay,
   toCsv,
   type WalletTransactionKind,
 } from "@workspace/ops-contracts"
@@ -16,11 +17,6 @@ import { parseReportQuery } from "@/lib/analytics/parse-report-query"
 import { jsonError, requireCustomerPermissionAccess } from "@/lib/api-utils"
 
 const MAX_SEARCH_LENGTH = 100
-
-/** A spreadsheet runs a cell that starts with one of these as a formula. */
-function csvSafe(value: string | null): string {
-  return value !== null && /^[=+\-@\t\r]/.test(value) ? `'${value}` : (value ?? "")
-}
 
 /**
  * The org's ledger, one page at a time, or every filtered row as CSV with `format=csv`.
@@ -65,11 +61,11 @@ export async function GET(req: Request) {
 
   const body = toCsv(
     result.items.map((t) => ({
-      date: t.occurredAt.slice(0, 10),
+      date: nairobiDay(new Date(t.occurredAt)),
       type: t.kind,
-      description: csvSafe(t.description),
-      reference: csvSafe(t.reference),
-      campaign: csvSafe(t.campaignName),
+      description: t.description,
+      reference: t.reference,
+      campaign: t.campaignName,
       category: t.spendCategory ?? "",
       amount_kes: t.amountKes,
       balance_after_kes: t.balanceAfterKes,

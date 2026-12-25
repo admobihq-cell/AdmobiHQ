@@ -127,7 +127,8 @@ export async function runPrivacyRetention({ enforce, now = new Date() }: { enfor
     where: {
       status: { in: ["draft", "rejected"] },
       updated_at: { lt: monthsAgo(RETENTION.abandonedDriverApplicationMonths, now) },
-      documents: { some: {} },
+      // Uploading a document doesn't touch the profile row, so a recent one counts as activity too.
+      documents: { some: {}, none: { created_at: { gte: monthsAgo(RETENTION.abandonedDriverApplicationMonths, now) } } },
     },
     select: { id: true, _count: { select: { documents: true } } },
   })
@@ -170,7 +171,9 @@ export async function runPrivacyRetention({ enforce, now = new Date() }: { enfor
       if (await destroyPrivateAssetConfirmed(photo.cloudinary_public_id, "image")) gonePhotoIds.push(photo.id)
     }
   }
-  const incidentIds = oldIncidents.map((i) => i.id)
+  // Updating an incident resets the date it is found by, so one with a photo left is not touched:
+  // it is found again next week instead of in another year.
+  const incidentIds = oldIncidents.filter((i) => i.photos.every((p) => gonePhotoIds.includes(p.id))).map((i) => i.id)
   await prisma.$transaction([
     prisma.safetyIncidentPhoto.deleteMany({ where: { id: { in: gonePhotoIds } } }),
     prisma.safetyIncident.updateMany({

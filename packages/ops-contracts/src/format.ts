@@ -86,8 +86,10 @@ export function formatCompact(value: number | null | undefined): string {
 
 export function toCsv(rows: Record<string, unknown>[], columns: string[]): string {
   const escape = (v: unknown) => {
-    const s = v == null ? "" : String(v)
-    if (s.includes(",") || s.includes('"') || s.includes("\n")) {
+    let s = v == null ? "" : String(v)
+    // Excel runs a cell that starts like a formula, and names and notes are typed by anyone.
+    if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`
+    if (/[",\r\n]/.test(s)) {
       return `"${s.replace(/"/g, '""')}"`
     }
     return s

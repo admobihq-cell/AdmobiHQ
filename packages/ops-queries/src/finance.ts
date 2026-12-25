@@ -275,7 +275,9 @@ export async function queryFinanceWallets(db: Db): Promise<WalletRowDto[]> {
      ), committed AS (
        SELECT c.org_id, SUM(GREATEST(0, COALESCE(c.budget_kes, 0) - COALESCE(s.spent, 0))) AS left_kes
        FROM campaigns c LEFT JOIN spent s ON s.campaign_id = c.id
-       WHERE c.status = 'approved' AND c.org_id IS NOT NULL AND c.starts_on IS NOT NULL AND c.ends_on >= $1::date
+       -- The same rule as holdsFunds in apps/api/lib/payments/funding.ts.
+       WHERE c.funded_at IS NOT NULL AND c.status IN ('submitted', 'approved', 'changes_requested') AND c.org_id IS NOT NULL
+         AND (c.ends_on IS NULL OR c.ends_on >= $1::date)
        GROUP BY c.org_id
      )
      SELECT o.id AS org_id, ${orgLabelSql("o")} AS org_name,
@@ -407,9 +409,10 @@ export async function queryPaymentsNeedingAttention(db: Db): Promise<AttentionIt
        FROM payments p LEFT JOIN advertiser_orgs o ON o.id = p.org_id
        WHERE p.status = 'initiated' AND p.created_at < now() - interval '1 hour'
        UNION ALL
-       SELECT 'refund', CASE r.status WHEN 'failed' THEN 'Refund failed' ELSE 'Refund needs attention' END,
+       SELECT 'refund', CASE r.status WHEN 'failed' THEN 'Refund failed' WHEN 'pending' THEN 'Refund not sent yet' ELSE 'Refund needs attention' END,
               r.reference || ' · ' || COALESCE(${orgLabelSql("o")}, 'org #' || r.org_id), r.amount_kes::float8, r.updated_at
        FROM refunds r LEFT JOIN advertiser_orgs o ON o.id = r.org_id WHERE r.status IN ('failed', 'needs_attention')
+          OR (r.status = 'pending' AND r.created_at < now() - interval '1 hour')
        UNION ALL
        SELECT 'payout', CASE p.status WHEN 'reversed' THEN 'Payout reversed' ELSE 'Payout failed' END,
               COALESCE(${driverLabelSql("dp")}, d.name, 'Driver') || COALESCE(' · ' || p.failure_reason, ''), p.amount_kes::float8, p.updated_at

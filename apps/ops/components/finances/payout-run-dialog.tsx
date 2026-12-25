@@ -1,10 +1,10 @@
 "use client"
 
-import { useCallback, useEffect, useState, useTransition } from "react"
+import { useCallback, useEffect, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { ArrowDownCircle } from "lucide-react"
 import { toast } from "sonner"
-import { disburseBalanceCheck, disburseReceiptTitle, formatKes, settleDisburse } from "@workspace/ops-contracts"
+import { canSendPayout, disburseBalanceCheck, disburseReceiptTitle, formatKes, settleDisburse } from "@workspace/ops-contracts"
 import type { PayoutRunDto } from "@workspace/ops-api-client"
 
 import { Button } from "@workspace/ui/components/button"
@@ -58,18 +58,31 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
   const [sent, setSent] = useState<SentRun | null>(null)
   const stage = useReceiptPrinterStage(sent !== null)
 
+  // The month on screen. An answer for any other month is late: showing it would put one month's
+  // amounts under another.
+  const shownMonth = useRef(month)
+
+  function changeMonth(next: string) {
+    shownMonth.current = next
+    setMonth(next)
+    setRun(null)
+    setAmounts({})
+    setSelected(new Set())
+  }
+
   const load = useCallback(async () => {
     setError(null)
     try {
       const data = await client.payouts.getRun(month)
+      if (shownMonth.current !== month) return null
       setRun(data)
       setAmounts(Object.fromEntries(data.drivers.map((d) => [d.driverProfileId, d.payout ? String(d.payout.amountKes) : ""])))
       // Keep ticks on rows that can still be sent; drop the rest (sent, or another month).
-      const sendableIds = new Set(data.drivers.flatMap((d) => (d.payout && ["pending", "failed"].includes(d.payout.status) ? [d.payout.id] : [])))
+      const sendableIds = new Set(data.drivers.flatMap((d) => (d.payout && canSendPayout(d.payout.status) ? [d.payout.id] : [])))
       setSelected((prev) => new Set([...prev].filter((id) => sendableIds.has(id))))
       return data
     } catch (e) {
-      setError(errorText(e, "Could not load the payout run."))
+      if (shownMonth.current === month) setError(errorText(e, "Could not load the payout run."))
       return null
     }
   }, [client, month])
@@ -80,7 +93,7 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
   }, [open, load])
 
   const editable = (status: string | undefined) => status === undefined || status === "pending"
-  const sendable = (run?.drivers ?? []).filter((d) => d.payout && (d.payout.status === "pending" || d.payout.status === "failed"))
+  const sendable = (run?.drivers ?? []).filter((d) => d.payout && canSendPayout(d.payout.status))
   const chosen = sendable.filter((d) => selected.has(d.payout!.id))
   const totalKes = chosen.reduce((sum, d) => sum + d.payout!.amountKes, 0)
   const feesKes = chosen.reduce((sum, d) => sum + d.payout!.estimatedFeeKes, 0)
@@ -102,7 +115,7 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
         router.refresh()
         if (thenDisburse && data) {
           const ids = data.drivers.flatMap((d) =>
-            d.payout && ["pending", "failed"].includes(d.payout.status) && items.some((i) => i.driverProfileId === d.driverProfileId) ? [d.payout.id] : [],
+            d.payout && canSendPayout(d.payout.status) && items.some((i) => i.driverProfileId === d.driverProfileId) ? [d.payout.id] : [],
           )
           if (!ids.length) return setError("Nothing was saved, so there is nothing to disburse.")
           setSelected(new Set(ids))
@@ -176,6 +189,7 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
             </DialogHeader>
             <dl className="grid gap-2 text-sm">
               {[
+                ["Month", month],
                 ["Drivers", String(chosen.length)],
                 ["Total", formatKes(totalKes)],
                 ["Estimated Paystack fees", formatKes(feesKes)],
@@ -220,11 +234,17 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
 
             <div className="grid max-w-48 gap-1.5">
               <Label htmlFor="pr-month">Month</Label>
-              <Input id="pr-month" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+              <Input id="pr-month" type="month" value={month} onChange={(e) => e.target.value && changeMonth(e.target.value)} disabled={pending} />
             </div>
 
             {!run ? (
-              <p className="text-sm text-muted-foreground">Loading…</p>
+              error ? (
+                <Button variant="outline" size="sm" className="justify-self-start" onClick={() => void load()}>
+                  Try again
+                </Button>
+              ) : (
+                <p className="text-sm text-muted-foreground">Loading…</p>
+              )
             ) : run.drivers.length === 0 ? (
               <p className="text-sm text-muted-foreground">No approved drivers have payout details yet.</p>
             ) : (
@@ -251,7 +271,7 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
                   <tbody className="divide-y">
                     {run.drivers.map((d) => {
                       const p = d.payout
-                      const canSend = p && (p.status === "pending" || p.status === "failed")
+                      const canSend = p && canSendPayout(p.status)
                       return (
                         <tr key={d.driverProfileId}>
                           {canDisburse ? (

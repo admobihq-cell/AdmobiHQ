@@ -47,10 +47,9 @@ export function BillingDocumentEditor({ id }: { id: number | null }) {
     enabled: id !== null,
   })
 
-  if (options.isError || doc.isError) {
-    return <ApiErrorBanner message={formatApiError(options.error ?? doc.error)} />
-  }
   if (!options.data || (id !== null && !doc.data)) {
+    // Only with nothing to show: a failed background refresh must not throw away unsaved typing.
+    if (options.isError || doc.isError) return <ApiErrorBanner message={formatApiError(options.error ?? doc.error)} />
     return <BillingEditorSkeleton />
   }
   return <EditorBody key={doc.data?.id ?? "new"} options={options.data} saved={doc.data ?? null} />
@@ -158,7 +157,7 @@ function EditorBody({ options, saved }: { options: BillingDocumentOptionsDto; sa
                 {saved ? "Save changes" : "Save"}
               </Button>
             ) : null}
-            {saved ? <DocumentActions doc={saved} saveIfDirty={saveIfDirty} /> : null}
+            {saved ? <DocumentActions doc={saved} orgEmail={options.orgs.find((o) => o.id === saved.orgId)?.billingEmail ?? null} saveIfDirty={saveIfDirty} /> : null}
           </div>
         </header>
 

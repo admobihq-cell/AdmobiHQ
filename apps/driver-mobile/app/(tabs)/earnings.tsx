@@ -21,6 +21,7 @@ import {
 import {
   PAYOUT_STATUS_LABEL,
   exportFileName,
+  nairobiDay,
   payoutDestinationLabel,
   payoutMonthBars,
   payoutTakeaway,
@@ -109,7 +110,7 @@ function EarningsScreen() {
           shown.map((p) => ({
             month: p.periodMonth,
             status: PAYOUT_STATUS_LABEL[p.status] ?? p.status,
-            paid_on: p.paidAt?.slice(0, 10) ?? "",
+            paid_on: p.paidAt ? nairobiDay(new Date(p.paidAt)) : "",
             amount_kes: p.amountKes,
           })),
           ["month", "status", "paid_on", "amount_kes"],

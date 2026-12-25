@@ -52,6 +52,12 @@ describe("runPrivacyRetention", () => {
       expect.objectContaining({ where: { id: { in: [9] } }, data: expect.objectContaining({ reported_lat: null, driver_phone: null }) }),
     )
   })
+
+  it("leaves an incident alone while one of its photos survives, so it is found again next week", async () => {
+    destroyConfirmed.mockImplementation(async (id) => id !== "sos/9/a")
+    await runPrivacyRetention({ enforce: true })
+    expect(prisma.safetyIncident.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: [] } } }))
+  })
 })
 
 describe("deleteDriverPersonalData", () => {

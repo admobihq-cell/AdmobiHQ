@@ -365,7 +365,7 @@ export type OpsClient = {
     /** Appends a wallet ledger row. Needs the `finances` permission; the ledger has no edit or delete. */
     recordTransaction: (body: RecordTransactionInput) => Promise<{ id: number; amountKes: number }>
     /** Refunds unused credit to the org's original Paystack payments. Needs `finances`. */
-    refund: (body: { orgId: number; amountKes: number; reason: string }) => Promise<{ refundIds: number[] }>
+    refund: (body: { orgId: number; amountKes: number; reason: string }) => Promise<{ refundIds: number[]; rejected?: number; unconfirmed?: number }>
     /** Live Paystack KES balance. Needs `finances`. */
     paystackBalance: () => Promise<{ balanceKes: number }>
     /** Live Paystack data for the Paystack tab. Needs `finances`. */
@@ -1005,7 +1005,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
           body: JSON.stringify(body),
         }),
       refund: (body) =>
-        request<{ refundIds: number[] }>(`${apiPrefix}/ops/payments/refunds`, {
+        request<{ refundIds: number[]; rejected?: number; unconfirmed?: number }>(`${apiPrefix}/ops/payments/refunds`, {
           method: "POST",
           body: JSON.stringify(body),
         }, SLOW_TIMEOUT_MS),

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 
-import { countOrgOwners, getOrgDeletionBlockers, getOrgDetachmentImpact, orgDeletionBlockedMessage } from "@/lib/advertiser/advertiser-org"
+import { countOrgOwners, getOrgDeletionBlockers, getOrgDetachmentImpact, isEmptySoloOrg, orgDeletionBlockedMessage } from "@/lib/advertiser/advertiser-org"
 import { requireCustomerAccess } from "@/lib/api-utils"
 import { prisma } from "@/lib/prisma"
 
@@ -38,7 +38,8 @@ export async function GET() {
   const blockers = await getOrgDeletionBlockers(member.org_id)
   return NextResponse.json({
     orgDeletionBlockedReason: orgDeletionBlockedMessage(blockers),
-    canDeleteAccount: !isSoleOwner,
+    // An empty workspace goes with the account.
+    canDeleteAccount: !isSoleOwner || (!blockers.blocked && (await isEmptySoloOrg(member.org_id))),
     isSoleOwner,
     orgId: member.org_id,
     // Deleting the org detaches these permanently — the confirm copy names them.

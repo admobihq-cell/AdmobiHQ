@@ -619,6 +619,82 @@ describe.skipIf(!databaseUrl)("leave organization and accept-invitation conflict
     },
     30_000,
   )
+  it(
+    "someone who left can be invited back, and someone who left another org can join this one",
+    async () => {
+      const helenId = `reinvite-helen-${stamp}`
+      const bossId = `reinvite-boss-${stamp}`
+      userIds.push(helenId, bossId)
+      const oldOrg = await prisma.advertiserOrg.create({ data: { name: "Old Co" } })
+      const newOrg = await prisma.advertiserOrg.create({ data: { name: "New Co" } })
+      orgIds.push(oldOrg.id, newOrg.id)
+      const boss = await prisma.advertiserMember.create({ data: { org_id: newOrg.id, clerk_user_id: bossId, is_owner: true } })
+      await prisma.advertiserMember.create({
+        data: { org_id: oldOrg.id, clerk_user_id: helenId, is_owner: false, removed_at: new Date() },
+      })
+      const role = await prisma.advertiserRole.findFirstOrThrow({ where: { org_id: null, name: "Member" } })
+      const token = generateAdvertiserInviteToken()
+      const invite = await prisma.advertiserInvitation.create({
+        data: {
+          org_id: newOrg.id, email: `${helenId}@example.com`, role_id: role.id, token_hash: hashAdvertiserInviteToken(token),
+          expires_at: new Date(Date.now() + 86_400_000), invited_by_clerk_user_id: bossId,
+        },
+      })
+      actingUserId = helenId
+      const { POST: accept } = await import("./invitations/accept/[token]/route")
+      const joined = await accept(new Request("http://localhost", { method: "POST" }), { params: Promise.resolve({ token }) })
+      expect(joined.status).toBe(200)
+      const row = await prisma.advertiserMember.findUniqueOrThrow({ where: { clerk_user_id: helenId } })
+      expect(row).toMatchObject({ org_id: newOrg.id, removed_at: null, is_owner: false })
+
+      // A team manager who isn't an owner can't remove one, even when another owner remains.
+      await prisma.advertiserMember.update({ where: { id: row.id }, data: { is_owner: true } })
+      actingOrgId = newOrg.id
+      actingIsOwner = false
+      const { DELETE } = await import("./members/[id]/route")
+      const remove = () => DELETE(new Request("http://localhost", { method: "DELETE" }), { params: Promise.resolve({ id: String(boss.id) }) })
+      expect((await remove()).status).toBe(403)
+      actingIsOwner = true
+
+      // Gone again: the accepted invitation no longer blocks a new one.
+      await prisma.advertiserMember.update({ where: { id: row.id }, data: { removed_at: new Date(), is_owner: false } })
+      actingUserId = bossId
+      const { POST: inviteAgain } = await import("./members/route")
+      const res = await inviteAgain(
+        new Request("http://localhost", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: `${helenId}@example.com`, roleId: role.id }),
+        }),
+      )
+      expect(res.status).toBeLessThan(300)
+      expect(await prisma.advertiserInvitation.findUniqueOrThrow({ where: { id: invite.id } })).toMatchObject({ accepted_at: null })
+    },
+    60_000,
+  )
+
+  it(
+    "an owner alone in an empty workspace can delete their account, whatever it is called",
+    async () => {
+      const ivyId = `delete-ivy-${stamp}`
+      userIds.push(ivyId)
+      const org = await prisma.advertiserOrg.create({ data: { name: "Ivy Trading Ltd" } })
+      orgIds.push(org.id)
+      await prisma.advertiserMember.create({ data: { org_id: org.id, clerk_user_id: ivyId, is_owner: true } })
+      actingUserId = ivyId
+      actingOrgId = org.id
+      actingIsOwner = true
+      const { GET } = await import("./deletion-status/route")
+      const status = async () => (await GET()).json()
+      expect(await status()).toMatchObject({ canDeleteAccount: true, isSoleOwner: true })
+      await prisma.walletTransaction.create({
+        data: { org_id: org.id, kind: "top_up", amount_kes: 100, provider: "manual", description: "ivy", occurred_at: new Date() },
+      })
+      expect(await status()).toMatchObject({ canDeleteAccount: false })
+      await prisma.walletTransaction.deleteMany({ where: { org_id: org.id } })
+    },
+    30_000,
+  )
+
 
   it(
     "accept: refuses when the signed-in email does not match the invitation",

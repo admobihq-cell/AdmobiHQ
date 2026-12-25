@@ -54,6 +54,7 @@ import {
   disburse,
   estimateTransferFeeKes,
   handleTransferEvent,
+  savePayoutRun,
   timing,
   transferReference,
 } from "./payouts"
@@ -201,6 +202,40 @@ describe.skipIf(!databaseUrl)("driver payouts", { timeout: 60_000 }, () => {
     expect(again.reference).toBe(first)
     expect(again.status).toBe("processing")
     expect(paystack.bulkTransfer.mock.calls[1]![0][0].reference).toBe(first)
+  })
+
+  it("a reversed payout can be sent again, as a new transfer", async () => {
+    const p = await payout()
+    await disburse([p.id], "ops@x")
+    const first = (await prisma.payout.findUniqueOrThrow({ where: { id: p.id } })).reference!
+    await handleTransferEvent("transfer.success", { reference: first, fee_charged: 2000 })
+    await handleTransferEvent("transfer.reversed", { reference: first })
+    expect((await disburse([p.id], "ops@x")).queued).toBe(1)
+    const again = await prisma.payout.findUniqueOrThrow({ where: { id: p.id } })
+    expect(again).toMatchObject({ status: "processing", paid_at: null, fee_kes: null })
+    expect(again.reference).not.toBe(first)
+    expect(again.reference).toMatch(/^adm-payout-\d+-202611-r\d+$/)
+    expect(await approveTransfer({ reference: again.reference, amount: 100000 })).toBe(true)
+    // A late event about the old transfer must not touch the new one.
+    await handleTransferEvent("transfer.reversed", { reference: first })
+    expect((await prisma.payout.findUniqueOrThrow({ where: { id: p.id } })).status).toBe("processing")
+  })
+
+  it("sends the amount as it stands when the payout is claimed", async () => {
+    const p = await payout()
+    // The run is saved again while the balance is being read.
+    paystack.getKesBalance.mockImplementation(async () => {
+      await prisma.payout.update({ where: { id: p.id }, data: { amount_kes: 750 } })
+      return 1_000_000
+    })
+    await disburse([p.id], "ops@x")
+    expect(paystack.bulkTransfer.mock.calls[0]![0][0].amountKes).toBe(750)
+  })
+
+  it("saving the same run twice at once makes one payout per driver", async () => {
+    const save = (amountKes: number) => savePayoutRun("2026-10", [{ driverProfileId: profileId, amountKes }], "ops@x")
+    await Promise.all([save(500), save(600), save(700)])
+    expect(await prisma.payout.count({ where: { driver_profile_id: profileId } })).toBe(1)
   })
 
   it("won't send a settled payout again", async () => {

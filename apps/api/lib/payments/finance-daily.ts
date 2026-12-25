@@ -4,7 +4,7 @@ import { alertOpsFinance, notifyCreditReleased } from "@/lib/payments/money-noti
 import { nairobiYesterday, writeDailySpend } from "@/lib/payments/daily-spend"
 import { settlePayment, type SettleResult } from "@/lib/payments/settle-payment"
 import { reconcileProcessingTransfers } from "@/lib/payments/payouts"
-import { reconcileRefunds } from "@/lib/payments/refunds"
+import { reconcileRefunds, reconcileUnsentRefunds } from "@/lib/payments/refunds"
 import { prisma } from "@/lib/prisma"
 
 const STALE_MINUTES = 60
@@ -62,7 +62,7 @@ export async function financeAttentionCounts() {
   const [mismatched, stale, refunds, payouts] = await Promise.all([
     prisma.payment.count({ where: { status: "amount_mismatch" } }),
     prisma.payment.count({ where: { status: "initiated", created_at: { lt: hourAgo } } }),
-    prisma.refund.count({ where: { status: { in: ["failed", "needs_attention"] } } }),
+    prisma.refund.count({ where: { OR: [{ status: { in: ["failed", "needs_attention"] } }, { status: "pending", created_at: { lt: hourAgo } }] } }),
     prisma.payout.count({ where: { status: { in: ["failed", "reversed"] } } }),
   ])
   return { mismatched, stale, refunds, payouts, total: mismatched + stale + refunds + payouts }
@@ -92,11 +92,16 @@ export async function runFinanceDaily(today: Date = new Date()) {
     console.error("[finance-daily] refund reconcile failed:", error)
     return { imported: 0 }
   })
+  // Ours that Paystack never received. Only once the list above was read: that is what matches them.
+  const unsentRefunds = await reconcileUnsentRefunds().catch((error) => {
+    console.error("[finance-daily] unsent refund check failed:", error)
+    return { released: 0 }
+  })
   // Chargebacks whose webhook never arrived (Paystack stops retrying after 72 h).
   const disputes = await reconcileDisputes().catch((error) => {
     console.error("[finance-daily] dispute reconcile failed:", error)
     return { applied: 0 }
   })
   const digest = await sendFinanceDigest()
-  return { payments, spend, credit, transfers, refunds, disputes, digest }
+  return { payments, spend, credit, transfers, refunds, unsentRefunds, disputes, digest }
 }

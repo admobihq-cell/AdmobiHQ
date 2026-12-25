@@ -1,17 +1,22 @@
 import { Prisma, type Campaign } from "@prisma/client"
 
 import {
+  DAYPARTS,
   MAX_FLIGHT_DAYS,
   DEFAULT_SLOT_SECONDS,
   allocatePlays,
   bikesCostKes,
   bikesShort,
   bookableMarkets,
+  budgetLeftToBookKes,
   campaignDayparts,
   capacityUnits,
+  daypartOver,
   daysInRange,
   nairobiDay,
   playsBudgetKes,
+  pricePerPlayKes,
+  slotUnits,
   toDayIso,
   type AllocationResult,
   type Daypart,
@@ -80,11 +85,25 @@ export async function loadCells(
           market,
           day,
           daypart,
-          freeUnits: h == null ? null : Math.max(0, capacityUnits(h) - (taken.get(`${market}|${day}|${daypart}`) ?? 0)),
+          // A time of day that is already over today can't be sold, whatever its hours.
+          freeUnits: daypartOver(day, daypart) ? 0 : h == null ? null : Math.max(0, capacityUnits(h) - (taken.get(`${market}|${day}|${daypart}`) ?? 0)),
         }
       }),
     ),
   )
+}
+
+/** What a campaign has been charged so far, and for which days. */
+export async function campaignSpend(tx: Tx, campaignId: number): Promise<{ kes: number; days: string[] }> {
+  const prefix = `spend-c${campaignId}-`
+  const rows = await tx.walletTransaction.findMany({
+    where: { campaign_id: campaignId, kind: "spend" },
+    select: { amount_kes: true, reference: true },
+  })
+  return {
+    kes: -rows.reduce((sum, r) => sum + Number(r.amount_kes), 0),
+    days: rows.flatMap((r) => (r.reference?.startsWith(prefix) ? [r.reference.slice(prefix.length)] : [])),
+  }
 }
 
 export type SlotRefusal = { reason: "no_space" | "too_small" | "too_long"; maxBudgetKes: number }
@@ -113,7 +132,16 @@ async function planSlots(
   if (days > MAX_FLIGHT_DAYS) return { ok: false, reason: "too_long", maxBudgetKes: 0 }
 
   // A campaign that already ran for part of its flight has used that part of its budget.
-  const budget = Number(campaign.budget_kes) * (opts.share ? days / daysInRange(start, to).length : 1)
+  const spent = await campaignSpend(tx, campaign.id)
+  const budget = budgetLeftToBookKes({
+    budgetKes: Number(campaign.budget_kes),
+    spentKes: spent.kes,
+    spentDays: spent.days,
+    startsOn: start,
+    endsOn: to,
+    today,
+    share: opts.share ?? false,
+  })
   if (bikesOnly) {
     const cost = bikesCostKes({ market: campaign.market, bikes: campaign.bikes!, sides: campaign.bike_sides ?? 1, days })
     return !opts.overbook && bikesShort(budget, cost) ? { ok: false, reason: "too_small", maxBudgetKes: 0 } : null
@@ -127,7 +155,7 @@ async function planSlots(
     lock: true,
   })
   const plan = allocatePlays({
-    cells: opts.overbook ? cells.map((c) => ({ ...c, freeUnits: null })) : cells,
+    cells: opts.overbook ? cells.filter((c) => !daypartOver(c.day, c.daypart)).map((c) => ({ ...c, freeUnits: null })) : cells,
     budgetKes: playsBudgetKes({
       format: campaign.format,
       market: campaign.market,
@@ -152,6 +180,45 @@ async function planSlots(
 }
 
 /**
+ * A paid campaign owns the space it booked, even if ops has since lowered the area's hours below what
+ * was sold. True when that booking still fits what the campaign asks for now: every play is inside its
+ * areas, times and dates at the same ad length, and together they are worth what is left to book.
+ * ponytail: 5% slack, because days don't all hold the same number of plays; store the booked budget if
+ * that ever refuses an unchanged campaign.
+ */
+async function ownBookingStillFits(tx: Tx, campaign: SlotCampaign): Promise<boolean> {
+  if (!campaign.starts_on || !campaign.ends_on || campaign.budget_kes == null) return false
+  const today = nairobiDay(new Date())
+  const own = await tx.slotBooking.findMany({ where: { campaign_id: campaign.id, day: { gte: new Date(today) } } })
+  if (own.length === 0) return false
+  const startsOn = toDayIso(campaign.starts_on)
+  const endsOn = toDayIso(campaign.ends_on)
+  const seconds = campaign.slot_seconds ?? DEFAULT_SLOT_SECONDS
+  const markets = new Set<string>(bookableMarkets(campaign.market))
+  const dayparts = new Set<string>(campaignDayparts(campaign.dayparts))
+  const inside = own.every((b) => {
+    const day = toDayIso(b.day)
+    return markets.has(b.market) && dayparts.has(b.daypart) && day >= startsOn && day <= endsOn && b.units === b.plays * slotUnits(seconds)
+  })
+  if (!inside) return false
+  const spent = await campaignSpend(tx, campaign.id)
+  const budgetKes = budgetLeftToBookKes({
+    budgetKes: Number(campaign.budget_kes), spentKes: spent.kes, spentDays: spent.days, startsOn, endsOn, today, share: true,
+  })
+  const wanted = playsBudgetKes({
+    format: campaign.format,
+    market: campaign.market,
+    budgetKes,
+    bikes: campaign.bikes,
+    bikeSides: campaign.bike_sides,
+    days: daysInRange(startsOn > today ? startsOn : today, endsOn).length,
+  })
+  const worth = own.reduce((sum, b) => sum + b.plays * pricePerPlayKes(b.market, seconds), 0)
+  const onePlay = Math.max(...[...markets].map((m) => pricePerPlayKes(m, seconds)))
+  return worth + onePlay >= wanted * 0.95
+}
+
+/**
  * Replaces the campaign's bookings from today on with what its current row asks for. Days already
  * played stay as they are. Returns null when booked (or nothing to book), else why not, having
  * changed nothing. The caller must hold the campaign row (`lockCampaign`).
@@ -165,11 +232,20 @@ export async function bookSlots(
   opts: { heldUntil?: Date; share?: boolean; overbook?: boolean } = {},
 ): Promise<SlotRefusal | null> {
   const plan = await planSlots(tx, campaign, opts)
-  if (plan && !plan.ok) return { reason: plan.reason, maxBudgetKes: plan.maxBudgetKes }
+  if (plan && !plan.ok) {
+    if (plan.reason === "no_space" && opts.share && (await ownBookingStillFits(tx, campaign))) return null
+    return { reason: plan.reason, maxBudgetKes: plan.maxBudgetKes }
+  }
 
-  // From today, not from the new start: the old dates may have been earlier.
+  // From today, not from the new start: the old dates may have been earlier. Times of day that are
+  // over today have played, so they stay too.
+  const today = nairobiDay(new Date())
   await tx.slotBooking.deleteMany({
-    where: { campaign_id: campaign.id, day: { gte: new Date(nairobiDay(new Date())) } },
+    where: {
+      campaign_id: campaign.id,
+      day: { gte: new Date(today) },
+      NOT: { day: new Date(today), daypart: { in: DAYPARTS.filter((d) => daypartOver(today, d)) } },
+    },
   })
   const bookings = plan?.bookings ?? []
   if (bookings.length > 0) {
@@ -216,13 +292,19 @@ export async function releaseHold(campaignId: number): Promise<void> {
   await prisma.campaign.updateMany({ where: { id: campaignId, funded_at: null }, data: { slots_held_until: null } })
 }
 
-/** Ops books an approved campaign that has no slots (made before slots existed). It was already
- * agreed, so it is recorded even when that oversells an area; the calendar shows it as oversold. */
-export function bookApproved(campaignId: number): Promise<SlotRefusal | "not_approved" | null> {
+/** Ops books an approved campaign that has no slots (made before slots existed). It uses free space
+ * when there is enough. It was already agreed, so otherwise it is recorded even though that oversells
+ * an area; the calendar shows it as oversold. */
+export function bookApproved(campaignId: number): Promise<SlotRefusal | "not_approved" | "already_booked" | null> {
   return prisma.$transaction(async (tx) => {
     const campaign = await lockCampaign(tx, campaignId)
     if (campaign.status !== "approved") return "not_approved" as const
-    return bookSlots(tx, campaign, { share: true, overbook: true })
+    const booked = await tx.slotBooking.count({
+      where: { campaign_id: campaignId, day: { gte: new Date(nairobiDay(new Date())) } },
+    })
+    if (booked > 0) return "already_booked" as const
+    // Every refusal leaves things as they were, so trying the honest booking first is safe.
+    return (await bookSlots(tx, campaign, { share: true })) ? bookSlots(tx, campaign, { share: true, overbook: true }) : null
   }, TX)
 }
 

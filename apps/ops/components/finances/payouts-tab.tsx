@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { formatCompact, formatKes } from "@workspace/ops-contracts"
+import { canSendPayout, formatCompact, formatKes } from "@workspace/ops-contracts"
 
 import { Button } from "@workspace/ui/components/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@workspace/ui/components/dialog"
@@ -138,7 +138,7 @@ const COLUMNS: LedgerColumn<PayoutRowDto>[] = [
     render: (p) => (
       <>
         {p.method ? `${p.method === "mpesa" ? "M-Pesa" : "Bank"} ${p.destinationMasked ?? ""}` : "Manual"}
-        {(p.status === "pending" || p.status === "failed") && p.detailsChangedAt ? (
+        {canSendPayout(p.status) && p.detailsChangedAt ? (
           <span className="block text-xs font-medium">{payoutDetailsChangedLabel(p.detailsChangedAt)}</span>
         ) : null}
       </>
@@ -172,7 +172,7 @@ const RETRY_COLUMN: LedgerColumn<PayoutRowDto> = {
   key: "retry",
   header: "",
   render: (p) =>
-    p.status === "failed" && p.provider === "paystack" ? (
+    (p.status === "failed" || p.status === "reversed") && p.provider === "paystack" ? (
       <RetryButton id={p.id} />
     ) : p.status === "pending" && p.driverProfileId && p.method ? (
       <DisburseButton row={p} />

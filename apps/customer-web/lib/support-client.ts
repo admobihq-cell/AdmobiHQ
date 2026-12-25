@@ -121,7 +121,11 @@ export async function getSupportCase(
     `/support/${caseId}`,
     { headers: { Authorization: `Bearer ${token}` } },
   )
-  if (!res.ok) return null
+  // Only a missing case is "not found"; anything else is an error the screen can retry.
+  if (!res.ok) {
+    if (res.status === 404) return null
+    throw new Error(res.message)
+  }
   return res.data
 }
 
@@ -152,6 +156,6 @@ export async function listMySupportCasesForAccount(token: string): Promise<Suppo
   const res = await publicApiFetch<{ items: SupportCase[] }>("/support", {
     headers: { Authorization: `Bearer ${token}` },
   })
-  if (!res.ok) return []
+  if (!res.ok) throw new Error(res.message)
   return res.data.items
 }

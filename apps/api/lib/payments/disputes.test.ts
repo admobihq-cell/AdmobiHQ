@@ -93,6 +93,38 @@ describe.skipIf(!databaseUrl)("chargebacks", { timeout: 60_000 }, () => {
     expect(alertOpsFinance).toHaveBeenCalledTimes(1)
   })
 
+  it("doesn't take back what was already refunded, and imports a refund made after a chargeback we won", async () => {
+    const pay = async (n: number) => {
+      const ref = `${reference}-${n}`
+      const ledger = await prisma.walletTransaction.create({
+        data: { org_id: orgId, kind: "top_up", amount_kes: 10000, provider: "paystack", reference: ref, description: tag, occurred_at: new Date() },
+      })
+      return prisma.payment.create({
+        data: {
+          org_id: orgId, reference: ref, amount_kes: 10000, status: "success", channel: "card", paid_at: new Date(),
+          created_by: "user_payer", wallet_transaction_id: ledger.id, provider_tx_id: BigInt(Date.now()) * 10n + BigInt(n),
+        },
+      })
+    }
+    const refund = (id: number, amount: number) => ({ id, amount, status: "processed", merchant_note: null, refunded_by: "" }) as never
+    const uniq = Date.now() % 1_000_000_000
+
+    const accepted = await pay(1)
+    let start = await balance()
+    await applyPaystackRefunds(accepted, [refund(uniq, 1000000)])
+    dispute = { id: 601, status: "resolved", resolution: "merchant-accepted", refund_amount: 1000000, transaction: { reference: accepted.reference } }
+    await handleDisputeEvent("charge.dispute.resolve", { id: 601 })
+    expect(await balance()).toBe(start - 10000)
+
+    const won = await pay(2)
+    start = await balance()
+    dispute = { id: 602, status: "resolved", resolution: "declined", refund_amount: 1000000, transaction: { reference: won.reference } }
+    await handleDisputeEvent("charge.dispute.resolve", { id: 602 })
+    expect(await balance()).toBe(start)
+    await applyPaystackRefunds(won, [refund(uniq + 1, 400000)])
+    expect(await balance()).toBe(start - 4000)
+  })
+
   it("ignores a dispute on a payment we don't have", async () => {
     dispute = { id: 503, status: "pending", transaction: { reference: "not-ours" } }
     await handleDisputeEvent("charge.dispute.create", { id: 503 })

@@ -24,6 +24,4 @@ export const customerPushTokenRegisterSchema = pushTokenRegisterSchema.extend({
   signedOut: z.boolean().optional(),
 })
 
-export const driverPushTokenRegisterSchema = pushTokenRegisterSchema.extend({
-  anonymousDeviceId: z.string().trim().min(1).optional(),
-})
+export const driverPushTokenRegisterSchema = customerPushTokenRegisterSchema

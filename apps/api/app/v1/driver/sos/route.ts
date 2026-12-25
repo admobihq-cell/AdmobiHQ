@@ -21,13 +21,19 @@ function mapsUrlFor(lat: number | null, lng: number | null): string | null {
 }
 
 export async function POST(req: Request) {
-  // Tighter than the support form's 5/60s: a genuine emergency is one report,
-  // and this endpoint pages every ops device on the account.
-  const limited = await checkRateLimit(req, "sos-create", { limit: 3, windowSeconds: 300 })
-  if (limited) return limited
-
   const auth = await requireDriverAccess()
   if (auth.error) return auth.error
+
+  // Tighter than the support form's 5/60s: a genuine emergency is one report,
+  // and this endpoint pages every ops device on the account. Counted per driver,
+  // never per IP: phones on one carrier share an address, and one driver's
+  // reports must not block another's.
+  const limited = await checkRateLimit(req, "sos-create", {
+    limit: 3,
+    windowSeconds: 300,
+    identifier: auth.access.userId,
+  })
+  if (limited) return limited
 
   const parsed = await parseJsonBody(req, safetyIncidentCreateSchema)
   if ("error" in parsed) return parsed.error

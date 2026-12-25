@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query"
 import { Button, Notice, Sheet, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
 import { OpsApiError } from "@workspace/ops-api-client"
-import { createInFlightGuard, formatKes, moneyOutcomeUnknown, refundFormError, type RecordOptionsDto } from "@workspace/ops-contracts"
+import { createInFlightGuard, formatKes, moneyOutcomeUnknown, refundFormError, refundOutcome, type RecordOptionsDto } from "@workspace/ops-contracts"
 import { useMemo, useState } from "react"
 import { View } from "react-native"
 
@@ -55,6 +55,14 @@ export function RefundSheet({ visible, onClose, orgs }: { visible: boolean; onCl
   const org = orgs.find((item) => String(item.id) === orgId)?.name ?? "the advertiser"
   if (refund.data) {
     const count = refund.data.refundIds.length
+    const outcome = refundOutcome(refund.data)
+    if (!outcome.ok) {
+      return (
+        <Sheet visible={visible} onClose={close} title="Refund not completed" footer={<Button label="Close" onPress={close} />}>
+          <Text style={typeScale.body}>{outcome.title}</Text>
+        </Sheet>
+      )
+    }
     return (
       <Sheet visible={visible} onClose={close} title="Refund sent" footer={<Button label="Done" onPress={close} />}>
         <Text style={typeScale.body}>

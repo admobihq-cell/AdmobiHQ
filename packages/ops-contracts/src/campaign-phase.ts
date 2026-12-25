@@ -1,3 +1,4 @@
+import { nairobiDay } from "./analytics"
 import type { CampaignFlightPhase } from "./enums"
 
 function formatDay(year: number, month1: number, day: number): string {
@@ -13,13 +14,6 @@ function formatDay(year: number, month1: number, day: number): string {
  */
 export function toDayIso(date: Date): string {
   return formatDay(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate())
-}
-
-/** Today's calendar date where the server is standing. Distinct from toDayIso:
- * a wall-clock "now" carries a real time of day, so it must be read with the
- * LOCAL getters to name the right day. */
-function todayIso(now: Date): string {
-  return formatDay(now.getFullYear(), now.getMonth() + 1, now.getDate())
 }
 
 /**
@@ -48,9 +42,9 @@ export function campaignFlightPhase(
   if (!startsOn || !endsOn) return "unscheduled"
 
   // Day strings compare correctly with < and >, so no date arithmetic is
-  // needed. Kenya is UTC+3 year-round with no DST, so a single market can use
-  // the server's day boundary; pass a tz through here if a second one lands.
-  const now = todayIso(today)
+  // needed. The day is Nairobi's, like the spend job: a server on UTC would be
+  // a day behind until 03:00.
+  const now = nairobiDay(today)
   if (now < toDayIso(startsOn)) return "scheduled"
   if (now > toDayIso(endsOn)) return "completed"
   return "live"

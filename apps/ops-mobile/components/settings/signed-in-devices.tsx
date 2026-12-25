@@ -21,7 +21,8 @@ export function SignedInDevices() {
   const sessions = useQuery({
     queryKey: key,
     queryFn: async () =>
-      (await user!.getSessions()).map((s) => ({
+      // Clerk hands back the same list again, with a revoked session marked rather than gone.
+      (await user!.getSessions()).filter((s) => s.status === "active").map((s) => ({
         id: s.id,
         device: deviceName(s.latestActivity),
         mobile: Boolean(s.latestActivity?.isMobile),

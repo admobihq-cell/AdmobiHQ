@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Download } from "lucide-react"
-import { LEDGER_FILTERS, LEDGER_KIND_LABEL, exportFileName, formatKes, toCsv } from "@workspace/ops-contracts"
+import { LEDGER_FILTERS, LEDGER_KIND_LABEL, exportFileName, formatKes, nairobiDay, toCsv } from "@workspace/ops-contracts"
 
 import { Button } from "@workspace/ui/components/button"
 import { CountUp } from "@workspace/ui/components/dashboard/count-up"
@@ -81,7 +81,7 @@ export function LedgerTab({ data, options }: { data: FinanceLedgerDto; options: 
   function download() {
     const csv = toCsv(
       rows.map((r) => ({
-        date: r.occurredAt.slice(0, 10),
+        date: nairobiDay(new Date(r.occurredAt)),
         account: r.orgName,
         campaign: r.campaignName,
         type: r.kind,

@@ -13,7 +13,7 @@ export async function POST(req: Request) {
   const parsed = await parseJsonBody(req, driverPushTokenRegisterSchema)
   if ("error" in parsed) return parsed.error
 
-  const { expoPushToken, platform, anonymousDeviceId } = parsed.data
+  const { expoPushToken, platform, anonymousDeviceId, signedOut } = parsed.data
 
   // Same reasoning as the customer push-tokens route: auth is optional so a
   // request without a usable token still registers the device.
@@ -32,7 +32,8 @@ export async function POST(req: Request) {
       update: {
         platform: platform ?? null,
         anonymous_device_id: anonymousDeviceId ?? null,
-        ...(clerkUserId ? { clerk_user_id: clerkUserId } : {}),
+        // Unlink only when the app says it is signed out (see the customer route).
+        ...(clerkUserId || signedOut ? { clerk_user_id: clerkUserId } : {}),
       },
     })
 

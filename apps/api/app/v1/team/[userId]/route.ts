@@ -103,6 +103,8 @@ export async function DELETE(_req: Request, { params }: Params) {
     userId,
   })
   await prisma.opsRoleAssignment.deleteMany({ where: { clerk_user_id: userId } })
+  // Staff alerts go to every registered phone, and theirs can no longer unregister itself.
+  await prisma.opsPushToken.deleteMany({ where: { clerk_user_id: userId } })
 
   await auditFromOpsUser(access, {
     action: "delete",

@@ -20,8 +20,10 @@ import {
 } from "@/lib/campaigns/campaign-creative-storage"
 import { toCampaignCreativeDto } from "@/lib/campaigns/campaign-dto"
 import {
+  CAMPAIGN_LOCKED,
   EDITABLE_STATUSES,
   getOwnedCampaign,
+  whileEditable,
   type CampaignWithCreatives,
 } from "@/lib/campaigns/campaign-store"
 import {
@@ -31,7 +33,6 @@ import {
   storeCreativeFile,
   type StoredCreativeFile,
 } from "@/lib/campaigns/media-asset-store"
-import { prisma } from "@/lib/prisma"
 
 type Params = { params: Promise<{ id: string }> }
 type Actor = { userId: string; orgId: number }
@@ -111,10 +112,12 @@ async function attachFromLibrary(body: unknown, campaign: CampaignWithCreatives,
 
   let created
   try {
-    created = await prisma.campaignCreative.create({
-      data: { campaign_id: campaign.id, media_asset_id: asset.id, slot: parsed.data.slot },
-      include: { media_asset: true },
-    })
+    created = await whileEditable(campaign.id, (tx) =>
+      tx.campaignCreative.create({
+        data: { campaign_id: campaign.id, media_asset_id: asset.id, slot: parsed.data.slot },
+        include: { media_asset: true },
+      }),
+    )
   } catch (error) {
     // The unique index on (campaign, file, slot) is what stops a double click
     // from attaching the same file twice.
@@ -123,6 +126,7 @@ async function attachFromLibrary(body: unknown, campaign: CampaignWithCreatives,
     }
     throw error
   }
+  if (!created) return jsonError(CAMPAIGN_LOCKED, 409)
 
   await auditFromCustomerUser(actor.userId, {
     action: "create",
@@ -179,18 +183,24 @@ async function attachNewFile(
     return formatMismatch(format, check.message)
   }
 
-  const created = await prisma.campaignCreative.create({
-    data: {
-      campaign: { connect: { id: campaign.id } },
-      slot,
-      // Every upload lands in the org's Media Library, so it can be reused on
-      // another campaign without uploading it again.
-      media_asset: {
-        create: mediaAssetCreateData({ orgId: actor.orgId, userId: actor.userId, filename, stored }),
+  const created = await whileEditable(campaign.id, (tx) =>
+    tx.campaignCreative.create({
+      data: {
+        campaign: { connect: { id: campaign.id } },
+        slot,
+        // Every upload lands in the org's Media Library, so it can be reused on
+        // another campaign without uploading it again.
+        media_asset: {
+          create: mediaAssetCreateData({ orgId: actor.orgId, userId: actor.userId, filename, stored }),
+        },
       },
-    },
-    include: { media_asset: true },
-  })
+      include: { media_asset: true },
+    }),
+  )
+  if (!created) {
+    await destroyCampaignCreative(stored.uploaded.publicId, stored.resourceType)
+    return jsonError(CAMPAIGN_LOCKED, 409)
+  }
 
   await auditFromCustomerUser(actor.userId, {
     action: "create",

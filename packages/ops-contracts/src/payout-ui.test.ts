@@ -4,7 +4,9 @@ import {
   disburseBalanceCheck,
   disburseReceiptTitle,
   parseBalanceShortBody,
+  canSendPayout,
   moneyOutcomeUnknown,
+  refundOutcome,
   settleDisburse,
   shiftMonth,
   type DisburseBatchItem,
@@ -117,4 +119,16 @@ describe("moneyOutcomeUnknown", () => {
     for (const status of [400, 402, 403, 409, 422]) expect(moneyOutcomeUnknown(status)).toBe(false)
     for (const status of [null, 408, 500, 502, 504]) expect(moneyOutcomeUnknown(status)).toBe(true)
   })
+})
+
+describe("refundOutcome", () => {
+  it("says sent only when every part went", () => {
+    expect(refundOutcome({ refundIds: [1, 2] }).ok).toBe(true)
+    expect(refundOutcome({ refundIds: [1, 2], rejected: 2, unconfirmed: 0 })).toMatchObject({ ok: false, title: expect.stringContaining("No money was sent") })
+    expect(refundOutcome({ refundIds: [1, 2], rejected: 1, unconfirmed: 1 }).title).toMatch(/1 refused.*1 not confirmed/)
+  })
+})
+
+it("only unsent, failed and reversed payouts can be sent", () => {
+  expect(["pending", "processing", "settled", "failed", "reversed"].filter(canSendPayout)).toEqual(["pending", "failed", "reversed"])
 })

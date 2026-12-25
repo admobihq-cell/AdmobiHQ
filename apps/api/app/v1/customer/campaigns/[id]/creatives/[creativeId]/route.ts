@@ -2,8 +2,7 @@ import { NextResponse } from "next/server"
 
 import { auditFromCustomerUser } from "@/lib/audit"
 import { jsonError, parseId, requireCustomerPermissionAccess } from "@/lib/api-utils"
-import { EDITABLE_STATUSES, getOwnedCampaign } from "@/lib/campaigns/campaign-store"
-import { prisma } from "@/lib/prisma"
+import { CAMPAIGN_LOCKED, EDITABLE_STATUSES, getOwnedCampaign, whileEditable } from "@/lib/campaigns/campaign-store"
 
 type Params = { params: Promise<{ id: string; creativeId: string }> }
 
@@ -28,7 +27,8 @@ export async function DELETE(_req: Request, { params }: Params) {
   const creative = campaign.creatives.find((c) => c.id === creativeId)
   if (!creative) return jsonError("Not found", 404)
 
-  await prisma.campaignCreative.delete({ where: { id: creativeId } })
+  const removed = await whileEditable(id, (tx) => tx.campaignCreative.deleteMany({ where: { id: creativeId, campaign_id: id } }))
+  if (!removed) return jsonError(CAMPAIGN_LOCKED, 409)
 
   await auditFromCustomerUser(auth.access.userId, {
     action: "delete",

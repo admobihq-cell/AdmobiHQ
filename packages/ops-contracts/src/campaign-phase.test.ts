@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
   CAMPAIGN_STAGES,
   briefCompleteness,
+  campaignFlightPhase,
   campaignStage,
   groupByStage,
   type CampaignStage,
@@ -67,4 +68,11 @@ describe("briefCompleteness", () => {
       briefCompleteness({ ...full, market: "  ", ends_on: null, creative_count: 0 }),
     ).toEqual({ filled: 3, total: 6, missing: ["market", "dates", "creative"] })
   })
+})
+
+it("a flight goes live at midnight in Nairobi, whatever the server's clock", () => {
+  const phase = (now: string) => campaignFlightPhase("approved", new Date("2027-01-10"), new Date("2027-01-10"), new Date(now))
+  expect(phase("2027-01-09T20:59:00Z")).toBe("scheduled")
+  expect(phase("2027-01-09T22:00:00Z")).toBe("live")
+  expect(phase("2027-01-10T21:00:00Z")).toBe("completed")
 })

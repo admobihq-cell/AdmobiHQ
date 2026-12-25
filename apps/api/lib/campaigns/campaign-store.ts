@@ -1,4 +1,4 @@
-import type { Campaign, CampaignCreative, MediaAsset } from "@prisma/client"
+import type { Campaign, CampaignCreative, MediaAsset, Prisma } from "@prisma/client"
 
 import { missingPanels, type CampaignFormat } from "@workspace/ops-contracts"
 
@@ -46,6 +46,23 @@ export async function getOwnedCampaign(
   if (!campaign || campaign.org_id !== orgId) return null
   return campaign
 }
+
+/**
+ * Runs `write` with the campaign row locked, or returns null when the campaign stopped being editable
+ * since it was read: a slow upload can outlast a submit from another tab, and artwork must not change
+ * under a reviewer.
+ */
+export function whileEditable<T>(campaignId: number, write: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T | null> {
+  return prisma.$transaction(
+    async (tx) => {
+      const [row] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM campaigns WHERE id = ${campaignId} FOR UPDATE`
+      return row && EDITABLE_STATUSES.has(row.status) ? write(tx) : null
+    },
+    { maxWait: 10_000, timeout: 20_000 },
+  )
+}
+
+export const CAMPAIGN_LOCKED = "This campaign was submitted while you were changing its artwork. Refresh to see where it stands."
 
 export function listOwnedCampaigns(orgId: number): Promise<CampaignWithCreatives[]> {
   return prisma.campaign.findMany({

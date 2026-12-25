@@ -66,7 +66,8 @@ export default function ProfileScreen() {
   const sessions = useQuery({
     queryKey: ["customer-sessions", user?.id],
     queryFn: async () => {
-      const list = await user!.getSessions()
+      // Clerk hands back the same list again, with a revoked session marked rather than gone.
+      const list = (await user!.getSessions()).filter((s) => s.status === "active")
       return list.map((s) => ({
         id: s.id,
         device: deviceName(s.latestActivity),

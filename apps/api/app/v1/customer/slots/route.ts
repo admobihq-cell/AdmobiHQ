@@ -11,7 +11,7 @@ import {
 import { jsonError, parseId, requireCustomerPermissionAccess } from "@/lib/api-utils"
 import { getOwnedCampaign } from "@/lib/campaigns/campaign-store"
 import { prisma } from "@/lib/prisma"
-import { loadCells } from "@/lib/slots/slot-store"
+import { campaignSpend, loadCells } from "@/lib/slots/slot-store"
 
 export const dynamic = "force-dynamic"
 
@@ -41,5 +41,7 @@ export async function GET(req: Request) {
   if (rawId && !own) return jsonError("Not found", 404)
 
   const cells = await loadCells(prisma, { markets, dayparts: DAYPARTS, from, to, exceptCampaignId: own?.id })
-  return NextResponse.json({ cells } satisfies SlotAvailabilityDto)
+  // What the campaign has been charged, so the preview books only the rest of its budget.
+  const spent = own ? await campaignSpend(prisma, own.id) : { kes: 0, days: [] }
+  return NextResponse.json({ cells, spent } satisfies SlotAvailabilityDto)
 }

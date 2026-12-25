@@ -21,6 +21,7 @@ import {
   updateCampaign,
   uploadCreative,
 } from "@/lib/campaigns-client"
+import { ANALYTICS_QUERY_KEY } from "@/lib/analytics-client"
 import { MEDIA_QUERY_KEY } from "@/lib/media-client"
 
 /**
@@ -120,12 +121,14 @@ export function useDeleteCampaign() {
 }
 
 export function useWithdrawCampaign() {
+  const queryClient = useQueryClient()
   const { getToken } = useAuth()
   const invalidate = useInvalidate()
   return useMutation({
     mutationFn: (id: number) => withdrawCampaign(getToken, id),
     onSuccess: (campaign) => {
       invalidate(campaign.id)
+      void queryClient.invalidateQueries({ queryKey: ANALYTICS_QUERY_KEY })
       toast.success("Campaign withdrawn. Its budget is back in your balance.")
     },
     onError: (error) => toast.error(messageOf(error)),
@@ -133,12 +136,15 @@ export function useWithdrawCampaign() {
 }
 
 export function useSubmitCampaign() {
+  const queryClient = useQueryClient()
   const { getToken } = useAuth()
   const invalidate = useInvalidate()
   return useMutation({
     mutationFn: (id: number) => submitCampaign(getToken, id),
     onSuccess: (campaign) => {
       invalidate(campaign.id)
+      // The budget is held from now on, so the balance changed.
+      void queryClient.invalidateQueries({ queryKey: ANALYTICS_QUERY_KEY })
       toast.success("Submitted for review")
     },
     onError: (error) => {

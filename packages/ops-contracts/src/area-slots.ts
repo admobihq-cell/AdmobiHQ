@@ -1,4 +1,4 @@
-import { DAYPARTS, DAYPART_LABELS, type Daypart } from "./analytics"
+import { DAYPARTS, DAYPART_HOURS, DAYPART_LABELS, nairobiDay, type Daypart } from "./analytics"
 import { CAMPAIGN_MARKETS, splitCampaignList, type CampaignMarket } from "./enums"
 import {
   BASE_PRICE_PER_PLAY_KES,
@@ -68,6 +68,36 @@ export function daysInRange(from: string, to: string): string[] {
   return Array.from({ length: count }, (_, i) => new Date(start + i * 86_400_000).toISOString().slice(0, 10))
 }
 
+/** This time of day is already over on `day`, so nothing can be sold in it. Night ends the next morning. */
+export function daypartOver(day: string, daypart: Daypart, now: Date = new Date()): boolean {
+  const today = nairobiDay(now)
+  if (day !== today) return day < today
+  const { from, to } = DAYPART_HOURS[daypart]
+  return to > from && new Date(now.getTime() + 3 * 3_600_000).getUTCHours() >= to
+}
+
+/**
+ * How much of a campaign's budget is left to book. What it has already been charged is gone. With
+ * `share`, so is the part belonging to flight days that passed without being charged (it was paused
+ * for changes): that comes back as credit, the same rule as the nightly spend.
+ */
+export function budgetLeftToBookKes(c: {
+  budgetKes: number
+  spentKes: number
+  /** The days it was charged for. */
+  spentDays: readonly string[]
+  startsOn: string
+  endsOn: string
+  today: string
+  share: boolean
+}): number {
+  const left = Math.max(0, c.budgetKes - c.spentKes)
+  if (!c.share) return left
+  const from = c.startsOn > c.today ? c.startsOn : c.today
+  const uncharged = flightDaysBetween(c.startsOn, c.endsOn) - c.spentDays.filter((d) => d >= c.startsOn && d <= c.endsOn).length
+  return (left * flightDaysBetween(from, c.endsOn)) / Math.max(1, uncharged)
+}
+
 export type SlotCell = {
   market: string
   /** YYYY-MM-DD */
@@ -130,7 +160,12 @@ export function allocatePlays(input: { cells: SlotCell[]; budgetKes: number; slo
     return { row, plays: floor, rest: plays - floor }
   })
   let left = budgetKes - whole.reduce((sum, w) => sum + w.plays * w.row.price, 0)
-  for (const w of [...whole].sort((a, b) => b.rest - a.rest)) {
+  // Equal remainders are common (a small budget leaves every cell the same one). Cells run day by
+  // day, so golden-ratio steps through them hand the change out over the whole flight, not its start.
+  const order = whole
+    .map((w, i) => ({ w, rest: Math.round(w.rest * 1e6), tie: (i * 0.6180339887498949) % 1 }))
+    .sort((a, b) => b.rest - a.rest || a.tie - b.tie)
+  for (const { w } of order) {
     if (w.row.price <= left + EPSILON && (w.row.free == null || w.plays < w.row.free)) {
       w.plays += 1
       left -= w.row.price
@@ -292,7 +327,11 @@ export function spaceState(cells: SlotCell[] | undefined, market: string, daypar
 // ---------------------------------------------------------------------------
 
 /** GET /v1/customer/slots. Counts only: never who holds the space. */
-export type SlotAvailabilityDto = { cells: SlotCell[] }
+export type SlotAvailabilityDto = {
+  cells: SlotCell[]
+  /** What the campaign asked about has been charged so far, and for which days. An older API leaves it out. */
+  spent?: { kes: number; days: string[] }
+}
 
 /** Hours all screens together spend in an area in one period of a typical day. */
 export type AreaCapacityDto = { market: CampaignMarket; daypart: Daypart; screen_hours: number | null }

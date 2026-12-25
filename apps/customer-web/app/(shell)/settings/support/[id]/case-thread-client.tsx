@@ -9,6 +9,7 @@ import { toast } from "sonner"
 
 import { formatDate } from "@workspace/ops-contracts/format"
 import { refetchIntervalWhileActive } from "@workspace/query-client"
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent } from "@workspace/ui/components/card"
 import { Textarea } from "@workspace/ui/components/textarea"
@@ -95,6 +96,8 @@ export function CaseThreadClient({ caseId }: { caseId: number }) {
 
       {loading ? (
         <ChatThreadSkeleton />
+      ) : caseQuery.isError && !caseQuery.data ? (
+        <ApiErrorBanner message="We couldn't load this request." onRetry={() => void caseQuery.refetch()} />
       ) : notFound ? (
         <div className="flex w-full flex-col items-center gap-3 rounded-lg border border-dashed bg-muted/20 p-10 text-center">
           <SearchX className="size-6 text-muted-foreground" aria-hidden />

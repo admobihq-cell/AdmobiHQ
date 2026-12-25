@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { Download } from "lucide-react"
-import { exportFileName, formatCompact, payoutFocus, toCsv, type DriverPayoutDto } from "@workspace/ops-contracts"
+import { exportFileName, formatCompact, nairobiDay, payoutFocus, toCsv, type DriverPayoutDto } from "@workspace/ops-contracts"
 
 import { Button } from "@workspace/ui/components/button"
 import { ColumnChart } from "@workspace/ui/components/charts/column-chart"
@@ -76,7 +76,7 @@ export function EarningsView({ payoutDestination }: { payoutDestination: string 
       rows.map((p) => ({
         month: p.periodMonth,
         status: PAYOUT_STATUS_LABEL[p.status] ?? p.status,
-        paid_on: p.paidAt?.slice(0, 10) ?? "",
+        paid_on: p.paidAt ? nairobiDay(new Date(p.paidAt)) : "",
         amount_kes: p.amountKes,
       })),
       ["month", "status", "paid_on", "amount_kes"],

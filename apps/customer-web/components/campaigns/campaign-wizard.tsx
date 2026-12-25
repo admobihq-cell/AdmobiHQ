@@ -12,11 +12,11 @@ import {
   DAYPART_LABELS,
   DEFAULT_SLOT_SECONDS,
   bikeSidesOptions,
+  budgetLeftToBookKes,
   campaignDayparts,
   creativesForPanel,
   describeCampaignObjectives,
   dueNowKes,
-  flightDaysBetween,
   joinCampaignList,
   missingPanels,
   nairobiDay,
@@ -302,9 +302,15 @@ export function CampaignWizard({
     dayparts: joinCampaignList(dayparts),
     slotSeconds,
     // A paid campaign that already ran for some days has only the rest of its budget left to book.
-    budgetKes: budgetLocked
-      ? (budgetKesValue * flightDaysBetween(firstDay, endsOn)) / Math.max(1, flightDaysBetween(startsOn, endsOn))
-      : budgetKesValue,
+    budgetKes: budgetLeftToBookKes({
+      budgetKes: budgetKesValue,
+      spentKes: slots.data?.spent?.kes ?? 0,
+      spentDays: slots.data?.spent?.days ?? [],
+      startsOn,
+      endsOn,
+      today,
+      share: budgetLocked,
+    }),
     bikes: hasBikes ? bikes : null,
     bikeSides,
     from: firstDay,
@@ -464,6 +470,7 @@ export function CampaignWizard({
     if (!startsOn || !endsOn) return setError("Pick a start and end date.")
     if (endsOn < startsOn) return setError("The flight can't end before it starts.")
     if (endsOn < today) return setError("Those dates have passed. Pick new ones.")
+    if (startsOn < today && !budgetLocked) return setError("The start date has passed. Pick today or later.")
     if (!market) return setError("Pick at least one area.")
     if (hasScreens && dayparts.length === 0) return setError("Pick at least one time of day.")
     if (preview?.refusal) return setError("This budget can't be booked yet. See what to change above.")
@@ -494,7 +501,8 @@ export function CampaignWizard({
   async function handleSubmit() {
     if (!campaign) return
     skipNextAutosave.current = true
-    await persist(buildPayload())
+    // A failed save already said why. Going on would pay for what the server last had, not this.
+    if (!(await persist(buildPayload()))) return
     if (dueKes != null && dueKes > 0) return checkout.mutate(campaign.id, { onError: backToPlanning })
     const result = await submit.mutateAsync(campaign.id).catch((error: unknown) => {
       // The balance didn't cover it after all: show what's due and offer to pay.
@@ -622,6 +630,7 @@ export function CampaignWizard({
               <Input
                 id="campaign-start"
                 type="date"
+                min={budgetLocked ? undefined : today}
                 value={startsOn}
                 onChange={(event) => setStartsOn(event.target.value)}
               />

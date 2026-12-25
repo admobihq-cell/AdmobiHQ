@@ -13,6 +13,7 @@ import {
 } from "@workspace/ops-contracts"
 import { formatApiError } from "@workspace/ops-api-client"
 
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
 import { KanbanBoard, KanbanBoardSkeleton, type KanbanColumn } from "@workspace/ui/components/dashboard/kanban-board"
 import { KpiStripSkeleton } from "@workspace/ui/components/dashboard/dashboard-skeletons"
@@ -277,6 +278,9 @@ export function CampaignsBoard({ onViewAll }: { onViewAll: (status: string) => v
     }
   }
 
+  if (boardQuery.isError && !boardQuery.data) {
+    return <ApiErrorBanner message={formatApiError(boardQuery.error)} onRetry={() => void boardQuery.refetch()} />
+  }
   if (!boardQuery.data) {
     return <CampaignsBoardBodySkeleton />
   }

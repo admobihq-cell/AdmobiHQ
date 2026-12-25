@@ -8,6 +8,7 @@ import { ArrowLeft, Send, SearchX } from "lucide-react"
 import { toast } from "sonner"
 
 import { refetchIntervalWhileActive } from "@workspace/query-client"
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
 import { Textarea } from "@workspace/ui/components/textarea"
 import { cn } from "@workspace/ui/lib/utils"
@@ -81,6 +82,8 @@ export function CaseThreadClient({ caseId }: { caseId: number }) {
 
       {loading ? (
         <ChatThreadSkeleton />
+      ) : caseQuery.isError && !caseQuery.data ? (
+        <ApiErrorBanner message="We couldn't load this request." onRetry={() => void caseQuery.refetch()} />
       ) : notFound ? (
         <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border p-10 text-center">
           <SearchX className="size-5 text-muted-foreground" aria-hidden />

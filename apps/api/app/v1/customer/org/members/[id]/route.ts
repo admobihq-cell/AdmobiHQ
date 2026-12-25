@@ -105,6 +105,7 @@ export async function DELETE(_req: Request, { params }: Params) {
   if (!member) return jsonError("Member not found", 404)
 
   if (member.is_owner) {
+    if (!auth.access.isOwner) return jsonError("Only an owner can remove another owner", 403)
     const remainingOwners = await countOrgOwners(auth.access.orgId, member.id)
     if (remainingOwners < 1) {
       return jsonError("Cannot remove the last owner", 409)

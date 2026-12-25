@@ -44,7 +44,7 @@ export async function GET(req: Request) {
     },
   )
 
-  const ctx = { userId, orgId, isOwner, clerk: customerClerkClient }
+  const ctx = { userId, orgId, isOwner, canReadBilling: isOwner || permissions.has("billing:read"), clerk: customerClerkClient }
   const [built, org, user] = await Promise.all([
     Promise.all(sections.map((s) => buildCustomerSection(s, ctx))),
     prisma.advertiserOrg.findUnique({ where: { id: orgId }, select: { name: true } }),

@@ -17,6 +17,7 @@ import {
 import { FlightTrack } from "@/components/campaigns/flight-track"
 import { HEALTH_LABEL, HEALTH_TONE, percentOrDash, rateTone } from "@workspace/ops-contracts/report-format"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@workspace/ui/components/card"
 import { Separator } from "@workspace/ui/components/separator"
@@ -403,7 +404,7 @@ export function CampaignsView() {
                 onClick={() => setFilter(item.label)}
               >
                 {item.label}
-                {campaignsQuery.isPending ? null : (
+                {!campaignsQuery.data ? null : (
                   <span
                     className={cn(
                       "tabular-nums",
@@ -429,6 +430,8 @@ export function CampaignsView() {
         ) : (
           <CardGridSkeleton count={4} />
         )
+      ) : campaignsQuery.isError && !campaignsQuery.data ? (
+        <ApiErrorBanner message="We couldn't load your campaigns." onRetry={() => void campaignsQuery.refetch()} />
       ) : visible.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed bg-muted/20 px-6 py-16 text-center">
           <p className="text-sm font-medium">

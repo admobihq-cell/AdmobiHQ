@@ -4,6 +4,7 @@ import { z } from "zod"
 import { auditPublic } from "@/lib/audit"
 import { jsonError, parseId, parseJsonBody } from "@/lib/api-utils"
 import { prisma } from "@/lib/prisma"
+import { liveChannel, publishLive } from "@/lib/realtime"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { getBearerToken, loadCaseForCaller, toPublicMessage } from "@/lib/support/support"
 
@@ -30,8 +31,6 @@ export async function POST(req: Request, { params }: Params) {
   const parsed = await parseJsonBody(req, customerMessageSchema)
   if ("error" in parsed) return parsed.error
 
-  const reopens = supportCase.status === "resolved" || supportCase.status === "closed"
-
   const message = await prisma.$transaction(async (tx) => {
     const created = await tx.supportMessage.create({
       data: {
@@ -42,12 +41,13 @@ export async function POST(req: Request, { params }: Params) {
       },
     })
 
-    if (reopens) {
-      await tx.supportCase.update({ where: { id }, data: { status: "open" } })
-    }
+    // `pending` means we were waiting for the customer, so any reply puts the case back with ops.
+    // Always written: it also moves `updated_at`, which ops sorts by.
+    await tx.supportCase.update({ where: { id }, data: { status: "open", updated_at: new Date() } })
 
     return created
   })
+  await publishLive([liveChannel.ops], { topic: "support", id })
 
   await auditPublic({
     app: supportCase.channel,

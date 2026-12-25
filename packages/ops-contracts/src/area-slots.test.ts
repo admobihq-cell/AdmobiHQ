@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest"
 import {
   allocatePlays,
   bookableMarkets,
+  budgetLeftToBookKes,
   campaignDayparts,
   capacityUnits,
   changedScreenHours,
+  daypartOver,
   daysInRange,
   playsBudgetKes,
   previewBooking,
@@ -60,6 +62,16 @@ describe("allocatePlays", () => {
     const r = booked(allocatePlays({ cells, budgetKes: 100_000, slotSeconds: 15 }))
     expect(r.plays).toBe(6_410)
     expect(r.costKes).toBeLessThanOrEqual(100_000)
+  })
+
+  it("spreads a small budget over the whole flight, not its first days", () => {
+    const cells = daysInRange("2027-01-01", "2027-01-30").map((d) => cell("Westlands", 2_100, d))
+    const r = booked(allocatePlays({ cells, budgetKes: pricePerPlayKes("Westlands", 15) * 15, slotSeconds: 15 }))
+    const days = r.bookings.filter((b) => b.plays > 0).map((b) => b.day)
+    expect(days).toHaveLength(15)
+    expect(days.some((d) => d <= "2027-01-05")).toBe(true)
+    expect(days.some((d) => d >= "2027-01-26")).toBe(true)
+    expect(days.filter((d) => d > "2027-01-15").length).toBeGreaterThanOrEqual(6)
   })
 
   it("gives a full cell nothing and never goes over what's free", () => {
@@ -179,5 +191,33 @@ describe("changedScreenHours", () => {
 
   it("names the cell that isn't a number from 0 to 4,000", () => {
     for (const bad of ["2,5", "-1", "4001", "ten"]) expect(edit(bad)).toEqual({ changed: [], invalid: cells[0] })
+  })
+})
+
+describe("daypartOver", () => {
+  it("closes each time of day when it ends in Nairobi, and night only the next day", () => {
+    const at = (iso: string) => new Date(iso)
+    expect(daypartOver("2027-01-03", "night", at("2027-01-04T06:00:00Z"))).toBe(true)
+    expect(daypartOver("2027-01-05", "morning", at("2027-01-04T20:00:00Z"))).toBe(false)
+    expect(daypartOver("2027-01-04", "morning", at("2027-01-04T03:30:00Z"))).toBe(false) // 06:30
+    expect(daypartOver("2027-01-04", "morning", at("2027-01-04T18:00:00Z"))).toBe(true) // 21:00
+    expect(daypartOver("2027-01-04", "night", at("2027-01-04T20:00:00Z"))).toBe(false)
+  })
+})
+
+describe("budgetLeftToBookKes", () => {
+  const c = { budgetKes: 10_000, spentKes: 0, spentDays: [], startsOn: "2027-01-01", endsOn: "2027-01-10", today: "2027-01-01", share: true }
+  it("is the whole budget before the flight", () => {
+    expect(budgetLeftToBookKes(c)).toBe(10_000)
+    expect(budgetLeftToBookKes({ ...c, today: "2027-01-06", share: false })).toBe(10_000)
+  })
+  it("leaves out what was charged and the days missed while paused", () => {
+    const charged = { ...c, today: "2027-01-06", spentKes: 4_000, spentDays: ["2027-01-01", "2027-01-02", "2027-01-03", "2027-01-04"] }
+    // Day 5 passed uncharged: 5 of the 6 uncharged days are left.
+    expect(budgetLeftToBookKes(charged)).toBeCloseTo(5_000)
+  })
+  it("never offers money already spent after the flight is moved", () => {
+    const moved = { ...c, startsOn: "2027-02-01", endsOn: "2027-02-10", today: "2027-01-06", spentKes: 4_000, spentDays: ["2027-01-01"] }
+    expect(budgetLeftToBookKes(moved)).toBe(6_000)
   })
 })

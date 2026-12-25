@@ -23,11 +23,14 @@ vi.mock("@/lib/payments/paystack", async () => ({
   listRefunds: (...a: unknown[]) => listRefunds(...a),
 }))
 const notifyRefundUpdate = vi.fn()
-vi.mock("@/lib/payments/money-notify", () => ({ notifyRefundUpdate: (...a: unknown[]) => notifyRefundUpdate(...a) }))
+vi.mock("@/lib/payments/money-notify", () => ({
+  notifyRefundUpdate: (...a: unknown[]) => notifyRefundUpdate(...a),
+  alertOpsFinance: vi.fn(async () => undefined),
+}))
 
 import { POST as opsRefund } from "@/app/v1/ops/payments/refunds/route"
 import { PaystackError } from "./paystack"
-import { allocateRefund, handleRefundEvent, refundCredit } from "./refunds"
+import { allocateRefund, handleRefundEvent, reconcileUnsentRefunds, refundCredit } from "./refunds"
 
 const databaseUrl = testDatabaseUrl()
 
@@ -211,6 +214,32 @@ describe.skipIf(!databaseUrl)("refundCredit", { timeout: 60_000 }, () => {
     expect((await prisma.refund.findUniqueOrThrow({ where: { id: refundIds[0]! } })).status).toBe("needs_attention")
     expect(await balance()).toBe(9000)
     expect(notifyRefundUpdate).not.toHaveBeenCalledWith(expect.objectContaining({ stage: "sent" }))
+  })
+
+  it("a refund that never reached Paystack goes back to the balance the next night, unless Paystack has an unexplained one", async () => {
+    await paid(10000, 1)
+    createRefund.mockRejectedValue(new TypeError("fetch failed"))
+    const result = await refundCredit({ orgId, amountKes: 1000, reason: "a", opsEmail: "o@x" })
+    expect(result).toMatchObject({ rejected: 0, unconfirmed: 1 })
+    const id = result.refundIds[0]!
+    const status = async () => (await prisma.refund.findUniqueOrThrow({ where: { id } })).status
+    // As if the request died between the debit and the call.
+    await prisma.refund.update({ where: { id }, data: { status: "pending" } })
+    vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    listRefunds.mockResolvedValue([])
+    await reconcileUnsentRefunds() // too young
+    expect(await status()).toBe("pending")
+
+    await prisma.refund.update({ where: { id }, data: { created_at: new Date(Date.now() - 2 * 3_600_000) } })
+    listRefunds.mockResolvedValue([{ id: 960000 + seq, transaction: 1, amount: 100000, currency: "KES", status: "processed", merchant_note: null, refunded_by: null }])
+    await reconcileUnsentRefunds()
+    expect([await status(), await balance()]).toEqual(["needs_attention", 9000])
+
+    listRefunds.mockResolvedValue([])
+    await reconcileUnsentRefunds()
+    await reconcileUnsentRefunds()
+    expect([await status(), await balance()]).toEqual(["failed", 10000])
   })
 
   it("the ops route needs finances", async () => {

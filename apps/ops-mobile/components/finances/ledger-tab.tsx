@@ -1,6 +1,6 @@
 import { RangeToolbar } from "@workspace/mobile-charts"
 import { Button, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
-import { LEDGER_FILTERS, LEDGER_KIND_LABEL, NO_LEDGER, SPEND_CATEGORY_LABELS, formatDate, formatKes, type DateRangeKey, type LedgerRowDto } from "@workspace/ops-contracts"
+import { LEDGER_FILTERS, LEDGER_KIND_LABEL, NO_LEDGER, SPEND_CATEGORY_LABELS, formatDate, formatKes, nairobiDay, type DateRangeKey, type LedgerRowDto } from "@workspace/ops-contracts"
 import { useEffect, useRef, useState } from "react"
 import { View } from "react-native"
 
@@ -16,7 +16,7 @@ import { sentence } from "@/lib/sentence"
 import { useFinanceLedger, useMarkPaymentsSeen, useRecordOptions } from "@/lib/use-finance"
 
 const EXPORT_COLUMNS: ExportColumn<LedgerRowDto>[] = [
-  { header: "date", value: (r) => r.occurredAt.slice(0, 10) },
+  { header: "date", value: (r) => nairobiDay(new Date(r.occurredAt)) },
   { header: "account", value: (r) => r.orgName },
   { header: "campaign", value: (r) => r.campaignName },
   { header: "type", value: (r) => r.kind },

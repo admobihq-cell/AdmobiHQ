@@ -21,7 +21,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@workspace/ui/components/textarea"
 import { refreshFinance } from "@/app/(dashboard)/finances/actions"
 import { useOpsClient } from "@/lib/ops-client"
-import { refundFormError, type RecordOptionsDto } from "@workspace/ops-contracts"
+import { OpsApiError } from "@workspace/ops-api-client"
+import { formatKes, moneyOutcomeUnknown, refundFormError, refundOutcome, type RecordOptionsDto } from "@workspace/ops-contracts"
 
 /**
  * Refund unused credit to the advertiser's original M-Pesa number or card (spec §5.5). The API
@@ -36,9 +37,12 @@ export function RefundDialog({ orgs }: { orgs: RecordOptionsDto["orgs"] }) {
   const [orgId, setOrgId] = useState("")
   const [amount, setAmount] = useState("")
   const [reason, setReason] = useState("")
+  // No answer came back, so the refund may have gone out. The form can't be sent again from here.
+  const [unknown, setUnknown] = useState(false)
 
   function reset() {
     setError(null)
+    setUnknown(false)
     setOrgId("")
     setAmount("")
     setReason("")
@@ -52,13 +56,21 @@ export function RefundDialog({ orgs }: { orgs: RecordOptionsDto["orgs"] }) {
 
     startTransition(async () => {
       try {
-        const { refundIds } = await client.finance.refund({ orgId: Number(orgId), amountKes, reason: reason.trim() })
+        const result = await client.finance.refund({ orgId: Number(orgId), amountKes, reason: reason.trim() })
         await refreshFinance()
-        toast.success(`Refund sent to Paystack (${refundIds.length} payment${refundIds.length === 1 ? "" : "s"})`)
+        const { title, ok } = refundOutcome(result)
+        if (ok) toast.success(title)
+        else toast.warning(title, { duration: 15_000 })
         setOpen(false)
         reset()
         router.refresh()
       } catch (e: unknown) {
+        if (moneyOutcomeUnknown(e instanceof OpsApiError ? e.status : null)) {
+          setUnknown(true)
+          setError(`We didn't get an answer, so the refund of ${formatKes(amountKes)} may or may not have gone through. Look for it in the ledger before you send another, or they could be paid twice.`)
+          await refreshFinance().catch(() => {})
+          return
+        }
         setError(e instanceof Error ? e.message : "Could not send the refund.")
       }
     })
@@ -115,10 +127,10 @@ export function RefundDialog({ orgs }: { orgs: RecordOptionsDto["orgs"] }) {
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)} disabled={pending}>
-            Cancel
+          <Button variant="outline" onClick={() => { setOpen(false); reset() }} disabled={pending}>
+            {unknown ? "Close" : "Cancel"}
           </Button>
-          <Button onClick={submit} loading={pending} loadingText="Sending…">
+          <Button onClick={submit} disabled={unknown} loading={pending} loadingText="Sending…">
             Send refund
           </Button>
         </DialogFooter>

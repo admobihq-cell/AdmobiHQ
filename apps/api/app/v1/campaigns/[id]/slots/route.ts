@@ -18,6 +18,7 @@ export async function POST(_req: Request, { params }: Params) {
 
   const refusal = await bookApproved(id)
   if (refusal === "not_approved") return jsonError("Only an approved campaign can be booked here", 409)
+  if (refusal === "already_booked") return jsonError("This campaign already has its plays booked", 409)
   if (refusal) return jsonError(refusalMessage(refusal), 400)
 
   const { name, plays_booked } = await prisma.campaign.findUniqueOrThrow({ where: { id }, select: { name: true, plays_booked: true } })

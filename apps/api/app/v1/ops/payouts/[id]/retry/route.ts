@@ -6,7 +6,7 @@ import { disburse, InsufficientBalanceError } from "@/lib/payments/payouts"
 
 type Params = { params: Promise<{ id: string }> }
 
-/** Resend a failed payout with the same reference, which Paystack treats as idempotent. */
+/** Resend a failed payout with the same reference, which Paystack treats as idempotent, or a reversed one with a new reference. */
 export async function POST(_req: Request, { params }: Params) {
   const auth = await requireOpsPermissionAccess("payouts")
   if (auth.error) return auth.error

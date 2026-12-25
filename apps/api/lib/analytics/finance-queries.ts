@@ -8,6 +8,7 @@ import {
   foldOther,
   fundingStatus,
   monthlyStatements,
+  nairobiDay,
   runwayDays,
   SPEND_CATEGORY_LABELS,
   type FinanceSummaryDto,
@@ -24,6 +25,7 @@ import {
   type WalletTransactionKind,
 } from "@workspace/ops-contracts"
 
+import { unwrittenSpendKes } from "@/lib/payments/daily-spend"
 import { holdsFunds } from "@/lib/payments/funding"
 import { prisma } from "@/lib/prisma"
 
@@ -76,7 +78,8 @@ export async function getFinanceSummary(
   range: ReportRange,
   today = new Date()
 ): Promise<FinanceSummaryDto> {
-  const trailingEnd = range.end
+  // Today, not the range's end: runway divides today's balance by it.
+  const trailingEnd = nairobiDay(today)
   const [ledger, current, previous, byCategory, byCampaign, inOut, campaigns, spentByCampaign, trailing, byDay] =
     await Promise.all([
       prisma.$queryRaw<
@@ -136,7 +139,8 @@ export async function getFinanceSummary(
   const spentMap = new Map(spentByCampaign.map((r) => [r.campaign_id, num(r.spent)]))
   const remaining = (budget: unknown, id: number) => Math.max(0, num(budget) - (spentMap.get(id) ?? 0))
 
-  const committed = committedKes(
+  // Finished flights still owe their last day until the nightly run charges it.
+  const committed = (await unwrittenSpendKes(prisma, orgId, today)) + committedKes(
     campaigns
       .filter((c) => holdsFunds(c, today))
       .map((c) => ({ budgetKes: num(c.budget_kes), spentKes: spentMap.get(c.id) ?? 0 }))
@@ -177,7 +181,7 @@ export async function getFinanceSummary(
       spentKes: roundKes(num(ledger[0]?.spent)),
       adjustmentsKes: roundKes(num(ledger[0]?.adjustments)),
     },
-    committedKes: committed,
+    committedKes: roundKes(committed),
     availableKes,
     spentKes: delta(current.spent, previous ? previous.spent : null),
     topUpsKes: delta(current.topUps, previous ? previous.topUps : null),
@@ -370,7 +374,11 @@ function toInvoiceDto(orgId: number, invoice: InvoiceRecord): InvoiceDto {
     issuedOn: day(invoice.issued_on),
     dueOn: day(invoice.due_on),
     paidAt: invoice.paid_at?.toISOString() ?? null,
-    lines: lines.map((l) => ({ description: String(l.description), amountKes: roundKes(num(l.amountKes)) })),
+    lines: lines.map((l) => ({
+      description: String(l.description),
+      // Receipts written before 2026-12-26 used the snake_case key.
+      amountKes: roundKes(num(l.amountKes ?? (l as { amount_kes?: number }).amount_kes)),
+    })),
   }
 }
 

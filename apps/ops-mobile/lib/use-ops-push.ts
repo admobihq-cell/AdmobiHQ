@@ -52,8 +52,15 @@ export function useOpsPushNotifications(enabled: boolean) {
     })
   }, [pushSupported, enabled, open])
 
-  useEffect(() => {
-    if (!pushSupported || (enabled && isSignedIn)) return
-    void unregisterOpsPushToken(client).catch(() => {})
-  }, [pushSupported, enabled, isSignedIn, client])
+}
+
+/** Signs out, taking this phone off staff alerts first: the API only accepts that from someone signed in. */
+export function useSignOut(): () => Promise<void> {
+  const client = useOpsClient()
+  const { signOut } = useAuth()
+  return async () => {
+    // Without a connection this must not hold up signing out.
+    await Promise.race([unregisterOpsPushToken(client), new Promise((resolve) => setTimeout(resolve, 4_000))])
+    await signOut()
+  }
 }

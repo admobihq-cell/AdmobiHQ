@@ -1,5 +1,8 @@
 import { prisma } from "@/lib/prisma"
 
+/** An announcement ops deleted disappears from inboxes too. */
+const VISIBLE = { broadcast: { deleted_at: null } } as const
+
 const LIST_LIMIT = 30
 const PAGE_LIMIT_DEFAULT = 25
 const PAGE_LIMIT_MAX = 50
@@ -60,7 +63,7 @@ export async function listAnnouncementDeliveries(
   clerkUserId: string,
 ): Promise<AnnouncementDeliveryDto[]> {
   const rows = await prisma.announcementDelivery.findMany({
-    where: { clerk_user_id: clerkUserId, app },
+    where: { clerk_user_id: clerkUserId, app, ...VISIBLE },
     orderBy: { created_at: "desc" },
     take: LIST_LIMIT,
     select: DELIVERY_SELECT,
@@ -84,14 +87,14 @@ export async function listAnnouncementDeliveriesPage(
 
   const [rows, unread_count] = await Promise.all([
     prisma.announcementDelivery.findMany({
-      where: { clerk_user_id: clerkUserId, app },
+      where: { clerk_user_id: clerkUserId, app, ...VISIBLE },
       orderBy: [{ created_at: "desc" }, { id: "desc" }],
       take: limit + 1,
       ...(options.cursor ? { cursor: { id: options.cursor }, skip: 1 } : {}),
       select: DELIVERY_SELECT,
     }),
     prisma.announcementDelivery.count({
-      where: { clerk_user_id: clerkUserId, app, read_at: null },
+      where: { clerk_user_id: clerkUserId, app, read_at: null, ...VISIBLE },
     }),
   ])
 

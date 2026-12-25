@@ -233,7 +233,7 @@ export function Segmented<T extends string>({
         return (
           <Pressable
             key={option.value}
-            onPress={() => onChange(option.value)}
+            onPress={() => selected || onChange(option.value)}
             accessibilityRole="tab"
             accessibilityState={{ selected }}
             hitSlop={{ top: 8, bottom: 8 }}

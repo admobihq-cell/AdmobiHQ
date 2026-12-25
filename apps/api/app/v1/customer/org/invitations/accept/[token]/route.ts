@@ -199,16 +199,14 @@ export async function POST(req: Request, { params }: Params) {
       return jsonError(guidance, 409)
     }
   }
-  if (existing?.removed_at && existing.org_id !== invitation.org_id) {
-    return jsonError("already belongs to an organization", 409)
-  }
-
   const member = await prisma.$transaction(async (tx) => {
     let row
-    if (existing?.removed_at && existing.org_id === invitation.org_id) {
+    if (existing?.removed_at) {
+      // One row per person: someone who left another organization moves to this one.
       row = await tx.advertiserMember.update({
         where: { id: existing.id },
         data: {
+          org_id: invitation.org_id,
           removed_at: null,
           role_id: invitation.role_id,
           is_owner: false,

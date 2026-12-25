@@ -88,7 +88,9 @@ export default async function BlogPostPage({ params }: PageProps) {
     notFound()
   }
 
-  const post = await getBlogPostBySlug(slug).catch(() => null)
+  // An error must throw, not fall through to notFound(): ISR would cache that 404
+  // and take a real page offline.
+  const post = await getBlogPostBySlug(slug)
   if (!post) {
     notFound()
   }

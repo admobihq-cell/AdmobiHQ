@@ -132,7 +132,9 @@ export async function POST(req: Request) {
   })
 
   let invitation
-  if (existing && !existing.accepted_at) {
+  // An accepted invitation whose person has since left or been removed can be sent again: an active
+  // member with this email was already refused above.
+  if (existing) {
     invitation = await prisma.advertiserInvitation.update({
       where: { id: existing.id },
       data: {
@@ -147,8 +149,6 @@ export async function POST(req: Request) {
         invited_by_clerk_user_id: auth.access.userId,
       },
     })
-  } else if (existing?.accepted_at) {
-    return jsonError("That email already accepted an invitation to this organization", 409)
   } else {
     invitation = await prisma.advertiserInvitation.create({
       data: {

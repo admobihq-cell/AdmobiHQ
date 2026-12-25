@@ -44,15 +44,19 @@ type Confirm = "send" | "void" | null
  */
 export function DocumentActions({
   doc,
+  orgEmail,
   saveIfDirty,
 }: {
   doc: BillingDocumentDto
+  /** The organization's billing address. Sending uses it over the one typed on the document. */
+  orgEmail: string | null
   saveIfDirty: () => Promise<BillingDocumentDto | null>
 }) {
   const client = useOpsClient()
   const router = useRouter()
   const queryClient = useQueryClient()
   const [confirm, setConfirm] = useState<Confirm>(null)
+  const [saving, setSaving] = useState(false)
 
   const adopt = async (next: BillingDocumentDto) => {
     queryClient.setQueryData(["billing-documents", next.id], next)
@@ -88,14 +92,27 @@ export function DocumentActions({
 
   const isQuote = doc.kind === "quote"
   const { void: canVoid, convert: canConvert, pay: canPay } = billingActions(doc)
-  const busy = status.isPending || convert.isPending
+  const busy = status.isPending || convert.isPending || saving
+
+  // Unsaved edits are saved first, so what the dialog says is what goes out.
+  async function openSend() {
+    setSaving(true)
+    try {
+      if (await saveIfDirty()) setConfirm("send")
+    } catch {
+      // The save already said what went wrong.
+    } finally {
+      setSaving(false)
+    }
+  }
+  const sendsTo = orgEmail ?? doc.customer.email
 
   const audience = doc.orgName ? `Advertisers in ${doc.orgName} will see it in Billing and can download the PDF.` : "It has no customer organization, so no advertiser will see it."
 
   return (
     <>
       {doc.status === "draft" ? (
-        <Button onClick={() => setConfirm("send")} disabled={busy}>
+        <Button onClick={() => void openSend()} loading={saving} loadingText="Saving…" disabled={busy}>
           <Send aria-hidden />
           Mark as sent
         </Button>
@@ -151,8 +168,8 @@ export function DocumentActions({
               {confirm === "void"
                 ? "This can't be undone. The number stays used, and the PDF will show VOID."
                 : `The document locks once sent. ${audience} ${
-                    doc.customer.email
-                      ? `The PDF will be emailed to ${doc.customer.email}.`
+                    sendsTo
+                      ? `The PDF will be emailed to ${sendsTo}${orgEmail && orgEmail !== doc.customer.email ? ", the organization's billing address" : ""}.`
                       : "There's no email address on it, so nothing will be emailed."
                   }`}
             </AlertDialogDescription>
@@ -161,14 +178,9 @@ export function DocumentActions({
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               className={confirm === "void" ? "bg-destructive text-white hover:bg-destructive/90" : undefined}
-              onClick={async () => {
+              onClick={() => {
                 const action = confirm
                 setConfirm(null)
-                if (action === "send") {
-                  // Unsaved edits go out with it, never silently dropped.
-                  const current = await saveIfDirty()
-                  if (!current) return
-                }
                 if (action) status.mutate(action)
               }}
             >

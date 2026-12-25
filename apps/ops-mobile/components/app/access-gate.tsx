@@ -1,11 +1,12 @@
-import { EmptyState, useUi } from "@workspace/mobile-ui"
+import { EmptyState, LoadError, useUi } from "@workspace/mobile-ui"
 import { opsAllows, opsScreenRule } from "@workspace/ops-contracts"
 import { useRouter } from "expo-router"
 import type { ReactNode } from "react"
 import { View } from "react-native"
 
 import { SkeletonListRows } from "@/components/app/skeleton"
-import { useOpsAccess } from "@/lib/ops-client"
+import { formatOpsError } from "@/lib/format-error"
+import { API_URL, useOpsAccess } from "@/lib/ops-client"
 
 /**
  * Wraps every screen in the app. A screen this person may not open is never mounted, so it never asks
@@ -14,7 +15,7 @@ import { useOpsAccess } from "@/lib/ops-client"
 export function AccessGate({ route, children }: { route: string; children: ReactNode }) {
   const ui = useUi()
   const router = useRouter()
-  const { role, permissions, loading } = useOpsAccess()
+  const { role, permissions, loading, error, retry } = useOpsAccess()
   const rule = opsScreenRule(route)
 
   if (!rule || opsAllows({ role, permissions }, rule)) return <>{children}</>
@@ -23,6 +24,13 @@ export function AccessGate({ route, children }: { route: string; children: React
     return (
       <View style={{ flex: 1, backgroundColor: ui.ground, padding: 20 }}>
         <SkeletonListRows count={6} lines={2} />
+      </View>
+    )
+  }
+  if (error) {
+    return (
+      <View style={{ flex: 1, backgroundColor: ui.ground, justifyContent: "center", padding: 20 }}>
+        <LoadError message={formatOpsError(error, API_URL)} onRetry={retry} />
       </View>
     )
   }

@@ -165,6 +165,10 @@ describe("format", () => {
   })
 })
 
+it("CSV cells can't run as formulas, and amounts stay numbers", () => {
+  expect(toCsv([{ a: "=1+1", b: -5.5, c: "-12", d: "@x" }], ["a", "b", "c", "d"])).toBe("a,b,c,d\n'=1+1,-5.5,-12,'@x")
+})
+
 describe("resolveReportRange", () => {
   const today = new Date("2026-11-01")
 

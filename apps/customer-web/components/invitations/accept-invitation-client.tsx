@@ -68,9 +68,9 @@ export function AcceptInvitationClient() {
       acceptOrgInvitation(getToken, token, options),
     onSuccess: async ({ org }) => {
       toast.success(`You're now part of ${org.name}`, { description: `Joined as ${org.myRoleName}` })
-      // The shell and dashboard read these; joining changed both org and roster.
-      await queryClient.invalidateQueries({ queryKey: ["customer-org"] })
-      await queryClient.invalidateQueries({ queryKey: ["customer-org-members"] })
+      // Everything cached belongs to the workspace they just left, not only the org and its roster.
+      queryClient.removeQueries({ type: "inactive" })
+      await queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] !== "org-invitation-preview" })
       router.replace("/")
     },
     onError: (err: OrgApiError) => setError(err.message),

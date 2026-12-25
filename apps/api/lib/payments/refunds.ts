@@ -94,7 +94,7 @@ export async function refundCredit(input: {
   amountKes: number
   reason: string
   opsEmail: string
-}): Promise<{ refundIds: number[] }> {
+}): Promise<{ refundIds: number[]; rejected: number; unconfirmed: number }> {
   const amountKes = roundKes(input.amountKes)
   if (!(amountKes > 0)) throw new RangeError("Refund amount must be positive")
 
@@ -152,6 +152,7 @@ export async function refundCredit(input: {
   )
 
   let sent = 0
+  let rejected = 0
   for (const slice of slices) {
     try {
       const result = await createRefund({
@@ -170,7 +171,9 @@ export async function refundCredit(input: {
       sent += 1
     } catch (error) {
       console.error(`[refunds] Paystack refund ${slice.reference} failed:`, error)
-      const changed = isDefiniteRejection(error)
+      const refused = isDefiniteRejection(error)
+      if (refused) rejected += 1
+      const changed = refused
         ? await failRefund(slice.id, error instanceof Error ? error.message : "rejected by Paystack")
         : await markNeedsAttention(slice.id)
       if (changed) await refundNotice(slice.id, "delayed")
@@ -189,7 +192,7 @@ export async function refundCredit(input: {
     })
   }
 
-  return { refundIds: slices.map((s) => s.id) }
+  return { refundIds: slices.map((s) => s.id), rejected, unconfirmed: slices.length - sent - rejected }
 }
 
 type PaymentForSync = { id: number; org_id: number; reference: string; provider_tx_id: bigint | null; created_by: string }
@@ -233,7 +236,16 @@ export async function applyPaystackRefunds(payment: PaymentForSync, items: Payst
         }
         // A chargeback on this payment already took the disputed amount off the balance, and an
         // accepted dispute is paid back to the payer as a refund. Importing it would debit twice.
-        if (await tx.walletTransaction.findFirst({ where: { reference: { startsWith: disputePrefix(payment.reference) } } })) {
+        // Not one we won, though: that debit was given back.
+        const chargebacks = new Set(
+          (
+            await tx.walletTransaction.findMany({
+              where: { reference: { startsWith: disputePrefix(payment.reference) } },
+              select: { reference: true },
+            })
+          ).map((r) => r.reference!),
+        )
+        if ([...chargebacks].some((ref) => !ref.endsWith("-reversal") && !chargebacks.has(`${ref}-reversal`))) {
           console.warn(`[refunds] not importing Paystack refund ${item.id}: ${payment.reference} has a chargeback already debited`)
           return null
         }
@@ -334,4 +346,55 @@ export async function reconcileRefunds(days = 30): Promise<{ imported: number }>
     }
   }
   return { imported }
+}
+
+/**
+ * Nightly, after `reconcileRefunds`: refunds of ours that never got a Paystack id, because the request
+ * stopped between the debit and the call to Paystack, or the call got no answer. An hour later
+ * Paystack's own list settles it. If every refund it has on that payment is accounted for, ours was
+ * never made and the money goes back to the balance; otherwise it stays with a human.
+ */
+export async function reconcileUnsentRefunds(olderThanMinutes = 60): Promise<{ released: number }> {
+  const stuck = await prisma.refund.findMany({
+    where: {
+      provider_refund_id: null,
+      status: { in: ["pending", "needs_attention"] },
+      created_at: { lt: new Date(Date.now() - olderThanMinutes * 60_000) },
+    },
+    include: { payment: true },
+    take: 200,
+  })
+  let released = 0
+  for (const refund of stuck) {
+    try {
+      const { payment } = refund
+      const txId = payment.provider_tx_id ?? BigInt((await verifyTransaction(payment.reference)).id)
+      const items = await listRefunds({ transactionId: txId })
+      await applyPaystackRefunds(payment, items)
+      const known = new Set(
+        (
+          await prisma.refund.findMany({
+            where: { payment_id: payment.id, provider_refund_id: { not: null } },
+            select: { provider_refund_id: true },
+          })
+        ).map((r) => r.provider_refund_id),
+      )
+      const now = await prisma.refund.findUniqueOrThrow({ where: { id: refund.id } })
+      if (now.provider_refund_id) continue
+      if (items.every((item) => item.status === "failed" || known.has(String(item.id)))) {
+        if (!(await failRefund(refund.id, "it never reached Paystack"))) continue
+        released += 1
+        await alertOpsFinance({
+          title: `Refund not sent: ${Number(refund.amount_kes)} KES back on org #${refund.org_id}`,
+          body: `${refund.reference} never reached Paystack, so nothing was paid out and the amount is back in the org's balance. Send the refund again from Finances.`,
+          email: true,
+        })
+      } else {
+        await markNeedsAttention(refund.id)
+      }
+    } catch (error) {
+      console.error(`[refunds] checking unsent ${refund.reference} failed:`, error)
+    }
+  }
+  return { released }
 }

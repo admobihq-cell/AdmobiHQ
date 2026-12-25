@@ -167,6 +167,8 @@ export async function DELETE(_req: Request, { params }: Params) {
       role_id: existing.id,
       accepted_at: null,
       revoked_at: null,
+      declined_at: null,
+      expires_at: { gt: new Date() },
     },
   })
   if (pendingInvites > 0) {

@@ -300,6 +300,52 @@ describe.skipIf(!databaseUrl)("slot bookings", { timeout: 60_000 }, () => {
     expect((await calendar(new Request("http://localhost/?from=2027-01-01&to=2027-06-01"))).status).toBe(400)
   })
 
+  it("a campaign paid after its start date starts today, with all of its budget", async () => {
+    await credit(orgId, 100_000)
+    const c = await campaign({ starts_on: day(-3), ends_on: day(6), budget_kes: PRICE * 100 })
+    expect((await post(submit, c.id)).status).toBe(200)
+    const after = await reload(c.id)
+    expect(toDayIso(after.starts_on!)).toBe(toDayIso(day(0)))
+    expect(after.plays_booked).toBe(100)
+  })
+
+  it("a paid campaign can be resubmitted unchanged after ops lowers the area's hours, but not made bigger", async () => {
+    await credit(orgId, 100_000)
+    const c = await campaign()
+    await post(submit, c.id)
+    await a.areaCapacity.update({ where: { market_daypart: { market: MARKET, daypart: DAYPART } }, data: { screen_hours: 0 } })
+    await a.campaign.update({ where: { id: c.id }, data: { status: "changes_requested" } })
+    expect((await post(submit, c.id)).status).toBe(200)
+    expect(await a.slotBooking.count({ where: { campaign_id: c.id } })).toBe(1)
+    await a.campaign.update({ where: { id: c.id }, data: { status: "changes_requested", starts_on: day(405), ends_on: day(405) } })
+    expect((await post(submit, c.id)).status).toBe(409)
+  })
+
+  it("a second payment leaves a campaign that is already paid for alone, as credit", async () => {
+    await credit(orgId, 100_000)
+    const c = await campaign()
+    await post(submit, c.id)
+    await a.campaign.update({ where: { id: c.id }, data: { status: "changes_requested" } })
+    expect(await settlePayment(await payment(c.id, 500))).toBe("settled")
+    expect((await reload(c.id)).status).toBe("changes_requested")
+    expect(await a.walletTransaction.count({ where: { org_id: orgId, kind: "top_up" } })).toBe(2)
+  })
+
+  it("won't submit a campaign withdrawn while it was being submitted", async () => {
+    await credit(orgId, 100_000)
+    const c = await campaign()
+    await a.campaign.update({ where: { id: c.id }, data: { status: "cancelled" } })
+    expect(await a.$transaction((tx) => fundAndBook(tx, c), { timeout: 20_000 })).toEqual({ ok: false, reason: "changed" })
+  })
+
+  it("Book space uses free space first, and does nothing the second time", async () => {
+    const c = await campaign({ status: "approved", budget_kes: FULL_DAY_KES / 2 })
+    expect(await bookApproved(c.id)).toBeNull()
+    expect(await free()).toBe(105)
+    expect(await bookApproved(c.id)).toBe("already_booked")
+    expect(await free()).toBe(105)
+  })
+
   it("won't book more than a year at once", async () => {
     const c = await campaign({ ends_on: day(900) })
     await a.$transaction(async (tx) => {

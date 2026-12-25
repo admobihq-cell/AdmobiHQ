@@ -177,6 +177,8 @@ export function notifyPaymentNotApplied(p: {
       title: "Payment received, campaign not submitted",
       body: p.refusal
         ? `${kes(p.amountKes)} is safe in your balance. ${p.campaign.name}: ${refusalMessage(p.refusal)}`
+        : p.shortKes == null
+        ? `${kes(p.amountKes)} is in your balance. ${p.campaign.name} didn't need it, so it's ready for your next campaign.`
         : p.shortKes
         ? `${kes(p.amountKes)} is in your balance, but ${p.campaign.name} still needs ${kes(p.shortKes)} to be funded. Pay the rest to send it for review.`
         : `${kes(p.amountKes)} is in your balance. Submit ${p.campaign.name} again to use it.`,

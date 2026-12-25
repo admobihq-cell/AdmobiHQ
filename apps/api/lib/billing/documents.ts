@@ -343,7 +343,12 @@ export async function recordBillingPayment(
 
 /* ---- Advertiser side: only the caller's org, never drafts (org_id = null never matches) ---- */
 
-export const customerBillingDocumentWhere = (orgId: number) => ({ org_id: orgId, status: { not: "draft" } })
+export const customerBillingDocumentWhere = (orgId: number) => ({
+  org_id: orgId,
+  status: { not: "draft" },
+  // A draft voided before it was ever sent stays private.
+  sent_at: { not: null },
+})
 
 export async function listCustomerBillingDocuments(orgId: number): Promise<CustomerBillingDocumentDto[]> {
   const rows = await prisma.billingDocument.findMany({

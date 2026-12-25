@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 
-import { countOrgOwners } from "@/lib/advertiser/advertiser-org"
+import { countOrgOwners, getOrgDeletionBlockers, isEmptySoloOrg, retireOrg } from "@/lib/advertiser/advertiser-org"
 import { auditFromCustomerUser } from "@/lib/audit"
 import { jsonError, requireCustomerIdentityAccess } from "@/lib/api-utils"
 import { invalidateAdvertiserAccessCache } from "@/lib/customer/customer-auth"
@@ -38,11 +38,15 @@ export async function DELETE(req: Request) {
   if (limited) return limited
 
   const member = await prisma.advertiserMember.findUnique({ where: { clerk_user_id: userId } })
-  if (member && !member.removed_at && member.is_owner && (await countOrgOwners(member.org_id, member.id)) < 1) {
-    return jsonError(
-      "You're the only owner of this organization. Transfer ownership or delete the organization first.",
-      409,
-    )
+  const soleOwner = member && !member.removed_at && member.is_owner && (await countOrgOwners(member.org_id, member.id)) < 1
+  if (soleOwner) {
+    const removable = (await isEmptySoloOrg(member.org_id)) && !(await getOrgDeletionBlockers(member.org_id)).blocked
+    if (!removable) {
+      return jsonError(
+        "You're the only owner of this organization. Transfer ownership or delete the organization first.",
+        409,
+      )
+    }
   }
 
   await prisma.$transaction([
@@ -57,9 +61,11 @@ export async function DELETE(req: Request) {
     // The support side-table's link to this login. Cases stay with the org.
     prisma.customer.updateMany({ where: { clerk_user_id: userId }, data: { clerk_user_id: null, name: null, phone: null } }),
   ])
+  // Last, because it removes the member row updated above.
+  if (soleOwner) await retireOrg(member.org_id)
   invalidateAdvertiserAccessCache(userId)
 
-  if (member && !member.removed_at) {
+  if (member && !member.removed_at && !soleOwner) {
     await auditFromCustomerUser(userId, {
       action: "delete",
       entity_type: "advertiser_member",

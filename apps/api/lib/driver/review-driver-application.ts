@@ -66,14 +66,19 @@ export async function reviewDriverApplication(
     return { ok: false, status: 400, error: "A reason is required to reject or request changes" }
   }
 
-  const updated = await prisma.driverProfile.update({
-    where: { id },
+  // Conditional on the status just checked, so two reviewers can't both decide.
+  const { count } = await prisma.driverProfile.updateMany({
+    where: { id, status: existing.status },
     data: {
       status: decision,
       reviewed_at: new Date(),
       reviewed_by_email: access.email,
       rejection_reason: decision === "approved" ? null : (reason ?? null),
     },
+  })
+  if (count === 0) return { ok: false, status: 409, error: "Someone else just changed this application. Refresh to see it." }
+  const updated = await prisma.driverProfile.findUniqueOrThrow({
+    where: { id },
     include: { documents: { orderBy: { created_at: "asc" } } },
   })
 

@@ -15,6 +15,7 @@ import {
 } from "@workspace/ops-contracts"
 
 import { advertiserActivityWhere, toAdvertiserActivityItems } from "@/lib/advertiser/advertiser-activity"
+import { customerBillingDocumentWhere } from "@/lib/billing/documents"
 import type { ExportField, ExportSection } from "@/lib/pdf/templates/personal-data-export-pdf"
 import { prisma } from "@/lib/prisma"
 import { toPublicCase, toPublicMessage } from "@/lib/support/support"
@@ -197,6 +198,8 @@ function pushTokenRows(tokens: { platform: string | null; created_at: Date; upda
 // ---------------------------------------------------------------------------
 
 export type CustomerExportContext = {
+  /** Owner, or holds `billing:read`. */
+  canReadBilling: boolean
   userId: string
   orgId: number
   isOwner: boolean
@@ -223,8 +226,13 @@ export async function buildCustomerSection(
             kind: "fields",
             items: [
               { label: "Organization", value: org?.name ?? "" },
-              { label: "Billing email", value: org?.billing_email ?? "" },
-              { label: "KRA PIN", value: org?.tax_pin ?? "" },
+              // The same rule as toOrgDto: only people who can open Billing see these.
+              ...(ctx.canReadBilling
+                ? [
+                    { label: "Billing email", value: org?.billing_email ?? "" },
+                    { label: "KRA PIN", value: org?.tax_pin ?? "" },
+                  ]
+                : []),
               { label: "Created", value: date(org?.created_at) },
               { label: "Your role", value: member?.is_owner ? "Owner" : (member?.role?.name ?? "") },
               { label: "Member since", value: date(member?.created_at) },
@@ -316,7 +324,7 @@ export async function buildCustomerSection(
       const [payments, documents, transactions, txTotal] = await Promise.all([
         prisma.payment.findMany({ where: { org_id: ctx.orgId }, orderBy: { created_at: "desc" }, take: ROW_CAP }),
         prisma.billingDocument.findMany({
-          where: { org_id: ctx.orgId, status: { not: "draft" } },
+          where: customerBillingDocumentWhere(ctx.orgId),
           orderBy: { issue_date: "desc" },
           take: ROW_CAP,
         }),

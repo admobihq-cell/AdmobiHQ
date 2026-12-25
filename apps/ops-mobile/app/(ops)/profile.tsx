@@ -1,4 +1,3 @@
-import { useAuth } from "@clerk/clerk-expo"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Button, Card, CardHeader, Divided, Icon, IconTile, LoadError, Pill, Row, Screen, Segmented, SkeletonRows, Text, TourTarget, type as typeScale, useUi } from "@workspace/mobile-ui"
 import { formatDate, type PlatformFlagDto, type PlatformFlagKey } from "@workspace/ops-contracts"
@@ -16,6 +15,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { checkForUpdateManually } from "@/lib/bootstrap-splash"
 import { formatOpsError } from "@/lib/format-error"
 import { API_URL, useCan, useOpsAccess, useOpsClient } from "@/lib/ops-client"
+import { useSignOut } from "@/lib/use-ops-push"
 import { usePageHeader } from "@/lib/page-header"
 import { PERMISSION_LABELS } from "@/lib/permission-labels"
 import { useTheme, type ThemeOption } from "@/lib/theme"
@@ -35,7 +35,7 @@ export default function AccountScreen() {
   usePageHeader("Account")
   const ui = useUi()
   const router = useRouter()
-  const { signOut } = useAuth()
+  const signOut = useSignOut()
   const { fullName, email, initials, imageUrl } = useStaff()
   const { role, permissions } = useOpsAccess()
   const { theme, setTheme } = useTheme()

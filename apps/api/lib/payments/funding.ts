@@ -2,6 +2,7 @@ import type { Campaign, Prisma } from "@prisma/client"
 
 import { dueNowKes, nairobiDay, toDayIso } from "@workspace/ops-contracts"
 
+import { unwrittenSpendKes } from "@/lib/payments/daily-spend"
 import { prisma } from "@/lib/prisma"
 
 export { dueNowKes }
@@ -34,7 +35,8 @@ export async function lockOrg(tx: Prisma.TransactionClient, orgId: number): Prom
 }
 
 /**
- * Ledger balance minus the unspent budget of every campaign that holds funds. Not clamped:
+ * Ledger balance minus the unspent budget of every campaign that holds funds, and minus the last days
+ * of finished flights that the nightly run hasn't charged yet. Not clamped:
  * a negative result means the org owes money, which `dueNowKes` adds to what is due. Spent is net of
  * refunds, the same definition as `spentByCampaign` in finance-queries.ts. The caller must hold `lockOrg`.
  */
@@ -56,7 +58,7 @@ export async function availableKes(tx: Prisma.TransactionClient, orgId: number, 
   const held = campaigns
     .filter((c) => holdsFunds(c, today))
     .reduce((sum, c) => sum + Math.max(0, Number(c.budget_kes ?? 0) - (spent.get(c.id) ?? 0)), 0)
-  return roundKes(Number(ledger?.balance ?? 0) - held)
+  return roundKes(Number(ledger?.balance ?? 0) - held - (await unwrittenSpendKes(tx, orgId, today)))
 }
 
 /** Budget minus spend net of refunds for one campaign, cents-rounded; what a release hands back. */

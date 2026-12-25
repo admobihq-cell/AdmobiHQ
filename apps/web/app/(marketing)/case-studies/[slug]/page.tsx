@@ -76,7 +76,9 @@ export default async function CaseStudyPage({ params }: PageProps) {
     notFound()
   }
 
-  const study = await getCaseStudyBySlug(slug).catch(() => null)
+  // An error must throw, not fall through to notFound(): ISR would cache that 404
+  // and take a real page offline.
+  const study = await getCaseStudyBySlug(slug)
   if (!study) {
     notFound()
   }

@@ -5,7 +5,7 @@ import { formatApiError, formatApiErrorResponse } from "./format-error"
 
 export type PublicApiResult<T> =
   | { ok: true; data: T }
-  | { ok: false; message: string }
+  | { ok: false; message: string; /** Missing when no answer came back. */ status?: number }
 
 export async function publicApiFetch<T = unknown>(
   resource: string,
@@ -33,6 +33,7 @@ export async function publicApiFetch<T = unknown>(
       return {
         ok: false,
         message: formatApiErrorResponse(body, res.status),
+        status: res.status,
       }
     }
 

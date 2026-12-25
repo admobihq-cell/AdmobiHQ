@@ -89,7 +89,7 @@ export function useOpsClient(): OpsClient {
  * to "member" / no permissions while loading, so gated destinations stay
  * hidden until we actually know rather than flashing then disappearing.
  */
-export function useOpsAccess(): { role: OpsRole; permissions: OpsPermission[]; loading: boolean } {
+export function useOpsAccess(): { role: OpsRole; permissions: OpsPermission[]; loading: boolean; error: unknown; retry: () => void } {
   const authReady = useOpsAuthReady()
   const client = useOpsClient()
 
@@ -104,6 +104,9 @@ export function useOpsAccess(): { role: OpsRole; permissions: OpsPermission[]; l
     role: query.data?.role ?? "member",
     permissions: query.data?.permissions ?? [],
     loading: authReady && query.isPending,
+    // Only when the role isn't known at all; the last one we read still counts.
+    error: query.data ? null : query.error,
+    retry: () => void query.refetch(),
   }
 }
 

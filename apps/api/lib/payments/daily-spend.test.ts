@@ -21,6 +21,7 @@ vi.mock("@/lib/payments/money-notify", () => ({
 import { POST as webhook } from "@/app/v1/payments/paystack/webhook/route"
 import { dailySpendRows, writeDailySpend } from "./daily-spend"
 import { releaseCompletedCredit, sendFinanceDigest } from "./finance-daily"
+import { availableKes } from "./funding"
 
 const databaseUrl = testDatabaseUrl()
 const SECRET = "sk_test_webhook"
@@ -86,6 +87,13 @@ describe("dailySpendRows", () => {
     expect(dailySpendRows(c, new Set(), "2026-11-01")).toHaveLength(1)
   })
 
+  it("a flight moved after it started is charged only what is left of its budget", () => {
+    const moved = { ...c, startsOn: "2026-11-10", endsOn: "2026-11-12" }
+    const rows = dailySpendRows(moved, new Set(["spend-c9-2026-11-01"]), "2026-11-12", 4000)
+    expect(rows.reduce((sum, r) => sum + r.amountKes, 0)).toBeCloseTo(6000)
+    expect(dailySpendRows(moved, new Set(["spend-c9-2026-11-01"]), "2026-11-12", 10000)).toEqual([])
+  })
+
   it("skips rows already written", () => {
     expect(dailySpendRows(c, new Set(["spend-c9-2026-11-01", "spend-c9-2026-11-02"]), "2026-11-03")).toHaveLength(1)
   })
@@ -126,8 +134,12 @@ describe.skipIf(!databaseUrl)("nightly spend and credit release", { timeout: 60_
         starts_on: new Date("2026-11-01"), ends_on: new Date("2026-11-03"),
       },
     })
+    // The flight is over but not charged yet: that money isn't free.
+    const free = () => prisma.$transaction((tx) => availableKes(tx, orgId, today))
+    expect(await free()).toBe(-10000)
     await writeDailySpend(today)
     await writeDailySpend(today)
+    expect(await free()).toBe(-10000)
     const rows = await prisma.walletTransaction.findMany({ where: { campaign_id: c.id }, orderBy: { occurred_at: "asc" } })
     expect(rows.map((r) => Number(r.amount_kes))).toEqual([-3333.33, -3333.33, -3333.34])
     expect(rows.every((r) => r.kind === "spend" && r.spend_category === "screen_time")).toBe(true)

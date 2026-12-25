@@ -85,7 +85,8 @@ export async function GET(req: Request) {
     status: c.status,
     starts_on: toDayIso(c.starts_on!),
     ends_on: toDayIso(c.ends_on!),
-    plays: c.plays_booked ?? 0,
+    // Plays on a rejected or withdrawn campaign are an old hold, not a booking (see bookingRows).
+    plays: c.status === "approved" || c.funded_at ? (c.plays_booked ?? 0) : 0,
   })
   const body: OpsCampaignCalendarDto = {
     from,

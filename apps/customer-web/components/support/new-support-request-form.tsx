@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react"
 import { useAuth, useUser } from "@clerk/nextjs"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
@@ -33,6 +33,7 @@ export function NewSupportRequestForm({
   initialSubject?: string
 } = {}) {
   const router = useRouter()
+  const queryClient = useQueryClient()
   const session = useCustomerSession()
   const { getToken } = useAuth()
   const { user } = useUser()
@@ -91,6 +92,7 @@ export function NewSupportRequestForm({
         },
         token,
       )
+      void queryClient.invalidateQueries({ queryKey: ["customer-support-cases"] })
       toast.success(`Request sent — case #${created.id}`)
       router.replace(`/settings/support/${created.id}`)
     } catch (err) {

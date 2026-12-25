@@ -1,6 +1,6 @@
 import { Button, Card, Divided, EDGE, Icon, Pill, Skeleton, Text, Bone, BoneText, type as typeScale, useUi, type Tone } from "@workspace/mobile-ui"
 import { ChartCard, StackedBars } from "@workspace/mobile-charts"
-import { estimateTransferFeeKes, formatCompact, formatKes, monthLabel, nairobiDay, payoutDetailsChangedLabel, payoutStatus } from "@workspace/ops-contracts"
+import { canSendPayout, estimateTransferFeeKes, formatCompact, formatKes, monthLabel, nairobiDay, payoutDetailsChangedLabel, payoutStatus } from "@workspace/ops-contracts"
 import { useRouter } from "expo-router"
 import { useMemo, useState } from "react"
 import { Pressable, View } from "react-native"
@@ -15,7 +15,6 @@ import { API_URL } from "@/lib/ops-client"
 import { useCanDisburse, useFinancePayouts } from "@/lib/use-finance"
 
 const TONE: Record<string, Tone> = { settled: "good", pending: "review", processing: "review", failed: "bad", reversed: "bad" }
-const waiting = (status: string) => status === "pending" || status === "failed"
 
 /**
  * A month's payouts. Someone who holds `payouts` ticks the ones to pay and sends them; Retry is the same
@@ -29,7 +28,7 @@ export function PayoutsTab() {
   const payouts = useFinancePayouts("all")
   const all = payouts.data?.rows
   // Opens on the latest month with something left to pay.
-  const first = useMemo(() => all?.find((row) => waiting(row.status))?.periodMonth.slice(0, 7), [all])
+  const first = useMemo(() => all?.find((row) => canSendPayout(row.status))?.periodMonth.slice(0, 7), [all])
   const [chosenMonth, setMonth] = useState<string | null>(null)
   const month = chosenMonth ?? first ?? nairobiDay(new Date()).slice(0, 7)
   const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set())
@@ -40,13 +39,14 @@ export function PayoutsTab() {
   const totals = payouts.data?.byMonth.find((item) => item.period.slice(0, 7) === month)
   const paidHere = rows.filter((row) => row.status === "settled").reduce((sum, row) => sum + row.amountKes, 0)
   const partial = totals !== undefined && totals.settledKes - paidHere > 1 && all !== undefined && all.at(-1)!.periodMonth.slice(0, 7) >= month
-  const sendable = rows.filter((row) => waiting(row.status) && row.driverProfileId !== null && row.method !== null && row.provider === "paystack")
+  const sendable = rows.filter((row) => canSendPayout(row.status) && row.driverProfileId !== null && row.method !== null && row.provider === "paystack")
   // What's ticked and can still go: a row sent from somewhere else drops out by itself.
   const chosen = sendable.filter((row) => ticked.has(row.id))
   const count = (status: string) => rows.filter((row) => row.status === status).length
   const detail = [
     [count("pending"), "pending"],
     [count("failed"), "failed"],
+    [count("reversed"), "reversed"],
     [count("processing"), "sending"],
     [count("settled"), "settled"],
   ]
@@ -98,14 +98,14 @@ export function PayoutsTab() {
                         {row.method ? `${row.method === "mpesa" ? "M-Pesa" : "Bank"} ${row.destinationMasked ?? ""}` : "Recorded by hand"}
                         {row.mpesaRef ? ` · ${row.mpesaRef}` : ""}
                       </Text>
-                      {waiting(row.status) && row.detailsChangedAt ? (
+                      {canSendPayout(row.status) && row.detailsChangedAt ? (
                         <Text style={{ ...typeScale.meta, fontWeight: "600" }}>{payoutDetailsChangedLabel(row.detailsChangedAt)}</Text>
                       ) : null}
                       {failed && row.failureReason ? <Text style={{ ...typeScale.meta, fontWeight: "600", color: ui.bad }}>{`${status.label} · ${row.failureReason}`}</Text> : null}
                     </View>
                     <View style={{ alignItems: "flex-end", gap: 4 }}>
                       <Text style={typeScale.amount}>{row.amountKes.toLocaleString("en-KE")}</Text>
-                      {row.status === "failed" && open ? (
+                      {failed && open ? (
                         <Button size="medium" kind="secondary" label="Retry" onPress={() => setSending([row.id])} accessibilityHint={`Send ${row.driverName}'s payout again`} />
                       ) : (
                         <View style={{ flexDirection: "row" }}>

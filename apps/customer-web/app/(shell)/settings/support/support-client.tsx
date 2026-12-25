@@ -7,6 +7,7 @@ import Link from "next/link"
 import { ChevronRight, Inbox, Plus } from "lucide-react"
 
 import { formatDate, formatRelativeTime } from "@workspace/ops-contracts/format"
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent } from "@workspace/ui/components/card"
 import { Separator } from "@workspace/ui/components/separator"
@@ -131,6 +132,8 @@ export function SupportClient() {
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
       {loadingCases ? (
         <CaseListSkeleton rows={3} />
+      ) : casesQuery.isError && !casesQuery.data ? (
+        <ApiErrorBanner message="We couldn't load your requests." onRetry={() => void casesQuery.refetch()} />
       ) : cases.length === 0 ? (
         <div className={`flex flex-col items-center justify-center gap-2 rounded-lg bg-card px-6 py-16 text-center ${SETTINGS_SURFACE}`}>
           <Inbox className="size-5 text-muted-foreground" aria-hidden />
