@@ -64,7 +64,7 @@ const steps = [
   },
   {
     title: "Get your proof-of-play report",
-    body: "Every play is logged against the vehicle's GPS, so you see where and when your ad ran.",
+    body: "See the areas, dates and times your campaign was booked for. Play-by-play GPS records are on the way.",
   },
 ] as const
 
@@ -224,8 +224,7 @@ export default function ProductsSolutionsPage() {
             </div>
             <p className="mt-12 max-w-[72ch] text-sm leading-relaxed text-muted-foreground">
               Sample ads from our demo network. Every taxi-top ad can be a video or a still (
-              {CREATIVE_FORMATS_LABEL}, up to {maxMb} MB), and every play is logged against the
-              taxi&apos;s GPS.{" "}
+              {CREATIVE_FORMATS_LABEL}, up to {maxMb} MB).{" "}
               <Link href="/media-kit" className="font-medium text-foreground underline underline-offset-4">
                 Creative specs
               </Link>
@@ -368,7 +367,7 @@ export default function ProductsSolutionsPage() {
                 </table>
                 <figcaption className="border-t border-border px-5 py-4 text-sm text-muted-foreground sm:px-7">
                   Sample report. Each row is one play: when it ran, the road, and the screen that
-                  showed it, from the vehicle&apos;s GPS. Yours lists every play.
+                  showed it, from the vehicle&apos;s GPS. Play-by-play reports are on the way.
                 </figcaption>
               </figure>
             </div>

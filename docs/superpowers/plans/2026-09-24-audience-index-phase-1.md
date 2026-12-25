@@ -932,3 +932,14 @@ The dashboards build ([plan](./2026-11-01-dashboards-and-charts.md)) added the d
 - **Step 3, estimated impressions in proof of play** fills `impressions_low`, `impressions_likely` and `impressions_high` on those rows and sets `source = 'modelled'`, with `model_version` so a recalibration can't silently rewrite history. **It must also add reach**: one `campaign_reach_stats` row per campaign per day (campaign-to-date, `source = 'modelled'`). Reach is not additive, so it can't be derived from the daily impressions. Without it the Reports reach and frequency card stays empty. The proof-of-play PDF already prints the low to high range for modelled rows (see `buildProofOfPlay`).
 - **Step 6, telco density** replaces the modelled density, so the same rows are written again with `source = 'calibrated'` and a new `model_version`. Reports then shows "Calibrated estimate".
 
+---
+
+## Addendum (2026-12-25): the impression estimate no longer depends on this index
+
+Roadmap step 3 multiplied "index-derived density" by distance, but this index is a 0-100 rank, not people per km, so the sum could not work. The estimate is now built straight from published counts (JICA 2005 and 2023, CDKN 2020) in [`impressions.ts`](../../../packages/ops-contracts/src/impressions.ts); see [DATA-LAYER.md](../../shared/DATA-LAYER.md#impression-model).
+
+- **Step 1b (manual counts, #157) and step 6 (Safaricom, #163)** are dropped by the owner's decision.
+- **Phase 1 (this plan, #156)** is optional: a way to help advertisers choose areas, not a step towards impressions.
+- **Step 3** no longer adds reach, which reverses the 2026-11-07 addendum. There is no phone or survey data to base it on, so the reach and frequency card stays empty.
+- **New:** a forecast from booked plays (`slot_bookings`), before any GPS exists. It is never written to `campaign_daily_stats`.
+- **Step 2 (GPS and play log, #159)** still stands, and the delivered estimate needs it.

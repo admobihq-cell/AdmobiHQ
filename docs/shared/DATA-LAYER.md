@@ -76,6 +76,17 @@ Approved campaigns will eventually dispatch to supplier screen APIs. This does n
 | `modelled` | Logged plays plus an impressions-per-play model. `model_version` names the model, so recalibrating never silently rewrites history |
 | `calibrated` | A modelled estimate tightened by manual counts or telco density data |
 
+#### Impression model
+
+[`impressions.ts`](../../packages/ops-contracts/src/impressions.ts) in `@workspace/ops-contracts` estimates how many people see a taxi-top play. `viewsPerPlay(market, daypart, seconds)` returns low / likely / high, and `estimateViews(plays, seconds)` adds up a set of plays. **Nothing calls it yet**: the booking forecast and the delivered estimate still have to be wired in.
+
+- Views of a play = (people in view when it starts + people who come into view while it runs) x the chance they look. It counts per play, so never also multiply by the share of the loop.
+- It is built from published counts (JICA 2005 and 2023, CDKN 2020), with each source and each assumption noted in the file. It is an estimate, so always show the range.
+- Karen has no published counts, so it returns `null`. `withoutData` names the areas a total leaves out; say so on screen.
+- A forecast comes from booked plays and must never be written to `campaign_daily_stats`: `modelled` there means logged plays plus this model.
+- Not covered: weekends (the counts are weekdays), delivery bikes, reach and frequency.
+- Change `IMPRESSION_MODEL_VERSION` whenever a number in the file changes. Don't feed it from `footfall.ts`, which is a rough guide for the booking screen.
+
 Null impressions mean "not estimated", never zero. Reach is campaign-to-date and never summed across days or campaigns. Spend always comes from `wallet_transactions`, never from the stats tables; `tax` rows are not revenue. `wallet_transactions.provider` is `manual` (ops recorded it), `paystack` (payment webhook) or `seed` (demo data). Every one of these tables has `is_demo` for seed rows.
 
 Schema changes here go through `prisma/migrations` and `npm run db:migrate:deploy -w web` (see [DEPLOYMENT.md](./DEPLOYMENT.md)); they were added by `20261102120000_dashboard_ledger`.

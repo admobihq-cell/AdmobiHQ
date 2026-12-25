@@ -100,7 +100,7 @@ const services: readonly Service[] = [
   },
   {
     title: "Targeting and proof of play",
-    body: "Choose the areas, hours and dates. Every play is logged against GPS for your report.",
+    body: "Choose the areas, hours and dates, and get a report of what you booked. Play-by-play GPS records are on the way.",
     href: "/products-solutions#targeting",
     art: (
       <Photo

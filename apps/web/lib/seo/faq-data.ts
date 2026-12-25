@@ -7,11 +7,11 @@ export type FaqItem = {
 export const advertiserFaqItems: readonly FaqItem[] = [
   {
     q: "What is taxi-top advertising in Kenya?",
-    a: "Taxi-top advertising mounts LED screens on partner taxis so brands reach commuters in motion. In Kenya, Admobi runs geo-targeted flights in Nairobi with schedule control and GPS-verified proof-of-play instead of fixed billboard locations.",
+    a: "Taxi-top advertising mounts LED screens on partner taxis so brands reach commuters in motion. In Kenya, Admobi runs geo-targeted flights in Nairobi with schedule control instead of fixed billboard locations.",
   },
   {
     q: "How does geo-targeted OOH work on moving taxis?",
-    a: "You book corridors and time windows, not a single postcode. Partner taxis carry connected screens; plays are logged against GPS routes so reporting shows where and when creatives actually ran across Nairobi.",
+    a: "You book corridors and time windows, not a single postcode. Partner taxis carry connected screens that play your ad in the areas and hours you booked. Your report shows the booked schedule today; play-by-play GPS records are on the way.",
   },
   {
     q: "How does moving LED taxi-top advertising compare to static billboards?",
@@ -63,7 +63,7 @@ export const productsFaqItems: readonly FaqItem[] = [
   },
   {
     q: "How do I know my ad actually played?",
-    a: "Every play is logged against the vehicle's GPS position, so your proof-of-play report shows where and when your ad ran, not an estimate.",
+    a: "Your report shows the areas, dates and times your campaign was booked for. We are building play-by-play records from each screen's GPS, which will show where and when your ad ran.",
   },
 ] as const
 
