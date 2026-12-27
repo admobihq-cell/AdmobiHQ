@@ -45,7 +45,8 @@ export async function saveIntegration(input: IntegrationInput): Promise<ActionRe
   const data = { ...parsed.data, updated_by_email: admin.email }
 
   if (input.id) {
-    await prisma.integration.update({ where: { id: input.id }, data })
+    const { count } = await prisma.integration.updateMany({ where: { id: input.id }, data })
+    if (count === 0) return { ok: false, error: "Someone removed this integration. Refresh the page." }
   } else {
     await prisma.integration.create({ data })
   }
@@ -58,7 +59,7 @@ export async function deleteIntegration(id: number): Promise<ActionResult> {
   const admin = await assertAdmin()
   if (!admin) return { ok: false, error: "Admin access required." }
 
-  await prisma.integration.delete({ where: { id } })
+  await prisma.integration.deleteMany({ where: { id } })
   revalidatePath(ROUTE)
   return { ok: true }
 }

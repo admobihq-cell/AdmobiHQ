@@ -62,8 +62,8 @@ export async function createIncident(
   return json.data
 }
 
-export async function listMyIncidents(getToken: GetToken): Promise<Incident[]> {
-  const res = await authedFetch(getToken, "/v1/driver/sos")
+export async function listMyIncidents(getToken: GetToken, timeoutMs = 20_000): Promise<Incident[]> {
+  const res = await authedFetch(getToken, "/v1/driver/sos", { signal: AbortSignal.timeout(timeoutMs) })
   const json = (await res.json()) as { items: Incident[] }
   return json.items
 }

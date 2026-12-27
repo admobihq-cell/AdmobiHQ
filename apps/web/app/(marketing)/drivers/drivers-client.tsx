@@ -411,6 +411,7 @@ export default function DriversClient() {
                     <Input
                       id="dr-make"
                       placeholder="Toyota Vitz"
+                      maxLength={120}
                       {...register("vehicleMakeModel")}
                     />
                   </div>
@@ -421,6 +422,7 @@ export default function DriversClient() {
                       id="dr-year"
                       inputMode="numeric"
                       placeholder="2016"
+                      maxLength={20}
                       {...register("vehicleYear")}
                     />
                   </div>
@@ -480,6 +482,7 @@ export default function DriversClient() {
                     <Input
                       id="dr-routes"
                       placeholder="e.g. Kilimani, CBD, Rongai"
+                      maxLength={500}
                       {...register("routesAreas")}
                     />
                   </div>
@@ -516,6 +519,7 @@ export default function DriversClient() {
                       id="dr-msg"
                       rows={3}
                       className="min-h-20"
+                      maxLength={2000}
                       {...register("applicantMessage")}
                     />
                   </div>

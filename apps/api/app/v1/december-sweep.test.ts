@@ -311,6 +311,32 @@ describe.skipIf(!databaseUrl)("December sweep", { timeout: 60_000 }, () => {
     })
     expect((await POST(req(), at({ token: `${tag}-t2` }))).status).toBe(409)
     expect(await prisma.advertiserMember.findUnique({ where: { clerk_user_id: late } })).toBeNull()
+
+    // Both again for someone giving up their own workspace to join: it goes only if they get in.
+    const solo = async (who: string) => {
+      const org = await prisma.advertiserOrg.create({ data: { name: `${tag} solo ${who}` } })
+      await prisma.advertiserMember.create({ data: { org_id: org.id, clerk_user_id: who, is_owner: true } })
+      Object.assign(me, { userId: who })
+      return org.id
+    }
+    const keeper = `${tag}-keeper`
+    const kept = await solo(keeper)
+    const third = await invite(`${tag}-t3`, `${keeper}@example.com`)
+    vi.mocked(getCustomerEmail).mockImplementationOnce(async () => {
+      await prisma.advertiserInvitation.update({ where: { id: third.id }, data: { revoked_at: new Date() } })
+      return `${keeper}@example.com`
+    })
+    expect((await POST(req({ leaveSoleOrg: true }), at({ token: `${tag}-t3` }))).status).toBe(409)
+    expect((await prisma.advertiserMember.findUnique({ where: { clerk_user_id: keeper } }))?.org_id).toBe(kept)
+    expect((await prisma.advertiserOrg.findUnique({ where: { id: kept } }))?.deleted_at).toBeNull()
+
+    const mover = `${tag}-mover`
+    const left = await solo(mover)
+    await invite(`${tag}-t4`, `${mover}@example.com`)
+    const taps = await Promise.all([1, 2].map(() => POST(req({ leaveSoleOrg: true }), at({ token: `${tag}-t4` }))))
+    expect(taps.map((r) => r.status).sort()).toEqual([200, 409])
+    expect((await prisma.advertiserMember.findUnique({ where: { clerk_user_id: mover } }))?.org_id).toBe(orgId)
+    expect(await prisma.advertiserOrg.findUnique({ where: { id: left } })).toBeNull()
   })
 
   it("support limits count a signed-in caller by account, and only a real token", async () => {

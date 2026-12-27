@@ -83,7 +83,7 @@ export function ReportsView() {
         </Card>
       )
     }
-    if (open.isError) {
+    if (open.isError && !open.data) {
       return (
         <ApiErrorBanner
           message={open.error instanceof Error ? open.error.message : "Could not load your reports."}

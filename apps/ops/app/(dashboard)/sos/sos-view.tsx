@@ -397,6 +397,9 @@ export function SosView() {
           <div className="flex h-32 items-center justify-center">
             <Loader2 className="size-5 animate-spin text-muted-foreground" />
           </div>
+        ) : !data || (fetchError && rows.length === 0) ? (
+          // Never "No incidents" when we don't know.
+          <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">Couldn&apos;t load SOS reports.</div>
         ) : rows.length === 0 ? (
           <div className="flex h-40 flex-col items-center justify-center gap-1.5 text-center">
             <ShieldCheck className="size-5 text-muted-foreground" />

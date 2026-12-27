@@ -167,7 +167,7 @@ export function CampaignReportView({ id }: { id: number }) {
         badge={<MeasurementBadge level={report?.measurementLevel ?? "booked"} onClick={() => setExplainOpen(true)} />}
       />
 
-      {query.isError ? (
+      {query.isError && !report ? (
         <ApiErrorBanner
           message={query.error instanceof Error ? query.error.message : "Could not load this report."}
           onRetry={() => void query.refetch()}

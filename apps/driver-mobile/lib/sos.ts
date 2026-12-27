@@ -34,12 +34,12 @@ export type PendingPhoto = {
 async function req<T>(
   path: string,
   token: string,
-  init?: RequestInit & { skipJson?: boolean },
+  init?: RequestInit & { skipJson?: boolean; timeoutMs?: number },
 ): Promise<T> {
   // Android never gives up on a dead connection, and React Native has no AbortSignal.timeout().
-  // A driver in trouble must hear that it didn't send. Photos are bigger, so they get longer.
+  // A driver in trouble must hear that it may not have sent. Photos are bigger, so they get longer.
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), init?.body instanceof FormData ? 60_000 : 20_000)
+  const timer = setTimeout(() => controller.abort(), init?.timeoutMs ?? (init?.body instanceof FormData ? 60_000 : 20_000))
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
     signal: controller.signal,
@@ -75,8 +75,8 @@ export async function createIncident(
   return res.data
 }
 
-export function listMyIncidents(token: string): Promise<{ items: Incident[] }> {
-  return req<{ items: Incident[] }>("/v1/driver/sos", token)
+export function listMyIncidents(token: string, timeoutMs?: number): Promise<{ items: Incident[] }> {
+  return req<{ items: Incident[] }>("/v1/driver/sos", token, { timeoutMs })
 }
 
 export function getIncident(token: string, id: number): Promise<IncidentDetail> {

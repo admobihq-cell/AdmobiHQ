@@ -119,7 +119,10 @@ Up to four a report. The limit is checked again with the report locked, so photo
 
 **Photos upload *after* the incident is created**, from the tracking screen. If some fail, the driver is told how many
 and asked to describe them in a message instead. The phone gives up on a photo after 60 seconds and on any other SOS
-request after 20, so a dead connection shows as a failure and not an endless wait.
+request after 20, so a dead connection never means an endless wait.
+No answer to **Send SOS** doesn't mean it didn't arrive, so both driver apps then look for the report
+(`justSentReport` in `@workspace/ops-contracts`) and open it if it's there. Only if it isn't do they say it may not have
+reached the team.
 Ops is alerted the moment the driver taps Send — waiting on four image uploads
 before alerting anyone would be the wrong trade in an emergency, and a failed
 upload must never lose the report.

@@ -20,6 +20,7 @@ import { toast } from "sonner"
 
 import {
   SAFETY_INCIDENT_TYPES,
+  justSentReport,
   type SafetyIncidentType,
 } from "@workspace/ops-contracts"
 
@@ -29,7 +30,7 @@ import { Label } from "@workspace/ui/components/label"
 import { Textarea } from "@workspace/ui/components/textarea"
 import { cn } from "@workspace/ui/lib/utils"
 
-import { captureLocation, createIncident } from "@/lib/sos-client"
+import { captureLocation, createIncident, listMyIncidents } from "@/lib/sos-client"
 import { setPendingSosPhotos } from "@/lib/sos-pending-photos"
 
 const MAX_PHOTOS = 4
@@ -71,22 +72,32 @@ export function SosClient() {
   const submit = async () => {
     if (!type || submitting) return
     setSubmitting(true)
+    // Photos upload from the tracking page, not here: ops is alerted the moment the report is
+    // filed, and a failed upload must never lose it.
+    const track = (id: number) => {
+      setPendingSosPhotos(id, photos)
+      router.replace(`/sos/${id}`)
+    }
+    let sentAt = 0
     try {
       const location = await captureLocation()
+      sentAt = Date.now()
       const incident = await createIncident(getToken, {
         type,
         description: description.trim() || undefined,
         ...location,
       })
 
-      // Photos upload from the tracking page, not here: ops is alerted the
-      // moment this returns, and a failed upload must never lose the report.
-      setPendingSosPhotos(incident.id, photos)
-      router.replace(`/sos/${incident.id}`)
+      track(incident.id)
     } catch (error) {
       console.error("[sos] submit failed", error)
+      // No answer doesn't mean it didn't arrive.
+      const sent = sentAt
+        ? justSentReport(await listMyIncidents(getToken, 8_000).catch(() => []), type, sentAt)
+        : undefined
+      if (sent) return track(sent.id)
       toast.error(
-        "We couldn't file your report. Check your connection and try again — or call 999 if this is an emergency.",
+        "We couldn't confirm your report. It may not have reached the team. Check your connection and try again. If this is an emergency, call 999.",
       )
       setSubmitting(false)
     }

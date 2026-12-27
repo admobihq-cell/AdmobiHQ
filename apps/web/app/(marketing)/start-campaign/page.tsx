@@ -389,6 +389,7 @@ export default function StartCampaignPage() {
                   <Input
                     id="sc-industry"
                     placeholder="e.g. FMCG, fintech, retail"
+                    maxLength={120}
                     {...register("industry")}
                   />
                 </div>
@@ -413,6 +414,7 @@ export default function StartCampaignPage() {
                     rows={3}
                     placeholder="Age, location, interests, the customer you picture."
                     className="min-h-20"
+                    maxLength={2000}
                     {...register("targetAudience")}
                   />
                 </div>

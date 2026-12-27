@@ -181,6 +181,12 @@ More bugs found and fixed:
   return, and ops campaign, application, support, SOS, team and roles pages.
 - The website's lead forms showed the validator's own words, and two fleet fields blocked sending without saying why.
 - A renamed help article kept its old address cached.
+- "Leave and join" retired the person's own workspace before the invitation was theirs, so a revoke in between left them
+  with neither. Both now happen in one transaction.
+- An SOS whose answer was lost told the driver it wasn't sent. Both driver apps now look for it first.
+- The ops SOS and support lists said there was nothing when they had failed to load, on the phone too after a failed
+  refresh. Integrations crashed the page on a lost connection or a row someone else had removed.
+- Nine optional website fields had hidden length limits that blocked sending without a word.
 
 Still open:
 

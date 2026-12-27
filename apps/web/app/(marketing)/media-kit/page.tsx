@@ -87,15 +87,15 @@ export default function MediaKitPage() {
             </div>
             <div className="grid gap-2">
               <Label htmlFor="mk-company">Company (optional)</Label>
-              <Input id="mk-company" autoComplete="organization" {...register("company")} />
+              <Input id="mk-company" autoComplete="organization" maxLength={120} {...register("company")} />
             </div>
             <div className="grid gap-2">
               <Label htmlFor="mk-role">Your role (optional)</Label>
-              <Input id="mk-role" autoComplete="organization-title" {...register("role")} />
+              <Input id="mk-role" autoComplete="organization-title" maxLength={120} {...register("role")} />
             </div>
             <div className="grid gap-2 sm:col-span-2">
               <Label htmlFor="mk-usecase">What are you evaluating Admobi for? (optional)</Label>
-              <Input id="mk-usecase" {...register("useCase")} />
+              <Input id="mk-usecase" maxLength={2000} {...register("useCase")} />
             </div>
             {submitError ? (
               <div className="sm:col-span-2">

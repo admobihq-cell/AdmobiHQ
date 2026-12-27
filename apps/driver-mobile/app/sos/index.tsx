@@ -19,7 +19,7 @@ import {
   type as textType,
   useUi,
 } from "@workspace/mobile-ui"
-import { formatLabel, SAFETY_INCIDENT_TYPES, SAFETY_TERMINAL_STATUSES, type SafetyIncidentType } from "@workspace/ops-contracts"
+import { formatLabel, justSentReport, SAFETY_INCIDENT_TYPES, SAFETY_TERMINAL_STATUSES, type SafetyIncidentType } from "@workspace/ops-contracts"
 
 import { INCIDENT_TYPES, SOS_RED, incidentLabel } from "@/components/sos/incident-types"
 import { Field } from "@/components/ui/field"
@@ -75,6 +75,11 @@ export default function SosSubmitScreen() {
   const submit = async () => {
     if (!type || submitting) return
     setSubmitting(true)
+    // Photos upload from the tracking screen, not here: ops is alerted the moment the report is
+    // filed, and a failed upload must never lose it.
+    const track = (id: number) =>
+      router.replace({ pathname: "/sos/[id]", params: { id: String(id), pending: JSON.stringify(photos) } })
+    let sentAt = 0
     try {
       const token = await getToken()
       if (!token) throw new Error("Not signed in")
@@ -83,23 +88,24 @@ export default function SosSubmitScreen() {
       // prompt only appears once the driver has committed to sending.
       const location = await captureLocation()
 
+      sentAt = Date.now()
       const incident = await createIncident(token, {
         type,
         description: description.trim() || undefined,
         ...location,
       })
 
-      // Photos upload from the tracking screen, not here: ops is alerted the
-      // moment this returns, and a failed upload must never lose the report.
-      router.replace({
-        pathname: "/sos/[id]",
-        params: { id: String(incident.id), pending: JSON.stringify(photos) },
-      })
+      track(incident.id)
     } catch (error) {
       console.error("[sos] submit failed", error)
+      // No answer doesn't mean it didn't arrive.
+      const token = sentAt ? await getToken().catch(() => null) : null
+      const items = token ? await listMyIncidents(token, 8_000).then((r) => r.items, () => []) : []
+      const sent = justSentReport(items, type, sentAt)
+      if (sent) return track(sent.id)
       Alert.alert(
-        "Could not send",
-        "We couldn't file your report. Check your connection and try again — or call 999 if this is an emergency.",
+        "We couldn't confirm your report",
+        "It may not have reached the team. Check your connection and try again. If this is an emergency, call 999.",
       )
       setSubmitting(false)
     }

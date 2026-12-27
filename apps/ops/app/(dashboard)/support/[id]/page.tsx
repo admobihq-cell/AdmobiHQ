@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation"
+import { notFound, redirect } from "next/navigation"
 
 import { requireOpsPermission } from "@/lib/auth"
 import { CaseDetailView } from "./case-detail-view"
@@ -14,5 +14,8 @@ export default async function SupportCaseDetailPage({
     redirect("/overview")
   }
   const { id } = await params
-  return <CaseDetailView caseId={Number(id)} />
+  const caseId = Number(id)
+  if (!Number.isInteger(caseId) || caseId <= 0) notFound()
+
+  return <CaseDetailView caseId={caseId} />
 }

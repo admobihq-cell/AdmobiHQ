@@ -74,6 +74,9 @@ import {
   type IntegrationFormValues,
 } from "./integration-form-dialog"
 
+/** An action that throws takes the whole page down, and a dropped connection is enough to do it. */
+const unreachable = () => ({ ok: false as const, error: "We couldn't reach the server. Check the list, then try again." })
+
 const STATUS_BADGE: Record<string, "secondary" | "outline" | "destructive"> = {
   active: "secondary",
   trial: "outline",
@@ -178,7 +181,7 @@ export function IntegrationsView({ integrations }: { integrations: IntegrationDt
         status: values.status,
         owner: values.owner,
         notes: values.notes,
-      })
+      }).catch(unreachable)
       if (!result.ok) {
         toast.error(result.error)
         return
@@ -193,7 +196,7 @@ export function IntegrationsView({ integrations }: { integrations: IntegrationDt
   function handleDelete() {
     if (!deleteTarget) return
     startTransition(async () => {
-      const result = await deleteIntegration(deleteTarget.id)
+      const result = await deleteIntegration(deleteTarget.id).catch(unreachable)
       if (!result.ok) {
         toast.error(result.error)
         return
@@ -206,7 +209,7 @@ export function IntegrationsView({ integrations }: { integrations: IntegrationDt
 
   function handleSeed() {
     startTransition(async () => {
-      const result = await seedIntegrations()
+      const result = await seedIntegrations().catch(unreachable)
       if (!result.ok) {
         toast.error(result.error)
         return

@@ -531,46 +531,56 @@ export async function isEmptySoloOrg(orgId: number): Promise<boolean> {
  * the org is gone, so it is deleted, here and in storage. A file a campaign
  * still uses stays, or the campaign would lose its creative. */
 export async function retireOrg(orgId: number): Promise<void> {
-  const unused = await prisma.$transaction(async (tx) => {
-    const unusedAssets = await tx.mediaAsset.findMany({
-      where: { org_id: orgId, attachments: { none: {} } },
-      select: { id: true, cloudinary_public_id: true, resource_type: true },
-    })
-    await tx.mediaAsset.deleteMany({ where: { id: { in: unusedAssets.map((a) => a.id) } } })
-    await tx.mediaAsset.updateMany({ where: { org_id: orgId }, data: { folder_id: null } })
-    await tx.mediaFolder.deleteMany({ where: { org_id: orgId } })
-    await tx.advertiserMember.deleteMany({ where: { org_id: orgId } })
-    await tx.advertiserInvitation.deleteMany({ where: { org_id: orgId } })
-    await tx.advertiserAdminRequest.deleteMany({ where: { org_id: orgId } })
-    await tx.advertiserRole.deleteMany({ where: { org_id: orgId } })
-    // An org with no history (most often the empty workspace every new
-    // advertiser gets, retired when they accept an invite) is removed outright
-    // instead of leaving a "former advertiser" row in ops with nothing behind it.
-    const [history, refunds] = await Promise.all([
-      tx.advertiserOrg.findUniqueOrThrow({
-        where: { id: orgId },
-        select: {
-          _count: {
-            select: {
-              campaigns: true, supportCases: true, mediaAssets: true, walletTransactions: true,
-              invoices: true, billingDocuments: true, payments: true,
-            },
+  await destroyUnusedMedia(
+    await prisma.$transaction((tx) => retireOrgRows(tx, orgId), { maxWait: 10_000, timeout: 20_000 }),
+  )
+}
+
+type UnusedMedia = { cloudinary_public_id: string; resource_type: string }[]
+
+/** The database half of `retireOrg`, for a caller whose own transaction must decide whether it happens.
+ * Pass what it returns to `destroyUnusedMedia` once that has committed: files can't be rolled back. */
+export async function retireOrgRows(tx: Prisma.TransactionClient, orgId: number): Promise<UnusedMedia> {
+  const unusedAssets = await tx.mediaAsset.findMany({
+    where: { org_id: orgId, attachments: { none: {} } },
+    select: { id: true, cloudinary_public_id: true, resource_type: true },
+  })
+  await tx.mediaAsset.deleteMany({ where: { id: { in: unusedAssets.map((a) => a.id) } } })
+  await tx.mediaAsset.updateMany({ where: { org_id: orgId }, data: { folder_id: null } })
+  await tx.mediaFolder.deleteMany({ where: { org_id: orgId } })
+  await tx.advertiserMember.deleteMany({ where: { org_id: orgId } })
+  await tx.advertiserInvitation.deleteMany({ where: { org_id: orgId } })
+  await tx.advertiserAdminRequest.deleteMany({ where: { org_id: orgId } })
+  await tx.advertiserRole.deleteMany({ where: { org_id: orgId } })
+  // An org with no history (most often the empty workspace every new
+  // advertiser gets, retired when they accept an invite) is removed outright
+  // instead of leaving a "former advertiser" row in ops with nothing behind it.
+  const [history, refunds] = await Promise.all([
+    tx.advertiserOrg.findUniqueOrThrow({
+      where: { id: orgId },
+      select: {
+        _count: {
+          select: {
+            campaigns: true, supportCases: true, mediaAssets: true, walletTransactions: true,
+            invoices: true, billingDocuments: true, payments: true,
           },
         },
-      }),
-      tx.refund.count({ where: { org_id: orgId } }),
-    ])
-    if (refunds === 0 && Object.values(history._count).every((n) => n === 0)) {
-      await tx.advertiserOrg.delete({ where: { id: orgId } })
-    } else {
-      await tx.advertiserOrg.update({
-        where: { id: orgId },
-        data: { deleted_at: new Date(), billing_email: null, tax_pin: null },
-      })
-    }
-    return unusedAssets
-  }, { maxWait: 10_000, timeout: 20_000 })
+      },
+    }),
+    tx.refund.count({ where: { org_id: orgId } }),
+  ])
+  if (refunds === 0 && Object.values(history._count).every((n) => n === 0)) {
+    await tx.advertiserOrg.delete({ where: { id: orgId } })
+  } else {
+    await tx.advertiserOrg.update({
+      where: { id: orgId },
+      data: { deleted_at: new Date(), billing_email: null, tax_pin: null },
+    })
+  }
+  return unusedAssets
+}
 
+export async function destroyUnusedMedia(unused: UnusedMedia): Promise<void> {
   if (unused.length === 0) return
   // Loaded on demand: this module is imported by nearly every customer route,
   // and almost none of them should pay for the Cloudinary SDK.

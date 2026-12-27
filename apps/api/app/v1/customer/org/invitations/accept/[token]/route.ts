@@ -6,7 +6,8 @@ import { hashAdvertiserInviteToken } from "@/lib/advertiser/advertiser-invite-to
 import {
   getOrgDeletionBlockers,
   orgDeletionBlockedMessage,
-  retireOrg,
+  destroyUnusedMedia,
+  retireOrgRows,
   getOrgDetachmentImpact,
   isUntouchedSoloOrg,
   resolveInviterLabel,
@@ -151,11 +152,12 @@ export async function POST(req: Request, { params }: Params) {
     return jsonError("Sign in with the email address this invitation was sent to", 403)
   }
 
-  let existing = await prisma.advertiserMember.findUnique({
+  const existing = await prisma.advertiserMember.findUnique({
     where: { clerk_user_id: auth.access.userId },
     include: { role: true },
   })
 
+  let leavingOrgId: number | null = null
   if (existing && !existing.removed_at) {
     const [memberCount, currentOrg] = await Promise.all([
       prisma.advertiserMember.count({ where: { org_id: existing.org_id, removed_at: null } }),
@@ -170,10 +172,8 @@ export async function POST(req: Request, { params }: Params) {
     } else if (isSoloOrg && leaveSoleOrg) {
       // The caller confirmed this on the preview screen, and it is re-verified
       // here in the same request. Deleting someone's org is never something
-      // the server decides on its own.
-      await retireOrg(existing.org_id)
-      invalidateAdvertiserAccessCache(auth.access.userId)
-      existing = null
+      // the server decides on its own. It happens below, with the join.
+      leavingOrgId = existing.org_id
     } else if (isSoloOrg) {
       const empty = await isUntouchedSoloOrg(existing.org_id, existing.is_owner)
       const impact = empty
@@ -199,7 +199,7 @@ export async function POST(req: Request, { params }: Params) {
       return jsonError(guidance, 409)
     }
   }
-  const member = await prisma.$transaction(async (tx) => {
+  const joined = await prisma.$transaction(async (tx) => {
     // Claimed first, and only while it is still open: it may have been revoked since it was read
     // above, and a second tap waits here for the first and then finds it taken.
     const { count } = await tx.advertiserInvitation.updateMany({
@@ -207,6 +207,8 @@ export async function POST(req: Request, { params }: Params) {
       data: { accepted_at: new Date() },
     })
     if (count === 0) return null
+    // Only once the invitation is ours: nobody may lose their workspace and then not get in.
+    const unusedMedia = leavingOrgId === null ? [] : await retireOrgRows(tx, leavingOrgId)
     let row
     if (existing?.removed_at) {
       // One row per person: someone who left another organization moves to this one.
@@ -231,11 +233,13 @@ export async function POST(req: Request, { params }: Params) {
         include: { role: true },
       })
     }
-    return row
+    return { row, unusedMedia }
   }, { maxWait: 10_000, timeout: 20_000 })
-  if (!member) return jsonError("This invitation is no longer open. Refresh to see where it stands.", 409)
+  if (!joined) return jsonError("This invitation is no longer open. Refresh to see where it stands.", 409)
+  const member = joined.row
 
   invalidateAdvertiserAccessCache(auth.access.userId)
+  await destroyUnusedMedia(joined.unusedMedia)
 
   await auditFromCustomerUser(auth.access.userId, {
     action: "update",

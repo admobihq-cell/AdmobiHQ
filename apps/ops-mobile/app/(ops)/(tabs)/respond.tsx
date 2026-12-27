@@ -108,6 +108,7 @@ function Incidents({ query }: { query: ListQuery<Incident> }) {
         />
       ) : null}
       <SectionLabel title="SOS" detail={live.length > 0 ? "Refreshes every 15 seconds" : undefined} />
+      {query.error && query.data ? <LoadError message="These may be out of date. We couldn't refresh SOS reports." onRetry={() => void query.refetch()} /> : null}
       {query.error && !query.data ? (
         <LoadError message={formatOpsError(query.error, API_URL)} onRetry={() => void query.refetch()} />
       ) : (
@@ -130,7 +131,7 @@ function Incidents({ query }: { query: ListQuery<Incident> }) {
                   />
                 )
               })}
-              {live.length === 0 ? <Row icon="check" tone="good" title="Nobody needs help right now" detail="New reports show up here straight away." /> : null}
+              {live.length === 0 && !query.error ? <Row icon="check" tone="good" title="Nobody needs help right now" detail="New reports show up here straight away." /> : null}
               <Row icon="clock" title="All incidents" detail="Search and past reports" onPress={() => router.push("/(ops)/sos")} />
             </Divided>
           )}

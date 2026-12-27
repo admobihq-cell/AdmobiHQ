@@ -227,7 +227,9 @@ export function ActivityView() {
           <div className="flex h-32 items-center justify-center">
             <Loader2 className="size-5 animate-spin text-muted-foreground" />
           </div>
-        ) : !data?.items.length ? (
+        ) : !data ? (
+          <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">Couldn&apos;t load activity.</div>
+        ) : !data.items.length ? (
           <div className="flex h-32 flex-col items-center justify-center text-center">
             <History className="mb-2 size-5 text-muted-foreground" />
             <p className="text-sm font-medium text-foreground">No activity yet.</p>
