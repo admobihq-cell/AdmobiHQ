@@ -67,10 +67,9 @@ describe("flightPhase", () => {
     expect(flightPhase("approved", day, day, at("2026-10-02"))).toBe("completed")
   })
 
-  it("treats late-evening local time as still the same day", () => {
-    const [y, m, d] = [2026, 10, 31]
-    const lateOnLastDay = new Date(y, m - 1, d, 23, 45)
-    expect(flightPhase("approved", start, end, lateOnLastDay)).toBe("live")
+  it("counts days in Nairobi, whatever the machine's time zone", () => {
+    expect(flightPhase("approved", start, end, new Date("2026-10-31T23:45:00+03:00"))).toBe("live")
+    expect(flightPhase("approved", start, end, new Date("2026-11-01T00:15:00+03:00"))).toBe("completed")
   })
 })
 
