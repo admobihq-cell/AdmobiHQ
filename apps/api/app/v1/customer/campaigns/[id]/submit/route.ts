@@ -5,6 +5,7 @@ import { toCampaignDto } from "@/lib/campaigns/campaign-dto"
 import {
   EDITABLE_STATUSES,
   getOwnedCampaign,
+  isReadyToSubmit,
   missingCampaignCreatives,
   missingCampaignFields,
 } from "@/lib/campaigns/campaign-store"
@@ -57,7 +58,7 @@ export async function POST(_req: Request, { params }: Params) {
       async (tx) => {
         // Re-checked under the lock: a teammate may have withdrawn it (hold released) meanwhile.
         const current = await lockCampaign(tx, id)
-        if (!current.funded_at || !EDITABLE_STATUSES.has(current.status)) return { changed: true as const }
+        if (!current.funded_at || !EDITABLE_STATUSES.has(current.status) || !(await isReadyToSubmit(tx, current))) return { changed: true as const }
         const refusal = await bookSlots(tx, current, { share: true })
         return refusal ? { refusal } : { campaign: await markCampaignSubmitted(tx, id) }
       },
@@ -71,7 +72,7 @@ export async function POST(_req: Request, { params }: Params) {
       async (tx) => {
         const result = await fundAndBook(tx, campaign)
         if (!result.ok && "maxBudgetKes" in result) return { refusal: result }
-        if (!result.ok && result.reason === "changed") return { changed: true as const }
+        if (!result.ok && result.reason !== "unfunded") return { changed: true as const }
         if (!result.ok) {
           const available = await availableKes(tx, auth.access.orgId)
           // owedKes: a negative balance is part of what's due, so the client can say why.

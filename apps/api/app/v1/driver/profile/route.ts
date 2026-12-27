@@ -3,10 +3,9 @@ import { NextResponse } from "next/server"
 import { driverProfileUpdateSchema } from "@workspace/ops-contracts"
 
 import { jsonError, parseJsonBody, requireDriverAccess } from "@/lib/api-utils"
-import { EDITABLE_STATUSES, PAYOUT_FIELDS, getOrCreateDriverProfile } from "@/lib/driver/driver-profile-store"
+import { EDITABLE_STATUSES, PAYOUT_FIELDS, PROFILE_LOCKED, getOrCreateDriverProfile, whileProfileEditable } from "@/lib/driver/driver-profile-store"
 import { toDriverProfileDto } from "@/lib/driver/driver-profile-dto"
 import { notifyPayoutDetailsChanged } from "@/lib/payments/money-notify"
-import { prisma } from "@/lib/prisma"
 
 export async function GET() {
   const auth = await requireDriverAccess()
@@ -43,11 +42,14 @@ export async function PATCH(req: Request) {
     (field) => data[field] !== undefined && data[field] !== existing[field],
   )
 
-  const updated = await prisma.driverProfile.update({
-    where: { id: existing.id },
-    data: { ...data, ...(payoutChanged ? { paystack_recipient_code: null } : {}) },
-    include: { documents: { orderBy: { created_at: "asc" } } },
-  })
+  const updated = await whileProfileEditable(existing.id, (tx) =>
+    tx.driverProfile.update({
+      where: { id: existing.id },
+      data: { ...data, ...(payoutChanged ? { paystack_recipient_code: null } : {}) },
+      include: { documents: { orderBy: { created_at: "asc" } } },
+    }),
+  )
+  if (!updated) return jsonError(PROFILE_LOCKED, 409)
 
   if (payoutChanged) await notifyPayoutDetailsChanged(auth.access.userId)
 

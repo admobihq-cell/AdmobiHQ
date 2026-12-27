@@ -33,6 +33,8 @@ vi.mock("@/lib/campaigns/submit-campaign", async () => ({
 vi.mock("@/lib/campaigns/campaign-store", async () => ({
   ...(await vi.importActual<typeof import("@/lib/campaigns/campaign-store")>("@/lib/campaigns/campaign-store")),
   missingCampaignCreatives: () => [],
+  // The bare campaigns here have no artwork.
+  isReadyToSubmit: async () => true,
 }))
 
 import { POST as checkout } from "@/app/v1/customer/campaigns/[id]/checkout/route"

@@ -62,6 +62,19 @@ export function whileEditable<T>(campaignId: number, write: (tx: Prisma.Transact
   )
 }
 
+/**
+ * Whether the campaign still has everything a submission needs, read inside the caller's transaction
+ * with the campaign locked. The routes check first for a useful message; a teammate can take a
+ * creative off, or the payer can edit in another tab, before the money or the submit lands.
+ */
+export async function isReadyToSubmit(tx: Prisma.TransactionClient, campaign: Campaign): Promise<boolean> {
+  const creatives = await tx.campaignCreative.findMany({ where: { campaign_id: campaign.id }, include: { media_asset: true } })
+  return (
+    missingCampaignFields(campaign).length === 0 &&
+    missingCampaignCreatives(campaign.format, creatives.map((c) => c.media_asset)).length === 0
+  )
+}
+
 export const CAMPAIGN_LOCKED = "This campaign was submitted while you were changing its artwork. Refresh to see where it stands."
 
 export function listOwnedCampaigns(orgId: number): Promise<CampaignWithCreatives[]> {

@@ -6,6 +6,7 @@ import { useState, useSyncExternalStore } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { AlertCircle, CheckCircle2, ChevronDown, Clock, ShieldQuestion, X } from "lucide-react"
 
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent } from "@workspace/ui/components/card"
 import {
@@ -81,7 +82,10 @@ export function DriverVerificationSection() {
   })
   const profile = profileQuery.data ?? null
 
-  if (profileQuery.isLoading || !profile) {
+  if (profileQuery.isError && !profile) {
+    return <ApiErrorBanner message="We couldn't load your verification details." onRetry={() => void profileQuery.refetch()} />
+  }
+  if (!profile) {
     return <DriverVerificationSectionSkeleton />
   }
 

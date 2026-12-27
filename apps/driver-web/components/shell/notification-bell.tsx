@@ -43,6 +43,7 @@ export function NotificationBell() {
           items={items}
           unread={unread}
           isLoading={notifications.isPending}
+          isError={notifications.isError}
           allHref="/notifications"
           linkComponent={Link}
           onMarkAllRead={notifications.markAllRead}

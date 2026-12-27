@@ -126,7 +126,7 @@ upload must never lose the report.
 |---|---|
 | Push to all ops devices | `notifyOpsStaffAlert({ type: "safety", … })` with title/body/channel/colour overrides. `channelId: "safety"`, red, high priority. |
 | Admin email | `sendAdminEmail` + `lib/email/templates/SafetyIncidentAlert.tsx` — tappable phone number, maps link, direct ops link. |
-| Driver, on ack and resolve | `notifyDriver`: a `DriverNotification` row, a live update, and a push that opens `/sos/[id]`. |
+| Driver, on ack, resolve and an ops message | `notifyDriver` (an ops message sends type `sos_message` and never quotes the text; internal notes send nothing): a `DriverNotification` row, a live update, and a push that opens `/sos/[id]`. |
 
 ops-mobile registers a **MAX-importance `"safety"` Android channel** in
 `lib/push-notifications.ts`. Without a registered channel Android silently

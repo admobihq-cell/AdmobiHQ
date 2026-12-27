@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import { safetyIncidentMessageCreateSchema } from "@workspace/ops-contracts"
 
 import { jsonError, parseId, parseJsonBody, requireOpsPermissionAccess } from "@/lib/api-utils"
+import { notifyDriver } from "@/lib/driver/notify-driver"
 import { prisma } from "@/lib/prisma"
 import { toIncidentUpdate } from "@/lib/safety/safety-incident"
 
@@ -35,6 +36,20 @@ export async function POST(req: Request, { params }: Params) {
       internal_note: parsed.data.internal_note ?? false,
     },
   })
+
+  // The driver may have put the phone away. The message itself stays off the lock screen.
+  if (!created.internal_note) {
+    try {
+      await notifyDriver(incident.driver_clerk_user_id, {
+        type: "sos_message",
+        title: "New message about your report",
+        body: "The Admobi team wrote to you. Open your report to read it.",
+        href: `/sos/${id}`,
+      })
+    } catch (notifyError) {
+      console.error("[sos] Failed to notify the driver:", notifyError)
+    }
+  }
 
   return NextResponse.json(toIncidentUpdate(created), { status: 201 })
 }

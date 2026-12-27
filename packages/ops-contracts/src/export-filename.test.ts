@@ -62,7 +62,7 @@ describe("exportFileName", () => {
   it("uses the local date, not UTC — 01:00 in Nairobi is still today", () => {
     // 2026-09-06T01:00 local (EAT, UTC+3) is 2026-09-05T22:00Z. Naively using
     // toISOString() would stamp this file with the previous day.
-    const earlyMorning = new Date(2026, 8, 6, 1, 0, 0)
+    const earlyMorning = new Date("2026-09-05T22:00:00Z")
     expect(exportFileName("statement", null, "pdf", earlyMorning)).toContain("2026-09-06")
   })
 

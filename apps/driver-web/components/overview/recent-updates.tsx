@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { ArrowRight } from "lucide-react"
 
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
 import { DashboardCard } from "@workspace/ui/components/dashboard/dashboard-card"
 import { Skeleton } from "@workspace/ui/components/skeleton"
@@ -15,7 +16,7 @@ const SHOWN = 5
 
 /** The newest real updates (announcements + account events). The bell and /notifications share this cache. */
 export function RecentUpdates({ className }: { className?: string }) {
-  const { items, isPending } = useDriverNotifications()
+  const { items, isPending, isError, retry } = useDriverNotifications()
   const now = useNow()
   const shown = items.slice(0, SHOWN)
 
@@ -45,6 +46,8 @@ export function RecentUpdates({ className }: { className?: string }) {
             </div>
           ))}
         </div>
+      ) : shown.length === 0 && isError ? (
+        <ApiErrorBanner className="mx-6" message="We couldn't load your updates." onRetry={retry} />
       ) : shown.length === 0 ? (
         <p className="px-6 text-sm text-muted-foreground">
           Nothing new. Announcements from Admobi and news about your account land here.

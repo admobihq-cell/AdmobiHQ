@@ -2,13 +2,14 @@
 
 import Link from "next/link"
 
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
 import { CampaignWizard } from "@/components/campaigns/campaign-wizard"
 import {
   NewCampaignChrome as Screen,
   NewCampaignSkeletonBody,
 } from "@/components/campaigns/new-campaign-chrome"
-import { useCampaign } from "@/lib/use-campaigns"
+import { loadFailedForNow, useCampaign } from "@/lib/use-campaigns"
 
 const EDITABLE_STATUSES = new Set(["draft", "changes_requested", "rejected"])
 
@@ -32,6 +33,14 @@ export function NewCampaignScreen({
   }
 
   const campaign = campaignQuery.data ?? null
+
+  if (campaignId != null && !campaign && loadFailedForNow(campaignQuery.error)) {
+    return (
+      <Screen>
+        <ApiErrorBanner message="We couldn't load this campaign." onRetry={() => void campaignQuery.refetch()} />
+      </Screen>
+    )
+  }
 
   if (campaignId != null && !campaign) {
     return (

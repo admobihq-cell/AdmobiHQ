@@ -327,6 +327,11 @@ export function useOpsNotifications(access: Access) {
     isPending: queries.some(
       (query) => query.isPending && query.fetchStatus !== "idle",
     ),
+    // Never loaded, as opposed to a failed refresh of a list we still have.
+    isError: queries.some((query) => query.isLoadingError),
+    retry: () => {
+      for (const query of queries) if (query.isLoadingError) void query.refetch()
+    },
     markRead: (id: string) => markSeen(id),
     markUnread: (id: string) => markUnseen(id),
     markAllRead: () => markAllSeen(rawItems.map((item) => item.id)),

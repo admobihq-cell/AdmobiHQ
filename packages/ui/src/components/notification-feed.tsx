@@ -18,6 +18,7 @@ import {
   type Variants,
 } from "framer-motion"
 
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
 import { NotificationFeedSkeleton } from "@workspace/ui/components/notification-feed-skeleton"
 import { cn } from "@workspace/ui/lib/utils"
@@ -70,6 +71,9 @@ type FilterId = string
 export type NotificationFeedProps = {
   items: NotificationFeedItem[]
   isLoading?: boolean
+  /** Some of the feed could not be loaded; what did load is still shown. */
+  isError?: boolean
+  onRetry?: () => void
   isFetchingMore?: boolean
   hasMore?: boolean
   onLoadMore?: () => void
@@ -89,6 +93,8 @@ const UNREAD: FilterId = "__unread__"
 export function NotificationFeed({
   items: rawItems,
   isLoading = false,
+  isError = false,
+  onRetry,
   isFetchingMore = false,
   hasMore = false,
   onLoadMore,
@@ -249,9 +255,12 @@ export function NotificationFeed({
         ) : null}
       </div>
 
+      {isError && !isLoading ? (
+        <ApiErrorBanner className="mt-3" message="We couldn't load all your notifications." onRetry={onRetry} />
+      ) : null}
       {isLoading ? (
         <NotificationFeedSkeleton chrome={false} />
-      ) : showEmpty ? (
+      ) : showEmpty && isError && !filteredEmpty ? null : showEmpty ? (
         <EmptyState
           filtered={filteredEmpty}
           title={emptyTitle}

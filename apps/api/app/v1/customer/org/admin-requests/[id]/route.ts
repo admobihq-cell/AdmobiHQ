@@ -59,17 +59,13 @@ export async function POST(req: Request, { params }: Params) {
   const member = await prisma.advertiserMember.findFirst({
     where: { org_id: auth.access.orgId, clerk_user_id: request.clerk_user_id, removed_at: null },
   })
-  if (!member) return jsonError("That member is no longer part of this organization", 409)
+  // Denying still works: otherwise the request of someone who left could never be cleared.
+  if (!member && decision === "approve") return jsonError("That member is no longer part of this organization", 409)
 
   const updated = await prisma.$transaction(async (tx) => {
-    if (decision === "approve") {
-      await tx.advertiserMember.update({
-        where: { id: member.id },
-        data: { role_id: adminRoleId },
-      })
-    }
-    return tx.advertiserAdminRequest.update({
-      where: { id: request.id },
+    // Conditional, so two admins answering at once can't both decide.
+    const { count } = await tx.advertiserAdminRequest.updateMany({
+      where: { id: request.id, status: "pending" },
       data: {
         status: decision === "approve" ? "approved" : "denied",
         reviewed_by_clerk_user_id: auth.access.userId,
@@ -77,12 +73,21 @@ export async function POST(req: Request, { params }: Params) {
         review_note: note?.trim() || null,
       },
     })
+    if (count === 0) return null
+    if (decision === "approve" && member) {
+      await tx.advertiserMember.update({
+        where: { id: member.id },
+        data: { role_id: adminRoleId },
+      })
+    }
+    return tx.advertiserAdminRequest.findUniqueOrThrow({ where: { id: request.id } })
   })
+  if (!updated) return jsonError("That request was already reviewed", 409)
 
   invalidateAdvertiserAccessCache(request.clerk_user_id)
 
   const reviewerName = (await getCustomerName(auth.access.userId)) ?? "An admin"
-  await notifyCustomerUsers([request.clerk_user_id], {
+  if (member) await notifyCustomerUsers([request.clerk_user_id], {
     orgId: auth.access.orgId,
     type: decision === "approve" ? "org_admin_request_approved" : "org_admin_request_denied",
     title: decision === "approve" ? "You're now an admin" : "Admin access declined",
@@ -99,8 +104,8 @@ export async function POST(req: Request, { params }: Params) {
     entity_id: request.id,
     summary:
       decision === "approve"
-        ? `Approved admin access for member #${member.id}`
-        : `Denied admin access for member #${member.id}`,
+        ? `Approved admin access for member #${member?.id}`
+        : `Denied admin access for ${member ? `member #${member.id}` : "someone who has left"}`,
   })
 
   const [dto] = await toAdminRequestDtos([updated])

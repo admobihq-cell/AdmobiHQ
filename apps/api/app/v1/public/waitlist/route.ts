@@ -83,19 +83,8 @@ export async function POST(req: Request) {
       })
     }
 
-    const data = {
-      id: row.id,
-      email: row.email,
-      source: row.source,
-      name: row.name,
-      persona: row.persona,
-      created_at: row.created_at,
-      updated_at: row.updated_at,
-      deleted_at: row.deleted_at,
-      deleted_by_email: row.deleted_by_email,
-    }
-
-    return NextResponse.json({ success: true, data })
+    // Nothing about the row: it may be someone else's sign-up, and anyone can type their email here.
+    return NextResponse.json({ success: true })
   } catch (error: unknown) {
     console.error("[Admobi API waitlist] Database error:", error)
     return NextResponse.json({ error: "Failed to save waitlist entry" }, { status: 500 })

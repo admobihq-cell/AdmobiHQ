@@ -4,6 +4,7 @@ import { z } from "zod"
 import { auditFromCustomerUser } from "@/lib/audit"
 import { jsonError, parseJsonBody, requireCustomerPermissionAccess } from "@/lib/api-utils"
 import { invalidateAdvertiserAccessCache } from "@/lib/customer/customer-auth"
+import { lockOrg } from "@/lib/payments/funding"
 import { prisma } from "@/lib/prisma"
 
 const transferSchema = z.object({
@@ -40,11 +41,15 @@ export async function POST(req: Request) {
     where: { org_id: null, name: "Member" },
   })
 
-  await prisma.$transaction(async (tx) => {
-    await tx.advertiserMember.update({
-      where: { id: target.id },
+  const transferred = await prisma.$transaction(async (tx) => {
+    // The same lock as keepingAnOwner, so the new owner can't be leaving at this moment.
+    await lockOrg(tx, auth.access.orgId)
+    // Conditional: if they just left, the org would be handed to nobody.
+    const { count } = await tx.advertiserMember.updateMany({
+      where: { id: target.id, org_id: auth.access.orgId, removed_at: null },
       data: { is_owner: true, role_id: null },
     })
+    if (count === 0) return false
     await tx.advertiserMember.update({
       where: { id: caller.id },
       data: {
@@ -52,7 +57,9 @@ export async function POST(req: Request) {
         role_id: caller.role_id ?? memberRole?.id ?? null,
       },
     })
+    return true
   })
+  if (!transferred) return jsonError("Member not found", 404)
 
   invalidateAdvertiserAccessCache(auth.access.userId)
   invalidateAdvertiserAccessCache(target.clerk_user_id)

@@ -8,7 +8,7 @@ import {
   missingProfileFields,
   toDriverProfileDto,
 } from "@/lib/driver/driver-profile-dto"
-import { EDITABLE_STATUSES, getOrCreateDriverProfile } from "@/lib/driver/driver-profile-store"
+import { EDITABLE_STATUSES, getOrCreateDriverProfile, whileProfileEditable } from "@/lib/driver/driver-profile-store"
 import { renderTemplate } from "@/lib/email/render-template"
 import { sendAdminEmail, sendEmail } from "@/lib/email/send-email"
 import { AdminAlert, reviewUrl } from "@/lib/email/templates/AdminAlert"
@@ -32,15 +32,19 @@ export async function POST() {
     return jsonError("Profile is incomplete", 400, { missingFields, missingDocuments })
   }
 
-  const updated = await prisma.driverProfile.update({
-    where: { id: profile.id },
-    data: {
-      status: "submitted",
-      submitted_at: new Date(),
-      rejection_reason: null,
-    },
-    include: { documents: { orderBy: { created_at: "asc" } } },
+  // Checked again under the lock: a second tap must not resubmit (or undo a decision made in
+  // between), and a document removed in another tab must not leave an incomplete application.
+  const include = { documents: { orderBy: { created_at: "asc" } } } as const
+  const updated = await whileProfileEditable(profile.id, async (tx) => {
+    const current = await tx.driverProfile.findUniqueOrThrow({ where: { id: profile.id }, include })
+    if (missingProfileFields(current).length > 0 || missingProfileDocuments(current.documents).length > 0) return null
+    return tx.driverProfile.update({
+      where: { id: profile.id },
+      data: { status: "submitted", submitted_at: new Date(), rejection_reason: null },
+      include,
+    })
   })
+  if (!updated) return jsonError("Your application changed while you were submitting it. Refresh and try again.", 409)
 
   await auditFromDriverUser(auth.access.userId, {
     action: "update",

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 
-import { countOrgOwners } from "@/lib/advertiser/advertiser-org"
+import { keepingAnOwner } from "@/lib/advertiser/advertiser-org"
 import { auditFromCustomerUser } from "@/lib/audit"
 import { jsonError, requireCustomerAccess } from "@/lib/api-utils"
 import { invalidateAdvertiserAccessCache } from "@/lib/customer/customer-auth"
@@ -22,17 +22,10 @@ export async function POST() {
   })
   if (!member) return jsonError("Not a member of an organization", 404)
 
-  if (member.is_owner) {
-    const remainingOwners = await countOrgOwners(auth.access.orgId, member.id)
-    if (remainingOwners < 1) {
-      return jsonError("Transfer ownership to someone else before leaving", 409)
-    }
-  }
-
-  await prisma.advertiserMember.update({
-    where: { id: member.id },
-    data: { removed_at: new Date(), is_owner: false },
-  })
+  const left = await keepingAnOwner(auth.access.orgId, member.id, (tx) =>
+    tx.advertiserMember.update({ where: { id: member.id }, data: { removed_at: new Date(), is_owner: false } }),
+  )
+  if (!left) return jsonError("Transfer ownership to someone else before leaving", 409)
   invalidateAdvertiserAccessCache(auth.access.userId)
 
   await auditFromCustomerUser(auth.access.userId, {

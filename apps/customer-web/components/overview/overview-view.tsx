@@ -12,6 +12,7 @@ import {
 } from "@workspace/ops-contracts"
 
 import { buildAttentionItems } from "@workspace/ops-contracts/attention"
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent } from "@workspace/ui/components/card"
 import { DashboardCard } from "@workspace/ui/components/dashboard/dashboard-card"
@@ -70,6 +71,7 @@ export function OverviewView() {
   const { range, setRange } = useDashboardParams("overview")
 
   const campaignsQuery = useCampaigns()
+  const campaignsFailed = campaignsQuery.isError && !campaignsQuery.data
   const notifications = useCustomerNotifications()
   const finance = useFinanceSummary(range, { enabled: canBilling })
   const report = useReportOverview(range, {}, { enabled: canReports })
@@ -198,6 +200,8 @@ export function OverviewView() {
 
       {campaignsQuery.isPending ? (
         <OverviewKpiSkeleton />
+      ) : campaignsFailed ? (
+        <ApiErrorBanner message="We couldn't load your campaigns." onRetry={() => void campaignsQuery.refetch()} />
       ) : (
         <KpiStrip items={kpis} columns={Math.min(5, Math.max(2, kpis.length)) as 2 | 3 | 4 | 5} />
       )}
@@ -239,6 +243,8 @@ export function OverviewView() {
         <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Active campaigns</p>
         {campaignsQuery.isPending ? (
           <ActiveCampaignsSkeleton />
+        ) : campaignsFailed ? (
+          <p className="text-sm text-muted-foreground">Not loaded.</p>
         ) : (
           <ActiveCampaigns campaigns={campaigns} rows={canReports ? r?.ledger.rows : undefined} />
         )}
@@ -249,7 +255,7 @@ export function OverviewView() {
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Upcoming flights</p>
           {upcoming.length === 0 ? (
             <p className="rounded-lg border border-dashed bg-muted/20 px-6 py-10 text-center text-sm text-muted-foreground">
-              No flights are scheduled. Plan one on the calendar.
+              {campaignsFailed ? "Not loaded." : "No flights are scheduled. Plan one on the calendar."}
             </p>
           ) : (
             <Card className="shadow-none">
@@ -278,6 +284,8 @@ export function OverviewView() {
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Recent activity</p>
           {notifications.isPending ? (
             <ActivityListSkeleton rows={4} />
+          ) : recent.length === 0 && notifications.isError ? (
+            <ApiErrorBanner message="We couldn't load your recent activity." onRetry={notifications.retry} />
           ) : recent.length === 0 ? (
             <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed bg-muted/20 px-6 py-12 text-center">
               <p className="text-sm font-medium">Nothing has happened yet</p>

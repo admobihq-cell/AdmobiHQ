@@ -2,7 +2,7 @@ import type { Campaign, Prisma } from "@prisma/client"
 
 import { dueNowKes, nairobiDay } from "@workspace/ops-contracts"
 
-import { EDITABLE_STATUSES } from "@/lib/campaigns/campaign-store"
+import { EDITABLE_STATUSES, isReadyToSubmit } from "@/lib/campaigns/campaign-store"
 import {
   announceCampaignSubmitted,
   markCampaignSubmitted,
@@ -37,14 +37,15 @@ export function invoiceNumber(paymentId: number, paidAt: Date): string {
   return `INV-${nairobiDay(paidAt).slice(0, 4)}-${String(paymentId).padStart(6, "0")}`
 }
 
-export type FundResult = { ok: true } | { ok: false; reason: "unfunded" | "changed" } | ({ ok: false } & SlotRefusal)
+export type FundResult = { ok: true } | { ok: false; reason: "unfunded" | "changed" | "incomplete" } | ({ ok: false } & SlotRefusal)
 
 /**
  * Funds `campaign` from the org's available balance and books its screen space, both or neither.
  * Takes the org, campaign and area locks in that order, so it must run inside a transaction.
  * Re-reads the campaign under the lock so a concurrent submit can't fund it twice, and so the space
  * booked is for the campaign as it is now, not as it was when checkout opened. "changed" means it was
- * paid for or stopped being editable in the meantime, so there is nothing to fund.
+ * paid for or stopped being editable in the meantime, so there is nothing to fund. "incomplete" means
+ * it lost something a submission needs (its artwork, say) since the caller last looked.
  * A start date that has passed moves to today: all of the budget is booked and charged from here on.
  */
 export async function fundAndBook(
@@ -55,6 +56,7 @@ export async function fundAndBook(
   await lockOrg(tx, campaign.org_id)
   const current = await lockCampaign(tx, campaign.id)
   if (current.funded_at || !EDITABLE_STATUSES.has(current.status)) return { ok: false, reason: "changed" }
+  if (!(await isReadyToSubmit(tx, current))) return { ok: false, reason: "incomplete" }
   // A flight that is already over wouldn't hold the money it was funded with.
   if (current.budget_kes == null || flightEnded(current)) return { ok: false, reason: "unfunded" }
   if ((await availableKes(tx, campaign.org_id)) < Number(current.budget_kes)) return { ok: false, reason: "unfunded" }
@@ -215,6 +217,8 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
         } else if (funded.reason === "unfunded") {
           const { budget_kes } = await tx.campaign.findUniqueOrThrow({ where: { id: campaign.id }, select: { budget_kes: true } })
           shortKes = dueNowKes(Number(budget_kes ?? 0), await availableKes(tx, payment.org_id))
+        } else if (funded.reason === "incomplete") {
+          shortKes = 0 // Nothing left to pay: the notice asks them to submit it again.
         }
         // "changed": paid for another way already. The advertiser may be editing it, so it is left
         // alone and this money is credit.

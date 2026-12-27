@@ -12,6 +12,7 @@ import {
   EDITABLE_STATUSES,
   FlightCalendar,
 } from "@/components/calendar/flight-calendar"
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 import { formatDayHeading, resolveFlight, toDayIso } from "@/lib/campaign-calendar"
@@ -33,6 +34,7 @@ export function CampaignCalendarView() {
   const [rangeEnd, setRangeEnd] = useState(() => toDayIso(new Date()))
 
   const campaignsQuery = useCampaigns()
+  const loadFailed = campaignsQuery.isError && !campaignsQuery.data
   const update = useUpdateCampaign()
   const downloadPdf = useDownloadPdf()
   const campaigns = useMemo(() => campaignsQuery.data ?? [], [campaignsQuery.data])
@@ -132,7 +134,7 @@ export function CampaignCalendarView() {
               Active campaign budget
             </p>
             <p className="text-2xl font-semibold tabular-nums">
-              {campaignsQuery.isPending ? "—" : formatKes(activeBudget)}
+              {campaignsQuery.data ? formatKes(activeBudget) : "—"}
             </p>
           </div>
         </div>
@@ -154,6 +156,12 @@ export function CampaignCalendarView() {
       <div data-tour-id="calendar-grid" className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
         {campaignsQuery.isPending ? (
           <FlightCalendarSkeleton />
+        ) : loadFailed ? (
+          <ApiErrorBanner
+            className="self-start"
+            message="We couldn't load your campaigns, so the calendar is empty."
+            onRetry={() => void campaignsQuery.refetch()}
+          />
         ) : (
           <FlightCalendar
             campaigns={campaigns}
@@ -167,7 +175,7 @@ export function CampaignCalendarView() {
           />
         )}
 
-        <aside className="flex flex-col gap-6">
+        <aside className={loadFailed ? "hidden" : "flex flex-col gap-6"}>
           <section className="flex flex-col gap-3">
             <div className="flex items-baseline justify-between gap-3">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">

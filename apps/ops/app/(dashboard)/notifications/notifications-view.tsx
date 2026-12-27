@@ -38,6 +38,8 @@ export function NotificationsView({
       <NotificationFeed
         items={notifications.items}
         isLoading={notifications.isPending}
+        isError={notifications.isError}
+        onRetry={notifications.retry}
         onOpen={(item) => {
           if (item.href) router.push(item.href)
         }}

@@ -41,6 +41,11 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong"
 }
 
+/** The load failed for a reason that may pass (network, 5xx), so "not found" would be a wrong answer. */
+export function loadFailedForNow(error: unknown): boolean {
+  return error != null && (error as { status?: number }).status !== 404
+}
+
 export function useCampaigns() {
   const { getToken } = useAuth()
   return useQuery({

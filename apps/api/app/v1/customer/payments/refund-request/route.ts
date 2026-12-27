@@ -9,6 +9,7 @@ import { getCustomerEmail, getCustomerName } from "@/lib/customer/customer-clerk
 import { availableKes } from "@/lib/payments/funding"
 import { alertOpsFinance } from "@/lib/payments/money-notify"
 import { prisma } from "@/lib/prisma"
+import { liveChannel, publishLive } from "@/lib/realtime"
 import { ensureCustomerRecord } from "@/lib/support/support"
 import { generateAccessToken, hashAccessToken } from "@/lib/support/support-token"
 
@@ -64,6 +65,7 @@ export async function POST(req: Request) {
     },
   })
 
+  await publishLive([liveChannel.ops], { topic: "support", id: supportCase.id })
   await auditFromCustomerUser(userId, {
     action: "create",
     entity_type: "support_case",

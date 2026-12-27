@@ -121,3 +121,42 @@ CI is the most useful next step; it was suggested, not started.
 - `docs/shared/AUTH.md` (about line 328): joining after leaving another org, re-inviting, owner removal, account deletion.
 - `docs/shared/DATABASE.md` (`Payout`): reversed payouts and their new reference.
 - `docs/ops`, `docs/customer`, `docs/driver`, `docs/pricing`: check spend, available balance, refunds and booking.
+
+## Addendum 2026-12-27: finished, with more bugs fixed
+
+The "result not seen" group passed (14 files, 82 tests). `npm install` left the lockfile as it was. The docs listed
+above are updated. New regression tests for the riskiest "code only" rows are in
+`apps/api/app/v1/december-sweep.test.ts`.
+
+Mistakes in the sweep itself, now fixed:
+
+- The CSV formula guard put a `'` in front of every `+254…` phone number.
+- Ops wallets did not take off finished flight days that are not charged yet, so ops and the advertiser saw
+  different balances. A test now compares the two.
+- Artwork could still be removed between the check and the submit or payment. `isReadyToSubmit` re-checks under the lock.
+
+More bugs found and fixed:
+
+- Driver documents and profile could change after submission, and a second submit could reset an approved application.
+- Deleting a draft could delete a campaign that had just been paid for.
+- Two owners leaving together could leave an org with no owner; ownership could go to someone who had just left.
+- An admin request from someone who left could never be cleared, and two reviewers could both decide one.
+- The public waitlist form returned the stored name and details of any email typed into it.
+- The team page listed only 10 pending invitations. Revoking one left its role in use, so the role could not be deleted.
+- Drivers were not told about SOS messages from ops, a cancel hid their photos, and could overwrite an ops resolve.
+- Refund requests did not appear live in ops.
+- Files exported by the API before 03:00 Nairobi carried yesterday's date.
+- Load failures looked like "nothing here", "not found" or an endless skeleton on the advertiser calendar, campaign,
+  overview, sessions and notification screens, the driver verification, sessions and updates screens, and ops notifications.
+- `npm run dev` and every other script that loads an env file were broken by the dotenv 18 bump (#266): its own `dotenv`
+  command hid the one from `dotenv-cli`. The scripts now use `dotenv run -f`, and `dotenv-cli` is gone. A missing env
+  file now stops the script instead of being ignored.
+- Retiring an org could time out after 5 seconds on a slow connection; it now has 20.
+
+Still open:
+
+- A check of the changed screens in a browser and on a phone.
+- The two backfill script tests were not run: they need `DATABASE_URL` exported and sweep the whole shared dev database.
+- Driver SOS replies, photos and cancels send ops no live event (the screens poll). The `sos` topic would raise the
+  emergency toast, so it needs its own type.
+- SOS messages, photos and location have no rate limit, and the support and push-token routes still limit by IP.

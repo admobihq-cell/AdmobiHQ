@@ -1,3 +1,5 @@
+import { nairobiDay } from "./analytics"
+
 export function formatLabel(value: string | null | undefined): string {
   if (!value) return "—"
   return value.replace(/_/g, " ")
@@ -88,7 +90,8 @@ export function toCsv(rows: Record<string, unknown>[], columns: string[]): strin
   const escape = (v: unknown) => {
     let s = v == null ? "" : String(v)
     // Excel runs a cell that starts like a formula, and names and notes are typed by anyone.
-    if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`
+    // Signed amounts and phone numbers (+254 712 345 678) can't do anything, so they stay as typed.
+    if (/^[=+\-@\t\r]/.test(s) && !/^[+-]?\d[\d ]*(\.\d+)?$/.test(s)) s = `'${s}`
     if (/[",\r\n]/.test(s)) {
       return `"${s.replace(/"/g, '""')}"`
     }
@@ -181,13 +184,7 @@ export function exportFileName(
   date: Date = new Date(),
 ): string {
   const parts = [slugifyForFilename(kind), slugifyForFilename(subject)].filter(Boolean)
-  // Local date, not toISOString(): a Nairobi user exporting at 01:00 EAT should
-  // see today's date, not yesterday's UTC one.
-  const stamp = [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, "0"),
-    String(date.getDate()).padStart(2, "0"),
-  ].join("-")
-
-  return `${[...parts, stamp].join("-")}.${extension.replace(/^\.+/, "")}`
+  // Nairobi's date wherever this runs: the API names files too, and its servers are on UTC, which is
+  // still yesterday at 01:00 EAT.
+  return `${[...parts, nairobiDay(date)].join("-")}.${extension.replace(/^\.+/, "")}`
 }

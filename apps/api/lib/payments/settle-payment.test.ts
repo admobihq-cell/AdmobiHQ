@@ -15,6 +15,12 @@ vi.mock("@/lib/payments/money-notify", () => ({
   notifyPaymentFailed: vi.fn(async () => undefined),
   notifyPaymentMismatch: vi.fn(async () => undefined),
 }))
+const isReadyToSubmit = vi.fn(async () => true)
+vi.mock("@/lib/campaigns/campaign-store", async () => ({
+  ...(await vi.importActual<typeof import("@/lib/campaigns/campaign-store")>("@/lib/campaigns/campaign-store")),
+  // The bare campaigns here have no artwork.
+  isReadyToSubmit: () => isReadyToSubmit(),
+}))
 vi.mock("@/lib/campaigns/submit-campaign", async () => ({
   ...(await vi.importActual<typeof import("@/lib/campaigns/submit-campaign")>("@/lib/campaigns/submit-campaign")),
   announceCampaignSubmitted: vi.fn(async () => undefined),
@@ -185,6 +191,21 @@ describe.skipIf(!databaseUrl)("settlePayment", { timeout: 30_000 }, () => {
     expect(after.status).toBe("draft")
     expect(after.funded_at).toBeNull()
     expect(notify.notifyPaymentNotApplied).toHaveBeenCalledTimes(1)
+    expect(announceCampaignSubmitted).not.toHaveBeenCalled()
+  })
+
+  it("keeps the money in the balance when the campaign lost its artwork while they paid", async () => {
+    const { campaign, reference } = await scenario()
+    verifyTransaction.mockResolvedValue(paystackOk(reference, 3799950))
+    isReadyToSubmit.mockResolvedValueOnce(false)
+
+    expect(await settlePayment(reference)).toBe("settled")
+    expect(await prisma.walletTransaction.count({ where: { reference } })).toBe(1)
+    const after = await prisma.campaign.findUniqueOrThrow({ where: { id: campaign.id } })
+    expect(after.status).toBe("draft")
+    expect(after.funded_at).toBeNull()
+    expect(notify.notifyPaymentNotApplied).toHaveBeenCalledTimes(1)
+    expect(notify.notifyPaymentNotApplied).toHaveBeenCalledWith(expect.objectContaining({ shortKes: 0 })) // nothing left to pay
     expect(announceCampaignSubmitted).not.toHaveBeenCalled()
   })
 

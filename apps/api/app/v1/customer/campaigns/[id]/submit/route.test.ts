@@ -11,11 +11,13 @@ vi.mock("@/lib/api-utils", async () => ({
   ...(await vi.importActual<typeof import("@/lib/api-utils")>("@/lib/api-utils")),
   requireCustomerPermissionAccess: vi.fn(async () => ({ access: { userId: "user_submit", orgId } })),
 }))
+const isReadyToSubmit = vi.fn(async () => true)
 // Completeness has its own tests; here every campaign counts as complete.
 vi.mock("@/lib/campaigns/campaign-store", async () => ({
   ...(await vi.importActual<typeof import("@/lib/campaigns/campaign-store")>("@/lib/campaigns/campaign-store")),
   missingCampaignFields: () => [],
   missingCampaignCreatives: () => [],
+  isReadyToSubmit: () => isReadyToSubmit(),
 }))
 vi.mock("@/lib/campaigns/submit-campaign", async () => ({
   ...(await vi.importActual<typeof import("@/lib/campaigns/submit-campaign")>("@/lib/campaigns/submit-campaign")),
@@ -75,6 +77,18 @@ describe.skipIf(!databaseUrl)("submit campaign funding", { timeout: 30_000 }, ()
     const after = await prisma.campaign.findUniqueOrThrow({ where: { id: c.id } })
     expect(after.status).toBe("submitted")
     expect(after.funded_at).not.toBeNull()
+  })
+
+  it("takes no money when the campaign lost its artwork after the first check", async () => {
+    await topUp(60000)
+    for (const over of [{}, { funded_at: new Date(), status: "changes_requested" }]) {
+      const c = await campaign(over)
+      isReadyToSubmit.mockResolvedValueOnce(false)
+      expect((await submit(c.id)).status).toBe(409)
+      const after = await prisma.campaign.findUniqueOrThrow({ where: { id: c.id } })
+      expect(after.status).toBe(c.status)
+      expect(after.funded_at).toEqual(c.funded_at)
+    }
   })
 
   it("answers 402 with dueKes when the balance is short", async () => {

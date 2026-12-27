@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 
-import { countOrgOwners, getOrgDeletionBlockers, isEmptySoloOrg, retireOrg } from "@/lib/advertiser/advertiser-org"
+import { countOrgOwners, getOrgDeletionBlockers, isEmptySoloOrg, keepingAnOwner, retireOrg } from "@/lib/advertiser/advertiser-org"
 import { auditFromCustomerUser } from "@/lib/audit"
 import { jsonError, requireCustomerIdentityAccess } from "@/lib/api-utils"
 import { invalidateAdvertiserAccessCache } from "@/lib/customer/customer-auth"
@@ -49,10 +49,15 @@ export async function DELETE(req: Request) {
     }
   }
 
+  // A sole owner's member row goes with the org, below.
+  if (member && !member.removed_at && !soleOwner) {
+    const left = await keepingAnOwner(member.org_id, member.id, (tx) =>
+      tx.advertiserMember.update({ where: { id: member.id }, data: { removed_at: new Date(), is_owner: false } }),
+    )
+    if (!left) return jsonError("You just became the only owner of this organization. Refresh and try again.", 409)
+  }
+
   await prisma.$transaction([
-    ...(member && !member.removed_at
-      ? [prisma.advertiserMember.update({ where: { id: member.id }, data: { removed_at: new Date(), is_owner: false } })]
-      : []),
     prisma.customerPushToken.deleteMany({ where: { clerk_user_id: userId } }),
     prisma.customerNotification.deleteMany({ where: { clerk_user_id: userId } }),
     prisma.announcementDelivery.deleteMany({ where: { clerk_user_id: userId } }),
@@ -61,7 +66,7 @@ export async function DELETE(req: Request) {
     // The support side-table's link to this login. Cases stay with the org.
     prisma.customer.updateMany({ where: { clerk_user_id: userId }, data: { clerk_user_id: null, name: null, phone: null } }),
   ])
-  // Last, because it removes the member row updated above.
+  // Last, because it removes the member row: until then a failed attempt can simply be repeated.
   if (soleOwner) await retireOrg(member.org_id)
   invalidateAdvertiserAccessCache(userId)
 

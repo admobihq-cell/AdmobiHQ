@@ -346,7 +346,11 @@ falls back to the campaign's free-text `contact_email` only if the campaign has 
 
 `POST /v1/customer/org/invitations/decline/[token]` is the way out. It stamps `declined_at` — distinct from `revoked_at`, so the inviting admin can tell "they said no" from "I withdrew it" rather than watching the row vanish — and touches nothing else about the caller's account. Declined invitations are excluded from every pending-invite list and can no longer be accepted (`409`).
 
-**Leaving an org:** `POST /v1/customer/org/leave` is self-service — any member (not just an admin) can leave their own org; the sole owner is refused (`409`) until they transfer admin first, mirroring the account-deletion guard. This is the unblock for the `existing_team` case above.
+**Leaving an org:** `POST /v1/customer/org/leave` is self-service — any member (not just an admin) can leave their own org; the sole owner is refused (`409`) until they transfer admin first, mirroring the account-deletion guard. This is the unblock for the `existing_team` case above. Leaving, demoting, removing and account deletion go through `keepingAnOwner()`, which locks the org row and reads ownership again, and ownership transfer takes the same lock, so the org can't end up without an owner.
+
+**After leaving:** a removed membership blocks nothing. The person can be invited back (the row is reactivated) or join another org. A pending admin request from someone who has left can be denied, not approved. Only an owner can remove another owner. A sole owner can delete their account when the workspace is empty, and the workspace is retired with it; with anything in it they get `409`.
+
+**Ops invitations:** revoking one also removes the ops role set aside for that person, unless they have already joined, so the role can be deleted afterwards.
 
 The email on the invitation must match the caller's Clerk address on both accept and decline, and the check **fails closed** — an address Clerk can't resolve is refused, so a leaked token can't be redeemed (or killed) by whoever holds it. Invites expire after 7 days (`410`). `POST /v1/customer/org/members` (which sends mail), accept and decline are all rate-limited **per Clerk user id**, not per IP: `checkRateLimit`'s `identifier` option exists for that, because Kenyan mobile carriers NAT many subscribers behind one address.
 

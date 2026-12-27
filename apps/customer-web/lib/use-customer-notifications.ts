@@ -145,6 +145,11 @@ export function useCustomerNotifications() {
     items,
     unreadCount,
     isPending: announcementsQuery.isPending || campaignsQuery.isPending,
+    // Never loaded, as opposed to a failed refresh of a list we still have.
+    isError: announcementsQuery.isLoadingError || campaignsQuery.isLoadingError,
+    retry: () => {
+      for (const query of [announcementsQuery, campaignsQuery]) if (query.isLoadingError) void query.refetch()
+    },
     isFetchingMore:
       announcementsQuery.isFetchingNextPage || campaignsQuery.isFetchingNextPage,
     hasMore: Boolean(announcementsQuery.hasNextPage) || Boolean(campaignsQuery.hasNextPage),

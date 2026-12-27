@@ -47,6 +47,7 @@ describe.skipIf(!databaseUrl)("GET /v1/customer/search", { timeout: 30_000 }, ()
         kind: "invoice",
         number,
         status,
+        sent_at: status === "draft" ? null : new Date(),
         org_id: orgId,
         customer: { name: tag },
         lines: [],

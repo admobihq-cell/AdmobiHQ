@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client"
 import {
   ADVERTISER_PERMISSIONS,
   type AdvertiserAdminRequestDto,
@@ -40,6 +41,22 @@ export async function countOrgOwners(orgId: number, excludeMemberId?: number): P
       ...(excludeMemberId != null ? { id: { not: excludeMemberId } } : {}),
     },
   })
+}
+
+/**
+ * For a change that takes `memberId` out of the owners: runs `write`, or returns null when they are
+ * the org's last one. The org row is locked and their ownership read again, so two owners stepping
+ * down at once can't both see the other still there, nor can someone leave while being made owner.
+ */
+export function keepingAnOwner<T>(orgId: number, memberId: number, write: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T | null> {
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT id FROM advertiser_orgs WHERE id = ${orgId} FOR UPDATE`
+      const owners = await tx.advertiserMember.findMany({ where: { org_id: orgId, is_owner: true, removed_at: null }, select: { id: true } })
+      return owners.length === 1 && owners[0]!.id === memberId ? null : write(tx)
+    },
+    { maxWait: 10_000, timeout: 20_000 },
+  )
 }
 
 /** The role id an approved admin request should grant: the org's own
@@ -552,7 +569,7 @@ export async function retireOrg(orgId: number): Promise<void> {
       })
     }
     return unusedAssets
-  })
+  }, { maxWait: 10_000, timeout: 20_000 })
 
   if (unused.length === 0) return
   // Loaded on demand: this module is imported by nearly every customer route,

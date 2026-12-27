@@ -23,6 +23,8 @@ export function NotificationsView() {
       <NotificationFeed
         items={notifications.items}
         isLoading={notifications.isPending}
+        isError={notifications.isError}
+        onRetry={notifications.retry}
         isFetchingMore={notifications.isFetchingMore}
         hasMore={notifications.hasMore}
         onLoadMore={notifications.loadMore}

@@ -23,6 +23,9 @@ import { dailySpendRows, writeDailySpend } from "./daily-spend"
 import { releaseCompletedCredit, sendFinanceDigest } from "./finance-daily"
 import { availableKes } from "./funding"
 
+import { queryFinanceWallets } from "@workspace/ops-queries"
+import { getPgPool } from "@/lib/pg"
+
 const databaseUrl = testDatabaseUrl()
 const SECRET = "sk_test_webhook"
 
@@ -143,6 +146,31 @@ describe.skipIf(!databaseUrl)("nightly spend and credit release", { timeout: 60_
     const rows = await prisma.walletTransaction.findMany({ where: { campaign_id: c.id }, orderBy: { occurred_at: "asc" } })
     expect(rows.map((r) => Number(r.amount_kes))).toEqual([-3333.33, -3333.33, -3333.34])
     expect(rows.every((r) => r.kind === "spend" && r.spend_category === "screen_time")).toBe(true)
+  })
+
+  it("shows ops the same available balance as the API while a finished flight is uncharged", async () => {
+    const org = await prisma.advertiserOrg.create({ data: { name: `${tag} wallet` } })
+    try {
+      const flight = { clerk_user_id: tag, org_id: org.id, status: "approved", funded_at: new Date("2026-10-30") }
+      const topUp = { org_id: org.id, kind: "top_up", amount_kes: 20000, provider: "manual", description: tag, occurred_at: new Date("2026-10-30") }
+      await prisma.walletTransaction.create({ data: topUp })
+      // Never charged; and approved on its second day with one day already charged.
+      await prisma.campaign.create({ data: { ...flight, name: "a", budget_kes: 9000, starts_on: new Date("2026-11-01"), ends_on: new Date("2026-11-03") } })
+      const late = await prisma.campaign.create({
+        data: { ...flight, name: "b", budget_kes: 4000, starts_on: new Date("2026-11-01"), ends_on: new Date("2026-11-04"), reviewed_at: new Date("2026-11-01T22:00:00Z") },
+      })
+      await prisma.walletTransaction.create({
+        data: { ...topUp, kind: "spend", amount_kes: -1000, campaign_id: late.id, reference: `spend-c${late.id}-2026-11-02`, occurred_at: new Date("2026-11-02T09:00:00Z") },
+      })
+      const wallet = (await queryFinanceWallets(getPgPool())).find((w) => w.orgId === org.id)
+      const api = await prisma.$transaction((tx) => availableKes(tx, org.id))
+      expect(api).toBe(8000) // 20,000 - 1,000 charged - 9,000 - 2,000 still to charge
+      expect(wallet?.availableKes).toBe(api)
+    } finally {
+      await prisma.walletTransaction.deleteMany({ where: { org_id: org.id } })
+      await prisma.campaign.deleteMany({ where: { org_id: org.id } })
+      await prisma.advertiserOrg.delete({ where: { id: org.id } })
+    }
   })
 
   it("notifies unspent budget for a flight that ended yesterday only", async () => {

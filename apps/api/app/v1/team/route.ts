@@ -25,6 +25,7 @@ export async function GET() {
     client.organizations.getOrganizationInvitationList({
       organizationId,
       status: ["pending"],
+      limit: 100,
     }),
     client.users.getUserList({ query: "@admobihq.com", limit: 200 }),
   ])

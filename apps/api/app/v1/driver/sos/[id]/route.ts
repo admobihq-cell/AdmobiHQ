@@ -60,10 +60,12 @@ export async function PATCH(req: Request, { params }: Params) {
     return jsonError("This incident is already closed", 409)
   }
 
-  const updated = await prisma.safetyIncident.update({
-    where: { id },
+  // Conditional: ops may be resolving it right now, and that must not be overwritten.
+  const { count } = await prisma.safetyIncident.updateMany({
+    where: { id, status: incident.status },
     data: { status: "cancelled" },
   })
+  if (count === 0) return jsonError("This report just changed. Refresh and try again.", 409)
 
   await appendSystemUpdate(id, "Driver cancelled this report.")
 
@@ -74,10 +76,11 @@ export async function PATCH(req: Request, { params }: Params) {
     summary: `Cancelled SOS #${id}`,
   })
 
-  const updates = await prisma.safetyIncidentUpdate.findMany({
-    where: { incident_id: id },
-    orderBy: { created_at: "asc" },
-  })
+  const [updated, photos, updates] = await Promise.all([
+    prisma.safetyIncident.findUniqueOrThrow({ where: { id } }),
+    prisma.safetyIncidentPhoto.findMany({ where: { incident_id: id }, orderBy: { created_at: "asc" } }),
+    prisma.safetyIncidentUpdate.findMany({ where: { incident_id: id }, orderBy: { created_at: "asc" } }),
+  ])
 
-  return NextResponse.json(toDriverIncident(updated, [], updates))
+  return NextResponse.json(toDriverIncident(updated, photos, updates))
 }

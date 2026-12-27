@@ -114,7 +114,9 @@ export async function DELETE(_req: Request, { params }: Params) {
 
   // Attachments cascade away with the campaign. The files stay in the org's
   // Media Library — another campaign may be using them.
-  await prisma.campaign.delete({ where: { id } })
+  // Conditional: a payment landing now submits the campaign, and it must not vanish from under it.
+  const { count } = await prisma.campaign.deleteMany({ where: { id, status: "draft" } })
+  if (count === 0) return jsonError("The campaign changed while you were deleting it. Refresh and try again.", 409)
 
   await auditFromCustomerUser(auth.access.userId, {
     action: "delete",

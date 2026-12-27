@@ -279,16 +279,34 @@ export async function queryFinanceWallets(db: Db): Promise<WalletRowDto[]> {
        WHERE c.funded_at IS NOT NULL AND c.status IN ('submitted', 'approved', 'changes_requested') AND c.org_id IS NOT NULL
          AND (c.ends_on IS NULL OR c.ends_on >= $1::date)
        GROUP BY c.org_id
+     ), unwritten AS (
+       -- What finished flights still owe until the nightly run charges it: unwrittenSpendKes in
+       -- apps/api/lib/payments/daily-spend.ts. The uncharged budget, for the uncharged days since approval.
+       SELECT c.org_id, SUM(GREATEST(0, c.budget_kes - w.charged) * d.due / d.open) AS owed_kes
+       FROM campaigns c
+       CROSS JOIN LATERAL (
+         SELECT COALESCE(-SUM(amount_kes), 0) AS charged, COALESCE(array_agg(reference) FILTER (WHERE reference IS NOT NULL), '{}') AS refs
+         FROM wallet_transactions WHERE campaign_id = c.id AND kind = 'spend'
+       ) w
+       CROSS JOIN LATERAL (
+         SELECT COUNT(*) AS open,
+                COUNT(*) FILTER (WHERE c.reviewed_at IS NULL OR g::date >= (c.reviewed_at AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Nairobi')::date) AS due
+         FROM generate_series(c.starts_on::timestamp, c.ends_on::timestamp, interval '1 day') g
+         WHERE NOT ('spend-c' || c.id || '-' || to_char(g, 'YYYY-MM-DD') = ANY(w.refs))
+       ) d
+       WHERE c.status = 'approved' AND c.funded_at IS NOT NULL AND c.ends_on < $1::date AND c.budget_kes > w.charged AND d.open > 0
+       GROUP BY c.org_id
      )
      SELECT o.id AS org_id, ${orgLabelSql("o")} AS org_name,
             COALESCE(SUM(t.amount_kes), 0)::float8 AS balance,
-            COALESCE(MAX(k.left_kes), 0)::float8 AS committed,
+            (COALESCE(MAX(k.left_kes), 0) + COALESCE(MAX(u.owed_kes), 0))::float8 AS committed,
             to_char(MAX(${DAY}) FILTER (WHERE t.kind = 'top_up'), 'YYYY-MM-DD') AS last_top_up,
             to_char(MAX(${DAY}), 'YYYY-MM-DD') AS last_tx,
             (-COALESCE(SUM(t.amount_kes) FILTER (WHERE t.kind IN ('spend', 'refund') AND ${DAY} > $1::date - 30), 0) / 30)::float8 AS avg_daily
      FROM advertiser_orgs o
      JOIN wallet_transactions t ON t.org_id = o.id
      LEFT JOIN committed k ON k.org_id = o.id
+     LEFT JOIN unwritten u ON u.org_id = o.id
      GROUP BY o.id, o.name, o.deleted_at
      ORDER BY o.name`,
     [today]

@@ -12,8 +12,7 @@ import {
   uploadDriverDocument,
 } from "@/lib/driver/driver-document-storage"
 import { toDriverDocumentDto } from "@/lib/driver/driver-profile-dto"
-import { EDITABLE_STATUSES, getOrCreateDriverProfile } from "@/lib/driver/driver-profile-store"
-import { prisma } from "@/lib/prisma"
+import { EDITABLE_STATUSES, PROFILE_LOCKED, getOrCreateDriverProfile, whileProfileEditable } from "@/lib/driver/driver-profile-store"
 
 export async function POST(req: Request) {
   const auth = await requireDriverAccess()
@@ -42,16 +41,14 @@ export async function POST(req: Request) {
     return jsonError(`Documents can't be uploaded while status is "${profile.status}"`, 409)
   }
 
-  const existing = profile.documents.find((doc) => doc.type === type)
-
   const publicId = buildDriverDocumentPublicId(profile.id, type, crypto.randomUUID())
   const uploaded = await uploadDriverDocument(file, publicId)
 
-  const created = await prisma.$transaction(async (tx) => {
-    if (existing) {
-      await tx.driverDocument.delete({ where: { id: existing.id } })
-    }
-    return tx.driverDocument.create({
+  const saved = await whileProfileEditable(profile.id, async (tx) => {
+    // Read under the lock: two uploads of one type at once must still leave one document.
+    const replaced = await tx.driverDocument.findMany({ where: { profile_id: profile.id, type } })
+    await tx.driverDocument.deleteMany({ where: { id: { in: replaced.map((doc) => doc.id) } } })
+    const created = await tx.driverDocument.create({
       data: {
         profile_id: profile.id,
         type,
@@ -61,17 +58,21 @@ export async function POST(req: Request) {
         original_filename: file.name || null,
       },
     })
+    return { created, replaced }
   })
-
-  if (existing) {
-    await destroyDriverDocument(existing.cloudinary_public_id)
+  if (!saved) {
+    await destroyDriverDocument(uploaded.publicId)
+    return jsonError(PROFILE_LOCKED, 409)
   }
+  const { created, replaced } = saved
+
+  for (const doc of replaced) await destroyDriverDocument(doc.cloudinary_public_id)
 
   await auditFromDriverUser(auth.access.userId, {
-    action: existing ? "update" : "create",
+    action: replaced.length ? "update" : "create",
     entity_type: "driver_document",
     entity_id: created.id,
-    summary: `Driver profile #${profile.id} ${existing ? "replaced" : "uploaded"} "${type}" document`,
+    summary: `Driver profile #${profile.id} ${replaced.length ? "replaced" : "uploaded"} "${type}" document`,
   })
 
   return NextResponse.json(toDriverDocumentDto(created), { status: 201 })

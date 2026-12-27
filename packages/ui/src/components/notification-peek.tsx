@@ -17,6 +17,7 @@ type NotificationPeekProps = {
   items: NotificationFeedItem[]
   unread: number
   isLoading?: boolean
+  isError?: boolean
   /** Route the "View all" footer links to. */
   allHref: string
   /** Framework link component (e.g. next/link). Defaults to a plain anchor. */
@@ -42,6 +43,7 @@ export function NotificationPeek({
   items,
   unread,
   isLoading = false,
+  isError = false,
   allHref,
   linkComponent,
   onMarkAllRead,
@@ -72,7 +74,7 @@ export function NotificationPeek({
         <div>
           <p className="text-base font-semibold tracking-tight">Notifications</p>
           <p className="text-xs text-muted-foreground" aria-live="polite">
-            {unread > 0 ? `${unread} unread` : "All caught up"}
+            {unread > 0 ? `${unread} unread` : isError ? "Couldn't load everything" : "All caught up"}
           </p>
         </div>
         <Button
@@ -123,7 +125,7 @@ export function NotificationPeek({
             <BellOff className="size-4 text-muted-foreground" aria-hidden />
           </span>
           <p className="text-sm text-muted-foreground">
-            {isLoading ? "Loading…" : active === "all" ? "You're all caught up" : "Nothing here right now"}
+            {isLoading ? "Loading…" : isError ? "We couldn't load your notifications." : active === "all" ? "You're all caught up" : "Nothing here right now"}
           </p>
         </div>
       ) : (

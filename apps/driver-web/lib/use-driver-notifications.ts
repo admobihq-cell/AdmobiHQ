@@ -151,6 +151,11 @@ export function useDriverNotifications({ limit = 25 }: Options = {}) {
     items,
     unreadCount,
     isPending: announcementsQuery.isPending || lifecycleQuery.isPending,
+    // Never loaded, as opposed to a failed refresh of a list we still have.
+    isError: announcementsQuery.isLoadingError || lifecycleQuery.isLoadingError,
+    retry: () => {
+      for (const query of [announcementsQuery, lifecycleQuery]) if (query.isLoadingError) void query.refetch()
+    },
     isFetchingMore:
       announcementsQuery.isFetchingNextPage ||
       lifecycleQuery.isFetchingNextPage,

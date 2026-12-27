@@ -22,6 +22,7 @@ import {
   type ReportCampaignRowDto,
 } from "@workspace/ops-contracts"
 
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent } from "@workspace/ui/components/card"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
@@ -42,7 +43,7 @@ import { HEALTH_LABEL, HEALTH_TONE, compactOrDash, percentOrDash } from "@worksp
 import { CampaignDetailSkeleton } from "@/components/skeletons/campaign-detail-skeleton"
 import { StatCard } from "@/components/stat-card"
 import { useFinanceSummary, useReportCampaigns } from "@/lib/use-analytics"
-import { useCampaign, useDownloadPdf } from "@/lib/use-campaigns"
+import { loadFailedForNow, useCampaign, useDownloadPdf } from "@/lib/use-campaigns"
 import { useOrgPermissions } from "@/lib/use-org"
 
 const EDITABLE_STATUSES = new Set(["draft", "changes_requested", "rejected"])
@@ -201,6 +202,15 @@ export function CampaignDetailView({ id }: { id: number }) {
 
   const campaign = campaignQuery.data
   if (!campaign) {
+    // Only a 404 means it isn't theirs; anything else is worth another try.
+    if (loadFailedForNow(campaignQuery.error)) {
+      return (
+        <div className="flex flex-1 flex-col gap-4">
+          {backLink}
+          <ApiErrorBanner message="We couldn't load this campaign." onRetry={() => void campaignQuery.refetch()} />
+        </div>
+      )
+    }
     return (
       <div className="flex flex-1 flex-col gap-4">
         {backLink}

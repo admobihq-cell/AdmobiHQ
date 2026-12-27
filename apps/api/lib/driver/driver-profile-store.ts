@@ -1,3 +1,5 @@
+import type { Prisma } from "@prisma/client"
+
 import { prisma } from "@/lib/prisma"
 
 /** Upsert-on-read: a driver's first authenticated call to /v1/driver/profile
@@ -12,6 +14,23 @@ export async function getOrCreateDriverProfile(clerkUserId: string) {
 }
 
 export const EDITABLE_STATUSES = new Set(["draft", "changes_requested", "rejected"])
+
+/**
+ * Runs `write` with the profile row locked, or returns null when it stopped being editable since it
+ * was read: a slow upload can outlast a submit, and nothing may change under a reviewer. The same
+ * rule as `whileEditable` for campaigns.
+ */
+export function whileProfileEditable<T>(profileId: number, write: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T | null> {
+  return prisma.$transaction(
+    async (tx) => {
+      const [row] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM driver_profiles WHERE id = ${profileId} FOR UPDATE`
+      return row && EDITABLE_STATUSES.has(row.status) ? write(tx) : null
+    },
+    { maxWait: 10_000, timeout: 20_000 },
+  )
+}
+
+export const PROFILE_LOCKED = "Your application was submitted while you were changing it. Refresh to see where it stands."
 
 /** Everything that decides where a driver's money goes. */
 export const PAYOUT_FIELDS = [

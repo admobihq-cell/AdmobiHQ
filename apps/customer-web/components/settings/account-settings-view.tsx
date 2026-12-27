@@ -6,6 +6,7 @@ import { Building2, Laptop, Mail, Pencil, ShieldCheck, Smartphone, TriangleAlert
 import { useAuth, useUser } from "@clerk/nextjs"
 import { toast } from "sonner"
 
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -443,7 +444,13 @@ export function AccountSettingsView() {
           </p>
           <Card className={`overflow-hidden rounded-lg p-0 ${SETTINGS_SURFACE}`}>
             <CardContent className="p-0">
-              {sessions === null ? (
+              {sessions === null && sessionsQuery.isError ? (
+                <ApiErrorBanner
+                  className="m-4"
+                  message="We couldn't load your active sessions."
+                  onRetry={() => void sessionsQuery.refetch()}
+                />
+              ) : sessions === null ? (
                 <div className="space-y-3 p-4">
                   <div className="h-10 animate-pulse rounded-lg bg-muted" />
                   <div className="h-10 animate-pulse rounded-lg bg-muted" />

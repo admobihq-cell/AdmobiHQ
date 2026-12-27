@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 
 import { advertiserMemberUpdateSchema } from "@workspace/ops-contracts"
 
-import { canGrantRole, countOrgOwners, getAssignableRole, toMemberDto } from "@/lib/advertiser/advertiser-org"
+import { canGrantRole, getAssignableRole, keepingAnOwner, toMemberDto } from "@/lib/advertiser/advertiser-org"
 import { auditFromCustomerUser } from "@/lib/audit"
 import { jsonError, parseId, parseJsonBody, requireCustomerPermissionAccess } from "@/lib/api-utils"
 import { invalidateAdvertiserAccessCache } from "@/lib/customer/customer-auth"
@@ -65,18 +65,14 @@ export async function PATCH(req: Request, { params }: Params) {
     return jsonError("Non-owners must have a role", 400)
   }
 
-  if (member.is_owner && !nextIsOwner) {
-    const remainingOwners = await countOrgOwners(auth.access.orgId, member.id)
-    if (remainingOwners < 1) {
-      return jsonError("Cannot demote the last owner", 409)
-    }
-  }
-
-  const updated = await prisma.advertiserMember.update({
-    where: { id: member.id },
-    data: { is_owner: nextIsOwner, role_id: nextRoleId },
-    include: { role: true },
-  })
+  const save = (db: Pick<typeof prisma, "advertiserMember">) =>
+    db.advertiserMember.update({
+      where: { id: member.id },
+      data: { is_owner: nextIsOwner, role_id: nextRoleId },
+      include: { role: true },
+    })
+  const updated = !nextIsOwner ? await keepingAnOwner(auth.access.orgId, member.id, save) : await save(prisma)
+  if (!updated) return jsonError("Cannot demote the last owner", 409)
 
   invalidateAdvertiserAccessCache(updated.clerk_user_id)
 
@@ -106,16 +102,12 @@ export async function DELETE(_req: Request, { params }: Params) {
 
   if (member.is_owner) {
     if (!auth.access.isOwner) return jsonError("Only an owner can remove another owner", 403)
-    const remainingOwners = await countOrgOwners(auth.access.orgId, member.id)
-    if (remainingOwners < 1) {
-      return jsonError("Cannot remove the last owner", 409)
-    }
   }
 
-  await prisma.advertiserMember.update({
-    where: { id: member.id },
-    data: { removed_at: new Date(), is_owner: false },
-  })
+  const removed = await keepingAnOwner(auth.access.orgId, member.id, (tx) =>
+    tx.advertiserMember.update({ where: { id: member.id }, data: { removed_at: new Date(), is_owner: false } }),
+  )
+  if (!removed) return jsonError("Cannot remove the last owner", 409)
   invalidateAdvertiserAccessCache(member.clerk_user_id)
 
   await auditFromCustomerUser(auth.access.userId, {

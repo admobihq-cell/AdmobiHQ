@@ -2,11 +2,13 @@ import { PrismaPg } from "@prisma/adapter-pg"
 import { PrismaClient } from "@prisma/client"
 import { afterAll, describe, expect, it, vi } from "vitest"
 
+import { testDatabaseUrl } from "@/lib/test-database-url"
+
 vi.mock("@/lib/customer/customer-clerk", () => ({
   getCustomerEmail: vi.fn(async () => "advertiser@example.com"),
 }))
 
-const databaseUrl = process.env.DATABASE_URL
+const databaseUrl = testDatabaseUrl()
 
 describe.skipIf(!databaseUrl)("audit org_id stamping", () => {
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl }) })
