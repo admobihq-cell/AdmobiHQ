@@ -8,7 +8,9 @@ export function formatLabel(value: string | null | undefined): string {
 export function formatDate(value: Date | string | null | undefined): string {
   if (!value) return "—"
   const d = typeof value === "string" ? new Date(value) : value
+  // Nairobi's day wherever this runs: the servers are on UTC.
   return d.toLocaleDateString("en-KE", {
+    timeZone: "Africa/Nairobi",
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -19,6 +21,7 @@ export function formatDateTime(value: Date | string | null | undefined): string 
   if (!value) return "—"
   const d = typeof value === "string" ? new Date(value) : value
   return d.toLocaleString("en-KE", {
+    timeZone: "Africa/Nairobi",
     year: "numeric",
     month: "short",
     day: "numeric",

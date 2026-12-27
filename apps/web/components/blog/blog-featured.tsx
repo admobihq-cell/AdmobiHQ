@@ -23,6 +23,7 @@ function initials(name: string) {
 export function BlogFeatured({ post }: BlogFeaturedProps) {
   const imageUrl = getMediaImageSrc(post.featuredImage, "hero")
   const published = new Date(post.publishedAt).toLocaleDateString("en-KE", {
+    timeZone: "Africa/Nairobi",
     year: "numeric",
     month: "short",
     day: "numeric",

@@ -115,7 +115,11 @@ delivery type, signed URLs minted and fetched server-side only. Clients only
 ever see the DB-assigned photo id; the `cloudinary_public_id` never leaves the
 API.
 
-**Photos upload *after* the incident is created**, from the tracking screen.
+Up to four a report. The limit is checked again with the report locked, so photos sent together can't pass it.
+
+**Photos upload *after* the incident is created**, from the tracking screen. If some fail, the driver is told how many
+and asked to describe them in a message instead. The phone gives up on a photo after 60 seconds and on any other SOS
+request after 20, so a dead connection shows as a failure and not an endless wait.
 Ops is alerted the moment the driver taps Send — waiting on four image uploads
 before alerting anyone would be the wrong trade in an emergency, and a failed
 upload must never lose the report.

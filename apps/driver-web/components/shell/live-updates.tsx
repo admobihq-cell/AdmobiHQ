@@ -65,7 +65,7 @@ export function LiveUpdates() {
   )
 
   const onReconnect = useCallback(() => {
-    for (const key of ["driver-notifications", "driver-profile", "driver-payouts", "sos"]) {
+    for (const key of ["driver-notifications", "driver-profile", "driver-payouts", "sos", "driver-support-case", "driver-support-cases"]) {
       void queryClient.invalidateQueries({ queryKey: [key] })
     }
     refreshProfile()

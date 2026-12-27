@@ -49,10 +49,11 @@ export async function POST(req: Request, { params }: Params) {
     return jsonError("Sign in with the email address this invitation was sent to", 403)
   }
 
-  await prisma.advertiserInvitation.update({
-    where: { id: invitation.id },
+  const { count } = await prisma.advertiserInvitation.updateMany({
+    where: { id: invitation.id, token_hash: invitation.token_hash, accepted_at: null, revoked_at: null, declined_at: null },
     data: { declined_at: new Date() },
   })
+  if (count === 0) return jsonError("This invitation is no longer open. Refresh to see where it stands.", 409)
 
   // The inviter is otherwise left watching a "pending" row that never moves.
   await notifyCustomerUsers([invitation.invited_by_clerk_user_id], {

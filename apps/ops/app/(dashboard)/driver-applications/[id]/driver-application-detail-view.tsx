@@ -9,6 +9,7 @@ import { toast } from "sonner"
 import type { DriverProfileDto } from "@workspace/ops-contracts"
 import { formatApiError } from "@workspace/ops-api-client"
 
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
 import { ImageLightbox } from "@workspace/ui/components/image-lightbox"
 import { Skeleton } from "@workspace/ui/components/skeleton"
@@ -163,7 +164,11 @@ export function DriverApplicationDetailView({ applicationId }: { applicationId: 
   }
 
   if (!data) {
-    return <DriverApplicationDetailSkeleton />
+    return error ? (
+      <ApiErrorBanner message={formatApiError(error)} onRetry={() => void refetch()} />
+    ) : (
+      <DriverApplicationDetailSkeleton />
+    )
   }
 
   const canReview = data.status === "submitted"

@@ -105,6 +105,7 @@ export default function TeamMembersScreen() {
           </Card>
         ) : (
           <>
+            {rolesQuery.error ? <LoadError message={formatOpsError(rolesQuery.error, API_URL)} onRetry={refetch} /> : null}
             <SearchBox value={text} onChange={setText} placeholder="Search email" />
             <FilterChips options={TIERS} selected={tier} onSelect={setTier} embedded />
             <Card flush>

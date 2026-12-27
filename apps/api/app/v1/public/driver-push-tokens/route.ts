@@ -4,10 +4,11 @@ import { getDriverAccess } from "@/lib/driver/driver-auth"
 import { jsonError, parseJsonBody } from "@/lib/api-utils"
 import { prisma } from "@/lib/prisma"
 import { checkRateLimit } from "@/lib/rate-limit"
+import { verifiedCallerId } from "@/lib/support/support"
 import { driverPushTokenRegisterSchema } from "@/lib/validation/push-schemas"
 
 export async function POST(req: Request) {
-  const limited = await checkRateLimit(req, "driver-push-tokens", { limit: 10, windowSeconds: 60 })
+  const limited = await checkRateLimit(req, "driver-push-tokens", { limit: 10, windowSeconds: 60, identifier: await verifiedCallerId(req) })
   if (limited) return limited
 
   const parsed = await parseJsonBody(req, driverPushTokenRegisterSchema)

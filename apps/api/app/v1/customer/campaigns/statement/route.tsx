@@ -23,6 +23,7 @@ export async function GET() {
 
   const campaigns = await listOwnedCampaigns(auth.access.orgId)
   const generatedAt = new Date().toLocaleDateString("en-KE", {
+    timeZone: "Africa/Nairobi",
     year: "numeric",
     month: "short",
     day: "numeric",

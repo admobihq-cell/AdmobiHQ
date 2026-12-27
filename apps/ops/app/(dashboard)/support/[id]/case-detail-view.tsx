@@ -14,9 +14,10 @@ import {
   type SupportCaseUpdateInput,
   type SupportMessageCreateInput,
 } from "@workspace/ops-contracts"
-import { formatApiError } from "@workspace/ops-api-client"
+import { OpsApiError, formatApiError } from "@workspace/ops-api-client"
 
 import { Badge } from "@workspace/ui/components/badge"
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
 import { Checkbox } from "@workspace/ui/components/checkbox"
 import {
@@ -119,6 +120,11 @@ export function CaseDetailView({ caseId }: { caseId: number }) {
   }
 
   if (loading) return <CaseDetailSkeleton />
+
+  // Only a 404 means the case is gone; a dropped connection must not say so.
+  if (!data && caseQuery.error && !(caseQuery.error instanceof OpsApiError && caseQuery.error.status === 404)) {
+    return <ApiErrorBanner message={formatApiError(caseQuery.error)} onRetry={() => void caseQuery.refetch()} />
+  }
 
   if (!data) {
     return (

@@ -200,6 +200,13 @@ export async function POST(req: Request, { params }: Params) {
     }
   }
   const member = await prisma.$transaction(async (tx) => {
+    // Claimed first, and only while it is still open: it may have been revoked since it was read
+    // above, and a second tap waits here for the first and then finds it taken.
+    const { count } = await tx.advertiserInvitation.updateMany({
+      where: { id: invitation.id, token_hash: invitation.token_hash, accepted_at: null, revoked_at: null, declined_at: null },
+      data: { accepted_at: new Date() },
+    })
+    if (count === 0) return null
     let row
     if (existing?.removed_at) {
       // One row per person: someone who left another organization moves to this one.
@@ -224,12 +231,9 @@ export async function POST(req: Request, { params }: Params) {
         include: { role: true },
       })
     }
-    await tx.advertiserInvitation.update({
-      where: { id: invitation.id },
-      data: { accepted_at: new Date() },
-    })
     return row
-  })
+  }, { maxWait: 10_000, timeout: 20_000 })
+  if (!member) return jsonError("This invitation is no longer open. Refresh to see where it stands.", 409)
 
   invalidateAdvertiserAccessCache(auth.access.userId)
 

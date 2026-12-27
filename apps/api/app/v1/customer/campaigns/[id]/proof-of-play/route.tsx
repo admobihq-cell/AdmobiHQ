@@ -34,6 +34,7 @@ export async function GET(_req: Request, { params }: Params) {
 
   const statement = buildProofOfPlay(campaign, {
     generatedAt: new Date().toLocaleDateString("en-KE", {
+      timeZone: "Africa/Nairobi",
       year: "numeric",
       month: "short",
       day: "numeric",

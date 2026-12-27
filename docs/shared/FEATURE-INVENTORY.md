@@ -237,7 +237,7 @@ The ops Map runs a **simulated** demo fleet over these layers. Mobile apps rende
 
 ### Push notifications — Expo push service (raw HTTP, not the Expo Server SDK)
 
-`apps/api/lib/push/expo-push.ts` POSTs directly to `https://exp.host/--/api/v2/push/send` and `/getReceipts`, chunked at 100/1000 messages respectively; dead tokens (`DeviceNotRegistered`, `InvalidCredentials`) are marked for cleanup.
+`apps/api/lib/push/expo-push.ts` POSTs directly to `https://exp.host/--/api/v2/push/send` and `/getReceipts`, chunked at 100/1000 messages respectively; dead tokens (`DeviceNotRegistered`) are marked for cleanup; `InvalidCredentials` means our own push key is wrong, so those tokens are kept.
 
 Data model:
 

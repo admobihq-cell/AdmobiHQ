@@ -18,9 +18,9 @@ export async function POST(req: Request) {
   const auth = await requireDriverAccess()
   if (auth.error) return auth.error
 
-  const form = await req.formData()
-  const file = form.get("file")
-  const typeParsed = driverDocumentTypeSchema.safeParse(form.get("type"))
+  const form = await req.formData().catch(() => null)
+  const file = form?.get("file")
+  const typeParsed = driverDocumentTypeSchema.safeParse(form?.get("type"))
 
   if (!(file instanceof File)) {
     return jsonError("Missing file", 400)

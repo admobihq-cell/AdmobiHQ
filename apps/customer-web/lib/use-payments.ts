@@ -7,6 +7,7 @@ import { toast } from "sonner"
 
 import { ANALYTICS_QUERY_KEY } from "@/lib/analytics-client"
 import { authedFetch, jsonInit, type CheckoutStart } from "@/lib/campaigns-client"
+import { useResetOnReturn } from "@/lib/use-reset-on-return"
 
 export type PaymentStatusView = {
   status: "pending" | "success" | "failed" | "abandoned" | "amount_mismatch"
@@ -29,12 +30,14 @@ const POLL_FOR_MS = 5 * 60_000
 /** Standalone top-up: opens Paystack checkout and leaves the page for it. */
 export function useTopUp() {
   const { getToken } = useAuth()
-  return useMutation({
+  const topUp = useMutation({
     mutationFn: async (amountKes: number): Promise<CheckoutStart> =>
       (await authedFetch(getToken, "/v1/customer/payments/top-up", jsonInit("POST", { amountKes }))).json(),
     onSuccess: ({ authorizationUrl }) => window.location.assign(authorizationUrl),
     onError: (error) => toast.error(messageOf(error)),
   })
+  useResetOnReturn(topUp.reset)
+  return topUp
 }
 
 /** Polls a payment every 3 s until it settles or fails, for up to 5 minutes. */

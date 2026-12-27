@@ -5,6 +5,7 @@ import { safetyIncidentDriverUpdateSchema } from "@workspace/ops-contracts"
 import { auditFromDriverUser } from "@/lib/audit"
 import { jsonError, parseId, parseJsonBody, requireDriverAccess } from "@/lib/api-utils"
 import { prisma } from "@/lib/prisma"
+import { liveChannel, publishLive } from "@/lib/realtime"
 import { isTerminalStatus, toDriverIncident } from "@/lib/safety/safety-incident"
 import { appendSystemUpdate, loadOwnedIncident } from "@/lib/safety/safety-incident-store"
 
@@ -68,6 +69,7 @@ export async function PATCH(req: Request, { params }: Params) {
   if (count === 0) return jsonError("This report just changed. Refresh and try again.", 409)
 
   await appendSystemUpdate(id, "Driver cancelled this report.")
+  await publishLive([liveChannel.ops], { topic: "sos", id, type: "cancelled" })
 
   await auditFromDriverUser(auth.access.userId, {
     action: "update",

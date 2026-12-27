@@ -10,7 +10,7 @@ import { ReceiptPrinter, useReceiptPrinterStage } from "@workspace/ui/components
 
 import { formatDate } from "@workspace/ops-contracts/billing-format"
 import { PAYMENT_CHANNELS } from "@workspace/ops-contracts/wallet"
-import { useCheckoutCampaign } from "@/lib/use-campaigns"
+import { loadFailedForNow, useCheckoutCampaign } from "@/lib/use-campaigns"
 import { usePaymentStatus, type PaymentStatusView } from "@/lib/use-payments"
 
 /** Where Paystack sends the payer back. Polls until the webhook (or our own verify) settles it. */
@@ -23,7 +23,18 @@ export function PaymentReturnView() {
 
   const failed = view?.status === "failed" || view?.status === "abandoned"
 
-  if (!reference || status.isError) {
+  // Only a 404 means there is no such payment. Anything else may pass, and nothing polls without an answer.
+  if (reference && !view && loadFailedForNow(status.error)) {
+    return (
+      <Notice title="We couldn't check your payment" body="If money left your account, it is safe and will show in your balance.">
+        <Button loading={status.isFetching} loadingText="Checking…" onClick={() => void status.refetch()}>
+          Check again
+        </Button>
+      </Notice>
+    )
+  }
+
+  if (!reference || (status.isError && !view)) {
     return (
       <Notice title="We couldn't find that payment" body="If money left your account, it will show in your balance shortly.">
         <Button asChild variant="outline">

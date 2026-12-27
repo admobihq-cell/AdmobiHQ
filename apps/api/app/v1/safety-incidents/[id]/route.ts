@@ -7,6 +7,7 @@ import { auditFromOpsUser } from "@/lib/audit"
 import { jsonError, parseId, parseJsonBody, requireOpsPermissionAccess } from "@/lib/api-utils"
 import { notifyDriver } from "@/lib/driver/notify-driver"
 import { prisma } from "@/lib/prisma"
+import { liveChannel, publishLive } from "@/lib/realtime"
 import { toIncidentPhoto, toIncidentUpdate, toOpsIncident } from "@/lib/safety/safety-incident"
 import { appendSystemUpdate } from "@/lib/safety/safety-incident-store"
 
@@ -58,7 +59,7 @@ export async function PATCH(req: Request, { params }: Params) {
   // Built explicitly rather than spread from the body: the stamped
   // acknowledged_at / resolved_at fields are the whole value of this route,
   // and a blind spread would let a client set them directly.
-  const data: Prisma.SafetyIncidentUpdateInput = {}
+  const data: Prisma.SafetyIncidentUpdateManyMutationInput = {}
   const systemLines: string[] = []
 
   if (parsed.data.severity && parsed.data.severity !== existing.severity) {
@@ -91,14 +92,18 @@ export async function PATCH(req: Request, { params }: Params) {
   }
 
   if (Object.keys(data).length === 0) {
-    return NextResponse.json(toOpsIncident(existing, 0))
+    return NextResponse.json(toOpsIncident(existing, await prisma.safetyIncidentPhoto.count({ where: { incident_id: id } })))
   }
 
-  const updated = await prisma.safetyIncident.update({ where: { id }, data })
+  // Conditional: a driver's cancel, or a colleague's resolve, landing now must not be overwritten.
+  const { count } = await prisma.safetyIncident.updateMany({ where: { id, status: existing.status }, data })
+  if (count === 0) return jsonError("This report just changed. Refresh and try again.", 409)
+  const updated = await prisma.safetyIncident.findUniqueOrThrow({ where: { id } })
 
   if (systemLines.length > 0) {
     await appendSystemUpdate(id, systemLines.join(" "))
   }
+  await publishLive([liveChannel.ops], { topic: "sos", id, type: "updated", actor: access.userId })
 
   // Fire-and-forget: the driver's existing notification bell reads these rows.
   // A notification failure must not fail the status change ops just made.

@@ -13,13 +13,13 @@ import { notifyOpsStaffAlert } from "@/lib/push/ops-alerts"
 import { prisma } from "@/lib/prisma"
 import { liveChannel, publishLive } from "@/lib/realtime"
 import { checkRateLimit, underRecipientEmailCap } from "@/lib/rate-limit"
-import { getBearerToken, resolveSupportAuthor, resolveSupportAuthorFromBearer, toPublicCase } from "@/lib/support/support"
+import { getBearerToken, resolveSupportAuthor, resolveSupportAuthorFromBearer, toPublicCase, verifiedCallerId } from "@/lib/support/support"
 import { listSupportLinks } from "@/lib/support/related"
 import { generateAccessToken, hashAccessToken } from "@/lib/support/support-token"
 import { verifyTurnstile } from "@/lib/turnstile"
 
 export async function POST(req: Request) {
-  const limited = await checkRateLimit(req, "support-create", { limit: 5, windowSeconds: 60 })
+  const limited = await checkRateLimit(req, "support-create", { limit: 5, windowSeconds: 60, identifier: await verifiedCallerId(req) })
   if (limited) return limited
 
   // The mobile apps can't run Turnstile, so an unverified case is still
@@ -136,7 +136,7 @@ export async function POST(req: Request) {
  * not an error, so their support screen keeps working.
  */
 export async function GET(req: Request) {
-  const limited = await checkRateLimit(req, "support-list", { limit: 20, windowSeconds: 60 })
+  const limited = await checkRateLimit(req, "support-list", { limit: 20, windowSeconds: 60, identifier: await verifiedCallerId(req) })
   if (limited) return limited
 
   const token = getBearerToken(req)

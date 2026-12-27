@@ -5,6 +5,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Laptop, Mail, Pencil, ShieldCheck, Smartphone } from "lucide-react"
 import { useAuth, useUser } from "@clerk/nextjs"
 
+import { toast } from "sonner"
+
 import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import {
   AlertDialog,
@@ -121,6 +123,7 @@ export function AccountSettingsView() {
   const updateProfileMutation = useMutation({
     mutationFn: (input: { firstName: string; lastName: string }) => user!.update(input),
     onSuccess: () => setEditing(false),
+    onError: () => toast.error("Couldn't save your name. Try again."),
   })
   const saving = updateProfileMutation.isPending
 
@@ -131,6 +134,7 @@ export function AccountSettingsView() {
         prev?.filter((s) => s.id !== row.id) ?? prev,
       )
     },
+    onError: () => toast.error("Couldn't sign that device out. Try again."),
   })
   const revokingId = revokeMutation.isPending ? (revokeMutation.variables?.id ?? null) : null
 

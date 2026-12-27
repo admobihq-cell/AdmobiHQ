@@ -104,6 +104,7 @@ export default function SosTrackingScreen() {
 
     void (async () => {
       setUploading(pending.length)
+      let failed = 0
       for (const photo of pending) {
         try {
           await uploadIncidentPhoto(await authedToken(), id, photo)
@@ -111,9 +112,16 @@ export default function SosTrackingScreen() {
           // One failed photo must not stop the rest, and must never surface as
           // "your report failed" — the report is already filed.
           console.error("[sos] photo upload failed", error)
+          failed += 1
         } finally {
           setUploading((n) => n - 1)
         }
+      }
+      if (failed > 0) {
+        Alert.alert(
+          failed === 1 ? "A photo didn't upload" : `${failed} photos didn't upload`,
+          "The team already has your report. Describe what the photos show in a message.",
+        )
       }
       void queryClient.invalidateQueries({ queryKey: ["sos", id] })
     })()

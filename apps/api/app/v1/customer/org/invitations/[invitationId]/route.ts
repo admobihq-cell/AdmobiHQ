@@ -20,10 +20,12 @@ export async function DELETE(_req: Request, { params }: Params) {
   if (invitation.accepted_at) return jsonError("Invitation already accepted", 409)
   if (invitation.revoked_at) return jsonError("Invitation already revoked", 409)
 
-  await prisma.advertiserInvitation.update({
-    where: { id: invitation.id },
+  // Conditional: they may be accepting it right now, and then they are a member to remove instead.
+  const { count } = await prisma.advertiserInvitation.updateMany({
+    where: { id: invitation.id, accepted_at: null, revoked_at: null },
     data: { revoked_at: new Date() },
   })
+  if (count === 0) return jsonError("Invitation already accepted or revoked", 409)
 
   await auditFromCustomerUser(auth.access.userId, {
     action: "delete",

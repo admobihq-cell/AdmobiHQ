@@ -90,6 +90,8 @@ export function LiveUpdates() {
       ["customer-campaigns"],
       ["customer-campaign"],
       ["customer-payment"],
+      ["customer-support-case"],
+      ["customer-support-cases"],
     ]) {
       void queryClient.invalidateQueries({ queryKey: key })
     }

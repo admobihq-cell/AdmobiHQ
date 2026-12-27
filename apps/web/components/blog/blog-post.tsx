@@ -18,6 +18,7 @@ type BlogPostViewProps = {
 
 function formatDate(value: string) {
   return new Date(value).toLocaleDateString("en-KE", {
+    timeZone: "Africa/Nairobi",
     year: "numeric",
     month: "long",
     day: "numeric",

@@ -13,6 +13,7 @@ type BlogCardProps = {
 export function BlogCard({ post }: BlogCardProps) {
   const imageUrl = getMediaImageSrc(post.featuredImage, "card")
   const published = new Date(post.publishedAt).toLocaleDateString("en-KE", {
+    timeZone: "Africa/Nairobi",
     year: "numeric",
     month: "short",
     day: "numeric",

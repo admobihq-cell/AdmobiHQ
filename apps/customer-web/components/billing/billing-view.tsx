@@ -203,7 +203,13 @@ export function RefundRequestDialog({
             if (!valid) return
             request.mutate(
               { amountKes: value, note: note.trim() || undefined },
-              { onSuccess: () => onOpenChange(false) },
+              {
+                onSuccess: () => {
+                  setAmount("")
+                  setNote("")
+                  onOpenChange(false)
+                },
+              },
             )
           }}
         >

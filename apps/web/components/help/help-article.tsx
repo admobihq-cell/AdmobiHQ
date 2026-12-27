@@ -144,6 +144,7 @@ export function HelpArticleView({ article, categories, articles }: HelpArticleVi
               <p className="text-muted-foreground mt-4 text-sm">
                 Last updated{" "}
                 {new Date(updatedAt).toLocaleDateString("en-KE", {
+                  timeZone: "Africa/Nairobi",
                   year: "numeric",
                   month: "long",
                   day: "numeric",

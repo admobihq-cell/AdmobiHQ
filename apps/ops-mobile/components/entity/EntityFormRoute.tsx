@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react"
 import { View } from "react-native"
-import { Text } from "@workspace/mobile-ui"
+import { Screen, Text } from "@workspace/mobile-ui"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useQueryClient } from "@tanstack/react-query"
 
+import { ApiErrorBanner } from "@/components/ui/api-error-banner"
 import { SkeletonFormRecord } from "@/components/app/skeleton"
 import { EntityFormScreen } from "@/components/entity/EntityFormScreen"
 import { getEntityFormConfig, type EntityKey } from "@/lib/entity-form-config"
@@ -31,6 +32,7 @@ export function EntityFormRoute({ entity, mode }: EntityFormRouteProps) {
   )
   const [loading, setLoading] = useState(mode === "edit")
   const [saving, setSaving] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const styles = useThemedStyles((c) => ({
@@ -61,6 +63,8 @@ export function EntityFormRoute({ entity, mode }: EntityFormRouteProps) {
       return
     }
 
+    setLoading(true)
+    setError(null)
     void (async () => {
       try {
         const record = await config.get(client, id)
@@ -71,7 +75,7 @@ export function EntityFormRoute({ entity, mode }: EntityFormRouteProps) {
         setLoading(false)
       }
     })()
-  }, [mode, config, client, id])
+  }, [mode, config, client, id, attempt])
 
   if (!config) {
     return (
@@ -84,8 +88,16 @@ export function EntityFormRoute({ entity, mode }: EntityFormRouteProps) {
     )
   }
 
-  if (loading || initialValues == null) {
-    return <SkeletonFormRecord />
+  if (loading) return <SkeletonFormRecord />
+  if (initialValues == null) {
+    return (
+      <Screen>
+        <ApiErrorBanner
+          message={error ?? "This record isn't available right now."}
+          onRetry={id > 0 ? () => setAttempt((n) => n + 1) : undefined}
+        />
+      </Screen>
+    )
   }
 
   const handleSubmit = async (values: Record<string, string>) => {

@@ -20,20 +20,32 @@ type Route = {
   toast?: (event: LiveEvent) => LiveToastInput | null
 }
 
+const SOS_NEWS: Record<string, string> = {
+  reply: "A driver replied on their SOS",
+  photo: "A driver added a photo to their SOS",
+  cancelled: "A driver cancelled their SOS",
+}
+
 /** What each ops event refreshes, and the toast a viewer with the permission sees. */
 const ROUTES: Partial<Record<LiveTopic, Route>> = {
   sos: {
     permission: "safety",
     keys: [["ops-notifications", "safety"], ["ops-sos"]],
-    toast: ({ id }) => ({
-      title: "SOS reported",
-      body: "A driver needs a responder now.",
-      tone: "warning",
-      icon: Siren,
-      sticky: true,
-      sound: "low",
-      action: { label: "Respond", href: id ? `/sos/${id}` : "/sos" },
-    }),
+    // Only a new report has no `type`. Anything else is news on one already seen, not another emergency.
+    toast: ({ id, type }) => {
+      const href = id ? `/sos/${id}` : "/sos"
+      if (type === "updated") return null
+      if (type) return { title: SOS_NEWS[type] ?? "SOS report updated", tone: "warning", icon: Siren, sound: "ping", action: { label: "Open", href } }
+      return {
+        title: "SOS reported",
+        body: "A driver needs a responder now.",
+        tone: "warning",
+        icon: Siren,
+        sticky: true,
+        sound: "low",
+        action: { label: "Respond", href },
+      }
+    },
   },
   "review-queue": {
     permission: "campaigns",
@@ -73,8 +85,8 @@ const ROUTES: Partial<Record<LiveTopic, Route>> = {
   support: {
     permission: "support",
     keys: [["ops-notifications", "support"], ["ops-support"]],
-    toast: ({ id }) => ({
-      title: "New support case",
+    toast: ({ id, type }) => ({
+      title: type === "reply" ? "New reply on a support case" : "New support case",
       icon: LifeBuoy,
       sound: "chime",
       action: { label: "Open", href: id ? `/support/${id}` : "/support" },

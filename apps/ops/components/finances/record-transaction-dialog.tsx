@@ -10,10 +10,12 @@ import {
   SPEND_CATEGORIES,
   SPEND_CATEGORY_LABELS,
   WALLET_TRANSACTION_KINDS,
+  moneyOutcomeUnknown,
   parseRecordTransactionForm,
   type WalletTransactionKind,
 } from "@workspace/ops-contracts"
 
+import { OpsApiError } from "@workspace/ops-api-client"
 import { Button } from "@workspace/ui/components/button"
 import {
   Dialog,
@@ -93,6 +95,11 @@ export function RecordTransactionDialog({ options }: { options: RecordOptionsDto
         reset()
         router.refresh()
       } catch (e: unknown) {
+        if (moneyOutcomeUnknown(e instanceof OpsApiError ? e.status : null)) {
+          setError("We didn't get an answer, so this may already be recorded. Check the ledger before you record it again.")
+          await refreshFinance().catch(() => {})
+          return
+        }
         setError(e instanceof Error ? e.message : "Could not record the transaction.")
       }
     })

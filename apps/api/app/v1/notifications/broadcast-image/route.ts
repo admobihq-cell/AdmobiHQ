@@ -10,8 +10,8 @@ export async function POST(req: Request) {
   const auth = await requireOpsPermissionAccess("announcements")
   if (auth.error) return auth.error
 
-  const form = await req.formData()
-  const file = form.get("file")
+  const form = await req.formData().catch(() => null)
+  const file = form?.get("file")
 
   if (!(file instanceof File)) {
     return jsonError("Missing file", 400)

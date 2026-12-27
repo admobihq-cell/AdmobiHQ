@@ -2,6 +2,7 @@ import { safetyIncidentLocationSchema } from "@workspace/ops-contracts"
 
 import { jsonError, parseId, parseJsonBody, requireDriverAccess } from "@/lib/api-utils"
 import { prisma } from "@/lib/prisma"
+import { checkRateLimit } from "@/lib/rate-limit"
 import { pingAdmission } from "@/lib/safety/safety-incident"
 import { loadOwnedIncident } from "@/lib/safety/safety-incident-store"
 
@@ -20,6 +21,9 @@ type Params = { params: Promise<{ id: string }> }
 export async function POST(req: Request, { params }: Params) {
   const auth = await requireDriverAccess()
   if (auth.error) return auth.error
+
+  const limited = await checkRateLimit(req, "sos-location", { limit: 30, windowSeconds: 60, identifier: auth.access.userId })
+  if (limited) return limited
 
   const { id: rawId } = await params
   const id = parseId(rawId)

@@ -36,8 +36,13 @@ async function req<T>(
   token: string,
   init?: RequestInit & { skipJson?: boolean },
 ): Promise<T> {
+  // Android never gives up on a dead connection, and React Native has no AbortSignal.timeout().
+  // A driver in trouble must hear that it didn't send. Photos are bigger, so they get longer.
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), init?.body instanceof FormData ? 60_000 : 20_000)
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
+    signal: controller.signal,
     headers: {
       Authorization: `Bearer ${token}`,
       ...(init?.body && typeof init.body === "string"
@@ -45,7 +50,7 @@ async function req<T>(
         : {}),
       ...init?.headers,
     },
-  })
+  }).finally(() => clearTimeout(timer))
   if (!res.ok) {
     throw new Error(`Request to ${path} failed with status ${res.status}`)
   }

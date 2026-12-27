@@ -397,15 +397,17 @@ export const mediaFolderNameSchema = z.object({
 })
 
 export const paginationSchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  // A value that makes no sense falls back to the default: the list routes parse the query string with
+  // this directly, so throwing would answer 500 to a mistyped link.
+  page: z.coerce.number().int().min(1).max(1_000_000).default(1).catch(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20).catch(20),
   search: z.string().optional(),
   sortBy: z.string().optional(),
-  sortDir: z.enum(["asc", "desc"]).optional().default("desc"),
+  sortDir: z.enum(["asc", "desc"]).optional().default("desc").catch("desc"),
 })
 
 export const statsRangeSchema = z.object({
-  range: z.enum(DATE_RANGE_KEYS).default("30d"),
+  range: z.enum(DATE_RANGE_KEYS).default("30d").catch("30d"),
 })
 
 export const supportCaseCreateSchema = z.object({

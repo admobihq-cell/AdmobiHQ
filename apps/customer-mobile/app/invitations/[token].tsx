@@ -75,6 +75,7 @@ export default function InvitationScreen() {
     mutationFn: (options?: { leaveSoleOrg?: boolean }) => acceptOrgInvitation(getToken, token, options),
     onSuccess: async () => {
       // Another organization's campaigns, wallet and media: nothing loaded so far still applies.
+      queryClient.removeQueries({ type: "inactive" })
       await queryClient.invalidateQueries()
       goToTab(router, "/(tabs)")
     },

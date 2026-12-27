@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import {
   computeBillingTotals,
   exportFileName,
+  nairobiDay,
   type BillingDocumentInput,
   type BillingDocumentKind,
   type BillingDocumentStatus,
@@ -167,7 +168,7 @@ export function receiptPdfProps(
     totalKes: invoice.totalKes,
     paidKes: paid ? invoice.totalKes : null,
     balanceKes: paid ? 0 : null,
-    note: paid && invoice.paidAt ? `Paid online via Paystack on ${invoice.paidAt.slice(0, 10)}. Thank you.` : "",
+    note: paid && invoice.paidAt ? `Paid online via Paystack on ${nairobiDay(new Date(invoice.paidAt))}. Thank you.` : "",
     paymentInstructions: paid ? "" : ADMOBI_COMPANY.defaults.paymentInstructions,
     terms: "",
   }

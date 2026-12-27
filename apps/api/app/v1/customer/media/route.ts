@@ -39,12 +39,10 @@ export async function GET(req: Request) {
   if (auth.error) return auth.error
 
   const { searchParams } = new URL(req.url)
-  const paging = paginationSchema.safeParse({
+  const { page, pageSize } = paginationSchema.parse({
     page: searchParams.get("page") ?? 1,
     pageSize: searchParams.get("pageSize") ?? 24,
   })
-  if (!paging.success) return jsonError("Invalid page", 400)
-  const { page, pageSize } = paging.data
 
   const search = searchParams.get("search")?.trim() || undefined
   const type = searchParams.get("type")

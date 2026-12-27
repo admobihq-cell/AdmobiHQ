@@ -231,7 +231,7 @@ When someone submits a **driver application**, **fleet partnership**, **campaign
 
 Expo answers a send with a **ticket**, which only means it queued the message. Whether FCM or APNs actually accepted it is in the **delivery receipt**, available a few minutes later and kept for 24 hours.
 
-Every message is written to `push_tickets` as `pending`. Resolving those rows to `ok` or `error` deletes tokens that came back `DeviceNotRegistered` / `InvalidCredentials` and recomputes `delivered_count` on `announcement_broadcasts`.
+Every message is written to `push_tickets` as `pending`. Resolving those rows to `ok` or `error` deletes tokens that came back `DeviceNotRegistered` and recomputes `delivered_count` on `announcement_broadcasts`.
 
 Two things trigger it:
 

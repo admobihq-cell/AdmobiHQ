@@ -67,7 +67,7 @@ export default function ActivityScreen() {
         <Card>
           <EmptyState icon="lock" title="No access to activity" detail="Ask your account owner if you need to see this." />
         </Card>
-      ) : query.isError ? (
+      ) : query.isError && !query.data ? (
         <LoadError message={query.error.message} onRetry={() => void query.refetch()} />
       ) : days.size === 0 ? (
         <Card>
@@ -94,6 +94,7 @@ export default function ActivityScreen() {
           </View>
         ))
       )}
+      {query.isError && query.data ? <LoadError message={query.error.message} onRetry={() => void query.refetch()} /> : null}
       {query.hasNextPage ? (
         <Button kind="secondary" label="Show older" loading={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()} />
       ) : null}

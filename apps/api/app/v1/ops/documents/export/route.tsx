@@ -46,6 +46,7 @@ export async function POST(req: Request) {
         headers={headers}
         rows={rows}
         generatedAt={new Date().toLocaleDateString("en-KE", {
+          timeZone: "Africa/Nairobi",
           year: "numeric",
           month: "short",
           day: "numeric",

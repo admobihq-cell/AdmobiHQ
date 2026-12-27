@@ -8,10 +8,11 @@ import { toast } from "sonner"
 
 import {
   describeAnnouncementTargets,
+  moneyOutcomeUnknown,
   type AnnouncementDto,
   type OutreachIntent,
 } from "@workspace/ops-contracts"
-import { formatApiError } from "@workspace/ops-api-client"
+import { OpsApiError, formatApiError } from "@workspace/ops-api-client"
 
 import {
   AlertDialog,
@@ -182,13 +183,26 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
     deleteMutation.mutate(pendingDelete)
   }
 
+  // A send that got no answer may have gone out, and sending again reaches everyone twice.
+  const onSendError = (e: unknown) => {
+    const imageFailed = e instanceof Error && e.name === "ImageUploadError"
+    if (!imageFailed && moneyOutcomeUnknown(e instanceof OpsApiError ? e.status : null)) {
+      toast.error("We didn't get an answer, so this may already be sent. Check the list before you send it again.")
+      void queryClient.invalidateQueries({ queryKey: ["ops-announcements"] })
+      return
+    }
+    toast.error(formatApiError(e))
+  }
+
   const sendMutation = useMutation({
     mutationFn: async (broadcast: PendingBroadcast) => {
       let imageUrl = broadcast.image_url ?? undefined
       if (broadcast.imageBlob) {
         const uploaded = await client.notifications.uploadImage(
           new File([broadcast.imageBlob], "announcement.jpg", { type: "image/jpeg" }),
-        )
+        ).catch((e: unknown) => {
+          throw Object.assign(new Error(formatApiError(e)), { name: "ImageUploadError" })
+        })
         imageUrl = uploaded.url
       }
       return client.notifications.broadcast({
@@ -210,7 +224,7 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
       setPage(1)
       void queryClient.invalidateQueries({ queryKey: ["ops-announcements"] })
     },
-    onError: (e) => toast.error(formatApiError(e)),
+    onError: onSendError,
   })
   const saving = sendMutation.isPending
   const handleSend = () => {
@@ -240,7 +254,7 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
       setPage(1)
       void queryClient.invalidateQueries({ queryKey: ["ops-announcements"] })
     },
-    onError: (e) => toast.error(formatApiError(e)),
+    onError: onSendError,
   })
 
   // The confirm stacks over the composer, so Cancel returns to the draft;

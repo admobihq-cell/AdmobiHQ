@@ -160,3 +160,30 @@ Still open:
 - Driver SOS replies, photos and cancels send ops no live event (the screens poll). The `sos` topic would raise the
   emergency toast, so it needs its own type.
 - SOS messages, photos and location have no rate limit, and the support and push-token routes still limit by IP.
+
+## Addendum 2026-12-27 (second): the open items, and another pass over all eight apps
+
+Closed from the list above: SOS replies, photos and cancels now send ops their own live events, SOS messages, photos and
+location are limited per driver, and support and push-token routes count signed-in callers by account.
+
+More bugs found and fixed:
+
+- Expo's `InvalidCredentials` means our own push key is wrong. The API read it as a dead phone, so one send with an
+  expired key would have deleted every phone's registration.
+- An invitation revoked while it was being accepted still let the person in, and a double tap answered 500.
+- SOS photos sent together could pass the limit of four. Two changes to one report at once could overwrite each other.
+- Back-office lists answered 500 to a bad `page`, `pageSize` or `range`.
+- Wallet statement PDFs and "Paid online on" used the UTC day; so did dates in the ops tables, blog and help pages.
+- Payout runs, recorded payments, ledger entries and announcements said "failed" when the answer was merely lost.
+- The phones could wait forever: SOS requests on a dead connection, a location fix that never came, an ops edit form
+  whose record failed to load.
+- Load failures that looked like something else: advertiser roles ("only admins can edit"), team, activity, payment
+  return, and ops campaign, application, support, SOS, team and roles pages.
+- The website's lead forms showed the validator's own words, and two fleet fields blocked sending without saying why.
+- A renamed help article kept its old address cached.
+
+Still open:
+
+- A check of the changed screens in a browser and on a phone.
+- The public announcements feed and anonymous push registration are limited by IP, since there is no account to count.
+- The two backfill script tests, for the reason given above.

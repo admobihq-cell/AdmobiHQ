@@ -6,6 +6,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Mail, MessageSquareText, MoreHorizontal, UserPlus } from "lucide-react"
 import { toast } from "sonner"
 
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
+
 import type { AdvertiserInviteInput, AdvertiserMemberDto } from "@workspace/ops-contracts"
 import {
   AlertDialog,
@@ -155,9 +157,6 @@ export function TeamSettingsView() {
     onSuccess: async (org) => {
       setOrgName(org.name)
       toast.success("Organization name updated")
-      window.dispatchEvent(
-        new CustomEvent("customer-org-named", { detail: { name: org.name } }),
-      )
       await queryClient.invalidateQueries({ queryKey: ORG_KEY })
     },
     onError: (error: Error) => toast.error(error.message),
@@ -229,8 +228,11 @@ export function TeamSettingsView() {
     return <TeamSettingsSkeleton />
   }
 
-  if (orgQuery.isError) {
-    return <p className="text-sm text-destructive">{(orgQuery.error as Error).message}</p>
+  if (orgQuery.isError && !orgQuery.data) {
+    return <ApiErrorBanner message="We couldn't load your organization." onRetry={() => void orgQuery.refetch()} />
+  }
+  if (canManageTeam && membersQuery.isError && !membersQuery.data) {
+    return <ApiErrorBanner message="We couldn't load your team." onRetry={() => void membersQuery.refetch()} />
   }
 
   if (!canManageTeam) {

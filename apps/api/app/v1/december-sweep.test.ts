@@ -47,6 +47,11 @@ vi.mock("@/lib/driver/driver-document-storage", async () => ({
   }),
   destroyDriverDocument,
 }))
+vi.mock("@/lib/safety/incident-photo-storage", async () => ({
+  ...(await vi.importActual<typeof import("@/lib/safety/incident-photo-storage")>("@/lib/safety/incident-photo-storage")),
+  uploadIncidentPhoto: vi.fn(async (_file: File, publicId: string) => ({ publicId, contentType: "image/png", sizeBytes: 3 })),
+  destroyIncidentPhoto: vi.fn(async () => undefined),
+}))
 vi.mock("@/lib/customer/customer-clerk", () => ({
   getCustomerEmail: vi.fn(async (id: string) => `${id}@example.com`),
   getCustomerName: vi.fn(async () => "Test User"),
@@ -94,6 +99,7 @@ describe.skipIf(!databaseUrl)("December sweep", { timeout: 60_000 }, () => {
     await prisma.mediaAsset.deleteMany({ where: orgs })
     await prisma.billingDocument.deleteMany({ where: orgs })
     await prisma.advertiserAdminRequest.deleteMany({ where: { clerk_user_id: { startsWith: tag } } })
+    await prisma.advertiserInvitation.deleteMany({ where: orgs })
     await prisma.advertiserMember.deleteMany({ where: { clerk_user_id: { startsWith: tag } } })
     await prisma.advertiserOrg.deleteMany({ where: { name: tag } })
     await prisma.driverProfile.deleteMany({ where: { clerk_user_id: driver } })
@@ -239,6 +245,81 @@ describe.skipIf(!databaseUrl)("December sweep", { timeout: 60_000 }, () => {
     const res = await PATCH(req({ status: "cancelled" }, "PATCH"), at({ id }))
     expect(res.status).toBe(200)
     expect(((await res.json()) as { photos: unknown[] }).photos).toHaveLength(1)
+  })
+
+  it("SOS photos sent together can't pass the limit, and ops hears about each as an update, not a new alert", async () => {
+    const { publishLive } = await import("@/lib/realtime")
+    const incident = await prisma.safetyIncident.create({ data: { driver_clerk_user_id: driver, type: "accident" } })
+    await prisma.safetyIncidentPhoto.createMany({
+      data: [1, 2, 3].map((i) => ({ incident_id: incident.id, cloudinary_public_id: `${tag}-many-${i}`, content_type: "image/png", size_bytes: 1 })),
+    })
+    const { POST } = await import("./driver/sos/[id]/photos/route")
+    const send = () => {
+      const body = new FormData()
+      body.set("file", new File(["abc"], "a.png", { type: "image/png" }))
+      return POST(new Request("http://localhost/x", { method: "POST", body }), at({ id: String(incident.id) }))
+    }
+    const statuses = (await Promise.all([send(), send()])).map((r) => r.status).sort()
+    expect(statuses).toEqual([201, 400])
+    expect(await prisma.safetyIncidentPhoto.count({ where: { incident_id: incident.id } })).toBe(4)
+    expect(publishLive).toHaveBeenCalledExactlyOnceWith(["ops"], { topic: "sos", id: incident.id, type: "photo" })
+  })
+
+  it("ops can't overwrite a driver's cancel that lands while they are saving", async () => {
+    const incident = await prisma.safetyIncident.create({ data: { driver_clerk_user_id: driver, type: "accident" } })
+    const { PATCH } = await import("./safety-incidents/[id]/route")
+    let saving: Promise<Response> | undefined
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.safetyIncident.update({ where: { id: incident.id }, data: { status: "cancelled" } })
+        // Not committed yet: ops still reads "new", and its write then waits for this one.
+        saving = PATCH(req({ status: "acknowledged" }, "PATCH"), at({ id: String(incident.id) }))
+        await new Promise((resolve) => setTimeout(resolve, 3000))
+      },
+      { maxWait: 10_000, timeout: 20_000 },
+    )
+    expect((await saving!).status).toBe(409)
+    expect((await prisma.safetyIncident.findUniqueOrThrow({ where: { id: incident.id } })).status).toBe("cancelled")
+  })
+
+  it("an invitation revoked, or taken, while it is being accepted is refused", async () => {
+    const { hashAdvertiserInviteToken } = await import("@/lib/advertiser/advertiser-invite-token")
+    const invite = (token: string, email: string) =>
+      prisma.advertiserInvitation.create({
+        data: {
+          org_id: orgId, email, token_hash: hashAdvertiserInviteToken(token),
+          expires_at: new Date(Date.now() + 86_400_000), invited_by_clerk_user_id: me.userId,
+        },
+      })
+    const { POST } = await import("./customer/org/invitations/accept/[token]/route")
+
+    // A double tap: one joins, the other hears it's taken. Neither may fail with a server error.
+    const twice = `${tag}-twice`
+    await invite(`${tag}-t1`, `${twice}@example.com`)
+    Object.assign(me, { userId: twice })
+    const statuses = (await Promise.all([1, 2].map(() => POST(req(), at({ token: `${tag}-t1` }))))).map((r) => r.status).sort()
+    expect(statuses).toEqual([200, 409])
+
+    // Revoked after the route read it: the email lookup is the gap.
+    const late = `${tag}-late`
+    const row = await invite(`${tag}-t2`, `${late}@example.com`)
+    Object.assign(me, { userId: late })
+    const { getCustomerEmail } = await import("@/lib/customer/customer-clerk")
+    vi.mocked(getCustomerEmail).mockImplementationOnce(async () => {
+      await prisma.advertiserInvitation.update({ where: { id: row.id }, data: { revoked_at: new Date() } })
+      return `${late}@example.com`
+    })
+    expect((await POST(req(), at({ token: `${tag}-t2` }))).status).toBe(409)
+    expect(await prisma.advertiserMember.findUnique({ where: { clerk_user_id: late } })).toBeNull()
+  })
+
+  it("support limits count a signed-in caller by account, and only a real token", async () => {
+    const { verifyToken } = await import("@clerk/backend")
+    const { verifiedCallerId } = await import("@/lib/support/support")
+    expect(await verifiedCallerId(req())).toBe(me.userId)
+    vi.mocked(verifyToken).mockRejectedValueOnce(new Error("bad")).mockRejectedValueOnce(new Error("bad"))
+    expect(await verifiedCallerId(req())).toBeUndefined()
+    expect(await verifiedCallerId(new Request("http://localhost/x"))).toBeUndefined()
   })
 
   it("the public waitlist form never returns what someone else typed", async () => {

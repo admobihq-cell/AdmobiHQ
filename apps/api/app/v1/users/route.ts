@@ -19,8 +19,9 @@ export async function GET(req: Request) {
   }
 
   const query = searchParams.get("query") ?? undefined
-  const limit = searchParams.has("limit") ? Number(searchParams.get("limit")) : undefined
-  const offset = searchParams.has("offset") ? Number(searchParams.get("offset")) : undefined
+  // Missing or not a number: the default page.
+  const limit = Math.trunc(Number(searchParams.get("limit"))) || undefined
+  const offset = Math.trunc(Number(searchParams.get("offset"))) || undefined
   const sortByRaw = searchParams.get("sortBy")
   const sortBy = SORT_FIELDS.includes(sortByRaw as PlatformUserSortField)
     ? (sortByRaw as PlatformUserSortField)

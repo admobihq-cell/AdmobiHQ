@@ -4,6 +4,8 @@ import { safetyIncidentMessageCreateSchema } from "@workspace/ops-contracts"
 
 import { jsonError, parseId, parseJsonBody, requireDriverAccess } from "@/lib/api-utils"
 import { prisma } from "@/lib/prisma"
+import { checkRateLimit } from "@/lib/rate-limit"
+import { liveChannel, publishLive } from "@/lib/realtime"
 import { isTerminalStatus, toIncidentUpdate } from "@/lib/safety/safety-incident"
 import { loadOwnedIncident } from "@/lib/safety/safety-incident-store"
 
@@ -12,6 +14,9 @@ type Params = { params: Promise<{ id: string }> }
 export async function POST(req: Request, { params }: Params) {
   const auth = await requireDriverAccess()
   if (auth.error) return auth.error
+
+  const limited = await checkRateLimit(req, "sos-message", { limit: 20, windowSeconds: 60, identifier: auth.access.userId })
+  if (limited) return limited
 
   const { id: rawId } = await params
   const id = parseId(rawId)
@@ -42,6 +47,7 @@ export async function POST(req: Request, { params }: Params) {
   // Touch the incident so the ops list re-sorts by activity, not just by
   // filing time — a driver adding detail is a reason to look again.
   await prisma.safetyIncident.update({ where: { id }, data: { updated_at: new Date() } })
+  await publishLive([liveChannel.ops], { topic: "sos", id, type: "reply" })
 
   return NextResponse.json(toIncidentUpdate(created), { status: 201 })
 }

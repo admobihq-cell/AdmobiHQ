@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 
-import { exportFileName, formatKes } from "@workspace/ops-contracts"
+import { exportFileName, formatKes, nairobiDay } from "@workspace/ops-contracts"
 
 import { listStatements, listTransactions, monthBounds } from "@/lib/analytics/finance-queries"
 import { jsonError, requireCustomerPermissionAccess } from "@/lib/api-utils"
@@ -41,7 +41,7 @@ export async function GET(_req: Request, { params }: Params) {
         ]}
         headers={["Date", "Description", "Amount", "Balance"]}
         rows={items.map((t) => [
-          t.occurredAt.slice(0, 10),
+          nairobiDay(new Date(t.occurredAt)),
           latin1(t.campaignName ? `${t.description} (${t.campaignName})` : t.description),
           formatKes(t.amountKes),
           formatKes(t.balanceAfterKes),

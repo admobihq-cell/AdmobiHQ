@@ -1,19 +1,21 @@
 "use client"
 
 import { useState } from "react"
-import { useMutation } from "@tanstack/react-query"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Banknote } from "lucide-react"
 import { toast } from "sonner"
 import {
   BILLING_PAYMENT_METHODS,
   BILLING_PAYMENT_METHOD_LABELS,
   formatKes,
+  moneyOutcomeUnknown,
   nairobiDay,
   recordBillingPaymentSchema,
   type BillingDocumentDto,
   type BillingPaymentMethod,
+  type RecordBillingPaymentInput,
 } from "@workspace/ops-contracts"
-import { formatApiError } from "@workspace/ops-api-client"
+import { OpsApiError, formatApiError } from "@workspace/ops-api-client"
 
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -40,6 +42,7 @@ export function RecordPaymentDialog({
   onRecorded: (next: BillingDocumentDto) => Promise<void>
 }) {
   const client = useOpsClient()
+  const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   const [amount, setAmount] = useState(String(doc.balanceKes))
   const [method, setMethod] = useState<BillingPaymentMethod>("bank")
@@ -49,17 +52,17 @@ export function RecordPaymentDialog({
   const [error, setError] = useState<string | null>(null)
 
   const record = useMutation({
-    mutationFn: () => {
-      const parsed = recordBillingPaymentSchema.safeParse({ amountKes: Number(amount), method, reference, paidOn, note })
-      if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Check the payment details")
-      return client.billingDocuments.recordPayment(doc.id, parsed.data)
-    },
+    mutationFn: (body: RecordBillingPaymentInput) => client.billingDocuments.recordPayment(doc.id, body),
     onSuccess: async (next) => {
       await onRecorded(next)
       toast.success(`Payment recorded on ${next.number}`)
       setOpen(false)
     },
-    onError: (e) => setError(formatApiError(e)),
+    onError: (e) => {
+      if (!moneyOutcomeUnknown(e instanceof OpsApiError ? e.status : null)) return setError(formatApiError(e))
+      void queryClient.invalidateQueries({ queryKey: ["billing-documents"] })
+      setError("We didn't get an answer, so this may already be recorded. Close this and check the payments before you try again.")
+    },
   })
 
   const reset = (next: boolean) => {
@@ -93,7 +96,9 @@ export function RecordPaymentDialog({
           onSubmit={(e) => {
             e.preventDefault()
             setError(null)
-            record.mutate()
+            const parsed = recordBillingPaymentSchema.safeParse({ amountKes: Number(amount), method, reference, paidOn, note })
+            if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? "Check the payment details")
+            record.mutate(parsed.data)
           }}
         >
           <Field label="Amount (KES)" htmlFor="pay-amount" hint={`Balance ${formatKes(doc.balanceKes)}`}>

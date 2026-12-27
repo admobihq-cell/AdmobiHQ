@@ -173,7 +173,11 @@ export function SosDetailView({ incidentId }: { incidentId: number }) {
         body.status === "resolved" ? "Incident resolved" : "Incident updated",
       )
     },
-    onError: (error) => toast.error(formatApiError(error)),
+    onError: (error) => {
+      toast.error(formatApiError(error))
+      // A colleague may have moved it first: show where it stands now.
+      invalidate()
+    },
   })
 
   const replyMutation = useMutation({
@@ -188,7 +192,8 @@ export function SosDetailView({ incidentId }: { incidentId: number }) {
 
   if (incidentQuery.isPending) return <SosDetailSkeleton />
 
-  if (incidentQuery.isError || !incident) {
+  // A failed background refresh keeps the incident on screen.
+  if (!incident) {
     return (
       <ApiErrorBanner
         message={formatApiError(incidentQuery.error)}

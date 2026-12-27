@@ -257,6 +257,11 @@ export default function PartnerFleetForm() {
                 v === "" || v == null ? undefined : Number(v),
             })}
           />
+          {formState.errors.taxiCount ? (
+            <p className="text-xs font-medium text-destructive" role="alert">
+              {formState.errors.taxiCount.message}
+            </p>
+          ) : null}
         </div>
         <div className="grid gap-2">
           <Label htmlFor="pf-bikes">Number of bikes</Label>
@@ -270,6 +275,11 @@ export default function PartnerFleetForm() {
                 v === "" || v == null ? undefined : Number(v),
             })}
           />
+          {formState.errors.bikeCount ? (
+            <p className="text-xs font-medium text-destructive" role="alert">
+              {formState.errors.bikeCount.message}
+            </p>
+          ) : null}
         </div>
 
         <fieldset className="space-y-2 sm:col-span-2">

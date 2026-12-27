@@ -148,6 +148,24 @@ export async function resolveSupportAuthor(
  * `channel` in the request). A token only verifies against the instance it
  * was minted from, so at most one of these two resolves for any given caller.
  */
+/**
+ * The signed-in caller's Clerk id, for rate limits on routes that also take anonymous callers. Only a
+ * verified token counts, and nothing touches the database. Null falls back to the caller's IP.
+ */
+export async function verifiedCallerId(req: Request): Promise<string | undefined> {
+  const token = getBearerToken(req)
+  if (!token) return undefined
+  for (const secretKey of [process.env.CUSTOMER_CLERK_SECRET_KEY, process.env.DRIVER_CLERK_SECRET_KEY]) {
+    try {
+      const { sub } = await verifyToken(token, { secretKey })
+      if (sub) return sub
+    } catch {
+      // Not this app's token: try the next.
+    }
+  }
+  return undefined
+}
+
 export async function resolveSupportAuthorFromBearer(
   token: string,
 ): Promise<{

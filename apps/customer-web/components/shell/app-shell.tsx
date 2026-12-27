@@ -2,8 +2,8 @@
 
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { useCallback, useEffect, useState } from "react"
-import { useUser, useAuth } from "@clerk/nextjs"
+import { useCallback } from "react"
+import { useUser } from "@clerk/nextjs"
 import { Building2 } from "lucide-react"
 
 import { Logo } from "@workspace/ui/brand/logo"
@@ -34,11 +34,9 @@ import { Separator } from "@workspace/ui/components/separator"
 import { ThemeToggle } from "@workspace/ui/components/theme-toggle"
 import { navMatch, TourProvider } from "@workspace/ui/components/tour-provider"
 
-import type { AdvertiserOrgDto } from "@workspace/ops-contracts"
-
-import { getOrg } from "@/lib/org-client"
 import { appNavItems, navItemForPath, visibleNavItems } from "@/lib/navigation"
 import { customerTourChapters } from "@/lib/tour-chapters"
+import { useOrg } from "@/lib/use-org"
 import { NavUser } from "@/components/shell/nav-user"
 import { CustomerCommandPalette } from "@/components/shell/customer-command-palette"
 import { LiveUpdates } from "@/components/shell/live-updates"
@@ -80,7 +78,6 @@ export function AppShell({
   const currentNavHref = navItemForPath(pathname).href
   const navItems = visibleNavItems(new Set(enabledFlags))
   const { user } = useUser()
-  const { getToken } = useAuth()
   const router = useRouter()
   // Flag-gated pages (Deliveries, say) are left out of the tour when off.
   const canOpenPage = useCallback(
@@ -91,39 +88,8 @@ export function AppShell({
     [enabledFlags],
   )
 
-  const [org, setOrg] = useState<AdvertiserOrgDto | null>(null)
-
-  useEffect(() => {
-    if (!user) {
-      setOrg(null)
-      return
-    }
-    let cancelled = false
-    void getOrg(getToken)
-      .then((o) => {
-        if (!cancelled) setOrg(o)
-      })
-      .catch(() => {})
-
-    // Fast path: <TeamSettingsView>'s rename dispatches the new name so the
-    // header updates instantly, without waiting on a refetch.
-    function onNamed(event: Event) {
-      const detail = (event as CustomEvent<{ name?: string }>).detail
-      if (typeof detail?.name === "string" && detail.name.trim()) {
-        setOrg((prev) => (prev ? { ...prev, name: detail.name!.trim() } : prev))
-        return
-      }
-      void getOrg(getToken).then((o) => {
-        if (!cancelled) setOrg(o)
-      })
-    }
-    window.addEventListener("customer-org-named", onNamed)
-    return () => {
-      cancelled = true
-      window.removeEventListener("customer-org-named", onNamed)
-    }
-  }, [getToken, user])
-
+  // Same query as every other screen, so a rename or a change of workspace shows here too.
+  const { data: org } = useOrg()
   const orgName = org?.name.trim() || null
 
   return (
@@ -193,7 +159,7 @@ export function AppShell({
             <AppBreadcrumbs pathname={pathname} />
             <div className="ml-auto flex min-w-0 items-center gap-2">
               {orgName ? (
-                <OrgNameNudge org={org}>
+                <OrgNameNudge org={org ?? null}>
                   <Link
                     href="/settings/team"
                     title={orgName}

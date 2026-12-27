@@ -23,6 +23,7 @@ import {
 } from "@/lib/campaigns-client"
 import { ANALYTICS_QUERY_KEY } from "@/lib/analytics-client"
 import { MEDIA_QUERY_KEY } from "@/lib/media-client"
+import { useResetOnReturn } from "@/lib/use-reset-on-return"
 
 /**
  * Single source of truth for the campaign list, the detail page, and the
@@ -171,11 +172,13 @@ export function useSubmitCampaign() {
 /** Starts a Paystack checkout and leaves the page for it. */
 export function useCheckoutCampaign() {
   const { getToken } = useAuth()
-  return useMutation({
+  const checkout = useMutation({
     mutationFn: (id: number) => checkoutCampaign(getToken, id),
     onSuccess: ({ authorizationUrl }) => window.location.assign(authorizationUrl),
     onError: (error) => toast.error(messageOf(error)),
   })
+  useResetOnReturn(checkout.reset)
+  return checkout
 }
 
 export function useAttachMediaAsset(campaignId: number) {

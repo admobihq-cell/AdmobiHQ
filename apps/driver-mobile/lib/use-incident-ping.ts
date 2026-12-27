@@ -45,10 +45,12 @@ export function useIncidentPing(
         if (!token) return
         const { status: permission } = await Location.getForegroundPermissionsAsync()
         if (permission !== "granted") return
-        const position = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.Balanced,
-        })
-        if (cancelled) return
+        // A fix that never comes would leave `busy` set and stop every later ping.
+        const position = await Promise.race([
+          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 30_000)),
+        ])
+        if (cancelled || !position) return
         await pingIncidentLocation(
           token,
           incidentId,

@@ -24,6 +24,7 @@ import {
 } from "@workspace/ops-contracts"
 import { formatApiError } from "@workspace/ops-api-client"
 
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
 import { ImageLightbox } from "@workspace/ui/components/image-lightbox"
 import { Skeleton } from "@workspace/ui/components/skeleton"
@@ -230,7 +231,13 @@ export function CampaignDetailView({ campaignId }: { campaignId: number }) {
     }
   }
 
-  if (!data) return <CampaignDetailSkeleton />
+  if (!data) {
+    return error ? (
+      <ApiErrorBanner message={formatApiError(error)} onRetry={() => void refetch()} />
+    ) : (
+      <CampaignDetailSkeleton />
+    )
+  }
 
   const format = data.format as CampaignFormat
   const canReview = data.status === "submitted"

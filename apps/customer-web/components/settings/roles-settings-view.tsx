@@ -24,6 +24,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@workspace/ui/components/alert-dialog"
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { Checkbox } from "@workspace/ui/components/checkbox"
@@ -228,7 +229,12 @@ export function RolesSettingsView() {
     onError: (error: Error) => toast.error(error.message),
   })
 
-  if (rolesQuery.isError) {
+  // Only a refusal means "ask an admin". Anything else is worth another try, and never hides roles already shown.
+  if (rolesQuery.isError && !roles && (rolesQuery.error as { status?: number }).status !== 403) {
+    return <ApiErrorBanner message="We couldn't load your roles." onRetry={() => void rolesQuery.refetch()} />
+  }
+
+  if (rolesQuery.isError && !roles) {
     return (
       <SettingsCard
         title="Roles"

@@ -21,6 +21,7 @@ function formatUpdated(flag: PlatformFlagDto): string | null {
   const when = new Date(flag.updated_at)
   if (Number.isNaN(when.getTime())) return null
   return `${flag.enabled ? "Enabled" : "Disabled"} by ${flag.updated_by_email} · ${when.toLocaleString("en-KE", {
+    timeZone: "Africa/Nairobi",
     dateStyle: "medium",
     timeStyle: "short",
   })}`

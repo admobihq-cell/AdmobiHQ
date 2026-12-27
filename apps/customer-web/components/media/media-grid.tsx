@@ -718,6 +718,11 @@ export function MediaGrid({
 
   const mediaQuery = useMedia({ page, search, filter, sort, folderId })
   const data = mediaQuery.data
+  // Deleting or moving the last file on the last page leaves that page empty: step back.
+  const lastPage = Math.max(1, data?.totalPages ?? page)
+  useEffect(() => {
+    if (page > lastPage) setPage(lastPage)
+  }, [page, lastPage])
   const filtering = search !== "" || filter !== "all"
   const heading = FILTERS.find((item) => item.value === filter)?.heading
   const gridColumns = selection ? "sm:grid-cols-2 lg:grid-cols-3" : "sm:grid-cols-2 xl:grid-cols-4"

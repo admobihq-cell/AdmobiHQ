@@ -5,8 +5,9 @@ const EXPO_RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts"
 const SEND_CHUNK_SIZE = 100
 const RECEIPT_CHUNK_SIZE = 1000
 
-/** Error codes meaning the token is dead — stop sending to it. */
-export const DEAD_TOKEN_ERRORS = new Set(["DeviceNotRegistered", "InvalidCredentials"])
+/** Error codes meaning the token is dead — stop sending to it. Not `InvalidCredentials`: that is our
+ * own FCM/APNs key being wrong, and would delete every phone we have on the first send. */
+export const DEAD_TOKEN_ERRORS = new Set(["DeviceNotRegistered"])
 
 export type ExpoPushPayload = {
   to: string

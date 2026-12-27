@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { ArrowDownCircle } from "lucide-react"
 import { toast } from "sonner"
-import { canSendPayout, disburseBalanceCheck, disburseReceiptTitle, formatKes, settleDisburse } from "@workspace/ops-contracts"
-import type { PayoutRunDto } from "@workspace/ops-api-client"
+import { canSendPayout, disburseBalanceCheck, disburseReceiptTitle, formatKes, moneyOutcomeUnknown, settleDisburse } from "@workspace/ops-contracts"
+import { OpsApiError, type PayoutRunDto } from "@workspace/ops-api-client"
 
 import { Button } from "@workspace/ui/components/button"
 import { Checkbox } from "@workspace/ui/components/checkbox"
@@ -156,7 +156,14 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
       } catch (e) {
         setSending(false)
         setConfirming(null)
-        setError(errorText(e, "Could not send the payouts."))
+        // Reload first (it clears the message), so rows that did go out stop being selectable.
+        await refreshFinance().catch(() => {})
+        await load()
+        setError(
+          moneyOutcomeUnknown(e instanceof OpsApiError ? e.status : null)
+            ? "We didn't get an answer, so some of these payouts may have gone out. Check each driver's status below before you send again."
+            : errorText(e, "Could not send the payouts."),
+        )
       }
     })
   }

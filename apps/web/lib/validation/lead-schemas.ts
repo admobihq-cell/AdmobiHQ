@@ -8,9 +8,9 @@ export const waitlistSchema = z.object({
 
 export const campaignLeadSchema = z.object({
   audience: z.literal("campaign"),
-  name: z.string().trim().min(1),
-  email: z.string().trim().email(),
-  company: z.string().trim().min(1),
+  name: z.string().trim().min(1, "Enter your name"),
+  email: z.string().trim().email("Use a valid email address."),
+  company: z.string().trim().min(1, "Enter your company or brand name"),
   phone: z.string().trim().optional(),
   cities: z
     .array(z.enum(["Nairobi", "Mombasa", "Kisumu", "All"]))
@@ -43,18 +43,18 @@ export const campaignLeadSchema = z.object({
 
 export const fleetLeadSchema = z.object({
   audience: z.literal("fleet"),
-  fleetOrCompanyName: z.string().trim().min(1),
-  primaryContactName: z.string().trim().min(1),
-  email: z.string().trim().email(),
-  phone: z.string().trim().min(1),
+  fleetOrCompanyName: z.string().trim().min(1, "Enter your fleet or company name"),
+  primaryContactName: z.string().trim().min(1, "Enter a contact name"),
+  email: z.string().trim().email("Use a valid email address."),
+  phone: z.string().trim().min(1, "Enter a phone number"),
   city: z.enum(["Nairobi", "Mombasa", "Kisumu"]),
   fleetTypes: z
     .array(z.enum(["taxi", "delivery_bike"]))
     .min(1, "Pick at least one fleet type"),
-  vehicleCount: z.coerce.number<number>().int().min(1),
+  vehicleCount: z.coerce.number<number>("Enter a number").int("Use a whole number").min(1, "Enter at least 1"),
   vehiclesActive: z.enum(["yes", "no", "some"]),
-  taxiCount: z.coerce.number<number>().int().min(0).optional(),
-  bikeCount: z.coerce.number<number>().int().min(0).optional(),
+  taxiCount: z.coerce.number<number>("Enter a number").int("Use a whole number").min(0, "Use 0 or more").optional(),
+  bikeCount: z.coerce.number<number>("Enter a number").int("Use a whole number").min(0, "Use 0 or more").optional(),
   operatingCities: z.array(z.enum(["Nairobi", "Mombasa", "Kisumu"])).optional(),
   evStatus: z.enum(["none", "some", "mostly", "all"]).optional(),
   notes: z.string().trim().optional(),
@@ -69,10 +69,10 @@ export const leadBodySchema = z.discriminatedUnion("audience", [
 ])
 
 export const driverJoinSchema = z.object({
-  name: z.string().trim().min(1),
-  phone: z.string().trim().min(1),
+  name: z.string().trim().min(1, "Enter your name"),
+  phone: z.string().trim().min(1, "Enter a phone number"),
   email: z
-    .union([z.literal(""), z.string().email()])
+    .union([z.literal(""), z.string().email("Use a valid email address.")])
     .transform((v) => (!v ? undefined : v))
     .optional(),
   city: z.enum(["Nairobi", "Mombasa", "Kisumu"]),

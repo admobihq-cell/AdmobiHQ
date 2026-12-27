@@ -79,6 +79,7 @@ export function SosTrackingClient({ incidentId }: { incidentId: number }) {
 
     void (async () => {
       setUploading(files.length)
+      let failed = 0
       for (const file of files) {
         try {
           await uploadIncidentPhoto(getToken, incidentId, file)
@@ -86,9 +87,15 @@ export function SosTrackingClient({ incidentId }: { incidentId: number }) {
           // One failed photo must not stop the rest, and must never read as
           // "your report failed" — the report is already filed.
           console.error("[sos] photo upload failed", error)
+          failed += 1
         } finally {
           setUploading((n) => n - 1)
         }
+      }
+      if (failed > 0) {
+        toast.error(
+          `Your report is in, but ${failed === 1 ? "a photo" : `${failed} photos`} didn't upload. Describe what they show in a message.`,
+        )
       }
       void queryClient.invalidateQueries({ queryKey: ["sos", incidentId] })
     })()

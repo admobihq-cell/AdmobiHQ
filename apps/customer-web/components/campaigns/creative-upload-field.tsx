@@ -230,8 +230,8 @@ function PanelBox({
               creative={creative}
               disabled={busy || remove.isPending}
               onDelete={() => {
-                void remove.mutateAsync(creative.id).then(() => {
-                  onCreativesChange?.(creatives.filter((item) => item.id !== creative.id))
+                remove.mutate(creative.id, {
+                  onSuccess: () => onCreativesChange?.(creatives.filter((item) => item.id !== creative.id)),
                 })
               }}
             />
@@ -363,8 +363,8 @@ export function CreativeUploadField({
                 creative={creative}
                 disabled={disabled || remove.isPending}
                 onDelete={() => {
-                  void remove.mutateAsync(creative.id).then(() => {
-                    onCreativesChange?.(creatives.filter((item) => item.id !== creative.id))
+                  remove.mutate(creative.id, {
+                    onSuccess: () => onCreativesChange?.(creatives.filter((item) => item.id !== creative.id)),
                   })
                 }}
               />

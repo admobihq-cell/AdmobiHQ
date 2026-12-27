@@ -372,6 +372,8 @@ export function CampaignWizard({
   }
 
   async function persist(data: Record<string, unknown>): Promise<CampaignDto | null> {
+    // This save covers whatever a waiting autosave would have sent.
+    if (autosaveTimer.current) clearTimeout(autosaveTimer.current)
     try {
       // Read the id from a ref, not `campaign` state: state only updates after
       // the create returns, so a save fired meanwhile (autosave timer, Continue)
@@ -412,7 +414,6 @@ export function CampaignWizard({
     }
     setError(null)
     setDraftSaving(true)
-    skipNextAutosave.current = true
     const saved = await persist(buildPayload())
     setDraftSaving(false)
     if (!saved) return false
@@ -449,7 +450,6 @@ export function CampaignWizard({
     if (!name.trim()) return setError("Give this campaign a name.")
     if (!market) return setError("Pick at least one market.")
     setError(null)
-    skipNextAutosave.current = true
     const saved = await persist({
       name: name.trim(),
       market,
@@ -475,7 +475,6 @@ export function CampaignWizard({
     if (hasScreens && dayparts.length === 0) return setError("Pick at least one time of day.")
     if (preview?.refusal) return setError("This budget can't be booked yet. See what to change above.")
     setError(null)
-    skipNextAutosave.current = true
     const saved = await persist(buildPayload())
     if (saved) setStepIndex(2)
   }
@@ -500,7 +499,6 @@ export function CampaignWizard({
 
   async function handleSubmit() {
     if (!campaign) return
-    skipNextAutosave.current = true
     // A failed save already said why. Going on would pay for what the server last had, not this.
     if (!(await persist(buildPayload()))) return
     if (dueKes != null && dueKes > 0) return checkout.mutate(campaign.id, { onError: backToPlanning })

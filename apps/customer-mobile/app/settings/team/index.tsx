@@ -320,6 +320,8 @@ function Team({ org }: { org: AdvertiserOrgDto }) {
     >
       <AdminRequestsSection canReview />
 
+      {/* Without the roles nobody can be invited or moved, so say why the button is off. */}
+      {roles.isError ? <LoadError message={roles.error.message} onRetry={() => void roles.refetch()} /> : null}
       {members.isError ? (
         <LoadError message={members.error.message} onRetry={() => void members.refetch()} />
       ) : (

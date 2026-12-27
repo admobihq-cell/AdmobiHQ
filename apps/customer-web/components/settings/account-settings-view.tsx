@@ -149,6 +149,11 @@ export function AccountSettingsView() {
 
   const [deleteOrgConfirmText, setDeleteOrgConfirmText] = useState("")
   const orgDeletionBlockedReason = deletionStatusQuery.data?.orgDeletionBlockedReason ?? null
+  // Everything cached (campaigns, balance, team) belongs to the workspace they just left.
+  const refreshWorkspace = () => {
+    queryClient.removeQueries({ type: "inactive" })
+    return queryClient.invalidateQueries()
+  }
   const deleteOrgMutation = useMutation({
     // Clerk asks the owner to confirm it's them (emailed code or password) first.
     mutationFn: () => privacyRequest("/v1/customer/org/delete-organization", { method: "POST" }),
@@ -157,8 +162,7 @@ export function AccountSettingsView() {
     },
     onSuccess: async () => {
       toast.success("Organization deleted")
-      await queryClient.invalidateQueries({ queryKey: ["customer-org-deletion-status"] })
-      await queryClient.invalidateQueries({ queryKey: ["customer-org"] })
+      await refreshWorkspace()
     },
   })
 
@@ -166,9 +170,7 @@ export function AccountSettingsView() {
     mutationFn: () => leaveOrganization(getToken),
     onSuccess: async () => {
       setLeaveOrgOpen(false)
-      await queryClient.invalidateQueries({ queryKey: ["customer-org"] })
-      await queryClient.invalidateQueries({ queryKey: ["customer-org-members"] })
-      await queryClient.invalidateQueries({ queryKey: ["customer-org-deletion-status"] })
+      await refreshWorkspace()
     },
   })
 
@@ -240,6 +242,7 @@ export function AccountSettingsView() {
         prev?.filter((s) => s.id !== row.id) ?? prev,
       )
     },
+    onError: () => toast.error("Couldn't sign that device out. Try again."),
   })
   const revokingId = revokeMutation.isPending ? (revokeMutation.variables?.id ?? null) : null
 

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 
-import { paginatedResponse, paginationSchema, orgDisplayName } from "@workspace/ops-contracts"
+import { nairobiDay, paginatedResponse, paginationSchema, orgDisplayName } from "@workspace/ops-contracts"
 import type { OpsAdvertiserOrgListItemDto } from "@workspace/ops-contracts"
 
 import { requireOpsPermissionAccess } from "@/lib/api-utils"
@@ -44,7 +44,7 @@ export async function GET(req: Request) {
 
   // Per-page aggregates, one query each, instead of a subquery per row.
   const orgIds = rows.map((r) => r.id)
-  const today = new Date(new Date().toISOString().slice(0, 10))
+  const today = new Date(nairobiDay(new Date()))
   const [live, wallet, campaignActivity, identities] = await Promise.all([
     prisma.campaign.groupBy({
       by: ["org_id"],

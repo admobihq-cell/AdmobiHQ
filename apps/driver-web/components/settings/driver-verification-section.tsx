@@ -153,7 +153,14 @@ export function DriverVerificationSection() {
         </CardContent>
       </Card>
 
-      <Sheet open={stepperOpen} onOpenChange={setStepperOpen}>
+      <Sheet
+        open={stepperOpen}
+        onOpenChange={(open) => {
+          setStepperOpen(open)
+          // Each step saves as it goes; closing halfway must not bring back the older copy.
+          if (!open) void queryClient.invalidateQueries({ queryKey: ["driver-profile"] })
+        }}
+      >
         <SheetContent
           side="right"
           showCloseButton={false}

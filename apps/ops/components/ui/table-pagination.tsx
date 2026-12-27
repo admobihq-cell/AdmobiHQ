@@ -1,5 +1,7 @@
 "use client"
 
+import { useEffect } from "react"
+
 import {
   Pagination,
   PaginationContent,
@@ -59,6 +61,11 @@ export function TablePagination({
   onPageSizeChange,
   pageSizeOptions = PAGE_SIZE_OPTIONS,
 }: TablePaginationProps) {
+  // Deleting the last rows of the last page leaves the reader past the end, on an empty table.
+  useEffect(() => {
+    if (totalPages > 0 && page > totalPages) onPageChange(totalPages)
+  }, [page, totalPages, onPageChange])
+
   const showPageSize = pageSize != null && onPageSizeChange != null
   if (totalPages <= 1 && !showPageSize) return null
 

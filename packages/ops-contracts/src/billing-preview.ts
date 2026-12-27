@@ -1,3 +1,5 @@
+import { nairobiDay } from "./analytics"
+
 const num = (value: unknown, fallback = 0) => (typeof value === "number" && Number.isFinite(value) ? value : fallback)
 const str = (value: unknown, max: number) => (typeof value === "string" ? value.slice(0, max) : "")
 const day = (value: unknown, fallback: string) => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : fallback)
@@ -10,7 +12,7 @@ const clampPct = (value: unknown) => Math.round(Math.min(100, Math.max(0, num(va
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- partial form state of any shape
 export function previewable(raw: any): unknown {
-  const today = new Date().toISOString().slice(0, 10)
+  const today = nairobiDay(new Date())
   const issueDate = day(raw?.issueDate, today)
   const dueDate = day(raw?.dueDate, issueDate)
   const email = str(raw?.customer?.email, 200).trim()

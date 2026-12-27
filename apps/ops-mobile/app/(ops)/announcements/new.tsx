@@ -132,7 +132,12 @@ export default function NewAnnouncementScreen() {
           ...(email ? { email_subject: message.email_subject.trim(), email_body: message.email_body.trim() } : {}),
         })
       }
-      const uploaded = image ? await client.notifications.uploadImage({ uri: image.uri, name: "announcement.jpg", type: "image/jpeg" }) : null
+      const uploaded = image ? await client.notifications.uploadImage({ uri: image.uri, name: "announcement.jpg", type: "image/jpeg" }).catch((cause) => {
+            // Nothing has been sent yet, so this must not read as "it may already have gone out".
+            const failed = new Error(`The image didn't upload, so nothing was sent. ${formatOpsError(cause, API_URL)}`)
+            failed.name = "ImageUploadError"
+            throw failed
+          }) : null
       return client.notifications.broadcast({ ...shared, target_apps: apps as AnnouncementTargetApp[], image_url: uploaded?.url ?? null })
     },
     onSuccess: () => {
@@ -144,7 +149,7 @@ export default function NewAnnouncementScreen() {
       void queryClient.invalidateQueries({ queryKey: ["announcements", "list"] })
     },
   })
-  const unsure = send.error !== null && moneyOutcomeUnknown(send.error instanceof OpsApiError ? send.error.status : null)
+  const unsure = send.error !== null && send.error.name !== "ImageUploadError" && moneyOutcomeUnknown(send.error instanceof OpsApiError ? send.error.status : null)
 
   const review = () => {
     const found =

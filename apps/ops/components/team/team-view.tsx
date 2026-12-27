@@ -26,6 +26,7 @@ import {
   AlertDialogTitle,
 } from "@workspace/ui/components/alert-dialog"
 import { Badge } from "@workspace/ui/components/badge"
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent } from "@workspace/ui/components/card"
 import {
@@ -541,7 +542,13 @@ export function TeamView() {
         <Card className="overflow-hidden p-0 shadow-none">
           <CardContent className="p-0">
 
-            {team === null ? (
+            {team === null && teamQuery.isError ? (
+              <ApiErrorBanner
+                className="m-4"
+                message={formatApiError(teamQuery.error)}
+                onRetry={() => void teamQuery.refetch()}
+              />
+            ) : team === null ? (
               <MembersTableSkeleton />
             ) : (
               <DataTable

@@ -5,6 +5,7 @@ import { useInfiniteQuery } from "@tanstack/react-query"
 import { History, RefreshCw } from "lucide-react"
 
 import { formatLabel } from "@workspace/ops-contracts"
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -59,7 +60,7 @@ export function ActivitySettingsView() {
     return <ActivityTableSkeleton />
   }
 
-  if (query.isError) {
+  if (query.isError && !query.data) {
     const status = (query.error as Error & { status?: number }).status
     return (
       <div className="flex flex-col gap-6">
@@ -150,6 +151,10 @@ export function ActivitySettingsView() {
           </Table>
         )}
       </div>
+
+      {query.isError ? (
+        <ApiErrorBanner message="We couldn't load the rest of the activity." onRetry={() => void query.refetch()} />
+      ) : null}
 
       {query.hasNextPage ? (
         <Button

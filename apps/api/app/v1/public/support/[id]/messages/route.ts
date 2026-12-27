@@ -6,7 +6,7 @@ import { jsonError, parseId, parseJsonBody } from "@/lib/api-utils"
 import { prisma } from "@/lib/prisma"
 import { liveChannel, publishLive } from "@/lib/realtime"
 import { checkRateLimit } from "@/lib/rate-limit"
-import { getBearerToken, loadCaseForCaller, toPublicMessage } from "@/lib/support/support"
+import { getBearerToken, loadCaseForCaller, toPublicMessage, verifiedCallerId } from "@/lib/support/support"
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -15,7 +15,7 @@ const customerMessageSchema = z.object({
 })
 
 export async function POST(req: Request, { params }: Params) {
-  const limited = await checkRateLimit(req, "support-reply", { limit: 10, windowSeconds: 60 })
+  const limited = await checkRateLimit(req, "support-reply", { limit: 10, windowSeconds: 60, identifier: await verifiedCallerId(req) })
   if (limited) return limited
 
   const { id: rawId } = await params
@@ -47,7 +47,7 @@ export async function POST(req: Request, { params }: Params) {
 
     return created
   })
-  await publishLive([liveChannel.ops], { topic: "support", id })
+  await publishLive([liveChannel.ops], { topic: "support", id, type: "reply" })
 
   await auditPublic({
     app: supportCase.channel,

@@ -17,6 +17,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@workspace/ui/components/alert-dialog"
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent } from "@workspace/ui/components/card"
 import { Checkbox } from "@workspace/ui/components/checkbox"
@@ -363,7 +364,9 @@ export function RolesView() {
 
   return (
     <div className="flex flex-1 flex-col gap-6">
-      {roles === null ? (
+      {roles === null && rolesQuery.isError ? (
+        <ApiErrorBanner message={formatApiError(rolesQuery.error)} onRetry={() => void rolesQuery.refetch()} />
+      ) : roles === null ? (
         <RolesTableSkeleton />
       ) : (
         <div className="space-y-3">
