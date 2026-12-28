@@ -1,5 +1,6 @@
 import type { ReactElement } from "react"
 
+import { latin1 } from "@/lib/pdf/latin1"
 import {
   BrandHeader,
   BrandPage,
@@ -36,15 +37,15 @@ const NUMBER_CELL = /^[-−]?\s*(KES|Ksh)?\s?[-−]?[\d,]+(\.\d+)?\s?%?$/i
  *
  * Deliberately generic over its rows — the routes decide what a row means.
  */
-export function CampaignStatementPdf({
-  title,
-  subtitle,
-  summary,
-  headers,
-  rows,
-  totalsRow,
-  footnote,
-}: CampaignStatementPdfProps): ReactElement {
+export function CampaignStatementPdf(props: CampaignStatementPdfProps): ReactElement {
+  // Names are the advertiser's own words, and one emoji the font lacks fails the whole document.
+  const title = latin1(props.title)
+  const subtitle = latin1(props.subtitle)
+  const summary = props.summary.map((item) => ({ label: latin1(item.label), value: latin1(item.value) }))
+  const headers = props.headers.map(latin1)
+  const rows = props.rows.map((row) => row.map(latin1))
+  const totalsRow = props.totalsRow?.map(latin1)
+  const footnote = latin1(props.footnote)
   const numeric = headers.map((_, j) => {
     const cells = [...rows.map((row) => row[j] ?? ""), ...(totalsRow ? [totalsRow[j] ?? ""] : [])].filter((c) => c !== "")
     return cells.length > 0 && cells.every((cell) => NUMBER_CELL.test(cell))

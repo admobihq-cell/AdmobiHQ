@@ -237,13 +237,19 @@ export function notifyCreditReleased(p: {
   campaign: CampaignRef
   reason: keyof typeof RELEASE_REASON
 }): Promise<void> {
-  return safely("notifyCreditReleased", () =>
-    noticeBillingReaders(p.orgId, {
-      type: "credit_released",
-      title: `${kes(p.amountKes)} back in your balance`,
-      body: `${p.campaign.name} ${RELEASE_REASON[p.reason]}. The money is yours to use or refund.`,
-    }),
-  )
+  return safely("notifyCreditReleased", async () => {
+    const type = "credit_released"
+    const body = `${p.campaign.name} ${RELEASE_REASON[p.reason]}. The money is yours to use or refund.`
+    // The nightly job can run twice in one day; the same news twice reads like a second credit.
+    if (p.reason === "completed") {
+      const told = await prisma.customerNotification.findFirst({
+        where: { org_id: p.orgId, type, body, created_at: { gte: new Date(Date.now() - 86_400_000) } },
+        select: { id: true },
+      })
+      if (told) return
+    }
+    await noticeBillingReaders(p.orgId, { type, title: `${kes(p.amountKes)} back in your balance`, body })
+  })
 }
 
 /** A7: ops recorded a bank transfer. */

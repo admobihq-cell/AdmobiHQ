@@ -56,6 +56,12 @@ export default function SosSubmitScreen() {
     const remaining = MAX_PENDING_PHOTOS - photos.length
     if (remaining <= 0) return
 
+    // The camera refuses without permission, and on an iPhone it never asks by itself.
+    if (from === "camera" && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
+      Alert.alert("Camera is off", "Allow camera access in your phone's settings, then try again. You can send the report without a photo.")
+      return
+    }
+
     const result =
       from === "camera"
         ? await ImagePicker.launchCameraAsync({ quality: 0.7 })

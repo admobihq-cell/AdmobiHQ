@@ -37,6 +37,13 @@ describe("CampaignStatementPdf", () => {
     expect(bytes.length).toBeGreaterThan(0)
   })
 
+  it("survives names the font can't draw", async () => {
+    const bytes = await renderPdf(
+      <CampaignStatementPdf title="Proof of play" {...base} subtitle="Sale 🎉" rows={[["Sale 🎉 → 促销", "", ""]]} />,
+    )
+    expect(bytes.length).toBeGreaterThan(0)
+  })
+
   it("renders without a totals row and with no rows at all", async () => {
     const bytes = await renderPdf(
       <CampaignStatementPdf title="Proof of play" {...base} rows={[]} />,

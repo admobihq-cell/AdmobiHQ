@@ -24,7 +24,7 @@ export const ODPC = {
  * you delete your account" or under a legal obligation, as each category says.
  */
 export const RETENTION = {
-  /** Driver documents on an application left in draft or rejected, untouched this long. */
+  /** Driver documents on an application left in draft, waiting for changes or rejected, untouched this long. */
   abandonedDriverApplicationMonths: 12,
   /** Photos and GPS coordinates on a safety incident, counted from when it closed. */
   closedSafetyIncidentMonths: 36,

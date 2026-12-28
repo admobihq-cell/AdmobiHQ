@@ -20,6 +20,7 @@ import {
   formatDateTime,
   formatLabel,
   type SafetyIncidentDetailDto,
+  normalizeMpesaNumber,
 } from "@workspace/ops-contracts"
 import { formatApiError } from "@workspace/ops-api-client"
 
@@ -206,8 +207,10 @@ export function SosDetailView({ incidentId }: { incidentId: number }) {
   const lng = incident.last_lng ?? incident.reported_lng
   const mapsHref = lat !== null && lng !== null ? `https://www.google.com/maps?q=${lat},${lng}` : null
   const live = !TERMINAL.has(incident.status)
+  // WhatsApp only takes the international form, and drivers type 0712 345 678.
+  const localNumber = incident.driver_phone ? normalizeMpesaNumber(incident.driver_phone) : null
   const whatsappHref = incident.driver_phone
-    ? `https://wa.me/${incident.driver_phone.replace(/[^\d]/g, "")}`
+    ? `https://wa.me/${localNumber ? `254${localNumber.slice(1)}` : incident.driver_phone.replace(/[^\d]/g, "")}`
     : null
 
   return (

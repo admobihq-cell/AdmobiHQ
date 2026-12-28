@@ -331,7 +331,7 @@ export function CampaignWizard({
   // Already paid for (sent back for changes) owes nothing. Otherwise the server's figure wins;
   // without billing access we only learn it on submit.
   const funded = !!campaign?.funded_at && serverDue === null
-  const due = serverDue?.due ?? (funded ? 0 : available === null ? null : dueNowKes(budgetKes || 0, available))
+  const due = serverDue?.due ?? (funded ? 0 : available === null ? null : dueNowKes((budgetKes || 0) - (slots.data?.spent?.kes ?? 0), available))
   const owed = serverDue?.owed ?? (funded ? 0 : Math.max(0, -(available ?? 0)))
 
   /** What they planned can't be booked after all, usually because the space just went: say why and show what's left. */

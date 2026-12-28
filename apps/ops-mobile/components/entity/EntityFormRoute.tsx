@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { View } from "react-native"
 import { Screen, Text } from "@workspace/mobile-ui"
+import { clearBlankFields } from "@workspace/ops-contracts"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useQueryClient } from "@tanstack/react-query"
 
@@ -105,7 +106,7 @@ export function EntityFormRoute({ entity, mode }: EntityFormRouteProps) {
     setError(null)
     setFieldErrors({})
 
-    const payload = config.toPayload(values)
+    const payload = mode === "create" ? config.toPayload(values) : clearBlankFields(config.toPayload(values))
     const validation =
       mode === "create"
         ? config.validateCreate(payload)

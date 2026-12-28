@@ -125,6 +125,44 @@ describe.skipIf(!databaseUrl)("chargebacks", { timeout: 60_000 }, () => {
     expect(await balance()).toBe(start - 4000)
   })
 
+  it("follows a chargeback that is settled for less, or opened again after a win, and skips an uncredited payment", async () => {
+    const pay = async (n: number, status = "success") => {
+      const ref = `${reference}-${n}`
+      await prisma.walletTransaction.create({
+        data: { org_id: orgId, kind: "top_up", amount_kes: 10000, provider: "paystack", reference: ref, description: tag, occurred_at: new Date() },
+      })
+      await prisma.payment.create({ data: { org_id: orgId, reference: ref, amount_kes: 10000, status, created_by: "user_payer" } })
+      return ref
+    }
+    const tell = async (id: number, ref: string, over: object) => {
+      dispute = { id, refund_amount: 1000000, transaction: { reference: ref, amount: 1000000 }, ...over }
+      await handleDisputeEvent("charge.dispute.x", { id })
+      await handleDisputeEvent("charge.dispute.x", { id }) // Paystack repeats itself
+    }
+
+    const partial = await pay(11)
+    let start = await balance()
+    await tell(611, partial, { status: "awaiting-merchant-feedback" })
+    expect(await balance()).toBe(start - 10000)
+    await tell(611, partial, { status: "resolved", resolution: "merchant-accepted", refund_amount: 400000 })
+    expect(await balance()).toBe(start - 4000)
+
+    const again = await pay(12)
+    start = await balance()
+    await tell(612, again, { status: "awaiting-merchant-feedback" })
+    await tell(612, again, { status: "resolved", resolution: "declined" })
+    expect(await balance()).toBe(start)
+    await tell(612, again, { status: "awaiting-merchant-feedback" })
+    expect(await balance()).toBe(start - 10000)
+    await tell(612, again, { status: "resolved", resolution: "declined" })
+    expect(await balance()).toBe(start)
+
+    const never = await pay(13, "amount_mismatch")
+    start = await balance()
+    await tell(613, never, { status: "awaiting-merchant-feedback" })
+    expect(await balance()).toBe(start)
+  })
+
   it("ignores a dispute on a payment we don't have", async () => {
     dispute = { id: 503, status: "pending", transaction: { reference: "not-ours" } }
     await handleDisputeEvent("charge.dispute.create", { id: 503 })

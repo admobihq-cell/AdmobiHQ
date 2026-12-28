@@ -9,6 +9,7 @@ const { prisma, destroyConfirmed } = vi.hoisted(() => ({
     driverNotification: { deleteMany: vi.fn() },
     driverPushToken: { deleteMany: vi.fn() },
     announcementDelivery: { deleteMany: vi.fn() },
+    auditEvent: { updateMany: vi.fn() },
     supportCase: { deleteMany: vi.fn() },
     $executeRaw: vi.fn(),
     $transaction: vi.fn(async (ops: unknown[]) => ops),
@@ -103,5 +104,6 @@ describe("deleteDriverPersonalData", () => {
     await deleteDriverPersonalData("drv1")
     expect(destroyConfirmed).toHaveBeenCalledWith("driver-documents/4/id", "image")
     expect(prisma.driverProfile.delete).toHaveBeenCalledWith({ where: { id: 4 } })
+    expect(prisma.auditEvent.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { actor_email: null } }))
   })
 })

@@ -1,3 +1,4 @@
+import { useOrgPermissions } from "@/lib/use-org"
 import Link from "next/link"
 import { AlertCircle, Clock } from "lucide-react"
 import type { CampaignDto } from "@workspace/ops-contracts"
@@ -10,6 +11,7 @@ import { Button } from "@workspace/ui/components/button"
  * would leave the app disagreeing with the email that carried the same text.
  */
 export function CampaignReviewBanner({ campaign }: { campaign: CampaignDto }) {
+  const { can } = useOrgPermissions()
   if (campaign.status === "submitted") {
     return (
       <div className="flex items-start gap-3 rounded-lg border border-amber-300/60 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
@@ -43,9 +45,11 @@ export function CampaignReviewBanner({ campaign }: { campaign: CampaignDto }) {
             {campaign.review_reason ??
               "Our team asked for changes before this can be approved."}
           </p>
-          <Button asChild size="sm" variant="outline" className="mt-3">
-            <Link href={`/campaigns/new?id=${campaign.id}`}>Edit and resubmit</Link>
-          </Button>
+          {can("campaigns:write") ? (
+            <Button asChild size="sm" variant="outline" className="mt-3">
+              <Link href={`/campaigns/new?id=${campaign.id}`}>Edit and resubmit</Link>
+            </Button>
+          ) : null}
         </div>
       </div>
     </div>

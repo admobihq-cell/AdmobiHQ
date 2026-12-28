@@ -9,6 +9,7 @@ import { AdminAlert } from "@/lib/email/templates/AdminAlert"
 import { SupportCaseConfirmation } from "@/lib/email/templates/SupportCaseConfirmation"
 import { renderTemplate } from "@/lib/email/render-template"
 import { sendAdminEmail, sendEmail } from "@/lib/email/send-email"
+import { finishAfterResponse } from "@/lib/finish-after-response"
 import { notifyOpsStaffAlert } from "@/lib/push/ops-alerts"
 import { prisma } from "@/lib/prisma"
 import { liveChannel, publishLive } from "@/lib/realtime"
@@ -71,11 +72,11 @@ export async function POST(req: Request) {
     })
     await publishLive([liveChannel.ops], { topic: "support", id: supportCase.id })
 
-    void notifyOpsStaffAlert({
+    finishAfterResponse(notifyOpsStaffAlert({
       type: "support",
       entityId: supportCase.id,
       submitterName: data.contact_name,
-    })
+    }))
 
     await auditPublic({
       app: data.channel,
@@ -105,7 +106,7 @@ export async function POST(req: Request) {
           data.contact_email,
           `We've received your request — case #${supportCase.id}`,
           confirmationHtml,
-        )
+        ).catch((error) => console.error("[support] Confirmation email failed:", error))
       }
       await sendAdminEmail(`New support case #${supportCase.id}: ${data.subject}`, adminHtml)
     } catch (emailError) {

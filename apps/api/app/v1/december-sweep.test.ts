@@ -104,7 +104,7 @@ describe.skipIf(!databaseUrl)("December sweep", { timeout: 60_000 }, () => {
     await prisma.advertiserOrg.deleteMany({ where: { name: tag } })
     await prisma.driverProfile.deleteMany({ where: { clerk_user_id: driver } })
     await prisma.safetyIncident.deleteMany({ where: { driver_clerk_user_id: driver } })
-    await prisma.waitlistEntry.deleteMany({ where: { email: `${tag}@example.com` } })
+    await prisma.waitlistEntry.deleteMany({ where: { email: { startsWith: tag } } })
     await prisma.$disconnect()
   })
 
@@ -117,6 +117,24 @@ describe.skipIf(!databaseUrl)("December sweep", { timeout: 60_000 }, () => {
     const results = await Promise.all([leave(first.id), leave(second.id)])
     expect(results.filter(Boolean)).toHaveLength(1)
     expect(await prisma.advertiserMember.count({ where: { org_id: orgId, is_owner: true, removed_at: null } })).toBe(1)
+  })
+
+  it("ownership handed to two people at once lands with one", async () => {
+    const { POST } = await import("./customer/org/transfer-ownership/route")
+    const [a, b] = [await member(), await member()]
+    const answers = await Promise.all([POST(req({ memberId: a.id })), POST(req({ memberId: b.id }))])
+    expect(answers.map((r) => r.status).sort()).toEqual([200, 403])
+    expect(await prisma.advertiserMember.count({ where: { org_id: orgId, is_owner: true, removed_at: null } })).toBe(1)
+  })
+
+  it("an org with a checkout still open can't be deleted", async () => {
+    const { getOrgDeletionBlockers } = await import("@/lib/advertiser/advertiser-org")
+    expect((await getOrgDeletionBlockers(orgId)).blocked).toBe(false)
+    const payment = await prisma.payment.create({
+      data: { org_id: orgId, reference: `adm-pay-${tag}-open`, amount_kes: 100, created_by: me.userId },
+    })
+    expect((await getOrgDeletionBlockers(orgId)).blocked).toBe(true)
+    await prisma.payment.delete({ where: { id: payment.id } })
   })
 
   it("a member being made owner can't leave on what was true a moment ago", async () => {
@@ -265,6 +283,12 @@ describe.skipIf(!databaseUrl)("December sweep", { timeout: 60_000 }, () => {
     expect(publishLive).toHaveBeenCalledExactlyOnceWith(["ops"], { topic: "sos", id: incident.id, type: "photo" })
   })
 
+  it("a closed SOS can't be opened again", async () => {
+    const incident = await prisma.safetyIncident.create({ data: { driver_clerk_user_id: driver, type: "accident", status: "resolved" } })
+    const { PATCH } = await import("./safety-incidents/[id]/route")
+    expect((await PATCH(req({ status: "acknowledged" }, "PATCH"), at({ id: String(incident.id) }))).status).toBe(409)
+  })
+
   it("ops can't overwrite a driver's cancel that lands while they are saving", async () => {
     const incident = await prisma.safetyIncident.create({ data: { driver_clerk_user_id: driver, type: "accident" } })
     const { PATCH } = await import("./safety-incidents/[id]/route")
@@ -346,6 +370,17 @@ describe.skipIf(!databaseUrl)("December sweep", { timeout: 60_000 }, () => {
     vi.mocked(verifyToken).mockRejectedValueOnce(new Error("bad")).mockRejectedValueOnce(new Error("bad"))
     expect(await verifiedCallerId(req())).toBeUndefined()
     expect(await verifiedCallerId(new Request("http://localhost/x"))).toBeUndefined()
+  })
+
+  it("adding a waitlist email that is there is refused, and a deleted one comes back", async () => {
+    const { POST } = await import("./waitlist/route")
+    const email = `${tag}-again@example.com`
+    const first = await (await POST(req({ email }))).json()
+    expect((await POST(req({ email }))).status).toBe(409)
+    await prisma.waitlistEntry.update({ where: { id: first.id }, data: { deleted_at: new Date() } })
+    const back = await POST(req({ email, name: "Back" }))
+    expect(back.status).toBe(201)
+    expect(await back.json()).toMatchObject({ id: first.id, name: "Back", deleted_at: null })
   })
 
   it("the public waitlist form never returns what someone else typed", async () => {

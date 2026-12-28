@@ -166,6 +166,7 @@ export function TeamSettingsView() {
     mutationFn: (memberId: number) => removeOrgMember(getToken, memberId),
     onSuccess: async () => {
       toast.success("Member removed")
+      void queryClient.invalidateQueries({ queryKey: ["customer-org-roles"] })
       setRemoveTarget(null)
       await queryClient.invalidateQueries({ queryKey: MEMBERS_KEY })
       await queryClient.invalidateQueries({ queryKey: ORG_KEY })
@@ -199,6 +200,7 @@ export function TeamSettingsView() {
       updateOrgMember(getToken, memberId, { roleId, isOwner: false }),
     onSuccess: async () => {
       toast.success("Role updated")
+      void queryClient.invalidateQueries({ queryKey: ["customer-org-roles"] })
       await queryClient.invalidateQueries({ queryKey: MEMBERS_KEY })
       // Changing your own role changes what the UI may show you.
       await queryClient.invalidateQueries({ queryKey: ORG_KEY })

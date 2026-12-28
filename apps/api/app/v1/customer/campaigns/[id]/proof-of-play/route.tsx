@@ -6,6 +6,7 @@ import { getProofOfPlayStats } from "@/lib/analytics/report-queries"
 import { jsonError, parseId, requireCustomerPermissionAccess } from "@/lib/api-utils"
 import { buildProofOfPlay } from "@/lib/campaigns/campaign-statement"
 import { getOwnedCampaign } from "@/lib/campaigns/campaign-store"
+import { latin1 } from "@/lib/pdf/latin1"
 import { CampaignStatementPdf } from "@/lib/pdf/templates/campaign-statement-pdf"
 import { CUSTOMER_PDF_FOOTER } from "@/lib/pdf/primitives/brand"
 import { renderPdf } from "@/lib/pdf/render-pdf"
@@ -49,7 +50,7 @@ export async function GET(_req: Request, { params }: Params) {
       {
         footer: CUSTOMER_PDF_FOOTER,
         metadata: {
-          title: `Admobi — Proof of play — ${campaign.name}`,
+          title: `Admobi — Proof of play — ${latin1(campaign.name)}`,
           authors: ["Admobi"],
           creationDate: new Date().toISOString().slice(0, 10),
         },

@@ -1,5 +1,6 @@
 import type { CollectionConfig } from "payload"
 
+import { revalidateAllContent } from "@/lib/payload/revalidate-shared"
 import { slugFromTitle } from "@/lib/payload/slug-field"
 
 export const HelpCategories: CollectionConfig = {
@@ -7,6 +8,10 @@ export const HelpCategories: CollectionConfig = {
   admin: {
     useAsTitle: "title",
     defaultColumns: ["title", "kind", "audience", "sortOrder"],
+  },
+  hooks: {
+    afterChange: [() => revalidateAllContent()],
+    afterDelete: [() => revalidateAllContent()],
   },
   fields: [
     {

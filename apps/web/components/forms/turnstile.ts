@@ -52,6 +52,7 @@ export async function getTurnstileToken(): Promise<string | undefined> {
         appearance: "interaction-only",
         callback: resolve,
         "error-callback": () => reject(new Error("Turnstile challenge failed")),
+        "unsupported-callback": () => reject(new Error("Turnstile doesn't support this browser")),
         "timeout-callback": () => reject(new Error("Turnstile challenge timed out")),
       })
     })

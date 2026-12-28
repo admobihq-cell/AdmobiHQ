@@ -257,6 +257,7 @@ export function TeamView() {
     try {
       await client.team.updateRole(member.userId, input)
       toast.success(`Updated ${member.email}'s role`)
+      void queryClient.invalidateQueries({ queryKey: ["ops-roles"] })
       await queryClient.invalidateQueries({ queryKey: ["ops-team"] })
     } catch (err) {
       toast.error(formatApiError(err))
@@ -271,6 +272,7 @@ export function TeamView() {
       await client.team.removeMember(member.userId)
       toast.success(`Removed ${member.email}`)
       setRemoveTarget(null)
+      void queryClient.invalidateQueries({ queryKey: ["ops-roles"] })
       await queryClient.invalidateQueries({ queryKey: ["ops-team"] })
     } catch (err) {
       toast.error(formatApiError(err))

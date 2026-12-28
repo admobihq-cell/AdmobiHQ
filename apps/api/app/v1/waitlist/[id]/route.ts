@@ -33,6 +33,11 @@ export async function PATCH(req: Request, { params }: Params) {
   const parsed = await parseJsonBody(req, waitlistUpdateSchema)
   if ("error" in parsed) return parsed.error
 
+  if (parsed.data.email) {
+    const taken = await prisma.waitlistEntry.findUnique({ where: { email: parsed.data.email }, select: { id: true } })
+    if (taken && taken.id !== id) return jsonError("Another waitlist entry, maybe a deleted one, already has that email", 409)
+  }
+
   const data = await prisma.waitlistEntry.update({
     where: { id },
     data: parsed.data,

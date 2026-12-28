@@ -425,6 +425,8 @@ export type OrgDeletionBlockers = {
   walletBalanceKes: number
   /** Refunds Paystack hasn't finished. */
   pendingRefunds: number
+  /** Checkouts opened in the last hour that Paystack hasn't answered: the money may still arrive. */
+  openPayments: number
 }
 
 /**
@@ -435,7 +437,7 @@ export type OrgDeletionBlockers = {
 export async function getOrgDeletionBlockers(orgId: number, today: Date = new Date()): Promise<OrgDeletionBlockers & { blocked: boolean }> {
   // Campaign dates are Nairobi days.
   const startOfToday = new Date(nairobiDay(today))
-  const [activeCampaigns, [ledger], pendingRefunds] = await Promise.all([
+  const [activeCampaigns, [ledger], pendingRefunds, openPayments] = await Promise.all([
     prisma.campaign.count({
       where: {
         org_id: orgId,
@@ -448,14 +450,18 @@ export async function getOrgDeletionBlockers(orgId: number, today: Date = new Da
     prisma.$queryRaw<{ balance: number | null }[]>`
       SELECT COALESCE(SUM(amount_kes), 0)::float8 AS balance FROM wallet_transactions WHERE org_id = ${orgId}`,
     prisma.refund.count({ where: { org_id: orgId, status: { in: ["pending", "processing", "needs_attention"] } } }),
+    prisma.payment.count({
+      where: { org_id: orgId, status: "initiated", created_at: { gte: new Date(Date.now() - 60 * 60_000) } },
+    }),
   ])
   const walletBalanceKes = Math.round(Number(ledger?.balance ?? 0) * 100) / 100
   return {
     activeCampaigns,
     walletBalanceKes,
     pendingRefunds,
+    openPayments,
     // Under 1 KES is rounding dust, not money anyone would claim.
-    blocked: activeCampaigns > 0 || walletBalanceKes >= 1 || pendingRefunds > 0,
+    blocked: activeCampaigns > 0 || walletBalanceKes >= 1 || pendingRefunds > 0 || openPayments > 0,
   }
 }
 
@@ -469,6 +475,7 @@ export function orgDeletionBlockedMessage(b: OrgDeletionBlockers): string | null
       ? `your wallet still holds KES ${b.walletBalanceKes.toLocaleString("en-KE")} — request a refund from Billing first`
       : null,
     b.pendingRefunds > 0 ? "a refund is still being processed" : null,
+    b.openPayments > 0 ? "a payment you started may still go through — try again in an hour" : null,
   ].filter(Boolean)
   return reasons.length ? `This organization can't be deleted yet: ${reasons.join("; ")}.` : null
 }

@@ -485,7 +485,7 @@ export function CampaignWizard({
   const dueKes = campaign?.funded_at
     ? 0
     : serverDueKes ??
-      (availableKes == null ? null : dueNowKes(budgetKesValue, availableKes))
+      (availableKes == null ? null : dueNowKes(budgetKesValue - (slots.data?.spent?.kes ?? 0), availableKes))
   // A negative balance is money the org owes; it is part of what's due, so say so.
   const owedKes = !campaign?.funded_at && availableKes != null && availableKes < 0 ? -availableKes : 0
   const kes = (n: number) => `KES ${n.toLocaleString("en-KE", { maximumFractionDigits: 2 })}`
@@ -501,7 +501,16 @@ export function CampaignWizard({
     if (!campaign) return
     // A failed save already said why. Going on would pay for what the server last had, not this.
     if (!(await persist(buildPayload()))) return
-    if (dueKes != null && dueKes > 0) return checkout.mutate(campaign.id, { onError: backToPlanning })
+    if (dueKes != null && dueKes > 0) {
+      return checkout.mutate(campaign.id, {
+        onError: (error) => {
+          // The balance may cover it by now: then nothing is due and the button submits instead.
+          const due = dueKesOf(error)
+          if (due != null) setServerDueKes(due)
+          backToPlanning(error)
+        },
+      })
+    }
     const result = await submit.mutateAsync(campaign.id).catch((error: unknown) => {
       // The balance didn't cover it after all: show what's due and offer to pay.
       const due = dueKesOf(error)
@@ -860,7 +869,7 @@ export function CampaignWizard({
                 <Button
                   type="button"
                   className="sm:flex-1"
-                  loading={submit.isPending || checkout.isPending || checkout.isSuccess}
+                  loading={saving || submit.isPending || checkout.isPending || checkout.isSuccess}
                   loadingText={dueKes ? "Opening payment…" : "Submitting…"}
                   disabled={missing.length > 0}
                   onClick={() => void handleSubmit()}

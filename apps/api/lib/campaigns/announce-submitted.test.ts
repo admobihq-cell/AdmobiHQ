@@ -12,7 +12,7 @@ vi.mock("@/lib/advertiser/advertiser-notify", () => ({
     throw new Error("push provider down")
   }),
 }))
-vi.mock("@/lib/email/send-email", () => ({ sendEmail: vi.fn(), sendAdminEmail: vi.fn() }))
+vi.mock("@/lib/email/send-email", () => ({ sendEmail: vi.fn(async () => undefined), sendAdminEmail: vi.fn(async () => undefined) }))
 vi.mock("@/lib/push/ops-alerts", () => ({ notifyOpsStaffAlert: vi.fn() }))
 
 import { announceCampaignSubmitted, type SubmittedCampaign } from "./submit-campaign"

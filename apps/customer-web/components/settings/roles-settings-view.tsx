@@ -2,7 +2,7 @@
 
 import { useAuth } from "@clerk/nextjs"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Check, CircleHelp, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
@@ -151,17 +151,23 @@ export function RolesSettingsView() {
     enabled: true,
     retry: false,
   })
+  const seenRoles = useRef<AdvertiserRoleDto[]>([])
   const roles = rolesQuery.data ?? null
 
   useEffect(() => {
     if (!roles) return
+    const before = seenRoles.current
+    seenRoles.current = roles
     setEdits((prev) => {
       const next: Record<number, RoleEdit> = {}
       for (const role of roles) {
-        next[role.id] = prev[role.id] ?? {
-          name: role.name,
-          permissions: [...role.permissions],
-        }
+        const edit = prev[role.id]
+        const old = before.find((r) => r.id === role.id)
+        // Only what someone changed here is kept. An untouched role follows the server, or saving
+        // it would put back what a colleague has just changed.
+        const untouched =
+          !edit || (old !== undefined && !isDirty(edit, old))
+        next[role.id] = untouched ? { name: role.name, permissions: [...role.permissions] } : edit
       }
       return next
     })

@@ -66,7 +66,7 @@ vi.mock("@/lib/api-utils", async () => {
 // Outbound side effects: asserted on, never actually sent.
 const notifyUserPush = vi.fn()
 const notifyOpsStaffAlert = vi.fn()
-const sendEmail = vi.fn()
+const sendEmail = vi.fn(async (..._a: unknown[]) => undefined)
 const sendAdminEmail = vi.fn()
 vi.mock("@/lib/push/user-push", () => ({
   notifyUserPush: (...a: unknown[]) => notifyUserPush(...a),

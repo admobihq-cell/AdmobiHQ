@@ -218,7 +218,7 @@ A pill on the campaign screen reads **Funded · KES 12,500 held** when the adver
 
 ## Push notifications (ops staff)
 
-When someone submits a **driver application**, **fleet partnership**, **campaign brief** on the marketing site, or an **advertiser campaign for review**, registered ops devices receive the matching alert (`AdminAlert` / `campaign_submission`).
+When someone submits a **driver application**, **fleet partnership**, **campaign brief** on the marketing site, or an **advertiser campaign for review**, the registered devices of staff who may open that screen receive the matching alert (`AdminAlert` / `campaign_submission`): admins, and roles with the permission it needs (finance alerts need `finances`, support needs `support`, and so on). An SOS reaches everyone. If the roles can't be read, everyone gets it rather than nobody.
 
 | Piece | Location |
 |-------|----------|
@@ -233,12 +233,9 @@ Expo answers a send with a **ticket**, which only means it queued the message. W
 
 Every message is written to `push_tickets` as `pending`. Resolving those rows to `ok` or `error` deletes tokens that came back `DeviceNotRegistered` and recomputes `delivered_count` on `announcement_broadcasts`.
 
-Two things trigger it:
+Only the **nightly cron** at 03:00 UTC (`apps/api/vercel.json`), or ops calling the route, does this. Vercel's Hobby plan permits **one cron run per day**, and a `*/15 * * * *` schedule fails the deploy outright; on Pro, tighten it, because a push sent just before 03:00 has no receipt left to read the next night (it counts as `expired`). An announcement that also went in-app, to the web or by email isn't marked failed when only its pushes failed. Tickets are deleted after 30 days.
 
-- **Opening the announcements list** (`GET /v1/notifications`) sweeps up to 100 pending tickets first. Costs one indexed query when there is nothing to resolve.
-- **A nightly cron** at 03:00 (`apps/api/vercel.json`) as the backstop. Vercel's Hobby plan only permits **one cron run per day** — a `*/15 * * * *` schedule fails the deploy outright. On Pro you can tighten it.
-
-So the `delivered_count / target_count` shown in the ops console is **0 right after sending** and fills in once receipts arrive. A broadcast stuck at `0/N` with a `MismatchSenderId` error means the FCM V1 key and `google-services.json` belong to different Firebase senders.
+So the `delivered_count / target_count` shown in the ops console is **0 right after sending** and fills in once the nightly check has read the receipts. A broadcast stuck at `0/N` with a `MismatchSenderId` error means the FCM V1 key and `google-services.json` belong to different Firebase senders.
 
 The endpoint accepts either an ops session or `Authorization: Bearer $CRON_SECRET`. Set `CRON_SECRET` in the API environment.
 

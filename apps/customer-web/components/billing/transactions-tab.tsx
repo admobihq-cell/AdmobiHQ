@@ -83,6 +83,10 @@ export function TransactionsTab({ range }: { range: RangeParams }) {
     return () => clearTimeout(timer)
   }, [search])
 
+  // Another period can have fewer pages than the one on screen.
+  const rangeKey = JSON.stringify(range)
+  useEffect(() => setPage(1), [rangeKey])
+
   const params = {
     range,
     kind: kind === "all" ? undefined : (kind as WalletTransactionKind),

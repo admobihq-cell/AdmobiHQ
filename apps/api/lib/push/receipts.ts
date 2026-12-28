@@ -11,6 +11,8 @@ export type PushAudience = "customer" | "ops" | "driver"
 const RECEIPT_DELAY_MINUTES = 15
 /** Expo clears receipts after 24h, so a ticket older than that never resolves. */
 const RECEIPT_TTL_HOURS = 24
+/** A resolved ticket still holds a phone's push token, which outlives a deleted account. */
+const TICKET_RETENTION_DAYS = 30
 /** getReceipts accepts at most 1000 ids per request. */
 const MAX_TICKETS_PER_RUN = 1000
 
@@ -73,6 +75,8 @@ export async function checkPendingPushReceipts(
     prunedTokens: 0,
     errorCodes: {},
   }
+
+  await prisma.pushTicket.deleteMany({ where: { created_at: { lt: hoursAgo(TICKET_RETENTION_DAYS * 24) } } })
 
   const pending = await prisma.pushTicket.findMany({
     where: {
@@ -203,7 +207,23 @@ async function refreshBroadcastCounts(broadcastIds: (number | null)[]): Promise<
     counts.set(row.broadcast_id, entry)
   }
 
+  const broadcasts = new Map(
+    (
+      await prisma.announcementBroadcast.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, target_apps: true, channels: true, email_sent_count: true },
+      })
+    ).map((b) => [b.id, b]),
+  )
+
   for (const [broadcastId, entry] of counts) {
+    const broadcast = broadcasts.get(broadcastId)
+    // Push is one of several ways it goes out, and an expired receipt says nothing either way.
+    const reachedOtherwise =
+      (entry.expired ?? 0) > 0 ||
+      (broadcast?.email_sent_count ?? 0) > 0 ||
+      Boolean(broadcast?.channels.includes("in_app")) ||
+      Boolean(broadcast?.target_apps.some((app) => app.endsWith("-web")))
     const delivered = entry.ok ?? 0
     const invalid = entry.error ?? 0
     const stillPending = entry.pending ?? 0
@@ -213,7 +233,7 @@ async function refreshBroadcastCounts(broadcastIds: (number | null)[]): Promise<
       data: {
         delivered_count: delivered,
         invalid_count: invalid,
-        status: stillPending > 0 ? "sending" : delivered > 0 ? "sent" : "failed",
+        status: stillPending > 0 ? "sending" : delivered > 0 || reachedOtherwise ? "sent" : "failed",
       },
     })
   }

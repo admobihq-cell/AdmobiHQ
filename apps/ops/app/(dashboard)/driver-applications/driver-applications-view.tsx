@@ -5,6 +5,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import Link from "next/link"
 import { toast } from "sonner"
 import type { DriverApplicationListItemDto, PaginatedResponse } from "@workspace/ops-contracts"
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { formatApiError } from "@workspace/ops-api-client"
 
 import { cn } from "@workspace/ui/lib/utils"
@@ -133,7 +134,9 @@ export function DriverApplicationsView({
         : undefined,
     placeholderData: keepPreviousData,
   })
-  const data = applicationsQuery.data ?? initialData
+  // A failed filter must not show the unfiltered first page as if it were the answer.
+  const failed = applicationsQuery.isError && !applicationsQuery.data
+  const data = applicationsQuery.data ?? (failed ? { ...initialData, items: [], total: 0 } : initialData)
   const loading = applicationsQuery.isLoading
 
   useEffect(() => {
@@ -157,6 +160,9 @@ export function DriverApplicationsView({
 
   return (
     <div className="flex flex-1 flex-col gap-6">
+      {failed ? (
+        <ApiErrorBanner message={formatApiError(applicationsQuery.error)} onRetry={() => void applicationsQuery.refetch()} />
+      ) : null}
       <PageHero title={DRIVER_APPLICATIONS_PAGE.title} description={DRIVER_APPLICATIONS_PAGE.description} />
 
       <TableToolbar

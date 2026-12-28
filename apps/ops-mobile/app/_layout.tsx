@@ -79,7 +79,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const { colors } = useNavigationTheme()
   const segments = useSegments()
   const router = useRouter()
-  const authReady = isLoaded && userLoaded
+  // Reopened after Android's back button, Clerk is already loaded on the very first render, before the router
+  // can navigate; a redirect then throws. Wait one render.
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
+  const authReady = mounted && isLoaded && userLoaded
   const [handoffVisible, setHandoffVisible] = useState(false)
   const handoffStarted = useRef(false)
   const {

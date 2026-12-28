@@ -619,7 +619,7 @@ export function SiteHeader({
       {open ? (
         <div
           id="mobile-nav"
-          className="border-t border-border bg-background xl:hidden"
+          className="max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain border-t border-border bg-background xl:hidden"
         >
           <Container className="flex flex-col gap-4 py-4">
             <nav aria-label="Mobile primary" className="flex flex-col gap-2">

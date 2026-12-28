@@ -13,7 +13,7 @@ import { SkeletonConversation } from "@/components/app/skeleton"
 import { Field } from "@/components/ui"
 import { ApiErrorBanner } from "@/components/ui/api-error-banner"
 import { BottomSheetPicker } from "@/components/ui/bottom-sheet-picker"
-import { formatOpsError } from "@/lib/format-error"
+import { formatOpsError, formatSendError } from "@/lib/format-error"
 import { API_URL, useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
 import { caseFrom, caseLook } from "@/lib/respond"
@@ -51,8 +51,9 @@ export default function SupportCaseDetailScreen() {
     onSuccess: () => {
       setText("")
       setTo("them")
-      return refresh()
     },
+    // After an error too: the reply may have been saved and only the answer lost.
+    onSettled: refresh,
   })
 
   const data = query.data
@@ -132,7 +133,7 @@ export default function SupportCaseDetailScreen() {
       >
         {failed ? (
           <ApiErrorBanner
-            message={formatOpsError(failed, API_URL)}
+            message={reply.error ? formatSendError(reply.error, API_URL) : formatOpsError(failed, API_URL)}
             onDismiss={() => {
               reply.reset()
               update.reset()

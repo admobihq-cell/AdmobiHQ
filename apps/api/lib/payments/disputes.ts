@@ -21,8 +21,9 @@ const disputeReference = (paymentReference: string, disputeId: number) => `${dis
  *
  * The disputed amount comes off the org's balance as soon as the dispute opens, so the
  * advertiser can't spend or refund money the bank may take back. It goes back on only if
- * Paystack resolves the dispute in our favour (`declined`); any other outcome keeps it off.
- * Idempotent: both ledger references are unique.
+ * Paystack resolves the dispute in our favour (`declined`); any other outcome keeps it off. A dispute
+ * accepted for less than was taken gives the difference back, and one the bank reopens is taken again.
+ * Idempotent: each run writes only what is missing between the ledger and what the dispute says now.
  */
 export async function handleDisputeEvent(event: string, data: Record<string, unknown>): Promise<void> {
   const disputeId = Number(data.id)
@@ -52,13 +53,18 @@ export async function reconcileDisputes(days = 30): Promise<{ applied: number }>
   return { applied }
 }
 
-/** Debit on open, credit back if we won, each at most once. True when it wrote a ledger row. */
+/** Brings the ledger in line with what the dispute says now. True when it wrote a ledger row. */
 async function applyDispute(dispute: PaystackDispute): Promise<boolean> {
   const disputeId = dispute.id
   const paymentReference = dispute.transaction?.reference
   const payment = paymentReference ? await prisma.payment.findUnique({ where: { reference: paymentReference } }) : null
   if (!payment) {
     console.warn(`[disputes] dispute ${disputeId} is for a payment we don't have (${paymentReference ?? "no reference"})`)
+    return false
+  }
+  // Its money was never credited, so there is nothing to take off the balance.
+  if (payment.status !== "success") {
+    console.warn(`[disputes] dispute ${disputeId} is on ${payment.reference}, which was never credited (${payment.status})`)
     return false
   }
 
@@ -73,7 +79,11 @@ async function applyDispute(dispute: PaystackDispute): Promise<boolean> {
 
   const outcome = await prisma.$transaction(async (tx) => {
     await lockOrg(tx, payment.org_id)
-    const existing = await tx.walletTransaction.findUnique({ where: { reference }, select: { amount_kes: true } })
+    const rows = await tx.walletTransaction.findMany({
+      where: { OR: [{ reference }, { reference: { startsWith: `${reference}-` } }] },
+      select: { reference: true, amount_kes: true },
+    })
+    const existing = rows.find((row) => row.reference === reference)
     // The payer can't get back more than they paid, so what was already refunded isn't at stake again.
     // An accepted chargeback is paid back as a Paystack refund: if that was imported first, it is this money.
     const refunds = await tx.refund.findMany({
@@ -85,47 +95,59 @@ async function applyDispute(dispute: PaystackDispute): Promise<boolean> {
     const debitKes = existing
       ? -Number(existing.amount_kes)
       : Math.round(Math.max(0, Math.min(disputedKes - imported, Number(payment.amount_kes) - sum(refunds))) * 100) / 100
-    if (debitKes === 0) return { debitKes, debited: false, reversed: false, availableAfter: 0 }
-    const debit = await tx.walletTransaction.createMany({
-      data: [{
-        org_id: payment.org_id,
-        kind: "adjustment",
-        amount_kes: -debitKes,
-        provider: "paystack",
-        reference,
-        description: `Chargeback disputed on payment ${payment.reference}`,
-        occurred_at: new Date(),
-      }],
-      skipDuplicates: true,
+    // What should be off the balance, against what is.
+    const owedKes = weWon ? 0 : accepted && existing && dispute.refund_amount ? Math.min(debitKes, disputedKes) : debitKes
+    const takenKes = Math.round(-rows.reduce((total, row) => total + Number(row.amount_kes), 0) * 100) / 100
+    // A dispute first seen after we won it still gets both rows, so the ledger shows what happened.
+    const opening = !existing && debitKes > 0
+    const changeKes = Math.round((owedKes - (opening ? debitKes : takenKes)) * 100) / 100
+    if (!opening && changeKes === 0) return { amountKes: 0, debited: false, reversed: false, won: weWon, availableAfter: 0 }
+    const row = (rowReference: string, amountKes: number, description: string) => ({
+      org_id: payment.org_id,
+      kind: "adjustment",
+      amount_kes: amountKes,
+      provider: "paystack",
+      reference: rowReference,
+      description,
+      occurred_at: new Date(),
     })
-    const reversal = weWon
-      ? await tx.walletTransaction.createMany({
-          data: [{
-            org_id: payment.org_id,
-            kind: "adjustment",
-            amount_kes: debitKes,
-            provider: "paystack",
-            reference: `${reference}-reversal`,
-            description: `Chargeback on payment ${payment.reference} resolved in Admobi's favour`,
-            occurred_at: new Date(),
-          }],
-          skipDuplicates: true,
-        })
-      : { count: 0 }
-    return { debitKes, debited: debit.count > 0, reversed: reversal.count > 0, availableAfter: await availableKes(tx, payment.org_id) }
+    const data = opening ? [row(reference, -debitKes, `Chargeback disputed on payment ${payment.reference}`)] : []
+    if (changeKes !== 0) {
+      const reversal = `${reference}-reversal`
+      const used = rows.some((r) => r.reference === reversal)
+      data.push(
+        row(
+          weWon && !used ? reversal : `${reference}-${rows.length + 1}`,
+          -changeKes,
+          weWon
+            ? `Chargeback on payment ${payment.reference} resolved in Admobi's favour`
+            : changeKes > 0
+              ? `Chargeback reopened on payment ${payment.reference}`
+              : `Chargeback on payment ${payment.reference} settled for less`,
+        ),
+      )
+    }
+    await tx.walletTransaction.createMany({ data })
+    return {
+      amountKes: opening ? debitKes : Math.abs(changeKes),
+      debited: opening || changeKes > 0,
+      reversed: changeKes < 0,
+      won: weWon,
+      availableAfter: await availableKes(tx, payment.org_id),
+    }
   })
 
   if (outcome.debited) {
     await alertOpsFinance({
-      title: `Chargeback opened: ${outcome.debitKes} KES on ${payment.reference} (org #${payment.org_id})`,
-      body: `Paystack dispute ${disputeId}. ${outcome.debitKes} KES was taken off the org's balance until it is resolved; available is now ${outcome.availableAfter} KES.${outcome.availableAfter < 0 ? " That is below zero: the money was already held for or spent on campaigns." : ""} Answer the dispute in the Paystack dashboard before its due date.`,
+      title: `Chargeback opened: ${outcome.amountKes} KES on ${payment.reference} (org #${payment.org_id})`,
+      body: `Paystack dispute ${disputeId}. ${outcome.amountKes} KES was taken off the org's balance until it is resolved; available is now ${outcome.availableAfter} KES.${outcome.availableAfter < 0 ? " That is below zero: the money was already held for or spent on campaigns." : ""} Answer the dispute in the Paystack dashboard before its due date.`,
       email: true,
     })
   }
   if (outcome.reversed) {
     await alertOpsFinance({
-      title: `Chargeback won: ${outcome.debitKes} KES back on org #${payment.org_id}`,
-      body: `Paystack dispute ${disputeId} on ${payment.reference} was resolved in our favour, so the amount is back in the org's balance.`,
+      title: `Chargeback ${outcome.won ? "won" : "settled for less"}: ${outcome.amountKes} KES back on org #${payment.org_id}`,
+      body: `Paystack dispute ${disputeId} on ${payment.reference} was ${outcome.won ? "resolved in our favour" : "accepted for less than was taken"}, so the amount is back in the org's balance.`,
       email: true,
     })
   }

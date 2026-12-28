@@ -90,6 +90,12 @@ export const metadata: Metadata = {
   },
 }
 
+// VERCEL_ENV (not NODE_ENV, which Vercel sets to "production" for preview and staging builds
+// too) is what marks the real production site, so everything else stays out of its analytics.
+const GA_MEASUREMENT_ID =
+  process.env.NEXT_PUBLIC_GA_ID ??
+  (process.env.VERCEL_ENV === "production" ? "G-01QR9P6WJB" : undefined)
+
 /** Marketing site root layout (Payload admin uses its own root in app/(payload)/layout.tsx). */
 export default async function MarketingLayout({
   children,
@@ -127,7 +133,7 @@ export default async function MarketingLayout({
       </head>
       <body className="bg-background">
         <JsonLd data={websiteJsonLd} />
-        <GoogleAnalytics />
+        <GoogleAnalytics measurementId={GA_MEASUREMENT_ID} />
         {/* Server-side check: VERCEL_ENV isn't inlined into client bundles. */}
         {process.env.VERCEL_ENV === "production" && <Clarity />}
         <ThemeProvider>

@@ -193,3 +193,60 @@ Still open:
 - A check of the changed screens in a browser and on a phone.
 - The public announcements feed and anonymous push registration are limited by IP, since there is no account to count.
 - The two backfill script tests, for the reason given above.
+
+## Addendum 2026-12-28: fourth pass, all apps, payments and security
+
+Money:
+
+- A chargeback accepted for less than was taken, or opened again after a win, left the balance wrong. The ledger now
+  follows what the dispute says. A dispute or refund on a payment that was never credited is skipped.
+- A refund could be sent to a payment the bank had already taken back.
+- A driver payout Paystack `rejected` or `blocked` stayed "processing" for ever. Transfer approval also reads
+  `{ transfers: [...] }`.
+- A campaign that had spent part of its budget was asked for the whole budget again.
+- Money could fund a campaign of a deleted organization, and an organization could be deleted with a checkout open.
+- The payout run left out a driver whose amount was typed as `12,500`, without saying so.
+- "Money back in your balance" could be sent twice in a day.
+
+Access and privacy:
+
+- Finance, support and lead alerts went to every staff phone. They now follow the permission of the screen they open.
+- Two ownership transfers at once could leave two owners.
+- A closed SOS could be reopened.
+- Deleting a driver account left their email in the activity log and their phone's token in `push_tickets`. Documents on
+  an application waiting for changes were never deleted by the retention job.
+
+Lost or wrong data:
+
+- **Changing only a lead's status emptied its cities and ad formats** (`.default()` still applies under `.partial()`),
+  since `b90f2da8`, 2026-11-02. Template edits reset the channels the same way. Emptying a field in ops did nothing.
+- Saves with `PUT` (starring media, screen hours) were blocked by CORS.
+- Ops edit sheets lost what was typed after a failed save or a refresh. Fields that hold several values took only one.
+- The campaign wizard could write old values over newer ones, or restart while someone was typing.
+- Dropping a flight on an hour in the calendar cut it to one day.
+- A roles screen left open undid a colleague's change.
+- One emoji in a campaign name broke the budget statement and proof of play PDFs.
+- Driver support messages could be posted twice. Ops replies and new documents now say when the answer was only lost.
+- An error in the visitor's email stopped the one to Admobi. Alerts could be cut off when the response was sent.
+
+Website: the error page retried itself for ever, the phone menu couldn't be scrolled, typing 30 in a number box gave 90,
+Google Analytics never started without `NEXT_PUBLIC_GA_ID`, images and help categories stayed cached for a day, and links
+to other articles in the CMS went nowhere.
+
+Phones: SOS "Take a photo" did nothing without camera permission; the ops app could open a screen before it was ready
+(Sentry ADMOBI-HQ-3M); a dead connection could block push registration.
+
+Still open:
+
+- Leads damaged since 2026-11-02: look for `audit_events` rows with `entity_type = lead`, `action = update`, and
+  `metadata` holding `cities: []` but no `contact_name`.
+- Ask Paystack, or test, before the first live payout run: the shape of a bulk transfer approval request, and that a
+  dispute "resolved" as "declined" means Admobi won.
+- `/pricing` links to two articles, `cost-of-taxi-top-led-advertising-nairobi` and
+  `traditional-ooh-vs-moving-led-taxi-tops-kenya`. They are missing from the dev database; check they are live.
+- `GET /v1/advertiser-orgs` shows wallet balances to staff without `finances`.
+- Dashboards were not opened in a browser (they need a sign-in), nor the apps on a phone.
+- Not read: map screens, the kanban board, most of the ops phone app's dashboards and Money tabs, onboarding.
+- Any signed-in ops staff member can start the cron routes by hand, whatever their role.
+- `npm audit` still lists 14 advisories (1 high: `image-size`, used by Expo's bundler). There is no fix without a breaking change.
+- Release the API before the dashboards and phones: they now send `null` for a field someone emptied, and the old API may refuse it.

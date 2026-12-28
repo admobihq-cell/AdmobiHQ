@@ -1,4 +1,4 @@
-import { RichText } from "@payloadcms/richtext-lexical/react"
+import { LinkJSXConverter, RichText } from "@payloadcms/richtext-lexical/react"
 import type { SerializedEditorState } from "@payloadcms/richtext-lexical/lexical"
 import type { JSXConvertersFunction } from "@payloadcms/richtext-lexical/react"
 
@@ -32,8 +32,23 @@ function headingText(node: HeadingNode): string {
   return walk(node.children).trim()
 }
 
+/** Where each kind of document an editor can link to lives on the site. */
+const DOC_PATHS: Record<string, string> = {
+  "blog-posts": "/blog",
+  "case-studies": "/case-studies",
+  "help-articles": "/help",
+}
+
 const converters: JSXConvertersFunction = ({ defaultConverters }) => ({
   ...defaultConverters,
+  ...LinkJSXConverter({
+    internalDocToHref: ({ linkNode }) => {
+      const { relationTo, value } = linkNode.fields.doc ?? {}
+      const slug = value && typeof value === "object" ? (value as { slug?: string }).slug : undefined
+      const base = relationTo ? DOC_PATHS[relationTo] : undefined
+      return base && slug ? `${base}/${slug}` : "/"
+    },
+  }),
   heading: ({ node, nodesToJSX }) => {
     const Tag = node.tag
     const children = nodesToJSX({ nodes: node.children })

@@ -20,7 +20,7 @@ import { PickerField } from "@/components/finances/picker-field"
 import { Field, Label } from "@/components/ui"
 import { ApiErrorBanner } from "@/components/ui/api-error-banner"
 import { DateField } from "@/components/ui/date-field"
-import { formatOpsError } from "@/lib/format-error"
+import { formatOpsError, formatSendError } from "@/lib/format-error"
 import { API_URL, useOpsClient } from "@/lib/ops-client"
 import { useLeaveGuard } from "@/lib/use-leave-guard"
 
@@ -75,6 +75,7 @@ export function DocumentForm({ id, options, initial }: { id: number | null; opti
       if (id === null) router.replace(`/(ops)/finances/documents/${saved.id}` as never)
       else router.back()
     },
+    onError: () => queryClient.invalidateQueries({ queryKey: billingKeys.all }),
   })
   const submit = () => {
     const parsed = billingDocumentInputSchema.safeParse(doc)
@@ -125,7 +126,7 @@ export function DocumentForm({ id, options, initial }: { id: number | null; opti
           </>
         }
       >
-        {save.error ? <ApiErrorBanner message={formatOpsError(save.error, API_URL)} onDismiss={() => save.reset()} /> : null}
+        {save.error ? <ApiErrorBanner message={id === null ? formatSendError(save.error, API_URL) : formatOpsError(save.error, API_URL)} onDismiss={() => save.reset()} /> : null}
         {id === null ? (
           <TourTarget id="document-kind">
             <Segmented

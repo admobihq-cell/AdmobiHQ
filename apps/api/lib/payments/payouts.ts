@@ -260,10 +260,12 @@ export async function disburse(
 /**
  * Transfer-approval URL check (spec §8.4): indexed lookups, no Paystack call.
  * A bulk transfer may arrive as an array of transfers; the batch is approved
- * only if every item is a payout we queued, with its exact amount.
+ * only if every item is a payout we queued, with its exact amount. Paystack says the request carries the
+ * payload that started the transfer, which for a bulk one wraps the list in `transfers`.
  */
 export async function approveTransfer(body: unknown): Promise<boolean> {
-  const items = (Array.isArray(body) ? body : [body]) as { reference?: unknown; amount?: unknown }[]
+  const batch = (body as { transfers?: unknown } | null)?.transfers
+  const items = (Array.isArray(body) ? body : Array.isArray(batch) ? batch : [body]) as { reference?: unknown; amount?: unknown }[]
   if (!items.length) return false
   for (const item of items) {
     if (typeof item?.reference !== "string" || typeof item.amount !== "number") return false
@@ -325,6 +327,9 @@ export async function handleTransferEvent(
   }
 }
 
+/** Final transfer statuses Paystack sends no webhook for: our approval URL was slow, or said no, or nobody finished it. */
+const NEVER_SENT: ReadonlySet<string> = new Set(["abandoned", "blocked", "rejected"])
+
 /** Transfers still `processing` after a day are verified directly (spec §8.3 step 5). */
 export async function reconcileProcessingTransfers(olderThanHours = 24): Promise<{ checked: number }> {
   const stale = await prisma.payout.findMany({
@@ -339,6 +344,11 @@ export async function reconcileProcessingTransfers(olderThanHours = 24): Promise
         await handleTransferEvent("transfer.success", { reference: reference!, fee_charged: t.fee_charged ?? undefined })
       } else if (t.status === "failed" || t.status === "reversed") {
         await handleTransferEvent(`transfer.${t.status}`, { reference: reference!, reason: t.reason ?? undefined })
+      } else if (NEVER_SENT.has(t.status)) {
+        await handleTransferEvent("transfer.failed", {
+          reference: reference!,
+          reason: `Paystack never sent this transfer (${t.status})${t.reason ? `: ${t.reason}` : ""}`,
+        })
       }
     } catch (error) {
       if (error instanceof PaystackError && error.status === 404) {

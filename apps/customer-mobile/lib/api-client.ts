@@ -2,6 +2,13 @@ import { EXPO_PUBLIC_API_URL } from "@/lib/env"
 
 const API_URL = EXPO_PUBLIC_API_URL ?? "http://localhost:3003"
 
+/** Android never gives up on a dead connection, and React Native has no AbortSignal.timeout(). */
+function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 20_000)
+  return fetch(url, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer))
+}
+
 // Right after the app is foregrounded (cold start or resume from background),
 // Android's radio/Wi-Fi is often still reconnecting — fetch throws a plain
 // "Network request failed" (no response, nothing to retry on) in that window.
@@ -11,7 +18,7 @@ const API_URL = EXPO_PUBLIC_API_URL ?? "http://localhost:3003"
 // Only for requests that are safe to repeat: the first attempt may have reached
 // the server and lost its answer, so repeating a support message posts it twice.
 async function send(path: string, init: RequestInit, retry: boolean): Promise<Response> {
-  const attempt = () => fetch(`${API_URL}${path}`, init)
+  const attempt = () => fetchWithTimeout(`${API_URL}${path}`, init)
   let res: Response
   try {
     res = await attempt().catch(async (error) => {

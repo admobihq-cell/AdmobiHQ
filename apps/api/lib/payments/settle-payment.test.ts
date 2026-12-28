@@ -14,6 +14,7 @@ vi.mock("@/lib/payments/money-notify", () => ({
   notifyPaymentNotApplied: vi.fn(async () => undefined),
   notifyPaymentFailed: vi.fn(async () => undefined),
   notifyPaymentMismatch: vi.fn(async () => undefined),
+  alertOpsFinance: vi.fn(async () => undefined),
 }))
 const isReadyToSubmit = vi.fn(async () => true)
 vi.mock("@/lib/campaigns/campaign-store", async () => ({
@@ -139,6 +140,33 @@ describe.skipIf(!databaseUrl)("settlePayment", { timeout: 30_000 }, () => {
     expect(JSON.stringify(payment.raw_event)).not.toContain("0710000000")
 
     expect(announceCampaignSubmitted).toHaveBeenCalledTimes(1)
+  })
+
+  it("a campaign that has already spent part of its budget needs only the rest", async () => {
+    const { campaign, payment, reference } = await scenario()
+    await prisma.walletTransaction.create({
+      data: { org_id: orgId, campaign_id: campaign.id, kind: "spend", amount_kes: -10000, provider: "manual", description: tag, occurred_at: new Date() },
+    })
+    // 50,000 budget, 10,000 spent, 2,000.50 left in the balance.
+    await prisma.payment.update({ where: { id: payment.id }, data: { amount_kes: 37999.5 } })
+    verifyTransaction.mockResolvedValue(paystackOk(reference, 3799950))
+    expect(await settlePayment(reference)).toBe("settled")
+    expect((await prisma.campaign.findUniqueOrThrow({ where: { id: campaign.id } })).funded_at).not.toBeNull()
+  })
+
+  it("money for a deleted organization is recorded once, runs nothing, and ops is told to refund it", async () => {
+    const { campaign, reference } = await scenario()
+    verifyTransaction.mockResolvedValue(paystackOk(reference, 3799950))
+    await prisma.advertiserOrg.update({ where: { id: orgId }, data: { deleted_at: new Date() } })
+    try {
+      await settlePayment(reference)
+      await settlePayment(reference)
+    } finally {
+      await prisma.advertiserOrg.update({ where: { id: orgId }, data: { deleted_at: null } })
+    }
+    expect(await prisma.campaign.findUniqueOrThrow({ where: { id: campaign.id } })).toMatchObject({ status: "draft", funded_at: null })
+    expect(await prisma.walletTransaction.count({ where: { org_id: orgId, reference } })).toBe(1)
+    expect(vi.mocked(notify.alertOpsFinance).mock.calls.map((c) => c[0].title)).toEqual([expect.stringContaining("Refund needed")])
   })
 
   it("is idempotent under concurrency", async () => {

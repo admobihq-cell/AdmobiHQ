@@ -8,7 +8,7 @@ import { jsonError, parseId, parseJsonBody, requireOpsPermissionAccess } from "@
 import { notifyDriver } from "@/lib/driver/notify-driver"
 import { prisma } from "@/lib/prisma"
 import { liveChannel, publishLive } from "@/lib/realtime"
-import { toIncidentPhoto, toIncidentUpdate, toOpsIncident } from "@/lib/safety/safety-incident"
+import { isTerminalStatus, toIncidentPhoto, toIncidentUpdate, toOpsIncident } from "@/lib/safety/safety-incident"
 import { appendSystemUpdate } from "@/lib/safety/safety-incident-store"
 
 type Params = { params: Promise<{ id: string }> }
@@ -70,6 +70,10 @@ export async function PATCH(req: Request, { params }: Params) {
   if (parsed.data.status && parsed.data.status !== existing.status) {
     if (parsed.data.status === "cancelled") {
       return jsonError("Only the driver can cancel a report — resolve it instead", 400)
+    }
+    // Closed is closed: a screen that hasn't refreshed since the driver cancelled must not reopen the report.
+    if (isTerminalStatus(existing.status)) {
+      return jsonError("This report just changed. Refresh and try again.", 409)
     }
     if (parsed.data.status === "resolved" && !parsed.data.resolution?.trim()) {
       return jsonError("A resolution note is required to resolve an incident", 400)

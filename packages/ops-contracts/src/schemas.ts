@@ -45,6 +45,12 @@ import { DAYPARTS, SPEND_CATEGORIES, WALLET_TRANSACTION_KINDS } from "./analytic
 import { CREATIVE_SLOTS } from "./creative-specs"
 import { slotLengthOptions } from "./pricing"
 
+/** An edit: every field may be left out (kept as it is), and the `clearable` ones may be `null` (emptied). */
+function updateSchemaOf<T extends z.ZodRawShape, K extends keyof T & string>(schema: z.ZodObject<T>, clearable: readonly K[]) {
+  const nullable = Object.fromEntries(clearable.map((key) => [key, (schema.shape[key] as unknown as z.ZodType).nullable()]))
+  return schema.partial().extend(nullable as unknown as { [P in K]: z.ZodOptional<z.ZodNullable<T[P]>> })
+}
+
 export const leadCreateSchema = z.object({
   contact_name: z.string().trim().min(1),
   email: z.string().trim().email(),
@@ -62,7 +68,14 @@ export const leadCreateSchema = z.object({
   target_audience: z.string().optional(),
 })
 
-export const leadUpdateSchema = leadCreateSchema.partial()
+export const leadUpdateSchema = updateSchemaOf(
+  // Without their defaults: a default still applies under `.partial()`, so changing only the status would empty both lists.
+  leadCreateSchema.extend({
+    cities: z.array(z.enum(LEAD_CITIES)).optional(),
+    ad_formats: z.array(z.enum(AD_FORMATS)).optional(),
+  }),
+  ["phone", "duration", "budget_range", "additional_info", "objective", "industry", "creative_status", "target_audience"],
+)
 
 export const fleetCreateSchema = z.object({
   email: z.string().trim().email(),
@@ -81,7 +94,9 @@ export const fleetCreateSchema = z.object({
   ev_status: z.enum(FLEET_EV_STATUS).optional(),
 })
 
-export const fleetUpdateSchema = fleetCreateSchema.partial()
+export const fleetUpdateSchema = updateSchemaOf(fleetCreateSchema, [
+  "fleet_size", "vehicles_active", "notes", "taxi_count", "bike_count", "ev_status",
+])
 
 export const driverCreateSchema = z.object({
   name: z.string().trim().min(1),
@@ -102,7 +117,10 @@ export const driverCreateSchema = z.object({
   applicant_message: z.string().optional(),
 })
 
-export const driverUpdateSchema = driverCreateSchema.partial()
+export const driverUpdateSchema = updateSchemaOf(driverCreateSchema, [
+  "email", "vehicle_type", "days_per_week", "heard_about", "notes", "vehicle_make_model", "vehicle_year",
+  "vehicle_ownership", "routes_areas", "hours_per_day", "applicant_message",
+])
 
 export const waitlistCreateSchema = z.object({
   email: z.string().trim().email(),
@@ -111,7 +129,7 @@ export const waitlistCreateSchema = z.object({
   persona: z.enum(WAITLIST_PERSONA).optional(),
 })
 
-export const waitlistUpdateSchema = waitlistCreateSchema.partial()
+export const waitlistUpdateSchema = updateSchemaOf(waitlistCreateSchema, ["source", "name", "persona"])
 
 export const mediaKitCreateSchema = z.object({
   name: z.string().trim().min(1),
@@ -121,7 +139,7 @@ export const mediaKitCreateSchema = z.object({
   use_case: z.string().optional(),
 })
 
-export const mediaKitUpdateSchema = mediaKitCreateSchema.partial()
+export const mediaKitUpdateSchema = updateSchemaOf(mediaKitCreateSchema, ["company", "role", "use_case"])
 
 export const platformFlagUpdateSchema = z.object({
   key: z.enum(PLATFORM_FLAG_KEYS),

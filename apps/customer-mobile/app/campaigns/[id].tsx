@@ -136,7 +136,7 @@ export default function CampaignDetailScreen() {
 
   // Why an unfunded campaign hasn't gone to review. A payment covers a negative balance first.
   const available = finance.data?.availableKes
-  const shortKes = canEdit && !c.funded_at && available != null && budget ? dueNowKes(budget, available) : 0
+  const shortKes = canEdit && !c.funded_at && available != null && budget ? dueNowKes(budget - (report?.spentKes ?? 0), available) : 0
 
   const edit = () => router.push({ pathname: "/campaigns/new", params: { id: String(c.id) } })
   const proof = () =>

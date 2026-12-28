@@ -12,6 +12,7 @@ import {
   type AnnouncementDto,
   type OutreachIntent,
 } from "@workspace/ops-contracts"
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { OpsApiError, formatApiError } from "@workspace/ops-api-client"
 
 import {
@@ -138,7 +139,9 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
         : undefined,
     placeholderData: keepPreviousData,
   })
-  const data = announcementsQuery.data ?? initialData
+  // A failed filter must not show the unfiltered first page as if it were the answer.
+  const failed = announcementsQuery.isError && !announcementsQuery.data
+  const data = announcementsQuery.data ?? (failed ? { ...initialData, items: [], total: 0 } : initialData)
 
   const selection = useRowSelection(data.items, [page, pageSize, sortDir, debouncedSearch])
   const exportRows = (format: ExportFormat, rows: AnnouncementDto[], scope: "selected" | null) =>
@@ -427,6 +430,9 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
 
   return (
     <div className="flex flex-1 flex-col gap-6">
+      {failed ? (
+        <ApiErrorBanner message={formatApiError(announcementsQuery.error)} onRetry={() => void announcementsQuery.refetch()} />
+      ) : null}
       <PageHero
         title="Announcements"
         description="Broadcast to the customer and driver apps, or message chosen advertiser organizations."

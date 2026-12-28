@@ -3,6 +3,7 @@
 import { useState } from "react"
 import type { DriverProfileDto } from "@workspace/ops-contracts"
 
+import { webPublicUrl } from "@/lib/site-urls"
 import { submitDriverProfile } from "@/lib/driver-profile-client"
 import { StepShell } from "@/components/profile-setup/steps/step-shell"
 import type { GetToken } from "@/lib/driver-profile-client"
@@ -89,7 +90,7 @@ export function ReviewStep({
 
       <p className="text-xs text-muted-foreground">
         By submitting, you confirm the information above is accurate. See our{" "}
-        <a href="/terms" target="_blank" rel="noreferrer" className="underline">
+        <a href={`${webPublicUrl()}/terms`} target="_blank" rel="noreferrer" className="underline">
           terms
         </a>{" "}
         for what happens if a document turns out to be false or fraudulent.

@@ -10,7 +10,7 @@ import { SkeletonIncident } from "@/components/app/skeleton"
 import { IncidentPhotos } from "@/components/safety/incident-photos"
 import { Field, Label } from "@/components/ui"
 import { ApiErrorBanner } from "@/components/ui/api-error-banner"
-import { formatOpsError } from "@/lib/format-error"
+import { formatOpsError, formatSendError } from "@/lib/format-error"
 import { API_URL, useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
 import { incidentLook, isLive, needsAck } from "@/lib/respond"
@@ -220,8 +220,9 @@ function Updates({ incident, driver }: { incident: SafetyIncidentDetailDto; driv
     onSuccess: () => {
       setText("")
       setTo("driver")
-      return queryClient.invalidateQueries({ queryKey: ["safety"] })
     },
+    // After an error too: the message may have been saved and only the answer lost.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["safety"] }),
   })
   const note = toneColors(ui, "review")
 
@@ -269,7 +270,7 @@ function Updates({ incident, driver }: { incident: SafetyIncidentDetailDto; driv
           editable={!send.isPending}
           style={{ minHeight: 76 }}
         />
-        {send.error ? <ApiErrorBanner message={formatOpsError(send.error, API_URL)} /> : null}
+        {send.error ? <ApiErrorBanner message={formatSendError(send.error, API_URL)} /> : null}
         <Button size="medium" label={to === "team" ? "Save note" : "Send to driver"} loading={send.isPending} disabled={!text.trim()} onPress={() => send.mutate()} />
       </View>
     </Card>

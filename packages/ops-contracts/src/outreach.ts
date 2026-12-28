@@ -98,7 +98,11 @@ export const announcementTemplateCreateSchema = z.object({
   default_channels: z.array(z.enum(OUTREACH_CHANNELS)).default(["in_app", "push", "email"]),
 })
 
-export const announcementTemplateUpdateSchema = announcementTemplateCreateSchema.omit({ key: true }).partial()
+export const announcementTemplateUpdateSchema = announcementTemplateCreateSchema
+  .omit({ key: true })
+  // Without its default, which would still apply under `.partial()` and reset the channels.
+  .extend({ default_channels: z.array(z.enum(OUTREACH_CHANNELS)) })
+  .partial()
 
 export type OrgBroadcastCreateInput = z.infer<typeof orgBroadcastCreateSchema>
 export type AnnouncementTemplateCreateInput = z.infer<typeof announcementTemplateCreateSchema>

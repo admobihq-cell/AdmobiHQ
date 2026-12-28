@@ -374,12 +374,14 @@ export function CampaignsView() {
             </Link>
           </Button>
           {/* On wider screens the action sits here, clear of the board; phones keep the floating button. */}
-          <Button asChild className="hidden md:inline-flex">
-            <Link href="/campaigns/new">
-              <Plus data-icon="inline-start" />
-              New campaign
-            </Link>
-          </Button>
+          {can("campaigns:write") ? (
+            <Button asChild className="hidden md:inline-flex">
+              <Link href="/campaigns/new">
+                <Plus data-icon="inline-start" />
+                New campaign
+              </Link>
+            </Button>
+          ) : null}
         </div>
       </div>
 
@@ -442,7 +444,7 @@ export function CampaignsView() {
               ? "Build your first flight — brief, dates, budget, and creative — and send it for review."
               : "Try another filter."}
           </p>
-          {campaigns.length === 0 ? (
+          {campaigns.length === 0 && can("campaigns:write") ? (
             <Button asChild className="mt-1">
               <Link href="/campaigns/new">
                 <Plus data-icon="inline-start" />
@@ -540,15 +542,17 @@ export function CampaignsView() {
         </div>
       )}
 
-      <Button
-        asChild
-        className="fixed bottom-6 right-6 z-10 gap-2 rounded-full px-5 shadow-lg md:hidden"
-      >
-        <Link href="/campaigns/new">
-          <Plus className="size-4" />
-          New campaign
-        </Link>
-      </Button>
+      {can("campaigns:write") ? (
+        <Button
+          asChild
+          className="fixed bottom-6 right-6 z-10 gap-2 rounded-full px-5 shadow-lg md:hidden"
+        >
+          <Link href="/campaigns/new">
+            <Plus className="size-4" />
+            New campaign
+          </Link>
+        </Button>
+      ) : null}
     </div>
   )
 }

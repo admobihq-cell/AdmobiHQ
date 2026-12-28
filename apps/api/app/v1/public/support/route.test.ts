@@ -14,7 +14,7 @@ vi.mock("@/lib/customer/customer-auth", () => ({ getCustomerAccess: vi.fn(async 
 vi.mock("@/lib/driver/driver-auth", () => ({ getDriverAccess: vi.fn(async () => ({ status: "unauthenticated" })), requireDriverUser: vi.fn() }))
 vi.mock("@/lib/auth", () => ({ requireOpsAdmin: vi.fn(), requireOpsPermission: vi.fn(), requireOpsUser: vi.fn() }))
 vi.mock("@/lib/audit", () => ({ auditPublic: vi.fn() }))
-vi.mock("@/lib/email/send-email", () => ({ sendEmail: vi.fn(), sendAdminEmail: vi.fn() }))
+vi.mock("@/lib/email/send-email", () => ({ sendEmail: vi.fn(async () => undefined), sendAdminEmail: vi.fn(async () => undefined) }))
 vi.mock("@/lib/email/render-template", () => ({ renderTemplate: vi.fn(async () => "<p></p>") }))
 vi.mock("@/lib/push/ops-alerts", () => ({ notifyOpsStaffAlert: vi.fn() }))
 vi.mock("@/lib/realtime", () => ({ liveChannel: { ops: "ops" }, publishLive: vi.fn() }))

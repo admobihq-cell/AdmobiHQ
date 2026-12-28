@@ -1,6 +1,7 @@
 "use client"
 
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { driverPayoutDetailsSchema, type DriverProfileDto } from "@workspace/ops-contracts"
 
@@ -8,6 +9,7 @@ import { Button } from "@workspace/ui/components/button"
 
 import { usePayoutFields } from "@/components/payouts/payout-fields"
 import type { GetToken } from "@/lib/driver-profile-client"
+import { expireDriverProfile } from "@/lib/live-actions"
 import { isVerificationCancelled, useVerifiedPrivacyRequest } from "@/lib/privacy-request"
 
 /**
@@ -24,6 +26,7 @@ export function ChangePayoutForm({
   onDone: () => void
 }) {
   const queryClient = useQueryClient()
+  const router = useRouter()
   const request = useVerifiedPrivacyRequest()
   const { form, complete, fields } = usePayoutFields(profile, getToken)
 
@@ -44,6 +47,8 @@ export function ChangePayoutForm({
     },
     onSuccess: (updated) => {
       queryClient.setQueryData(["driver-profile"], updated)
+      // The pages keep their own copy for five minutes: it would still show the old destination.
+      void expireDriverProfile().then(() => router.refresh()).catch(() => undefined)
       toast.success("Payout details changed")
       onDone()
     },

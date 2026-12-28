@@ -15,7 +15,8 @@ import {
 } from "@/lib/driver-profile-client"
 
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"])
-const MAX_BYTES = 8 * 1024 * 1024
+// Photos are shrunk before they are sent; this only stops files too big to open.
+const MAX_BYTES = 25 * 1024 * 1024
 
 export function DocumentUploadField({
   type,
@@ -69,7 +70,7 @@ export function DocumentUploadField({
       return
     }
     if (file.size > MAX_BYTES) {
-      setError("File must be under 8MB.")
+      setError("File must be under 25MB.")
       return
     }
     uploadMutation.mutate(file)

@@ -8,6 +8,7 @@ import { renderTemplate } from "@/lib/email/render-template"
 import { CampaignConfirmation } from "@/lib/email/templates/CampaignConfirmation"
 import { FleetPartnerConfirmation } from "@/lib/email/templates/FleetPartnerConfirmation"
 import { AdminAlert } from "@/lib/email/templates/AdminAlert"
+import { finishAfterResponse } from "@/lib/finish-after-response"
 import { notifyOpsStaffAlert } from "@/lib/push/ops-alerts"
 import { liveChannel, publishLive } from "@/lib/realtime"
 import { checkRateLimit, underRecipientEmailCap } from "@/lib/rate-limit"
@@ -67,12 +68,12 @@ export async function POST(req: Request) {
 
       // Push notifies ops staff independently of email — must not be
       // skipped just because Resend fails (e.g. invalid API key).
-      void notifyOpsStaffAlert({
+      finishAfterResponse(notifyOpsStaffAlert({
         type: "campaign",
         entityId: data.id,
         submitterName: parsed.data.name,
         submitterCompany: parsed.data.company,
-      })
+      }))
 
       await auditPublic({
         app: "web",
@@ -114,7 +115,7 @@ export async function POST(req: Request) {
             parsed.data.email,
             "We've received your campaign brief",
             campaignHtml
-          )
+          ).catch((error) => console.error("[leads] Confirmation email failed:", error))
         }
 
         await sendAdminEmail(
@@ -154,12 +155,12 @@ export async function POST(req: Request) {
 
       // Push notifies ops staff independently of email — must not be
       // skipped just because Resend fails (e.g. invalid API key).
-      void notifyOpsStaffAlert({
+      finishAfterResponse(notifyOpsStaffAlert({
         type: "fleet",
         entityId: data.id,
         submitterName: parsed.data.primaryContactName,
         submitterCompany: parsed.data.fleetOrCompanyName,
-      })
+      }))
 
       await auditPublic({
         app: "web",
@@ -203,7 +204,7 @@ export async function POST(req: Request) {
             parsed.data.email,
             "We've received your fleet partnership application",
             fleetHtml
-          )
+          ).catch((error) => console.error("[leads] Confirmation email failed:", error))
         }
 
         await sendAdminEmail(

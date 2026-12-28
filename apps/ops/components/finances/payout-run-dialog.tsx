@@ -101,6 +101,12 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
   /** Saves the typed amounts. With `thenDisburse`, ticks exactly those rows and opens the confirmation. */
   function save(thenDisburse = false) {
     if (!run) return
+    // A row that can't be read must not be left out quietly: that driver would not be paid.
+    const unreadable = run.drivers.find((d) => {
+      const typed = (amounts[d.driverProfileId] ?? "").trim()
+      return editable(d.payout?.status) && typed !== "" && !(Number(typed) >= 0)
+    })
+    if (unreadable) return setError(`The amount for ${unreadable.name} isn't a number. Type digits only, like 12500.`)
     const items = run.drivers
       .filter((d) => editable(d.payout?.status) && Number(amounts[d.driverProfileId]) > 0)
       .map((d) => ({ driverProfileId: d.driverProfileId, amountKes: Number(amounts[d.driverProfileId]) }))

@@ -5,6 +5,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import Link from "next/link"
 import { toast } from "sonner"
 import type { CampaignListItemDto, PaginatedResponse } from "@workspace/ops-contracts"
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { formatApiError } from "@workspace/ops-api-client"
 
 import { cn } from "@workspace/ui/lib/utils"
@@ -189,7 +190,9 @@ export function CampaignsView({
         : undefined,
     placeholderData: keepPreviousData,
   })
-  const data = campaignsQuery.data ?? initialData
+  // A failed filter must not show the unfiltered first page as if it were the answer.
+  const failed = campaignsQuery.isError && !campaignsQuery.data
+  const data = campaignsQuery.data ?? (failed ? { ...initialData, items: [], total: 0 } : initialData)
   const loading = campaignsQuery.isLoading
 
   useEffect(() => {
@@ -213,6 +216,9 @@ export function CampaignsView({
 
   return (
     <div className="flex flex-1 flex-col gap-6">
+      {failed ? (
+        <ApiErrorBanner message={formatApiError(campaignsQuery.error)} onRetry={() => void campaignsQuery.refetch()} />
+      ) : null}
       <PageHero
         title={CAMPAIGNS_PAGE.title}
         description={CAMPAIGNS_PAGE.description}

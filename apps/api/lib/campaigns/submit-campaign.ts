@@ -60,6 +60,14 @@ export async function announceCampaignSubmitted(
     const name = campaign.contact_name ?? (await getCustomerName(actor.userId)) ?? "there"
     const budget = campaign.budget_kes?.toString() ?? "—"
 
+    // Before the emails: a mail failure must not keep the review from ops.
+    await notifyOpsStaffAlert({
+      type: "campaign_submission",
+      entityId: id,
+      submitterName: campaign.name,
+      submitterCompany: campaign.funded_at ? `${name} · Funded KES ${budget}` : name,
+    })
+
     await fanOutCustomerCampaignNotice({
       orgId: campaign.org_id,
       fallbackUserId: actor.userId,
@@ -72,7 +80,7 @@ export async function announceCampaignSubmitted(
 
     if (contactEmail) {
       const html = await renderTemplate(CampaignSubmitted, { name, campaignName: campaign.name })
-      await sendEmail(contactEmail, "We got your Admobi campaign", html)
+      await sendEmail(contactEmail, "We got your Admobi campaign", html).catch((error) => console.error("[submit-campaign] Confirmation email failed:", error))
     }
 
     const adminHtml = await renderTemplate(AdminAlert, {
@@ -85,13 +93,6 @@ export async function announceCampaignSubmitted(
       reviewUrl: reviewUrl(`/campaigns/${id}`),
     })
     await sendAdminEmail(`Campaign ready for review: ${campaign.name}`, adminHtml)
-
-    await notifyOpsStaffAlert({
-      type: "campaign_submission",
-      entityId: id,
-      submitterName: campaign.name,
-      submitterCompany: campaign.funded_at ? `${name} · Funded KES ${budget}` : name,
-    })
   } catch (error) {
     console.error("[submit-campaign] Failed to send notifications:", error)
   }

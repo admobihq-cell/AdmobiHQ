@@ -90,6 +90,11 @@ export async function deleteDriverPersonalData(clerkUserId: string): Promise<Dri
       : []),
     prisma.driverNotification.deleteMany({ where: { clerk_user_id: clerkUserId } }),
     prisma.driverPushToken.deleteMany({ where: { clerk_user_id: clerkUserId } }),
+    // What happened stays in the activity log; who they were does not.
+    prisma.auditEvent.updateMany({
+      where: { actor_type: "driver_user", actor_user_id: clerkUserId },
+      data: { actor_email: null },
+    }),
     prisma.announcementDelivery.deleteMany({ where: { clerk_user_id: clerkUserId } }),
     // Support messages cascade with their case.
     prisma.supportCase.deleteMany({ where: { driver_clerk_user_id: clerkUserId } }),
@@ -125,7 +130,7 @@ export async function runPrivacyRetention({ enforce, now = new Date() }: { enfor
   // 1. Driver applications never finished, or rejected, and untouched for a year.
   const staleProfiles = await prisma.driverProfile.findMany({
     where: {
-      status: { in: ["draft", "rejected"] },
+      status: { in: ["draft", "changes_requested", "rejected"] },
       updated_at: { lt: monthsAgo(RETENTION.abandonedDriverApplicationMonths, now) },
       // Uploading a document doesn't touch the profile row, so a recent one counts as activity too.
       documents: { some: {}, none: { created_at: { gte: monthsAgo(RETENTION.abandonedDriverApplicationMonths, now) } } },

@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { MinusIcon, PlusIcon } from "lucide-react"
 
 import { Input } from "@workspace/ui/components/input"
@@ -31,6 +32,9 @@ export function NumberStepper({
   onChange: (value: number) => void
   className?: string
 }) {
+  // What is being typed, shown as typed: clamping it on every key turned "30" into "130".
+  const [draft, setDraft] = useState<string | null>(null)
+
   return (
     <div className={cn("grid gap-2", className)}>
       <Label htmlFor={id}>{label}</Label>
@@ -51,8 +55,13 @@ export function NumberStepper({
           step={1}
           min={min}
           max={max}
-          value={value}
-          onChange={(e) => onChange(clampInt(Number(e.target.value), min, max))}
+          value={draft ?? value}
+          onChange={(e) => {
+            setDraft(e.target.value)
+            // An empty box keeps the last number until something is typed.
+            if (e.target.value !== "") onChange(clampInt(Number(e.target.value), min, max))
+          }}
+          onBlur={() => setDraft(null)}
           className="h-10 w-16 text-center tabular-nums"
         />
         <button

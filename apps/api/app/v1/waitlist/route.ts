@@ -40,13 +40,18 @@ export async function POST(req: Request) {
   const parsed = await parseJsonBody(req, waitlistCreateSchema)
   if ("error" in parsed) return parsed.error
 
-  const data = await prisma.waitlistEntry.create({
-    data: {
-      email: parsed.data.email,
-      source: parsed.data.source ?? "manual",
-      name: parsed.data.name ?? null,
-      persona: parsed.data.persona ?? null,
-    },
+  // Emails are unique, deleted entries included: adding a deleted one again brings it back.
+  const existing = await prisma.waitlistEntry.findUnique({ where: { email: parsed.data.email } })
+  if (existing && !existing.deleted_at) return jsonError("That email is already on the waitlist", 409)
+  const fields = {
+    source: parsed.data.source ?? "manual",
+    name: parsed.data.name ?? null,
+    persona: parsed.data.persona ?? null,
+  }
+  const data = await prisma.waitlistEntry.upsert({
+    where: { email: parsed.data.email },
+    create: { email: parsed.data.email, ...fields },
+    update: { ...fields, deleted_at: null, deleted_by_email: null },
   })
 
   await auditFromOpsUser(access, {

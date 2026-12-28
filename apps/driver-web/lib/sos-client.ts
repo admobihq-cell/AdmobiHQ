@@ -1,3 +1,4 @@
+import { shrinkImage } from "@workspace/ui/lib/shrink-image"
 import type {
   SafetyIncidentDetailDto,
   SafetyIncidentDto,
@@ -102,7 +103,7 @@ export async function uploadIncidentPhoto(
   file: File,
 ): Promise<IncidentPhoto> {
   const form = new FormData()
-  form.append("file", file)
+  form.append("file", await shrinkImage(file))
   const res = await authedFetch(getToken, `/v1/driver/sos/${id}/photos`, {
     method: "POST",
     body: form,

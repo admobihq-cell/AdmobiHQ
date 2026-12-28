@@ -95,6 +95,7 @@ async function register(
       "/v1/public/driver-push-tokens",
       { expoPushToken, platform, anonymousDeviceId, ...(signedOut ? { signedOut } : {}) },
       token ? { Authorization: `Bearer ${token}` } : undefined,
+      { retry: true },
     )
   } catch (error) {
     Sentry.captureException(error, { tags: { flow: "push-token-post" } })

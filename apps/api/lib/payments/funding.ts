@@ -61,9 +61,14 @@ export async function availableKes(tx: Prisma.TransactionClient, orgId: number, 
   return roundKes(Number(ledger?.balance ?? 0) - held - (await unwrittenSpendKes(tx, orgId, today)))
 }
 
-/** Budget minus spend net of refunds for one campaign, cents-rounded; what a release hands back. */
-export async function unspentBudgetKes(campaignId: number, budgetKes: number): Promise<number> {
-  const spent = await prisma.walletTransaction.aggregate({
+/** Budget minus spend net of refunds for one campaign, cents-rounded: what a release hands back, and what
+ * funding it (again) takes. */
+export async function unspentBudgetKes(
+  campaignId: number,
+  budgetKes: number,
+  db: Prisma.TransactionClient = prisma,
+): Promise<number> {
+  const spent = await db.walletTransaction.aggregate({
     where: { campaign_id: campaignId, kind: { in: ["spend", "refund"] } },
     _sum: { amount_kes: true },
   })

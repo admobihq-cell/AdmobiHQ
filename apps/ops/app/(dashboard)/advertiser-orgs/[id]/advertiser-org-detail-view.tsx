@@ -10,7 +10,8 @@ import type {
   AdvertiserMemberDto,
   OpsAdvertiserOrgCampaignSummaryDto,
 } from "@workspace/ops-contracts"
-import { formatApiError } from "@workspace/ops-api-client"
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
+import { OpsApiError, formatApiError } from "@workspace/ops-api-client"
 
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
@@ -136,6 +137,9 @@ export function AdvertiserOrgDetailView({ orgId }: { orgId: number }) {
   if (query.isLoading) return <AdvertiserOrgDetailSkeleton />
 
   const data = query.data
+  if (!data && query.error && !(query.error instanceof OpsApiError && query.error.status === 404)) {
+    return <ApiErrorBanner message={formatApiError(query.error)} onRetry={() => void query.refetch()} />
+  }
   if (!data) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-dashed bg-muted/20 px-6 py-20 text-center">

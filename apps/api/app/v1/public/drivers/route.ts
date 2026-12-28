@@ -7,6 +7,7 @@ import { sendAdminEmail, sendEmail } from "@/lib/email/send-email"
 import { renderTemplate } from "@/lib/email/render-template"
 import { DriverConfirmation } from "@/lib/email/templates/DriverConfirmation"
 import { AdminAlert, reviewUrl } from "@/lib/email/templates/AdminAlert"
+import { finishAfterResponse } from "@/lib/finish-after-response"
 import { notifyOpsStaffAlert } from "@/lib/push/ops-alerts"
 import { liveChannel, publishLive } from "@/lib/realtime"
 import { checkRateLimit, underRecipientEmailCap } from "@/lib/rate-limit"
@@ -60,11 +61,11 @@ export async function POST(req: Request) {
 
     // Push notifies ops staff independently of email — must not be
     // skipped just because Resend fails (e.g. invalid API key).
-    void notifyOpsStaffAlert({
+    finishAfterResponse(notifyOpsStaffAlert({
       type: "driver",
       entityId: data.id,
       submitterName: parsed.data.name,
-    })
+    }))
 
     await auditPublic({
       app: "web",
@@ -111,7 +112,7 @@ export async function POST(req: Request) {
           parsed.data.email,
           "Welcome to Admobi - We'll review your application",
           driverHtml
-        )
+        ).catch((error) => console.error("[drivers] Confirmation email failed:", error))
       }
 
       await sendAdminEmail(

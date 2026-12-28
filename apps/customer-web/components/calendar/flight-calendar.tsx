@@ -1,5 +1,6 @@
 "use client"
 
+import { useOrgPermissions } from "@/lib/use-org"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import FullCalendar from "@fullcalendar/react"
@@ -76,9 +77,13 @@ export function FlightCalendar({
     return () => clearTimeout(id)
   }, [])
 
+  const canEdit = useOrgPermissions().can("campaigns:write")
   const events = useMemo(
-    () => campaigns.map(campaignToEvent).filter((event): event is EventInput => event !== null),
-    [campaigns],
+    () =>
+      campaigns
+        .map((campaign) => campaignToEvent(campaign, canEdit))
+        .filter((event): event is EventInput => event !== null),
+    [campaigns, canEdit],
   )
 
   useEffect(() => {
@@ -214,7 +219,10 @@ export function FlightCalendar({
             select={handleSelect}
             eventClick={handleEventClick}
             eventDrop={(info: EventDropArg) =>
-              persistEventRange(info.event.id, info.event.start, info.event.end, info.revert)
+              // Dropped on an hour instead of the Flights row, it loses its end date.
+              info.event.allDay
+                ? persistEventRange(info.event.id, info.event.start, info.event.end, info.revert)
+                : info.revert()
             }
             eventResize={(info: EventResizeDoneArg) =>
               persistEventRange(info.event.id, info.event.start, info.event.end, info.revert)
@@ -249,7 +257,7 @@ function isDraggable(campaign: CampaignDto): boolean {
   return EDITABLE_STATUSES.has(campaign.status)
 }
 
-function campaignToEvent(campaign: CampaignDto): EventInput | null {
+function campaignToEvent(campaign: CampaignDto, canEdit: boolean): EventInput | null {
   const flight = resolveFlight(campaign)
   if (!flight) return null
   return {
@@ -258,9 +266,9 @@ function campaignToEvent(campaign: CampaignDto): EventInput | null {
     start: flight.startsOn,
     end: exclusiveEndIso(flight.endsOn),
     allDay: true,
-    editable: isDraggable(campaign),
-    startEditable: isDraggable(campaign),
-    durationEditable: isDraggable(campaign),
+    editable: canEdit && isDraggable(campaign),
+    startEditable: canEdit && isDraggable(campaign),
+    durationEditable: canEdit && isDraggable(campaign),
     classNames: ["flight-event", `flight-event--${eventVariant(campaign)}`],
     extendedProps: {
       market: campaign.market,

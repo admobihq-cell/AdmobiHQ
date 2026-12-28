@@ -188,12 +188,14 @@ export function OverviewView() {
             What&apos;s in market right now, what&apos;s with our review team, and what&apos;s waiting on you.
           </p>
         </div>
-        <Button className="h-10 gap-2" asChild>
-          <Link href="/campaigns/new">
-            <Plus className="size-4" />
-            New campaign
-          </Link>
-        </Button>
+        {can("campaigns:write") ? (
+          <Button className="h-10 gap-2" asChild>
+            <Link href="/campaigns/new">
+              <Plus className="size-4" />
+              New campaign
+            </Link>
+          </Button>
+        ) : null}
       </div>
 
       {canBilling || canReports ? <DashboardToolbar range={range} onRangeChange={setRange} /> : null}

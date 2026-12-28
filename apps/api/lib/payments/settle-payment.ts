@@ -8,9 +8,10 @@ import {
   markCampaignSubmitted,
   type SubmittedCampaign,
 } from "@/lib/campaigns/submit-campaign"
-import { availableKes, flightEnded, lockOrg } from "@/lib/payments/funding"
+import { availableKes, flightEnded, lockOrg, unspentBudgetKes } from "@/lib/payments/funding"
 import { bookSlots, lockCampaign, type SlotRefusal } from "@/lib/slots/slot-store"
 import {
+  alertOpsFinance,
   notifyPaymentFailed,
   notifyPaymentMismatch,
   notifyPaymentNotApplied,
@@ -54,12 +55,17 @@ export async function fundAndBook(
 ): Promise<FundResult> {
   if (campaign.org_id == null) return { ok: false, reason: "unfunded" }
   await lockOrg(tx, campaign.org_id)
+  // The advertiser deleted the org with a checkout still open: nobody is left to run a campaign for.
+  const org = await tx.advertiserOrg.findUnique({ where: { id: campaign.org_id }, select: { deleted_at: true } })
+  if (!org || org.deleted_at) return { ok: false, reason: "changed" }
   const current = await lockCampaign(tx, campaign.id)
   if (current.funded_at || !EDITABLE_STATUSES.has(current.status)) return { ok: false, reason: "changed" }
   if (!(await isReadyToSubmit(tx, current))) return { ok: false, reason: "incomplete" }
   // A flight that is already over wouldn't hold the money it was funded with.
   if (current.budget_kes == null || flightEnded(current)) return { ok: false, reason: "unfunded" }
-  if ((await availableKes(tx, campaign.org_id)) < Number(current.budget_kes)) return { ok: false, reason: "unfunded" }
+  // A campaign that already ran for part of its flight has paid for that part.
+  const neededKes = await unspentBudgetKes(current.id, Number(current.budget_kes), tx)
+  if ((await availableKes(tx, campaign.org_id)) < neededKes) return { ok: false, reason: "unfunded" }
   const today = new Date(nairobiDay(new Date()))
   const starts_on = current.starts_on && current.starts_on < today ? today : current.starts_on
   const refusal = await bookSlots(tx, { ...current, starts_on })
@@ -129,6 +135,9 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
       }
       if (ps.status !== "success") return { result: "pending", changed: false }
 
+      // Before the ledger row, whose foreign key takes a weaker lock on the same org: two payments settling
+      // together would each hold that one and wait for the other.
+      await lockOrg(tx, payment.org_id)
       const amountKes = Number(payment.amount_kes)
       if (ps.currency !== "KES" || ps.amount !== toSubunit(amountKes)) {
         await tx.payment.update({
@@ -216,7 +225,7 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
           refusal = { reason: funded.reason, maxBudgetKes: funded.maxBudgetKes }
         } else if (funded.reason === "unfunded") {
           const { budget_kes } = await tx.campaign.findUniqueOrThrow({ where: { id: campaign.id }, select: { budget_kes: true } })
-          shortKes = dueNowKes(Number(budget_kes ?? 0), await availableKes(tx, payment.org_id))
+          shortKes = dueNowKes(await unspentBudgetKes(campaign.id, Number(budget_kes ?? 0), tx), await availableKes(tx, payment.org_id))
         } else if (funded.reason === "incomplete") {
           shortKes = 0 // Nothing left to pay: the notice asks them to submit it again.
         }
@@ -242,6 +251,14 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
   if (outcome.changed) {
     const amountKes = Number(payment.amount_kes)
     if (outcome.result === "settled") {
+      const org = await prisma.advertiserOrg.findUnique({ where: { id: payment.org_id }, select: { name: true, deleted_at: true } })
+      if (org?.deleted_at) {
+        await alertOpsFinance({
+          title: `Refund needed: ${amountKes} KES paid for a deleted organization`,
+          body: `${org.name} (org #${payment.org_id}) was deleted before payment ${reference} arrived. Nobody can use the money, so refund it from Finances.`,
+          email: true,
+        })
+      }
       await notifyPaymentReceived({
         orgId: payment.org_id,
         payerUserId: payment.created_by,

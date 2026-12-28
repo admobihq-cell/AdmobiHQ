@@ -8,6 +8,7 @@ import { reviewUrl } from "@/lib/email/templates/AdminAlert"
 import { SafetyIncidentAlert } from "@/lib/email/templates/SafetyIncidentAlert"
 import { renderTemplate } from "@/lib/email/render-template"
 import { sendAdminEmail } from "@/lib/email/send-email"
+import { finishAfterResponse } from "@/lib/finish-after-response"
 import { notifyOpsStaffAlert } from "@/lib/push/ops-alerts"
 import { prisma } from "@/lib/prisma"
 import { liveChannel, publishLive } from "@/lib/realtime"
@@ -68,7 +69,7 @@ export async function POST(req: Request) {
     const driverName = incident.driver_name ?? "A driver"
 
     // Fire-and-forget: a push failure must never fail the incident write.
-    void notifyOpsStaffAlert({
+    finishAfterResponse(notifyOpsStaffAlert({
       type: "safety",
       entityId: incident.id,
       submitterName: driverName,
@@ -76,7 +77,7 @@ export async function POST(req: Request) {
       body: `${driverName} · tap to respond`,
       channelId: "safety",
       color: "#dc2626",
-    })
+    }))
 
     await auditFromDriverUser(auth.access.userId, {
       action: "create",

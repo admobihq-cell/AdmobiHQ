@@ -1,6 +1,6 @@
 import type { Campaign } from "@prisma/client"
 
-import { campaignFlightPhase, toDayIso } from "@workspace/ops-contracts"
+import { campaignFlightPhase, nairobiDay, toDayIso } from "@workspace/ops-contracts"
 
 /**
  * Row-building for the two advertiser-facing PDFs — the budget statement the
@@ -167,7 +167,7 @@ export function buildProofOfPlay(
   options: { generatedAt: string; creativeCount: number; today?: Date; stats?: ProofOfPlayStat[] },
 ): StatementTable {
   const totalDays = flightDayCount(campaign.starts_on, campaign.ends_on)
-  const todayIso = toDayIso(options.today ?? new Date())
+  const todayIso = nairobiDay(options.today ?? new Date())
   const panels = FORMAT_LABELS[campaign.format] ?? campaign.format
 
   const measured = (options.stats ?? []).filter((s) => s.source !== "schedule")

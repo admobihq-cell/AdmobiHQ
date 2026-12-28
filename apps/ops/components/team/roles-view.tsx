@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Check, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -172,15 +172,24 @@ export function RolesView() {
     queryKey: ["ops-roles"],
     queryFn: () => client.roles.list(),
   })
+  const seenRoles = useRef<OpsRoleDto[]>([])
   const roles = rolesQuery.data?.items ?? null
 
   // Seeds edits for new roles without clobbering in-progress edits on refetch.
   useEffect(() => {
     if (!roles) return
+    const before = seenRoles.current
+    seenRoles.current = roles
     setEdits((prev) => {
       const next: Record<number, RoleEdit> = {}
       for (const role of roles) {
-        next[role.id] = prev[role.id] ?? { name: role.name, permissions: role.permissions }
+        const edit = prev[role.id]
+        const old = before.find((r) => r.id === role.id)
+        // Only what someone changed here is kept. An untouched role follows the server, or saving
+        // it would put back what a colleague has just changed.
+        const untouched =
+          !edit || (old !== undefined && !isDirty(edit, old))
+        next[role.id] = untouched ? { name: role.name, permissions: [...role.permissions] } : edit
       }
       return next
     })

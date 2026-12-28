@@ -84,7 +84,7 @@ const ROUTES: Partial<Record<LiveTopic, Route>> = {
   },
   support: {
     permission: "support",
-    keys: [["ops-notifications", "support"], ["ops-support"]],
+    keys: [["ops-notifications", "support"], ["ops-support"], ["ops-support-case"]],
     toast: ({ id, type }) => ({
       title: type === "reply" ? "New reply on a support case" : "New support case",
       icon: LifeBuoy,
@@ -165,7 +165,7 @@ export function OpsLiveUpdates({ role, permissions }: { role: OpsRole; permissio
   )
 
   const onReconnect = useCallback(() => {
-    for (const key of ["ops-notifications", "ops-campaigns", "ops-driver-applications", "ops-entity", "ops-sos", "ops-support"]) {
+    for (const key of ["ops-notifications", "ops-campaigns", "ops-driver-applications", "ops-entity", "ops-sos", "ops-support", "ops-support-case"]) {
       void queryClient.invalidateQueries({ queryKey: [key] })
     }
     refreshSidebar()

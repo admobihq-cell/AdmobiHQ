@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import { auditPublic } from "@/lib/audit"
 import { getPgPool } from "@/lib/pg"
 import { waitlistSchema } from "@/lib/validation/lead-schemas"
+import { finishAfterResponse } from "@/lib/finish-after-response"
 import { notifyOpsStaffAlert } from "@/lib/push/ops-alerts"
 import { liveChannel, publishLive } from "@/lib/realtime"
 import { checkRateLimit } from "@/lib/rate-limit"
@@ -67,11 +68,11 @@ export async function POST(req: Request) {
 
     if (row.inserted) {
       await publishLive([liveChannel.ops], { topic: "submission", type: "waitlist", id: row.id })
-      void notifyOpsStaffAlert({
+      finishAfterResponse(notifyOpsStaffAlert({
         type: "waitlist",
         entityId: row.id,
         submitterName: row.email,
-      })
+      }))
 
       await auditPublic({
         app: "web",

@@ -70,7 +70,7 @@ export async function POST() {
     const driverEmail = await getDriverEmail(auth.access.userId)
     if (driverEmail) {
       const html = await renderTemplate(DriverApplicationSubmitted, { name })
-      await sendEmail(driverEmail, "We got your Admobi driver application", html)
+      await sendEmail(driverEmail, "We got your Admobi driver application", html).catch((error) => console.error("[driver/profile/submit] Confirmation email failed:", error))
     }
 
     const adminHtml = await renderTemplate(AdminAlert, {

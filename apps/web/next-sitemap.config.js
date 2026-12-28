@@ -32,6 +32,8 @@ export default {
     "/twitter-image.png",
     "/admin",
     "/admin/*",
+    "/design-system",
+    "/sentry-example-page",
   ],
   additionalPaths: async () => {
     const now = new Date().toISOString()

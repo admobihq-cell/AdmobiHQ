@@ -1,3 +1,4 @@
+import { shrinkImage } from "@workspace/ui/lib/shrink-image"
 import type {
   DataExportHistoryItem,
   DriverDocumentDto,
@@ -70,7 +71,7 @@ export async function uploadDriverDocument(
   file: File,
 ): Promise<DriverDocumentDto> {
   const form = new FormData()
-  form.set("file", file)
+  form.set("file", await shrinkImage(file))
   form.set("type", type)
   const res = await authedFetch(getToken, "/v1/driver/documents", {
     method: "POST",

@@ -7,7 +7,7 @@ import {
   missingCampaignCreatives,
   missingCampaignFields,
 } from "@/lib/campaigns/campaign-store"
-import { availableKes, dueNowKes, flightEnded } from "@/lib/payments/funding"
+import { availableKes, dueNowKes, flightEnded, unspentBudgetKes } from "@/lib/payments/funding"
 import { payerEmail, startCheckout } from "@/lib/payments/start-checkout"
 import { prisma } from "@/lib/prisma"
 import { checkoutErrorResponse } from "@/lib/payments/checkout-errors"
@@ -44,7 +44,7 @@ export async function POST(_req: Request, { params }: Params) {
 
   // Display-grade read; settlePayment re-checks under the org lock.
   const available = await prisma.$transaction((tx) => availableKes(tx, auth.access.orgId))
-  const dueKes = dueNowKes(Number(campaign.budget_kes ?? 0), available)
+  const dueKes = dueNowKes(await unspentBudgetKes(id, Number(campaign.budget_kes ?? 0)), available)
   if (dueKes === 0) {
     return NextResponse.json({ error: "Your balance already covers this campaign", dueKes: 0 }, { status: 409 })
   }

@@ -108,13 +108,22 @@ export async function refundCredit(input: {
         where: { org_id: input.orgId, status: "success", provider: "paystack", paid_at: { not: null } },
         include: { refunds: { where: { status: { not: "failed" } }, select: { amount_kes: true } } },
       })
+      // Money a chargeback took (or may take) back can't be refunded to that payer as well.
+      const chargebacks = await tx.walletTransaction.findMany({
+        where: { org_id: input.orgId, reference: { startsWith: "ps-dispute-" } },
+        select: { reference: true, amount_kes: true },
+      })
+      const chargedBackKes = (paymentReference: string) =>
+        -chargebacks
+          .filter((row) => row.reference!.startsWith(disputePrefix(paymentReference)))
+          .reduce((sum, row) => sum + Number(row.amount_kes), 0)
       const allocation = allocateRefund(
         amountKes,
         payments.map((p) => ({
           id: p.id,
           reference: p.reference,
           amountKes: Number(p.amount_kes),
-          refundedKes: p.refunds.reduce((sum, r) => sum + Number(r.amount_kes), 0),
+          refundedKes: p.refunds.reduce((sum, r) => sum + Number(r.amount_kes), 0) + Math.max(0, chargedBackKes(p.reference)),
           paidAt: p.paid_at!,
         })),
       )
@@ -195,7 +204,7 @@ export async function refundCredit(input: {
   return { refundIds: slices.map((s) => s.id), rejected, unconfirmed: slices.length - sent - rejected }
 }
 
-type PaymentForSync = { id: number; org_id: number; reference: string; provider_tx_id: bigint | null; created_by: string }
+type PaymentForSync = { id: number; org_id: number; status: string; reference: string; provider_tx_id: bigint | null; created_by: string }
 
 /**
  * Bring our rows for one payment in line with Paystack's refund list. A refund we already
@@ -206,6 +215,12 @@ type PaymentForSync = { id: number; org_id: number; reference: string; provider_
  */
 export async function applyPaystackRefunds(payment: PaymentForSync, items: PaystackRefund[]): Promise<{ imported: number }> {
   let imported = 0
+  // Never credited (Paystack charged the wrong amount, or it hasn't settled yet): refunding it takes nothing
+  // from the balance. One that settles later is picked up by the nightly run.
+  if (payment.status !== "success") {
+    if (items.length) console.warn(`[refunds] ignoring Paystack refunds on ${payment.reference}: it was never credited (${payment.status})`)
+    return { imported }
+  }
   for (const item of items) {
     const providerId = String(item.id)
     const noteRef = item.merchant_note?.match(/^(adm-refund-\d+):/)?.[1]
@@ -237,15 +252,11 @@ export async function applyPaystackRefunds(payment: PaymentForSync, items: Payst
         // A chargeback on this payment already took the disputed amount off the balance, and an
         // accepted dispute is paid back to the payer as a refund. Importing it would debit twice.
         // Not one we won, though: that debit was given back.
-        const chargebacks = new Set(
-          (
-            await tx.walletTransaction.findMany({
-              where: { reference: { startsWith: disputePrefix(payment.reference) } },
-              select: { reference: true },
-            })
-          ).map((r) => r.reference!),
-        )
-        if ([...chargebacks].some((ref) => !ref.endsWith("-reversal") && !chargebacks.has(`${ref}-reversal`))) {
+        const chargebacks = await tx.walletTransaction.aggregate({
+          where: { reference: { startsWith: disputePrefix(payment.reference) } },
+          _sum: { amount_kes: true },
+        })
+        if (Number(chargebacks._sum.amount_kes ?? 0) < 0) {
           console.warn(`[refunds] not importing Paystack refund ${item.id}: ${payment.reference} has a chargeback already debited`)
           return null
         }

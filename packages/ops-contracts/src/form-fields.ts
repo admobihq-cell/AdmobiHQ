@@ -375,6 +375,16 @@ export const LEAD_STATUS_OPTIONS = enumOptions(LEAD_STATUSES)
 export const DRIVER_STATUS_OPTIONS = enumOptions(DRIVER_STATUSES)
 export const FLEET_STATUS_OPTIONS = enumOptions(FLEET_STATUSES)
 
+/**
+ * For an edit: the `*FormToPayload` helpers leave blanks out, which the API reads as "keep the old value".
+ * This turns them into `null`, so a field someone emptied is emptied. Every form sends all of its fields.
+ */
+export function clearBlankFields<T extends object>(payload: T): T {
+  return Object.fromEntries(
+    Object.entries(payload).map(([key, value]) => [key, value === undefined && key !== "status" ? null : value]),
+  ) as T
+}
+
 export function leadFormToPayload(
   values: Record<string, string>,
 ): LeadCreateInput | LeadUpdateInput {

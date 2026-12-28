@@ -30,11 +30,15 @@ vi.mock("@/lib/driver/driver-clerk", () => ({ getDriverEmail: (...a: unknown[]) 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     advertiserOrg: { findUnique: (...a: unknown[]) => orgFindUnique(...a) },
-    customerNotification: { createMany: (...a: unknown[]) => customerNotificationCreateMany(...a) },
+    customerNotification: {
+      createMany: (...a: unknown[]) => customerNotificationCreateMany(...a),
+      findFirst: (...a: unknown[]) => customerNotificationFindFirst(...a),
+    },
     driverNotification: { create: (...a: unknown[]) => driverNotificationCreate(...a) },
   },
 }))
 
+const customerNotificationFindFirst = vi.fn(async (..._a: unknown[]): Promise<unknown> => null)
 const m = () => import("./money-notify")
 
 beforeEach(() => {
@@ -123,6 +127,13 @@ describe("notifyCreditReleased", () => {
     expect(input.title).toBe("KES 2,000 back in your balance")
     expect(input.body).toContain("finished under budget")
     expect(input.type).toBe("credit_released")
+  })
+
+  it("the nightly job running twice in a day says it once", async () => {
+    const { notifyCreditReleased } = await m()
+    customerNotificationFindFirst.mockResolvedValueOnce({ id: 1 })
+    await notifyCreditReleased({ orgId: 1, amountKes: 2000, campaign: { id: 7, name: "Launch" }, reason: "completed" })
+    expect(notifyCustomerUsers).not.toHaveBeenCalled()
   })
 })
 

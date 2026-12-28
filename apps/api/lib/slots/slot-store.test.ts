@@ -191,7 +191,7 @@ describe.skipIf(!databaseUrl)("slot bookings", { timeout: 60_000 }, () => {
     expect(await free()).toBe(0)
     expect((await post(checkout, (await campaign()).id)).status).toBe(409)
 
-    await a.campaign.update({ where: { id: c.id }, data: { slots_held_until: new Date(Date.now() - 1000) } })
+    await a.campaign.update({ where: { id: c.id }, data: { slots_held_until: new Date(Date.now() - 60_000) } })
     expect(await free()).toBe(210)
 
     initializeTransaction.mockRejectedValueOnce(new Error("down"))

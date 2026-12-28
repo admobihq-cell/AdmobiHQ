@@ -129,6 +129,20 @@ describe.skipIf(!databaseUrl)("refundCredit", { timeout: 60_000 }, () => {
     expect(refunds.every((r) => r.status === "processing" && /^adm-refund-\d+$/.test(r.reference))).toBe(true)
   })
 
+  it("never sends a refund to a payment the bank already took back", async () => {
+    const kept = await paid(10000, 5)
+    const chargedBack = await paid(10000, 1)
+    await prisma.walletTransaction.create({
+      data: {
+        org_id: orgId, kind: "adjustment", amount_kes: -10000, provider: "paystack",
+        reference: `ps-dispute-${chargedBack.reference}-77`, description: tag, occurred_at: new Date(),
+      },
+    })
+    await refundCredit({ orgId, amountKes: 10000, reason: "unused", opsEmail: "o@x" })
+    const refunds = await prisma.refund.findMany({ where: { org_id: orgId } })
+    expect(refunds.map((r) => [r.payment_id, Number(r.amount_kes)])).toEqual([[kept.id, 10000]])
+  })
+
   it("refund.failed restores the balance once, however often it arrives", async () => {
     const payment = await paid(10000, 1)
     const { refundIds } = await refundCredit({ orgId, amountKes: 4000, reason: "unused", opsEmail: "o@x" })
@@ -193,6 +207,16 @@ describe.skipIf(!databaseUrl)("refundCredit", { timeout: 60_000 }, () => {
     await webhook("refund.processed", payment.id)
     expect(await prisma.refund.count({ where: { org_id: orgId } })).toBe(1)
     expect(await balance()).toBe(8000)
+  })
+
+  it("a refund of a payment that was never credited takes nothing from the balance", async () => {
+    await paid(10000, 2)
+    const never = await paid(10000, 1)
+    await prisma.walletTransaction.deleteMany({ where: { reference: never.reference } })
+    await prisma.payment.update({ where: { id: never.id }, data: { status: "amount_mismatch" } })
+    listRefunds.mockResolvedValue([{ id: 960000 + seq, transaction: 1, amount: 1000000, currency: "KES", status: "processed", merchant_note: null, refunded_by: null }])
+    await webhook("refund.processed", never.id)
+    expect(await balance()).toBe(10000)
   })
 
   it("a dashboard refund that failed moves no money and is not imported", async () => {

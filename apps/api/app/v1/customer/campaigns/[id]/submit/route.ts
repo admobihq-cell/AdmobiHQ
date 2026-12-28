@@ -10,7 +10,7 @@ import {
   missingCampaignFields,
 } from "@/lib/campaigns/campaign-store"
 import { announceCampaignSubmitted, markCampaignSubmitted } from "@/lib/campaigns/submit-campaign"
-import { availableKes, dueNowKes, flightEnded } from "@/lib/payments/funding"
+import { availableKes, dueNowKes, flightEnded, unspentBudgetKes } from "@/lib/payments/funding"
 import { fundAndBook } from "@/lib/payments/settle-payment"
 import { prisma } from "@/lib/prisma"
 import { bookSlots, lockCampaign, refusalMessage, type SlotRefusal } from "@/lib/slots/slot-store"
@@ -76,7 +76,8 @@ export async function POST(_req: Request, { params }: Params) {
         if (!result.ok) {
           const available = await availableKes(tx, auth.access.orgId)
           // owedKes: a negative balance is part of what's due, so the client can say why.
-          return { dueKes: dueNowKes(Number(campaign.budget_kes ?? 0), available), owedKes: Math.max(0, -available) }
+          const neededKes = await unspentBudgetKes(id, Number(campaign.budget_kes ?? 0), tx)
+          return { dueKes: dueNowKes(neededKes, available), owedKes: Math.max(0, -available) }
         }
         return { campaign: await markCampaignSubmitted(tx, id) }
       },

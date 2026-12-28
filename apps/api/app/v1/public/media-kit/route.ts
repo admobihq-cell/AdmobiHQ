@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import { auditPublic } from "@/lib/audit"
 import { prisma } from "@/lib/prisma"
 import { mediaKitSchema } from "@/lib/validation/lead-schemas"
+import { finishAfterResponse } from "@/lib/finish-after-response"
 import { notifyOpsStaffAlert } from "@/lib/push/ops-alerts"
 import { liveChannel, publishLive } from "@/lib/realtime"
 import { checkRateLimit, underRecipientEmailCap } from "@/lib/rate-limit"
@@ -50,11 +51,11 @@ export async function POST(req: Request) {
     console.log("[Admobi API media-kit] Saved:", data.email)
     await publishLive([liveChannel.ops], { topic: "submission", type: "media-kit", id: data.id })
 
-    void notifyOpsStaffAlert({
+    finishAfterResponse(notifyOpsStaffAlert({
       type: "media-kit",
       entityId: data.id,
       submitterName: data.name,
-    })
+    }))
 
     await auditPublic({
       app: "web",

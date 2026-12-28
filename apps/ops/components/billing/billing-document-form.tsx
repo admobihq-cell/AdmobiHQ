@@ -155,19 +155,19 @@ export function BillingDocumentForm({
           <Field label="Customer name" htmlFor="customer.name" error={errors.customer?.name?.message}>
             <Input id="customer.name" aria-invalid={Boolean(errors.customer?.name)} {...register("customer.name")} />
           </Field>
-          <Field label="Contact person" htmlFor="customer.contact">
+          <Field label="Contact person" htmlFor="customer.contact" error={errors.customer?.contact?.message}>
             <Input id="customer.contact" {...register("customer.contact")} />
           </Field>
           <Field label="Email" htmlFor="customer.email" error={errors.customer?.email?.message}>
             <Input id="customer.email" type="email" autoComplete="off" {...register("customer.email")} />
           </Field>
-          <Field label="Phone" htmlFor="customer.phone">
+          <Field label="Phone" htmlFor="customer.phone" error={errors.customer?.phone?.message}>
             <Input id="customer.phone" type="tel" {...register("customer.phone")} />
           </Field>
-          <Field label="KRA PIN" htmlFor="customer.taxPin">
+          <Field label="KRA PIN" htmlFor="customer.taxPin" error={errors.customer?.taxPin?.message}>
             <Input id="customer.taxPin" className="uppercase" {...register("customer.taxPin")} />
           </Field>
-          <Field label="Billing address" htmlFor="customer.address" className="sm:col-span-2">
+          <Field label="Billing address" htmlFor="customer.address" className="sm:col-span-2" error={errors.customer?.address?.message}>
             <Textarea id="customer.address" rows={3} {...register("customer.address")} />
           </Field>
           {!prospect ? (
@@ -216,7 +216,7 @@ export function BillingDocumentForm({
           <Field label="Tax (%)" htmlFor="taxPct" hint="VAT in Kenya is 16%." error={errors.taxPct?.message}>
             <Input id="taxPct" type="number" inputMode="decimal" min={0} max={100} step="0.01" {...register("taxPct", { valueAsNumber: true })} />
           </Field>
-          <Field label="Additional fee label" htmlFor="feeLabel">
+          <Field label="Additional fee label" htmlFor="feeLabel" error={errors.feeLabel?.message}>
             <Input id="feeLabel" placeholder="Production" {...register("feeLabel")} />
           </Field>
           <Field label="Additional fee (KES)" htmlFor="feeKes" error={errors.feeKes?.message}>
@@ -236,13 +236,13 @@ export function BillingDocumentForm({
       </FormSection>
 
       <FormSection title="Notes and terms">
-        <Field label="Client note" htmlFor="note">
+        <Field label="Client note" htmlFor="note" error={errors.note?.message}>
           <Textarea id="note" rows={3} {...register("note")} />
         </Field>
-        <Field label="Payment instructions" htmlFor="paymentInstructions">
+        <Field label="Payment instructions" htmlFor="paymentInstructions" error={errors.paymentInstructions?.message}>
           <Textarea id="paymentInstructions" rows={3} {...register("paymentInstructions")} />
         </Field>
-        <Field label="Terms and conditions" htmlFor="terms">
+        <Field label="Terms and conditions" htmlFor="terms" error={errors.terms?.message}>
           <Textarea id="terms" rows={3} {...register("terms")} />
         </Field>
       </FormSection>

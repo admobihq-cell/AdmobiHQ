@@ -1,11 +1,14 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
+import { Checkbox } from "@workspace/ui/components/checkbox"
+import { splitCsv } from "@workspace/ops-contracts"
 import { ChevronDown, Loader2, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { formatApiError, getApiBaseUrl } from "@workspace/ops-api-client"
+import { clearBlankFields } from "@workspace/ops-contracts"
 import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 
 import {
@@ -277,7 +280,7 @@ export function EntityPage<T extends { id: number }>({
   const saveMutation = useMutation({
     mutationFn: (values: Record<string, unknown>) =>
       (editing
-        ? resource.update(editing.id, values as never)
+        ? resource.update(editing.id, clearBlankFields(values) as never)
         : resource.create(values as never)) as unknown as Promise<T>,
     onSuccess: () => {
       toast.success(editing ? "Updated" : "Created")
@@ -313,18 +316,19 @@ export function EntityPage<T extends { id: number }>({
   }
 
   const quickStatusMutation = useMutation({
-    mutationFn: (status: string) => {
-      if (!viewing) throw new Error("No record selected")
-      return resource.update(viewing.id, { status } as never) as unknown as Promise<T>
-    },
-    onSuccess: (_result, status) => {
+    mutationFn: ({ id, status }: { id: T["id"]; status: string }) =>
+      resource.update(id, { status } as never) as unknown as Promise<T>,
+    onSuccess: (_result, { id, status }) => {
       toast.success("Status updated")
-      setViewing((prev) => (prev ? ({ ...prev, status } as T) : prev))
+      // Another record may have been opened since.
+      setViewing((prev) => (prev?.id === id ? ({ ...prev, status } as T) : prev))
       void queryClient.invalidateQueries({ queryKey: ["ops-entity", apiPath] })
     },
     onError: (e) => toast.error(formatApiError(e)),
   })
-  const handleQuickStatusChange = (status: string) => quickStatusMutation.mutate(status)
+  const handleQuickStatusChange = (status: string) => {
+    if (viewing) quickStatusMutation.mutate({ id: viewing.id, status })
+  }
 
   const saving = saveMutation.isPending || quickStatusMutation.isPending
   const deleting = deleteMutation.isPending
@@ -695,13 +699,17 @@ export function SimpleFormSheet({
     type?: string
     required?: boolean
     options?: Array<{ value: string; label: string }>
+    multi?: boolean
   }>
   initial?: Record<string, unknown> | null
   onSubmit: (values: Record<string, unknown>) => Promise<void>
   saving: boolean
 }) {
   const [values, setValues] = useState<Record<string, string>>({})
+  const recordId = initial?.id
 
+  // Filled when the sheet opens or shows another record, and at no other time: callers build
+  // `initial` on every render, so following it would wipe what is being typed.
   useEffect(() => {
     if (open) {
       const next: Record<string, string> = {}
@@ -711,7 +719,8 @@ export function SimpleFormSheet({
       }
       setValues(next)
     }
-  }, [open, initial, fields])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, recordId])
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -731,7 +740,27 @@ export function SimpleFormSheet({
           {fields.map((field) => (
             <div key={field.name} className="flex flex-col gap-1.5">
               <Label htmlFor={field.name}>{field.label}</Label>
-              {field.options ? (
+              {field.options && field.multi ? (
+                <div id={field.name} role="group" aria-label={field.label} className="flex flex-wrap gap-x-4 gap-y-2">
+                  {field.options.map((o) => {
+                    const picked = splitCsv(values[field.name])
+                    return (
+                      <label key={o.value} className="flex items-center gap-2 text-sm">
+                        <Checkbox
+                          checked={picked.includes(o.value)}
+                          onCheckedChange={(checked) =>
+                            setValues((v) => {
+                              const rest = splitCsv(v[field.name]).filter((value) => value !== o.value)
+                              return { ...v, [field.name]: (checked === true ? [...rest, o.value] : rest).join(", ") }
+                            })
+                          }
+                        />
+                        {o.label}
+                      </label>
+                    )
+                  })}
+                </div>
+              ) : field.options ? (
                 <Select
                   name={field.name}
                   required={field.required}

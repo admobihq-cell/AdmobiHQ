@@ -1,3 +1,6 @@
+import { clerkClient } from "@clerk/nextjs/server"
+import type { OpsPermission } from "@workspace/ops-contracts"
+
 import { prisma } from "@/lib/prisma"
 import { sendExpoPushMessages } from "@/lib/push/expo-push"
 import { recordPushTickets } from "@/lib/push/receipts"
@@ -41,6 +44,40 @@ const ROUTE_SEGMENT: Record<OpsAlertType, string> = {
   finance: "finances",
 }
 
+/** Who may read each alert: the permission of the screen it opens. SOS is an emergency, so it reaches everyone. */
+const PERMISSION: Record<OpsAlertType, OpsPermission | null> = {
+  campaign: "leads",
+  campaign_submission: "campaigns",
+  fleet: "fleet",
+  driver: "drivers",
+  waitlist: "waitlist",
+  "media-kit": "media_kit",
+  support: "support",
+  safety: null,
+  finance: "finances",
+}
+
+/** Which of `userIds` hold `permission`, by the same rules as `resolveOpsPermissions` in lib/auth.ts. */
+async function withPermission(userIds: string[], permission: OpsPermission): Promise<Set<string>> {
+  const organizationId = process.env.CLERK_ORG_ID
+  if (!organizationId) return new Set(userIds)
+  const [memberships, assignments, fallback] = await Promise.all([
+    // The team is far below 100, as in the team route.
+    (await clerkClient()).organizations.getOrganizationMembershipList({ organizationId, limit: 100 }),
+    prisma.opsRoleAssignment.findMany({ where: { clerk_user_id: { in: userIds } }, include: { role: true } }),
+    prisma.opsRole.findUnique({ where: { name: "Member" } }),
+  ])
+  const clerkRole = new Map(memberships.data.map((m) => [m.publicUserData?.userId, m.role]))
+  const assigned = new Map(assignments.map((a) => [a.clerk_user_id, a.role.permissions]))
+  return new Set(
+    userIds.filter((id) => {
+      const role = clerkRole.get(id)
+      if (!role) return false
+      return role === "org:admin" || (assigned.get(id) ?? fallback?.permissions ?? []).includes(permission)
+    }),
+  )
+}
+
 export type OpsStaffAlertInput = {
   type: OpsAlertType
   entityId: number
@@ -62,12 +99,22 @@ export type OpsStaffAlertInput = {
   href?: string
 }
 
-/** Fire-and-forget push to all registered ops staff devices. */
+/** Fire-and-forget push to the devices of ops staff who may see what it is about. */
 export async function notifyOpsStaffAlert(input: OpsStaffAlertInput) {
   try {
-    const tokens = await prisma.opsPushToken.findMany({
-      select: { id: true, expo_push_token: true },
+    let tokens = await prisma.opsPushToken.findMany({
+      select: { id: true, expo_push_token: true, clerk_user_id: true },
     })
+    const permission = PERMISSION[input.type]
+    if (permission && tokens.length > 0) {
+      try {
+        const allowed = await withPermission([...new Set(tokens.map((t) => t.clerk_user_id))], permission)
+        tokens = tokens.filter((t) => allowed.has(t.clerk_user_id))
+      } catch (error) {
+        // An alert nobody gets is worse than one a colleague without the role sees.
+        console.error("[push] Couldn't read staff roles, alerting everyone:", error)
+      }
+    }
 
     if (tokens.length === 0) {
       return

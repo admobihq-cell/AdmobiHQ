@@ -54,6 +54,7 @@ import {
   disburse,
   estimateTransferFeeKes,
   handleTransferEvent,
+  reconcileProcessingTransfers,
   savePayoutRun,
   timing,
   transferReference,
@@ -130,6 +131,16 @@ describe.skipIf(!databaseUrl)("driver payouts", { timeout: 60_000 }, () => {
     expect(await approveTransfer([{ reference: p.reference, amount: 100000 }, { reference: p2.reference, amount: 100000 }])).toBe(true)
     expect(await approveTransfer([{ reference: p.reference, amount: 100000 }, { reference: "adm-payout-unknown", amount: 100000 }])).toBe(false)
     expect(await approveTransfer([])).toBe(false)
+    expect(await approveTransfer({ transfers: [{ reference: p.reference, amount: 100000 }] })).toBe(true)
+    expect(await approveTransfer({ transfers: [{ reference: p.reference, amount: 100001 }] })).toBe(false)
+  })
+
+  it("a transfer Paystack refused to send doesn't stay processing for ever", async () => {
+    const p = await payout({ status: "processing", reference: `adm-payout-${tag}-r`, updated_at: new Date(Date.now() - 2 * 86_400_000) })
+    // The job looks at every stale payout in the database; only this one was refused.
+    paystack.verifyTransfer.mockImplementation(async (ref: string) => ({ status: ref === p.reference ? "rejected" : "pending", reason: null }))
+    await reconcileProcessingTransfers()
+    expect((await prisma.payout.findUniqueOrThrow({ where: { id: p.id } })).status).toBe("failed")
   })
 
   it("the approval route answers 400 for an unknown transfer and alerts ops", async () => {

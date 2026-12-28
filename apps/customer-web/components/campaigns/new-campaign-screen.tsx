@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { useState } from "react"
 
 import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
@@ -24,7 +25,13 @@ export function NewCampaignScreen({
 }) {
   const campaignQuery = useCampaign(campaignId)
 
-  if (campaignId != null && campaignQuery.isPending) {
+  // Opening an existing draft waits for a fresh copy: the wizard keeps the values it starts with,
+  // so a cached one would undo what a teammate changed since. A draft created here is already fresh.
+  const [openedId] = useState(campaignId)
+  const refreshing =
+    campaignId === openedId && campaignQuery.isFetching && !campaignQuery.isFetchedAfterMount
+
+  if (campaignId != null && (campaignQuery.isPending || refreshing)) {
     return (
       <Screen>
         <NewCampaignSkeletonBody />

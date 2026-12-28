@@ -221,14 +221,17 @@ export function CampaignDetailView({ id }: { id: number }) {
     )
   }
 
-  const editable = EDITABLE_STATUSES.has(campaign.status)
+  const editable = EDITABLE_STATUSES.has(campaign.status) && can("campaigns:write")
   // Why an unfunded campaign hasn't gone to review: the balance doesn't cover its budget. When the
   // balance is below zero, a payment covers that first, so say how much is really due.
   const availableKes = finance.data?.availableKes
   const budgetKes = Number(campaign.budget_kes ?? 0)
-  const shortKes =
-    editable && !campaign.funded_at && availableKes != null && budgetKes > 0 ? dueNowKes(budgetKes, availableKes) : 0
   const report = reportQuery.data?.items.find((row) => row.id === campaign.id)
+  // What it already spent before it was stopped is paid for.
+  const shortKes =
+    editable && !campaign.funded_at && availableKes != null && budgetKes > 0
+      ? dueNowKes(budgetKes - (report?.spentKes ?? 0), availableKes)
+      : 0
   const format = FORMAT_LABELS[campaign.format] ?? campaign.format
   const flight = flightStat(campaign)
   const flightDays = flightOf(campaign.starts_on, campaign.ends_on)

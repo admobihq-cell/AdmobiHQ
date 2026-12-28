@@ -83,7 +83,10 @@ export function useSlots(query: { market: string | null; from: string; to: strin
  * change where it sits in a filter or on the calendar. */
 function useInvalidate() {
   const queryClient = useQueryClient()
-  return (id?: number) => {
+  return (id?: number, saved?: CampaignDto) => {
+    // The wizard opens from this copy: an old one would write its values back over newer ones,
+    // and none at all would swap the wizard for a skeleton in the middle of typing.
+    if (id != null && saved) queryClient.setQueryData(detailKey(id), saved)
     void queryClient.invalidateQueries({ queryKey: LIST_KEY })
     // Uploading, attaching, removing or deleting changes which library files
     // are in use.
@@ -97,7 +100,7 @@ export function useCreateCampaign() {
   const invalidate = useInvalidate()
   return useMutation({
     mutationFn: (data: CampaignCreateInput) => createCampaign(getToken, data),
-    onSuccess: (campaign) => invalidate(campaign.id),
+    onSuccess: (campaign) => invalidate(campaign.id, campaign),
     onError: (error) => toast.error(messageOf(error)),
   })
 }
@@ -108,7 +111,7 @@ export function useUpdateCampaign() {
   return useMutation({
     mutationFn: ({ id, data }: { id: number; data: CampaignUpdateInput }) =>
       updateCampaign(getToken, id, data),
-    onSuccess: (campaign) => invalidate(campaign.id),
+    onSuccess: (campaign) => invalidate(campaign.id, campaign),
     onError: (error) => toast.error(messageOf(error)),
   })
 }

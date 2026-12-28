@@ -44,22 +44,25 @@ export async function POST(req: Request) {
   const transferred = await prisma.$transaction(async (tx) => {
     // The same lock as keepingAnOwner, so the new owner can't be leaving at this moment.
     await lockOrg(tx, auth.access.orgId)
-    // Conditional: if they just left, the org would be handed to nobody.
-    const { count } = await tx.advertiserMember.updateMany({
+    // Conditional: a second transfer sent at the same time finds the caller no longer the owner.
+    const demoted = await tx.advertiserMember.updateMany({
+      where: { id: caller.id, org_id: auth.access.orgId, is_owner: true, removed_at: null },
+      data: { is_owner: false, role_id: caller.role_id ?? memberRole?.id ?? null },
+    })
+    if (demoted.count === 0) return "not_owner" as const
+    // Conditional too: if they just left, the org would be handed to nobody.
+    const promoted = await tx.advertiserMember.updateMany({
       where: { id: target.id, org_id: auth.access.orgId, removed_at: null },
       data: { is_owner: true, role_id: null },
     })
-    if (count === 0) return false
-    await tx.advertiserMember.update({
-      where: { id: caller.id },
-      data: {
-        is_owner: false,
-        role_id: caller.role_id ?? memberRole?.id ?? null,
-      },
-    })
-    return true
+    if (promoted.count === 0) {
+      await tx.advertiserMember.update({ where: { id: caller.id }, data: { is_owner: true, role_id: caller.role_id } })
+      return "target_left" as const
+    }
+    return "done" as const
   })
-  if (!transferred) return jsonError("Member not found", 404)
+  if (transferred === "not_owner") return jsonError("Only the owner can transfer ownership", 403)
+  if (transferred === "target_left") return jsonError("Member not found", 404)
 
   invalidateAdvertiserAccessCache(auth.access.userId)
   invalidateAdvertiserAccessCache(target.clerk_user_id)
