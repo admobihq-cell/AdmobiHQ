@@ -2,12 +2,14 @@ import type { Campaign, Prisma } from "@prisma/client"
 
 import { dueNowKes, nairobiDay } from "@workspace/ops-contracts"
 
-import { EDITABLE_STATUSES, isReadyToSubmit } from "@/lib/campaigns/campaign-store"
+import { EDITABLE_STATUSES, isReadyToSubmit, missingCampaignFields } from "@/lib/campaigns/campaign-store"
 import {
   announceCampaignSubmitted,
+  markAwaitingArtwork,
   markCampaignSubmitted,
   type SubmittedCampaign,
 } from "@/lib/campaigns/submit-campaign"
+import { afterBookingPaid, alertBookingNotApplied } from "@/lib/bookings/booking-notify"
 import { availableKes, flightEnded, lockOrg, unspentBudgetKes } from "@/lib/payments/funding"
 import { bookSlots, lockCampaign, type SlotRefusal } from "@/lib/slots/slot-store"
 import {
@@ -38,7 +40,8 @@ export function invoiceNumber(paymentId: number, paidAt: Date): string {
   return `INV-${nairobiDay(paidAt).slice(0, 4)}-${String(paymentId).padStart(6, "0")}`
 }
 
-export type FundResult = { ok: true } | { ok: false; reason: "unfunded" | "changed" | "incomplete" } | ({ ok: false } & SlotRefusal)
+/** `awaitingArtwork`: paid for and holding its space, but it can't go to review yet. */
+export type FundResult = { ok: true; awaitingArtwork?: true } | { ok: false; reason: "unfunded" | "changed" | "incomplete" } | ({ ok: false } & SlotRefusal)
 
 /**
  * Funds `campaign` from the org's available balance and books its screen space, both or neither.
@@ -47,11 +50,13 @@ export type FundResult = { ok: true } | { ok: false; reason: "unfunded" | "chang
  * booked is for the campaign as it is now, not as it was when checkout opened. "changed" means it was
  * paid for or stopped being editable in the meantime, so there is nothing to fund. "incomplete" means
  * it lost something a submission needs (its artwork, say) since the caller last looked.
+ * With `artworkLater`, a campaign ops booked for a customer may be paid for before its artwork arrives.
  * A start date that has passed moves to today: all of the budget is booked and charged from here on.
  */
 export async function fundAndBook(
   tx: Prisma.TransactionClient,
   campaign: Pick<Campaign, "id" | "org_id">,
+  opts: { artworkLater?: boolean } = {},
 ): Promise<FundResult> {
   if (campaign.org_id == null) return { ok: false, reason: "unfunded" }
   await lockOrg(tx, campaign.org_id)
@@ -60,7 +65,10 @@ export async function fundAndBook(
   if (!org || org.deleted_at) return { ok: false, reason: "changed" }
   const current = await lockCampaign(tx, campaign.id)
   if (current.funded_at || !EDITABLE_STATUSES.has(current.status)) return { ok: false, reason: "changed" }
-  if (!(await isReadyToSubmit(tx, current))) return { ok: false, reason: "incomplete" }
+  const awaitingArtwork = !(await isReadyToSubmit(tx, current))
+  if (awaitingArtwork && !(opts.artworkLater && current.booked_by_ops_id && missingCampaignFields(current).length === 0)) {
+    return { ok: false, reason: "incomplete" }
+  }
   // A flight that is already over wouldn't hold the money it was funded with.
   if (current.budget_kes == null || flightEnded(current)) return { ok: false, reason: "unfunded" }
   // A campaign that already ran for part of its flight has paid for that part.
@@ -71,7 +79,7 @@ export async function fundAndBook(
   const refusal = await bookSlots(tx, { ...current, starts_on })
   if (refusal) return { ok: false, ...refusal }
   await tx.campaign.update({ where: { id: campaign.id }, data: { funded_at: new Date(), starts_on } })
-  return { ok: true }
+  return awaitingArtwork ? { ok: true, awaitingArtwork } : { ok: true }
 }
 
 /** The verified Paystack object minus card/customer PII (spec §11). */
@@ -91,11 +99,13 @@ type Outcome =
       changed: true
       invoiceNumber: string
       submitted: SubmittedCampaign | null
+      /** An ops booking that is paid for and now waits for its artwork. */
+      awaitingArtwork: boolean
       /** Still owed to fund the campaign when this payment wasn't enough; null otherwise. */
       shortKes: number | null
       /** The money covered it, but the space was gone by the time it arrived. */
       refusal: SlotRefusal | null
-      campaign: { id: number; name: string } | null
+      campaign: { id: number; name: string; bookedByOps: boolean } | null
     }
 
 /**
@@ -155,7 +165,7 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
       const campaign = payment.campaign_id
         ? await tx.campaign.findUnique({
             where: { id: payment.campaign_id },
-            select: { id: true, name: true, org_id: true, status: true },
+            select: { id: true, name: true, org_id: true, status: true, booked_by_ops_id: true },
           })
         : null
 
@@ -213,13 +223,17 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
       })
 
       let submitted: SubmittedCampaign | null = null
+      let awaitingArtwork = false
       // Still to pay when the payment wasn't enough to fund the campaign (a balance below zero, or a
       // budget raised after checkout opened). Read under the same lock, so the notice can't disagree.
       let shortKes: number | null = null
       let refusal: SlotRefusal | null = null
       if (campaign && EDITABLE_STATUSES.has(campaign.status)) {
-        const funded = await fundAndBook(tx, campaign)
-        if (funded.ok) {
+        const funded = await fundAndBook(tx, campaign, { artworkLater: true })
+        if (funded.ok && funded.awaitingArtwork) {
+          await markAwaitingArtwork(tx, campaign.id)
+          awaitingArtwork = true
+        } else if (funded.ok) {
           submitted = await markCampaignSubmitted(tx, campaign.id)
         } else if ("maxBudgetKes" in funded) {
           refusal = { reason: funded.reason, maxBudgetKes: funded.maxBudgetKes }
@@ -238,9 +252,10 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
         changed: true,
         invoiceNumber: number,
         submitted,
+        awaitingArtwork,
         shortKes,
         refusal,
-        campaign: campaign ? { id: campaign.id, name: campaign.name } : null,
+        campaign: campaign ? { id: campaign.id, name: campaign.name, bookedByOps: campaign.booked_by_ops_id != null } : null,
       }
     },
     // The serverless pool has one connection: a concurrent webhook and status
@@ -269,8 +284,12 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
       })
       if (outcome.submitted) {
         await announceCampaignSubmitted(outcome.submitted, { userId: payment.created_by })
-      } else if (outcome.campaign) {
+      } else if (outcome.campaign && !outcome.awaitingArtwork) {
+        if (outcome.campaign.bookedByOps) await alertBookingNotApplied(outcome.campaign, amountKes)
         await notifyPaymentNotApplied({ orgId: payment.org_id, amountKes, campaign: outcome.campaign, shortKes: outcome.shortKes, refusal: outcome.refusal })
+      }
+      if (outcome.campaign?.bookedByOps && (outcome.submitted || outcome.awaitingArtwork)) {
+        await afterBookingPaid(outcome.campaign.id, { needsArtwork: outcome.awaitingArtwork })
       }
     } else if (outcome.result === "amount_mismatch") {
       await notifyPaymentMismatch({ orgId: payment.org_id, payerUserId: payment.created_by, reference })
@@ -278,6 +297,7 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
       await notifyPaymentFailed({
         orgId: payment.org_id,
         payerUserId: payment.created_by,
+        abandoned: outcome.result === "abandoned",
         campaign: payment.campaign_id
           ? await prisma.campaign
               .findUnique({ where: { id: payment.campaign_id }, select: { id: true, name: true } })

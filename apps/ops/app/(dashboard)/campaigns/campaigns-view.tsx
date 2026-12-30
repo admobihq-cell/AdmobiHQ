@@ -8,7 +8,9 @@ import type { CampaignListItemDto, PaginatedResponse } from "@workspace/ops-cont
 import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { formatApiError } from "@workspace/ops-api-client"
 
+import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
+import { BookingsWaiting } from "@/components/bookings/bookings-waiting"
 import { StatusBadge } from "@/components/entity/status-badge"
 import { DataTable, type ColumnDef } from "@/components/ui/data-table"
 import { BulkReviewActions } from "@/components/review/bulk-review-actions"
@@ -222,7 +224,14 @@ export function CampaignsView({
       <PageHero
         title={CAMPAIGNS_PAGE.title}
         description={CAMPAIGNS_PAGE.description}
-        actions={<OpsCampaignsModeToggle mode={mode} onChange={setMode} />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <OpsCampaignsModeToggle mode={mode} onChange={setMode} />
+            <Button asChild>
+              <Link href="/campaigns/book">Book for a customer</Link>
+            </Button>
+          </div>
+        }
       />
 
       {mode === "board" ? (
@@ -236,6 +245,8 @@ export function CampaignsView({
         />
       ) : mode === "calendar" ? (
         <CampaignsCalendar />
+      ) : mode === "bookings" ? (
+        <BookingsWaiting />
       ) : (
         <>
       <TableToolbar

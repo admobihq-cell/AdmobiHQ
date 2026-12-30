@@ -33,10 +33,13 @@ export async function startCheckout(input: {
   orgId: number
   campaignId: number | null
   amountKes: number
-  userId: string
+  /** Null when paid from a booking link: there is no account. */
+  userId: string | null
   email: string
+  /** Where Paystack sends them back; the advertiser app's return page by default. */
+  callbackUrl?: string
 }): Promise<{ authorizationUrl: string; reference: string; amountKes: number }> {
-  const callbackUrl = process.env.PAYSTACK_CALLBACK_URL?.trim()
+  const callbackUrl = input.callbackUrl ?? process.env.PAYSTACK_CALLBACK_URL?.trim()
   if (!callbackUrl || !/^https?:\/\//.test(callbackUrl)) throw new CheckoutConfigError("PAYSTACK_CALLBACK_URL is not set")
 
   const amountKes = Math.max(PAYSTACK_MIN_KES, Math.round(input.amountKes * 100) / 100)

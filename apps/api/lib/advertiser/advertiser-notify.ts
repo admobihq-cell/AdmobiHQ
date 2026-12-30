@@ -40,7 +40,8 @@ export async function listOrgMemberIdsWithPermission(
  */
 export async function fanOutCustomerCampaignNotice(input: {
   orgId: number | null | undefined
-  fallbackUserId: string
+  /** Null when nobody has an account for it: then there is no inbox to write to. */
+  fallbackUserId: string | null
   type: string
   title: string
   body: string
@@ -51,9 +52,10 @@ export async function fanOutCustomerCampaignNotice(input: {
   const recipients =
     input.orgId != null
       ? await listOrgMemberIdsWithPermission(input.orgId, "campaigns:read")
-      : [input.fallbackUserId]
+      : []
 
-  const unique = [...new Set(recipients.length > 0 ? recipients : [input.fallbackUserId])]
+  const unique = [...new Set(recipients.length > 0 ? recipients : input.fallbackUserId ? [input.fallbackUserId] : [])]
+  if (!unique.length) return
 
   await prisma.customerNotification.createMany({
     data: unique.map((clerk_user_id) => ({

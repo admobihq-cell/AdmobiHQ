@@ -249,6 +249,8 @@ export type CampaignDto = {
   funded_at: string | null
   /** Advertiser-visible review note, shown verbatim. */
   review_reason: string | null
+  /** Ops booked it for a customer who called or emailed. */
+  booked_by_ops: boolean
   contact_name: string | null
   contact_email: string | null
   contact_phone: string | null

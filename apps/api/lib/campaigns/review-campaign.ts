@@ -4,9 +4,11 @@ import { auditFromOpsUser } from "@/lib/audit"
 import type { requireOpsPermissionAccess } from "@/lib/api-utils"
 import { getOrgNameForOrgId } from "@/lib/advertiser/advertiser-org-name"
 import { fanOutCustomerCampaignNotice } from "@/lib/advertiser/advertiser-notify"
+import { mintBookingLink } from "@/lib/bookings/booking-links"
 import { toCampaignDto } from "@/lib/campaigns/campaign-dto"
 import { CREATIVES_INCLUDE } from "@/lib/campaigns/campaign-store"
 import { getCustomerEmail, getCustomerName } from "@/lib/customer/customer-clerk"
+import { BOOKING_MAIL } from "@/lib/email/config"
 import { renderTemplate } from "@/lib/email/render-template"
 import { sendEmail } from "@/lib/email/send-email"
 import {
@@ -130,16 +132,18 @@ export async function reviewCampaign(
     })
 
     const contactEmail =
-      updated.contact_email ?? (await getCustomerEmail(updated.clerk_user_id))
+      updated.contact_email ?? (updated.clerk_user_id ? await getCustomerEmail(updated.clerk_user_id) : null)
     if (contactEmail) {
       const html = await renderTemplate(CampaignDecision, {
-        name: updated.contact_name ?? (await getCustomerName(updated.clerk_user_id)) ?? "there",
+        name: updated.contact_name ?? (updated.clerk_user_id ? await getCustomerName(updated.clerk_user_id) : null) ?? "there",
         campaignName: updated.name,
         campaignId: id,
         decision,
         reason: updated.review_reason,
+        url: updated.booked_by_ops_id ? await mintBookingLink(id) : undefined,
+        booking: updated.booked_by_ops_id ? { id, name: updated.name } : undefined,
       })
-      await sendEmail(contactEmail, copy.title, html)
+      await sendEmail(contactEmail, copy.title, html, updated.booked_by_ops_id ? BOOKING_MAIL : {})
     }
   } catch (error) {
     console.error("[campaigns/review] Failed to send notifications:", error)

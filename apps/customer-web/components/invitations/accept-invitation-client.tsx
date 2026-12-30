@@ -165,6 +165,21 @@ export function AcceptInvitationClient() {
     )
   }
 
+  if (preview.conflict === "has_organization") {
+    return (
+      <Shell title="You already have an organization">
+        {invitedTo}
+        <p className="text-sm text-muted-foreground">
+          You already use <strong>{preview.currentOrgName ?? "another organization"}</strong>. Contact us
+          and we&apos;ll sort out where this campaign should live. Nothing changes until then.
+        </p>
+        <Button asChild variant="outline">
+          <Link href="/support">Contact us</Link>
+        </Button>
+      </Shell>
+    )
+  }
+
   if (preview.conflict === "existing_team") {
     return (
       <Shell title="You're already in an organization">

@@ -60,3 +60,7 @@ These templates exist, are tested and preview correctly, but nothing sends them 
 | `CampaignLive`, `CampaignWrapUp` | A status-change event; live and completed are phases computed from dates today. |
 | `DriverPayout` | A send when a payout is marked paid (`lib/payments/payouts.ts`). Also serves a weekly earnings summary with `period` set to the week. |
 | `FlightEndingSoon`, `CampaignFeedback`, `AdvertiserReengagement` | A scheduled job (see Vercel Schedules); `CampaignFeedback` also needs a feedback page for `feedbackUrl`. |
+
+## Booking emails
+
+Emails about a campaign ops booked come from `bookings@mail.admobihq.com`, and replies go to `bookings@admobihq.com` (`BOOKING_MAIL` in `apps/api/lib/email/config.ts`): `mail.admobihq.com` can only send. The footer (`templates/BookingQuestions.tsx`) tells the customer to reply, or to send a support request at admobihq.com/help/contact with the campaign's ID or name.

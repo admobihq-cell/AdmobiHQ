@@ -90,6 +90,16 @@ Download the APK from the EAS dashboard when the build completes. See [MOBILE-BU
 
 List + detail, gated on the `campaigns` permission (label already in `permission-labels.ts`). Uses `client.campaigns.*` from `@workspace/ops-api-client`. Same decisions as ops web (Approve / Request changes / Reject / Unapprove); reason required for non-approve and is **advertiser-visible**. The artwork comes first, with a thumbnail for each file and whether its size fits the screens; tap to see it full size. Decisions stay at the bottom of the screen, and Reject and Request changes offer common reasons to start from. Files load via the authenticated proxy. Ops push for a new submission uses alert type `campaign_submission` and deep-links to `/(ops)/campaigns/:id`.
 
+### Book for a customer
+
+For someone who called or emailed and has no account, with the same rules as [ops web](./OPS-ADMIN.md) and the same API (`client.bookings.*`). Gated on `campaigns`.
+
+- **Book for a customer** on the Campaigns tab opens `/(ops)/campaigns/book`. **Book campaign** on a lead opens it filled in from that lead (`?lead=`). The form's rules live in `@workspace/ops-contracts` (`booking-form.ts`), shared with the web.
+- After booking, **Share link** opens the phone's share menu (WhatsApp, SMS and so on) with the message written, and **Copy link** copies it.
+- **Waiting** opens `/(ops)/campaigns/bookings`: bookings that still need payment or artwork, soonest deadline first.
+- The booking card on the campaign shares or emails the link, records a payment (needs `finances`), adds artwork, changes the hold, edits, sends to review and cancels.
+- **Add artwork** picks from the phone's photo library, so a file that arrived by email has to be saved there first. The app has no file picker: adding one needs a new build, not an OTA.
+
 ## Advertiser orgs
 
 `/(ops)/advertiser-orgs` — list + detail from **Browse → Advertiser organisations**, gated on the `campaigns` permission like ops web. Detail shows active members and roles, pending invitations, the org's campaigns (each opens `/(ops)/campaigns/:id`), and the same allowlisted activity feed advertisers see. Read-only: org membership is managed by the advertiser's own admins. See [OPS-ADMIN.md § Advertiser orgs](./OPS-ADMIN.md#advertiser-orgs).

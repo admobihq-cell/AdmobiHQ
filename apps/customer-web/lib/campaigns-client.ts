@@ -1,3 +1,4 @@
+import { sendToStorage } from "@workspace/ops-api-client"
 import type {
   CampaignCreativeDto,
   CampaignCreateInput,
@@ -151,12 +152,7 @@ export type DirectUpload = {
   filename: string
 }
 
-/**
- * Sends a file straight to storage with a ticket signed by the API. Vercel
- * refuses a function request body over 4.5MB, and the browser reports that
- * refusal as a CORS error. Register the result with the API afterwards; the
- * API checks the stored file, not anything sent from here.
- */
+/** Uploads a file to the org's own storage folder; register the result with the API afterwards. */
 export async function uploadToStorage(getToken: GetToken, file: File): Promise<DirectUpload> {
   const res = await authedFetch(
     getToken,
@@ -164,22 +160,7 @@ export async function uploadToStorage(getToken: GetToken, file: File): Promise<D
     jsonInit("POST", { contentType: file.type, sizeBytes: file.size }),
   )
   const ticket = (await res.json()) as MediaUploadTicketDto
-
-  const form = new FormData()
-  for (const [key, value] of Object.entries(ticket.fields)) form.append(key, value)
-  // Content-Type is deliberately unset: the browser must add the multipart
-  // boundary, and setting it by hand produces a body the server can't parse.
-  form.append("file", file)
-  const stored = await fetch(ticket.uploadUrl, { method: "POST", body: form }).catch(() => null)
-  if (!stored?.ok) {
-    const body = (await stored?.json().catch(() => null)) as { error?: { message?: string } } | null
-    throw new Error(
-      body?.error?.message
-        ? `Upload failed: ${body.error.message}`
-        : "Upload failed — check your connection and try again",
-    )
-  }
-  return { uploadId: ticket.uploadId, resourceType: ticket.resourceType, filename: file.name }
+  return sendToStorage(ticket, file)
 }
 
 export async function uploadCreative(

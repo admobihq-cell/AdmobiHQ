@@ -142,6 +142,8 @@ export type AdvertiserInviteConflict =
   | "empty_solo_org"
   | "solo_org_with_content"
   | "existing_team"
+  /** Taking over an organization ops made, but they already use one of their own. */
+  | "has_organization"
 
 /** Read-only view of an invitation, so the invitee can see what they're being
  * asked to join *before* committing to it. */

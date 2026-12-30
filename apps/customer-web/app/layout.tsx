@@ -1,8 +1,8 @@
 import type { Metadata } from "next"
 import { ClerkProvider } from "@clerk/nextjs"
 import { Geist, Geist_Mono } from "next/font/google"
-import { Analytics } from "@vercel/analytics/next"
 
+import { PageAnalytics } from "@/components/page-analytics"
 import { StaleDeployReload } from "@/components/stale-deploy-reload"
 import { StaleDeployBlockingScript } from "@/components/stale-deploy-blocking-script"
 import { CookieConsentBanner } from "@workspace/ui/components/cookie-consent-banner"
@@ -74,7 +74,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </TooltipProvider>
           </ThemeProvider>
         </Providers>
-        <Analytics />
+        <PageAnalytics />
         <StaleDeployReload />
         <CookieConsentBanner privacyHref={`${webPublicUrl()}/privacy#cookies`} />
       </body>

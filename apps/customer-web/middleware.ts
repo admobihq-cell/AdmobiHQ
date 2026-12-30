@@ -7,6 +7,8 @@ function isPublicRoute(pathname: string): boolean {
   return (
     pathname.startsWith("/auth/") ||
     pathname.startsWith("/invitations/") ||
+    // A booking ops made for someone without an account; the link is the credential.
+    pathname.startsWith("/booking/") ||
     // App Links / Universal Links verification files — fetched by Google and
     // Apple with no session, and a redirect here silently breaks deep linking.
     pathname.startsWith("/.well-known/") ||

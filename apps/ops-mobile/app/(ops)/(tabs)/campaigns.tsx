@@ -70,6 +70,7 @@ export default function CampaignsScreen() {
   const selection = useSelection(`${stage}:${search.query}`)
   const [result, setResult] = useState<{ text: string; ok: boolean } | null>(null)
 
+  const waiting = useQuery({ queryKey: ["campaigns", "bookings"], queryFn: () => client.bookings.list() })
   const board = useQuery({ queryKey: ["campaigns", "board"], queryFn: () => client.campaigns.board() })
   const list = useInfiniteQuery({
     queryKey: ["campaigns", "list", stage, search.query],
@@ -118,6 +119,7 @@ export default function CampaignsScreen() {
           refetch: () => {
             source.refetch()
             if (paged) void board.refetch()
+            void waiting.refetch()
           },
         }}
         selection={paged ? selection : undefined}
@@ -141,6 +143,18 @@ export default function CampaignsScreen() {
                 embedded
               />
             </TourTarget>
+            {search.query ? null : (
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <Button size="medium" icon="phone-call" label="Book for a customer" onPress={() => router.push("/(ops)/campaigns/book" as never)} style={{ flex: 1 }} />
+                <Button
+                  kind="secondary"
+                  size="medium"
+                  label={waiting.data?.items.length ? `Waiting · ${waiting.data.items.length}` : "Waiting"}
+                  accessibilityHint="Bookings waiting on the customer"
+                  onPress={() => router.push("/(ops)/campaigns/bookings" as never)}
+                />
+              </View>
+            )}
             {search.query ? null : (
               <Button
                 kind="secondary"

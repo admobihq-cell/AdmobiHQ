@@ -26,6 +26,13 @@ export function getSupportEmail(): string {
   return process.env.SUPPORT_EMAIL?.trim() || DEFAULT_SUPPORT_EMAIL
 }
 
+/** Emails about a booking ops made. mail.admobihq.com can only send, so replies go to the root domain,
+ * which Cloudflare Email Routing receives. */
+export const BOOKING_MAIL = {
+  from: "Admobi Bookings <bookings@mail.admobihq.com>",
+  replyTo: "bookings@admobihq.com",
+}
+
 /** Admin inboxes for lead/driver submission alerts. */
 export function getAdminEmails(): string[] {
   const configured = process.env.ADMIN_EMAIL?.trim()

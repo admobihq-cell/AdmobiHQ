@@ -82,7 +82,7 @@ A tenancy layer over advertiser accounts. Every advertiser gets an `AdvertiserOr
 | `AdvertiserOrg` | `advertiser_orgs` | The tenant: name, billing email, KRA PIN |
 | `AdvertiserMember` | `advertiser_members` | One row per advertiser user. `clerk_user_id` is globally unique — that's how "one org per user in v1" is enforced, as a DB constraint rather than app code |
 | `AdvertiserRole` | `advertiser_roles` | A permission set. `org_id = null` rows are shared starter roles (**Admin**, **Member**); a non-null `org_id` is a custom role belonging to one org |
-| `AdvertiserInvitation` | `advertiser_invitations` | A pending invite by email + role |
+| `AdvertiserInvitation` | `advertiser_invitations` | A pending invite by email + role. `makes_owner` marks the one that hands an organization made by ops to its customer |
 | `AdvertiserAdminRequest` | `advertiser_admin_requests` | A member asking to be made an Admin, with their reason, for the owner (or an existing Admin) to review |
 
 **Owner vs Admin** — see [APP.md § Org permissions in the UI](../customer/APP.md#org-permissions-in-the-ui) for the full explanation. Short version: `AdvertiserMember.is_owner` is exactly one member per org (bypasses every permission check; the only one who can delete the org, edit roles, or transfer ownership). "Admin" is an ordinary row in `AdvertiserRole` (`role_id`) — any number of members can hold it.
@@ -103,9 +103,10 @@ The advertiser product surface — briefs, review, and creative assets.
 
 | Model | Table | Purpose |
 |---|---|---|
-| `Campaign` | `campaigns` | One advertiser campaign brief. `funded_at` is set, in the same transaction as `status = submitted`, once its budget has been paid for and held. `status` holds **only** the review lifecycle (`draft → submitted → approved/rejected/changes_requested/cancelled`) — the flight phase (scheduled/live/completed) is derived from `starts_on`/`ends_on`, never stored |
+| `Campaign` | `campaigns` | One advertiser campaign brief. `funded_at` is set, in the same transaction as `status = submitted`, once its budget has been paid for and held. `status` holds **only** the review lifecycle (`draft → submitted → approved/rejected/changes_requested/cancelled`) — the flight phase (scheduled/live/completed) is derived from `starts_on`/`ends_on`, never stored `booked_by_ops_id` / `booked_by_ops_email` are set when ops booked it for a customer (then `clerk_user_id` is null), and `ops_hold_until` is how long that unpaid space is kept |
 | `AreaCapacity` | `area_capacity` | Screen hours per market and daypart on a typical day, typed by ops: the space for sale. No row means not limited |
 | `SlotBooking` | `slot_bookings` | Plays and 15-second units a campaign booked per market, day and daypart. Whether a row counts is **derived** from its campaign (approved, or funded and in review, or `slots_held_until` in the future), so nothing deletes old holds. Written only by `apps/api/lib/slots/slot-store.ts`, under a lock on `area_capacity` |
+| `BookingLink` | `booking_links` | The no-login link to a campaign ops booked for a customer. Only the token's SHA-256 is kept. Older links keep working; cancelling or changing the contact's email revokes them all |
 | `MediaAsset` | `media_assets` | A file in an advertiser org's Media Library. Org-owned (`org_id`, null once the org is deleted), reusable across campaigns. Only PNG/JPG/GIF/MP4 accepted — the supplier LED player can't decode anything else. `width`/`height`/`duration_seconds` are captured eagerly at upload, never backfilled |
 | `MediaFolder` | `media_folders` | An org-shared folder in the Media Manager. One level, names unique per org. Deleting one sets its files' `folder_id` to null |
 | `MediaAssetStar` | `media_asset_stars` | One person's star on a file, keyed by asset and Clerk user |

@@ -28,6 +28,8 @@ export const RETENTION = {
   abandonedDriverApplicationMonths: 12,
   /** Photos and GPS coordinates on a safety incident, counted from when it closed. */
   closedSafetyIncidentMonths: 36,
+  /** Name, phone, email and artwork on a booking ops made that was never paid for, untouched this long. */
+  unpaidBookingDays: 90,
   /** Tax and payment records (Tax Procedures Act, 2015 s.23). Never purged by the cron. */
   financialRecordYears: 5,
 } as const
@@ -87,7 +89,7 @@ export const DATA_CATEGORIES: readonly DataCategory[] = [
     what: "Campaign names, goals, markets and routes, dates, budgets, the contact person for each campaign, the ads (creatives) you upload, your media library, and delivery results such as plays, hours on the road and estimated reach.",
     why: "To review, schedule and run your campaigns, and to report back on how they performed.",
     basis: ["contract"],
-    retention: "For as long as the organization exists. Campaigns that were billed are kept with the billing records below.",
+    retention: `For as long as the organization exists. Campaigns that were billed are kept with the billing records below. If we made a booking for you over the phone or by email and it was never paid for, your contact details and artwork on it are deleted after ${RETENTION.unpaidBookingDays} days without activity.`,
   },
   {
     id: "billing",

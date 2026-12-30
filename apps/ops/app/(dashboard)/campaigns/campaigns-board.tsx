@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { CalendarArrowDown, CalendarArrowUp, CalendarDays, Check, Clock, KanbanSquare, Rows3, Wallet } from "lucide-react"
+import { CalendarArrowDown, CalendarArrowUp, CalendarDays, Check, Clock, KanbanSquare, PhoneCall, Rows3, Wallet } from "lucide-react"
 import {
   CAMPAIGN_STAGE_LABELS,
   nairobiDay,
@@ -27,7 +27,7 @@ import { RequestChangesDialog } from "@/components/review/request-changes-dialog
 import { formatLabel } from "@/lib/format"
 import { useOpsClient } from "@/lib/ops-client"
 
-export type OpsCampaignsMode = "board" | "table" | "calendar"
+export type OpsCampaignsMode = "board" | "table" | "calendar" | "bookings"
 
 const MODE_KEY = "admobi.ops.campaigns.view"
 
@@ -36,7 +36,7 @@ export function useOpsCampaignsMode() {
   const [mode, setMode] = useState<OpsCampaignsMode>("board")
   useEffect(() => {
     const stored = window.localStorage.getItem(MODE_KEY)
-    if (stored === "board" || stored === "table" || stored === "calendar") setMode(stored)
+    if (stored === "board" || stored === "table" || stored === "calendar" || stored === "bookings") setMode(stored)
   }, [])
   const change = (next: OpsCampaignsMode) => {
     setMode(next)
@@ -56,9 +56,10 @@ export function OpsCampaignsModeToggle({
     { value: "board" as const, label: "Board", icon: KanbanSquare },
     { value: "table" as const, label: "Table", icon: Rows3 },
     { value: "calendar" as const, label: "Calendar", icon: CalendarDays },
+    { value: "bookings" as const, label: "Waiting", icon: PhoneCall },
   ]
   return (
-    <div role="group" aria-label="Campaign layout" className="inline-flex w-fit gap-1 rounded-lg bg-muted p-1">
+    <div role="group" aria-label="Campaign layout" className="inline-flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg bg-muted p-1">
       {options.map(({ value, label, icon: Icon }) => (
         <button
           key={value}

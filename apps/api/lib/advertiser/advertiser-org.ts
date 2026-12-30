@@ -381,7 +381,8 @@ export function toInvitationDto(row: {
 }
 
 /** Best-effort display string for the acting inviter in email copy. */
-export async function resolveInviterLabel(clerkUserId: string): Promise<string> {
+export async function resolveInviterLabel(clerkUserId: string | null): Promise<string> {
+  if (!clerkUserId) return "Admobi"
   const [name, email] = await Promise.all([
     getCustomerName(clerkUserId),
     getCustomerEmail(clerkUserId),

@@ -1,5 +1,12 @@
 import {
   buildListQueryParams,
+  type BookingCreatedDto,
+  type BookingCreateInput,
+  type BookingCustomerMatch,
+  type BookingPaymentInput,
+  type BookingUpdateInput,
+  type MediaUploadTicketDto,
+  type OpsBookingDto,
   type BillingDocumentDto,
   type BillingDocumentInput,
   type BillingDocumentKind,
@@ -108,6 +115,9 @@ import {
   type PaystackSummaryDto,
   SearchResponseDto,
 } from "@workspace/ops-contracts"
+
+import { sendToStorage, type NativeFile } from "./send-to-storage"
+export { sendToStorage }
 
 import type { IntegrationTotals, IntegrationWrite } from "@workspace/ops-contracts/integration-costs"
 
@@ -328,6 +338,22 @@ export type OpsClient = {
      * through request<T>()'s JSON parsing. Same shape as
      * driverApplications.documentFileUrl above. */
     creativeFileUrl: (campaignId: number, creativeId: number) => string
+  }
+  /** Campaigns ops books for a customer who called or emailed. Recording a payment needs `finances`. */
+  bookings: {
+    /** Waiting on the customer: to pay, or to send artwork. */
+    list: () => Promise<{ items: OpsBookingDto[] }>
+    customers: (q: { email?: string; phone?: string; text?: string }) => Promise<{ items: BookingCustomerMatch[] }>
+    create: (body: BookingCreateInput) => Promise<BookingCreatedDto>
+    get: (id: number) => Promise<OpsBookingDto>
+    update: (id: number, body: BookingUpdateInput) => Promise<OpsBookingDto>
+    /** A new link to the booking page, to copy; `email` sends it to the customer as well. */
+    link: (id: number, email: boolean) => Promise<{ url: string; emailed: boolean }>
+    cancel: (id: number) => Promise<OpsBookingDto>
+    recordPayment: (id: number, body: BookingPaymentInput) => Promise<{ funded: boolean; dueKes: number; spaceProblem: string | null }>
+    submit: (id: number) => Promise<OpsBookingDto>
+    addArtwork: (id: number, file: File | NativeFile) => Promise<{ warning: string | null }>
+    removeArtwork: (id: number, creativeId: number) => Promise<SuccessResponse>
   }
   /** Command palette record search; groups the caller lacks permission for are left out. */
   search: {
@@ -938,6 +964,31 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
     search: {
       query: (q, signal) =>
         request<SearchResponseDto>(`${apiPrefix}/ops/search?q=${encodeURIComponent(q)}`, { signal }),
+    },
+    bookings: {
+      list: () => request(`${apiPrefix}/ops/bookings`),
+      customers: (q) => request(`${apiPrefix}/ops/bookings/customers?${new URLSearchParams(q)}`),
+      create: (body) => request(`${apiPrefix}/ops/bookings`, { method: "POST", body: JSON.stringify(body) }),
+      get: (id) => request(`${apiPrefix}/ops/bookings/${id}`),
+      update: (id, body) => request(`${apiPrefix}/ops/bookings/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      link: (id, email) => request(`${apiPrefix}/ops/bookings/${id}/link`, { method: "POST", body: JSON.stringify({ email }) }),
+      cancel: (id) => request(`${apiPrefix}/ops/bookings/${id}/cancel`, { method: "POST" }),
+      recordPayment: (id, body) =>
+        request(`${apiPrefix}/ops/bookings/${id}/payments`, { method: "POST", body: JSON.stringify(body) }),
+      submit: (id) => request(`${apiPrefix}/ops/bookings/${id}/submit`, { method: "POST" }),
+      addArtwork: async (id, file) => {
+        const ticket = await request<MediaUploadTicketDto>(`${apiPrefix}/ops/bookings/${id}/uploads`, {
+          method: "POST",
+          body: JSON.stringify({ contentType: file.type, sizeBytes: file.size }),
+        })
+        const upload = await sendToStorage(ticket, file)
+        return request(`${apiPrefix}/ops/bookings/${id}/creatives`, {
+          method: "POST",
+          body: JSON.stringify({ ...upload, slot: "all" }),
+        })
+      },
+      removeArtwork: (id, creativeId) =>
+        request(`${apiPrefix}/ops/bookings/${id}/creatives/${creativeId}`, { method: "DELETE" }),
     },
     billingDocuments: {
       list: (params = {}) => {

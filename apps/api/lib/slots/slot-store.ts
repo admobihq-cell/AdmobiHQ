@@ -39,12 +39,17 @@ export const ACTIVE_BOOKING_SQL = Prisma.sql`(
   c.status = 'approved'
   OR (c.status IN ('submitted', 'changes_requested') AND c.funded_at IS NOT NULL)
   OR c.slots_held_until > (now() AT TIME ZONE 'UTC')
+  OR (c.status = 'draft' AND c.ops_hold_until > (now() AT TIME ZONE 'UTC'))
 )`
 
 type SlotCampaign = Pick<
   Campaign,
   "id" | "format" | "market" | "dayparts" | "slot_seconds" | "bikes" | "bike_sides" | "budget_kes" | "starts_on" | "ends_on"
->
+> &
+  Partial<Pick<Campaign, "status" | "ops_hold_until">>
+
+/** Ops is keeping this unpaid booking's space, so what it holds is its own to pay for. */
+const opsHolds = (c: SlotCampaign) => c.status === "draft" && c.ops_hold_until != null && c.ops_hold_until > new Date()
 
 /** Free space per area, day and period, leaving out `exceptCampaignId`'s own bookings. */
 export async function loadCells(
@@ -233,7 +238,7 @@ export async function bookSlots(
 ): Promise<SlotRefusal | null> {
   const plan = await planSlots(tx, campaign, opts)
   if (plan && !plan.ok) {
-    if (plan.reason === "no_space" && opts.share && (await ownBookingStillFits(tx, campaign))) return null
+    if (plan.reason === "no_space" && (opts.share || opsHolds(campaign)) && (await ownBookingStillFits(tx, campaign))) return null
     return { reason: plan.reason, maxBudgetKes: plan.maxBudgetKes }
   }
 

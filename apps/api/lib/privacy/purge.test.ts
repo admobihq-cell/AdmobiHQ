@@ -11,6 +11,7 @@ const { prisma, destroyConfirmed } = vi.hoisted(() => ({
     announcementDelivery: { deleteMany: vi.fn() },
     auditEvent: { updateMany: vi.fn() },
     supportCase: { deleteMany: vi.fn() },
+    advertiserOrg: { findMany: vi.fn(async () => []) },
     $executeRaw: vi.fn(),
     $transaction: vi.fn(async (ops: unknown[]) => ops),
   },
@@ -18,6 +19,8 @@ const { prisma, destroyConfirmed } = vi.hoisted(() => ({
 }))
 vi.mock("@/lib/prisma", () => ({ prisma }))
 vi.mock("@/lib/storage/private-media", () => ({ destroyPrivateAssetConfirmed: destroyConfirmed }))
+
+vi.mock("@/lib/advertiser/advertiser-org", () => ({ retireOrgRows: vi.fn() }))
 
 import { deleteDriverPersonalData, runPrivacyRetention } from "./purge"
 
@@ -39,6 +42,7 @@ describe("runPrivacyRetention", () => {
       enforced: false,
       abandonedApplications: { profiles: 1, documents: 3 },
       closedIncidents: { incidents: 1, photos: 1 },
+      unpaidBookings: { organizations: 0 },
     })
     expect(destroyConfirmed).not.toHaveBeenCalled()
     expect(prisma.driverDocument.deleteMany).not.toHaveBeenCalled()

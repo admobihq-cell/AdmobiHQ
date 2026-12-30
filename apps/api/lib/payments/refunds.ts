@@ -204,7 +204,7 @@ export async function refundCredit(input: {
   return { refundIds: slices.map((s) => s.id), rejected, unconfirmed: slices.length - sent - rejected }
 }
 
-type PaymentForSync = { id: number; org_id: number; status: string; reference: string; provider_tx_id: bigint | null; created_by: string }
+type PaymentForSync = { id: number; org_id: number; status: string; reference: string; provider_tx_id: bigint | null; created_by: string | null }
 
 /**
  * Bring our rows for one payment in line with Paystack's refund list. A refund we already

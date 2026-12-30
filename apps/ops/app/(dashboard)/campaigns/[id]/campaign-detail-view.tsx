@@ -29,6 +29,7 @@ import { Button } from "@workspace/ui/components/button"
 import { ImageLightbox } from "@workspace/ui/components/image-lightbox"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import { Textarea } from "@workspace/ui/components/textarea"
+import { BookingPanel } from "@/components/bookings/booking-panel"
 import { StatusBadge } from "@/components/entity/status-badge"
 import { CampaignDetailSkeleton } from "@/components/campaigns/campaign-detail-skeleton"
 import { ReviewNote } from "@/components/entity/review-note"
@@ -185,7 +186,7 @@ function CreativePreview({
   )
 }
 
-export function CampaignDetailView({ campaignId }: { campaignId: number }) {
+export function CampaignDetailView({ campaignId, canRecordPayment }: { campaignId: number; canRecordPayment: boolean }) {
   const client = useOpsClient()
   const queryClient = useQueryClient()
   const [deciding, setDeciding] = useState<"rejected" | "changes_requested" | "unapprove" | null>(
@@ -467,6 +468,7 @@ export function CampaignDetailView({ campaignId }: { campaignId: number }) {
         </div>
 
         <div className="flex flex-col gap-6">
+          {data.booked_by_ops ? <BookingPanel campaign={data} canRecordPayment={canRecordPayment} /> : null}
           {reviewPanel}
 
           <SectionCard title="Advertiser" flush>

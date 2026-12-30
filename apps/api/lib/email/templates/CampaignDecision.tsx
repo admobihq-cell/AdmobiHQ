@@ -12,6 +12,8 @@ import {
   type StatusTone,
 } from "@workspace/email"
 
+import { bookingQuestions, type BookingRef } from "@/lib/email/templates/BookingQuestions"
+
 import { campaignUrl } from "@/lib/email/templates/CampaignSubmitted"
 
 export type CampaignDecisionKind = "approved" | "rejected" | "changes_requested"
@@ -24,6 +26,9 @@ interface CampaignDecisionProps {
   /** Shown verbatim — this is the advertiser-visible review note ops wrote,
    * and paraphrasing it here would leave the email disagreeing with the app. */
   reason?: string | null
+  /** A booking link, for a customer with no account to sign in to. */
+  url?: string
+  booking?: BookingRef
 }
 
 const COPY: Record<
@@ -73,11 +78,13 @@ export const CampaignDecision = ({
   campaignId,
   decision,
   reason,
+  url,
+  booking,
 }: CampaignDecisionProps) => {
   const copy = COPY[decision]
 
   return (
-    <EmailLayout preview={copy.preview}>
+    <EmailLayout preview={copy.preview} questions={bookingQuestions(booking)}>
       <Hero headline={copy.heading} status={copy.status} />
 
       <Section style={emailStyles.body}>
@@ -104,7 +111,7 @@ export const CampaignDecision = ({
       </Section>
 
       <Section style={{ padding: "0 24px 24px" }}>
-        <CTAButton href={campaignUrl(campaignId)}>{copy.cta}</CTAButton>
+        <CTAButton href={url ?? campaignUrl(campaignId)}>{url ? "View campaign" : copy.cta}</CTAButton>
       </Section>
     </EmailLayout>
   )

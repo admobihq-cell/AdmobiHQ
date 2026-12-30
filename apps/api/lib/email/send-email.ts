@@ -10,7 +10,7 @@ export async function sendEmail(
   to: string | string[],
   subject: string,
   html: string,
-  options: { attachments?: EmailAttachment[]; replyTo?: string } = {},
+  options: { attachments?: EmailAttachment[]; replyTo?: string; from?: string } = {},
 ) {
   const recipients = resolveRecipients(to)
   if (recipients.length === 0) {
@@ -26,7 +26,7 @@ export async function sendEmail(
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        from: getSenderEmail(),
+        from: options.from ?? getSenderEmail(),
         to: recipients.length === 1 ? recipients[0] : recipients,
         subject,
         html,

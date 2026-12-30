@@ -3,9 +3,14 @@ import { Section, Text } from "react-email"
 
 import { CTAButton, DetailsCard, EmailLayout, emailStyles, Hero } from "@workspace/email"
 
+import { bookingQuestions, type BookingRef } from "@/lib/email/templates/BookingQuestions"
+
 interface CampaignSubmittedProps {
   name: string
   campaignName: string
+  /** A booking link, for a customer with no account to sign in to. */
+  url?: string
+  booking?: BookingRef
 }
 
 /** Advertiser app URL for a campaign. Unlike the driver templates, which
@@ -24,8 +29,8 @@ export function newCampaignUrl(): string {
   return `${base.replace(/\/$/, "")}/campaigns/new`
 }
 
-export const CampaignSubmitted = ({ name, campaignName }: CampaignSubmittedProps) => (
-  <EmailLayout preview="Your Admobi campaign is under review">
+export const CampaignSubmitted = ({ name, campaignName, url, booking }: CampaignSubmittedProps) => (
+  <EmailLayout preview="Your Admobi campaign is under review" questions={bookingQuestions(booking)}>
     <Hero headline="We got your campaign" status={{ tone: "info", label: "Under review" }} />
 
     <Section style={emailStyles.body}>
@@ -46,7 +51,7 @@ export const CampaignSubmitted = ({ name, campaignName }: CampaignSubmittedProps
     </Section>
 
     <Section style={emailStyles.cta}>
-      <CTAButton href={process.env.NEXT_PUBLIC_APP_URL ?? "https://app.admobihq.com"}>
+      <CTAButton href={url ?? process.env.NEXT_PUBLIC_APP_URL ?? "https://app.admobihq.com"}>
         View campaign status
       </CTAButton>
     </Section>

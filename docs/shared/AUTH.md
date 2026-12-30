@@ -350,6 +350,8 @@ falls back to the campaign's free-text `contact_email` only if the campaign has 
 
 **After leaving:** a removed membership blocks nothing. The person can be invited back (the row is reactivated) or join another org. A pending admin request from someone who has left can be denied, not approved. Only an owner can remove another owner. A sole owner can delete their account when the workspace is empty, and the workspace is retired with it; with anything in it they get `409`.
 
+**Organizations ops makes for a customer** (Book for a customer) have no members and no owner, so nobody can sign in to them, staff included. The customer claims one with an ordinary invitation marked `makes_owner`, sent only to the email on the booking; accepting makes them the owner. It is refused if someone already joined. Someone who already has an organization with campaigns gets `409 { reason: "has_organization" }`, because two organizations can't be merged: they should ask us for help. The booking link itself is not a sign-in; it reaches one campaign only.
+
 **Ops invitations:** revoking one also removes the ops role set aside for that person, unless they have already joined, so the role can be deleted afterwards.
 
 The email on the invitation must match the caller's Clerk address on both accept and decline, and the check **fails closed** — an address Clerk can't resolve is refused, so a leaked token can't be redeemed (or killed) by whoever holds it. Invites expire after 7 days (`410`). `POST /v1/customer/org/members` (which sends mail), accept and decline are all rate-limited **per Clerk user id**, not per IP: `checkRateLimit`'s `identifier` option exists for that, because Kenyan mobile carriers NAT many subscribers behind one address.

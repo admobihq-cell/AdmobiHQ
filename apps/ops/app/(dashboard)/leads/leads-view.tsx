@@ -1,5 +1,8 @@
 "use client"
 
+import Link from "next/link"
+
+import { Button } from "@workspace/ui/components/button"
 import { EntityPage, SimpleFormSheet } from "@/components/entity/entity-page"
 import { StatusBadge } from "@/components/entity/status-badge"
 import {
@@ -33,6 +36,8 @@ type Lead = {
 const leadFields = LEAD_FORM_FIELDS
 
 type LeadsViewProps = {
+  /** Has the campaigns permission. */
+  canBook: boolean
   initialData: {
     items: Lead[]
     total: number
@@ -42,7 +47,7 @@ type LeadsViewProps = {
   }
 }
 
-export function LeadsView({ initialData }: LeadsViewProps) {
+export function LeadsView({ initialData, canBook }: LeadsViewProps) {
   return (
     <EntityPage<Lead>
       title="Campaign Leads"
@@ -50,6 +55,13 @@ export function LeadsView({ initialData }: LeadsViewProps) {
       apiPath="/v1/leads"
       initialData={initialData}
       getRecordTitle={(row) => row.contact_name}
+      detailActions={(row) =>
+        canBook ? (
+          <Button asChild variant="outline">
+            <Link href={`/campaigns/book?lead=${row.id}`}>Book campaign</Link>
+          </Button>
+        ) : null
+      }
       statusBulkOptions={LEAD_STATUS_OPTIONS}
       statusFilterOptions={LEAD_STATUS_OPTIONS}
       detailFields={[

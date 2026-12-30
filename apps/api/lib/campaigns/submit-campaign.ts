@@ -1,9 +1,11 @@
 import type { Prisma } from "@prisma/client"
 
 import { fanOutCustomerCampaignNotice } from "@/lib/advertiser/advertiser-notify"
-import { auditFromCustomerUser } from "@/lib/audit"
+import { auditFromCustomerUser, auditPublic } from "@/lib/audit"
+import { mintBookingLink } from "@/lib/bookings/booking-links"
 import { CREATIVES_INCLUDE } from "@/lib/campaigns/campaign-store"
 import { getCustomerEmail, getCustomerName } from "@/lib/customer/customer-clerk"
+import { BOOKING_MAIL } from "@/lib/email/config"
 import { renderTemplate } from "@/lib/email/render-template"
 import { sendAdminEmail, sendEmail } from "@/lib/email/send-email"
 import { AdminAlert, reviewUrl } from "@/lib/email/templates/AdminAlert"
@@ -33,31 +35,42 @@ export function markCampaignSubmitted(db: Db, campaignId: number): Promise<Submi
   })
 }
 
+export const ARTWORK_NEEDED = "Your campaign is paid for and its space is booked. Send us your artwork so we can review it."
+
+/** A paid ops booking with no artwork. `changes_requested` already keeps the money and the space, stays
+ * editable and can't run, which is exactly what waiting for artwork means. */
+export function markAwaitingArtwork(db: Db, campaignId: number) {
+  return db.campaign.update({ where: { id: campaignId }, data: { status: "changes_requested", review_reason: ARTWORK_NEEDED } })
+}
+
 /** Audit + advertiser/ops notices, after commit. Never throws: the submission
  * is already committed, and a dead Expo token or a Resend hiccup must not turn
  * it into a 500. */
 export async function announceCampaignSubmitted(
   campaign: SubmittedCampaign,
-  actor: { userId: string },
+  /** Null when it was paid or sent from a booking link: there is no account behind it. */
+  actor: { userId: string | null },
 ): Promise<void> {
   const id = campaign.id
   // First, and outside the try below: the review queue must hear about it even if the
   // advertiser notices or emails fail. publishLive never throws.
-  await publishLive([liveChannel.ops], { topic: "review-queue", id, actor: actor.userId })
+  await publishLive([liveChannel.ops], { topic: "review-queue", id, ...(actor.userId ? { actor: actor.userId } : {}) })
   try {
-    await auditFromCustomerUser(actor.userId, {
+    const event = {
       action: "update",
       entity_type: "campaign",
       entity_id: id,
       summary: `Campaign #${id} "${campaign.name}" submitted for review`,
-    })
+    }
+    if (actor.userId) await auditFromCustomerUser(actor.userId, event)
+    else await auditPublic({ ...event, app: "api", org_id: campaign.org_id })
   } catch (error) {
     console.error("[submit-campaign] Failed to write audit event:", error)
   }
 
   try {
-    const contactEmail = campaign.contact_email ?? (await getCustomerEmail(actor.userId))
-    const name = campaign.contact_name ?? (await getCustomerName(actor.userId)) ?? "there"
+    const contactEmail = campaign.contact_email ?? (actor.userId ? await getCustomerEmail(actor.userId) : null)
+    const name = campaign.contact_name ?? (actor.userId ? await getCustomerName(actor.userId) : null) ?? "there"
     const budget = campaign.budget_kes?.toString() ?? "—"
 
     // Before the emails: a mail failure must not keep the review from ops.
@@ -75,12 +88,17 @@ export async function announceCampaignSubmitted(
       title: "Campaign submitted",
       body: `We're reviewing "${campaign.name}" — this usually takes a day or two.`,
       href: `/campaigns/${id}`,
-      actorUserId: actor.userId,
+      ...(actor.userId ? { actorUserId: actor.userId } : {}),
     })
 
     if (contactEmail) {
-      const html = await renderTemplate(CampaignSubmitted, { name, campaignName: campaign.name })
-      await sendEmail(contactEmail, "We got your Admobi campaign", html).catch((error) => console.error("[submit-campaign] Confirmation email failed:", error))
+      const html = await renderTemplate(CampaignSubmitted, {
+        name,
+        campaignName: campaign.name,
+        url: campaign.booked_by_ops_id ? await mintBookingLink(id) : undefined,
+        booking: campaign.booked_by_ops_id ? { id, name: campaign.name } : undefined,
+      })
+      await sendEmail(contactEmail, "We got your Admobi campaign", html, campaign.booked_by_ops_id ? BOOKING_MAIL : {}).catch((error) => console.error("[submit-campaign] Confirmation email failed:", error))
     }
 
     const adminHtml = await renderTemplate(AdminAlert, {
@@ -99,7 +117,7 @@ export async function announceCampaignSubmitted(
 }
 
 /** Submit outside any caller transaction: mark, then announce. */
-export async function submitCampaign(campaignId: number, actor: { userId: string }): Promise<SubmittedCampaign> {
+export async function submitCampaign(campaignId: number, actor: { userId: string | null }): Promise<SubmittedCampaign> {
   const campaign = await markCampaignSubmitted(prisma, campaignId)
   await announceCampaignSubmitted(campaign, actor)
   return campaign

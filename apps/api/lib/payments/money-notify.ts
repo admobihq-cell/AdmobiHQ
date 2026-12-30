@@ -11,11 +11,13 @@ import {
 } from "@/lib/advertiser/advertiser-notify"
 import { getCustomerEmail } from "@/lib/customer/customer-clerk"
 import { getDriverEmail } from "@/lib/driver/driver-clerk"
+import { BOOKING_MAIL } from "@/lib/email/config"
 import { renderTemplate } from "@/lib/email/render-template"
 import { sendAdminEmail, sendEmail } from "@/lib/email/send-email"
 import { MoneyUpdate } from "@/lib/email/templates/MoneyUpdate"
 import { PaymentReceipt, formatKes } from "@/lib/email/templates/PaymentReceipt"
 import { notifyDriver } from "@/lib/driver/notify-driver"
+import { bookingLinkFor } from "@/lib/bookings/booking-links"
 import { prisma } from "@/lib/prisma"
 import { notifyOpsStaffAlert } from "@/lib/push/ops-alerts"
 import { liveChannel, publishLive } from "@/lib/realtime"
@@ -44,6 +46,19 @@ function channelLabel(channel: string | null): string {
   return channel ?? "Paystack"
 }
 
+/** Where to write to an organization nobody has an account for: its billing address, else the
+ * contact on its latest campaign. */
+async function orgContactEmail(orgId: number): Promise<string | null> {
+  const org = await prisma.advertiserOrg.findUnique({
+    where: { id: orgId },
+    select: {
+      billing_email: true,
+      campaigns: { where: { contact_email: { not: null } }, orderBy: { id: "desc" }, take: 1, select: { contact_email: true } },
+    },
+  })
+  return org?.billing_email?.trim() || org?.campaigns[0]?.contact_email?.trim() || null
+}
+
 /** Payer + org billing address, deduplicated case-insensitively. */
 async function receiptAddresses(orgId: number, payerUserId: string | null): Promise<string[]> {
   const [payer, org] = await Promise.all([
@@ -58,15 +73,42 @@ async function receiptAddresses(orgId: number, payerUserId: string | null): Prom
     seen.add(trimmed.toLowerCase())
     out.push(trimmed)
   }
+  if (!out.length) {
+    const contact = await orgContactEmail(orgId)
+    if (contact) out.push(contact)
+  }
   return out
 }
 
 async function noticeBillingReaders(
   orgId: number,
   input: { type: string; title: string; body: string; href?: string },
+  /** The campaign it's about, so an emailed notice can link to its booking page. */
+  campaignId?: number,
 ) {
   const ids = await listOrgMemberIdsWithPermission(orgId, "billing:read")
+  if (!ids.length) return emailOrgContact(orgId, input, campaignId)
   await notifyCustomerUsers(ids, { orgId, href: BILLING_HREF, ...input })
+}
+
+/** An organization ops made for a customer has no members, so every inbox notice would reach nobody. */
+async function emailOrgContact(orgId: number, input: { title: string; body: string }, campaignId?: number) {
+  // Someone is in it, they just can't see billing: not ours to email about money.
+  if (await prisma.advertiserMember.count({ where: { org_id: orgId, removed_at: null } })) return
+  const to = await orgContactEmail(orgId)
+  if (!to) return
+  const link = campaignId ? await bookingLinkFor(campaignId) : null
+  await sendEmail(
+    to,
+    input.title,
+    await renderTemplate(MoneyUpdate, {
+      title: input.title,
+      body: input.body,
+      ...(link ? { cta: { label: "View your booking", href: link } } : {}),
+      ...(campaignId ? { booking: { id: campaignId } } : {}),
+    }),
+    BOOKING_MAIL,
+  )
 }
 
 /** Inbox row only, no push (spec channel "Inbox"). */
@@ -88,7 +130,7 @@ async function inboxOnly(
 /** A1 (campaign: receipt email only — the submit notice follows) | A2 (top-up). */
 export function notifyPaymentReceived(p: {
   orgId: number
-  payerUserId: string
+  payerUserId: string | null
   amountKes: number
   channel: string | null
   invoiceNumber: string
@@ -97,15 +139,18 @@ export function notifyPaymentReceived(p: {
   const payer = safely("notifyPaymentReceived", async () => {
     const to = await receiptAddresses(p.orgId, p.payerUserId)
     if (to.length) {
+      // Nobody signed in to pay it: it came from a booking page.
+      const booking = p.campaign && !p.payerUserId ? p.campaign : null
       const html = await renderTemplate(PaymentReceipt, {
         amountKes: p.amountKes,
         method: channelLabel(p.channel),
         invoiceNumber: p.invoiceNumber,
         campaignName: p.campaign?.name ?? null,
         paidAt: new Date(),
+        ...(booking ? { booking, url: (await bookingLinkFor(booking.id)) ?? undefined } : {}),
       })
       const subject = `Receipt: ${kes(p.amountKes)} for ${p.campaign?.name ?? "account top-up"}`
-      await sendEmail(to, subject, html)
+      await sendEmail(to, subject, html, booking ? BOOKING_MAIL : {})
     }
     if (!p.campaign) {
       await noticeBillingReaders(p.orgId, {
@@ -183,39 +228,49 @@ export function notifyPaymentNotApplied(p: {
         ? `${kes(p.amountKes)} is in your balance, but ${p.campaign.name} still needs ${kes(p.shortKes)} to be funded. Pay the rest to send it for review.`
         : `${kes(p.amountKes)} is in your balance. Submit ${p.campaign.name} again to use it.`,
       href: `/campaigns/${p.campaign.id}`,
-    }),
+    }, p.campaign.id),
   )
 }
 
 /** A4: payer only. */
 export function notifyPaymentFailed(p: {
   orgId: number
-  payerUserId: string
+  payerUserId: string | null
+  /** They opened the payment page and left. */
+  abandoned?: boolean
   campaign: CampaignRef | null
 }): Promise<void> {
-  return safely("notifyPaymentFailed", () =>
-    inboxOnly([p.payerUserId], p.orgId, {
+  return safely("notifyPaymentFailed", async () => {
+    const title = "Payment didn't go through"
+    const body = `Nothing was charged for ${p.campaign?.name ?? "your top-up"}. You can try again.`
+    if (!p.payerUserId) {
+      // Paid from a booking link. Closing the payment page isn't news worth an email.
+      if (!p.abandoned) await emailOrgContact(p.orgId, { title, body }, p.campaign?.id)
+      return
+    }
+    await inboxOnly([p.payerUserId], p.orgId, {
       type: "payment_failed",
-      title: "Payment didn't go through",
-      body: `Nothing was charged for ${p.campaign?.name ?? "your top-up"}. You can try again.`,
+      title,
+      body,
       href: p.campaign ? `/campaigns/${p.campaign.id}` : BILLING_HREF,
-    }),
-  )
+    })
+  })
 }
 
 /** A5 (payer inbox) + O2 (ops push + email). */
 export function notifyPaymentMismatch(p: {
   orgId: number
-  payerUserId: string
+  payerUserId: string | null
   reference: string
 }): Promise<void> {
   return safely("notifyPaymentMismatch", async () => {
-    await inboxOnly([p.payerUserId], p.orgId, {
-      type: "payment_review",
+    const notice = {
       title: "We're checking your payment",
       body: "Your payment needs a manual check. We'll update you within one working day.",
-      href: BILLING_HREF,
-    })
+    }
+    if (p.payerUserId) await inboxOnly([p.payerUserId], p.orgId, { type: "payment_review", href: BILLING_HREF, ...notice })
+    // Safely on its own: a failed email must not keep the alert below from finance.
+    else await safely("notifyPaymentMismatch:email", () => emailOrgContact(p.orgId, notice))
     await alertOpsFinance({
       title: `Payment amount mismatch: ${p.reference}`,
       body: `Paystack reported a different amount or currency for ${p.reference} (org #${p.orgId}). Nothing was credited.`,
@@ -248,7 +303,7 @@ export function notifyCreditReleased(p: {
       })
       if (told) return
     }
-    await noticeBillingReaders(p.orgId, { type, title: `${kes(p.amountKes)} back in your balance`, body })
+    await noticeBillingReaders(p.orgId, { type, title: `${kes(p.amountKes)} back in your balance`, body }, p.campaign.id)
   })
 }
 
@@ -285,6 +340,10 @@ export function notifyRefundUpdate(p: {
     }
 
     const ids = await listOrgMemberIdsWithPermission(p.orgId, "billing:read")
+    if (!ids.length) {
+      const body = p.stage === "processed" ? `${kes(p.amountKes)} has been returned.` : `We couldn't complete your ${kes(p.amountKes)} refund yet. Our team will contact you.`
+      await safely("notifyRefundUpdate:email", () => emailOrgContact(p.orgId, { title: p.stage === "processed" ? "Refund completed" : "Refund delayed", body }))
+    }
     if (p.stage === "processed") {
       await inboxOnly(ids, p.orgId, {
         type: "refund_processed",

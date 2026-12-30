@@ -177,7 +177,9 @@ export async function claimDirectUpload(
 /** The media_assets row for a file that has just landed in Cloudinary. */
 export function mediaAssetCreateData(input: {
   orgId: number
-  userId: string
+  /** Null when ops or a booking link added it; `label` then says who. */
+  userId: string | null
+  label?: string
   filename: string | null | undefined
   stored: StoredCreativeFile
   folderId?: number | null
@@ -198,6 +200,7 @@ export function mediaAssetCreateData(input: {
     duration_seconds: uploaded.durationSeconds,
     original_filename: input.filename || null,
     created_by_clerk_user_id: input.userId,
+    uploaded_by_label: input.label ?? null,
   }
 }
 

@@ -1,23 +1,22 @@
 import { Prisma } from "@prisma/client"
 import { NextResponse } from "next/server"
-import type { z } from "zod"
 
 import {
   campaignCreativeAttachSchema,
   campaignCreativeSlotSchema,
-  campaignCreativeUploadSchema,
-  checkCreativeForFormat,
-  specsForFormat,
   type CampaignFormat,
-  type CreativeSlot,
 } from "@workspace/ops-contracts"
 
 import { auditFromCustomerUser } from "@/lib/audit"
 import { jsonError, parseId, requireCustomerPermissionAccess } from "@/lib/api-utils"
 import {
-  MAX_CREATIVES_PER_CAMPAIGN,
-  destroyCampaignCreative,
-} from "@/lib/campaigns/campaign-creative-storage"
+  attachDirectUpload,
+  attachNewFile,
+  checkAgainstFormat,
+  formatMismatch,
+  validationError,
+} from "@/lib/campaigns/attach-creative"
+import { MAX_CREATIVES_PER_CAMPAIGN } from "@/lib/campaigns/campaign-creative-storage"
 import { toCampaignCreativeDto } from "@/lib/campaigns/campaign-dto"
 import {
   CAMPAIGN_LOCKED,
@@ -26,38 +25,15 @@ import {
   whileEditable,
   type CampaignWithCreatives,
 } from "@/lib/campaigns/campaign-store"
-import {
-  claimDirectUpload,
-  getOwnedMediaAsset,
-  mediaAssetCreateData,
-  storeCreativeFile,
-  type StoredCreativeFile,
-} from "@/lib/campaigns/media-asset-store"
+import { getOwnedMediaAsset, storeCreativeFile } from "@/lib/campaigns/media-asset-store"
 
 type Params = { params: Promise<{ id: string }> }
 type Actor = { userId: string; orgId: number }
 
-/** Whether a file fits this campaign's panel(s). Dimensions come from
- * Cloudinary's upload response — the only trustworthy source; a client-side
- * check is a convenience, not a gate. A file with no readable dimensions is
- * let through, as it always has been. */
-function checkAgainstFormat(format: CampaignFormat, width: number | null, height: number | null) {
-  return width != null && height != null
-    ? checkCreativeForFormat(format, width, height)
-    : { level: "ok" as const, ok: true, message: undefined }
-}
-
-function formatMismatch(format: CampaignFormat, message: string | undefined) {
-  return jsonError(message ?? "Creative doesn't match the panel", 400, {
-    specs: specsForFormat(format).map((spec) => ({
-      format: spec.format,
-      label: spec.label,
-      aspect: spec.aspectLabel,
-      width: spec.recommendedWidthPx,
-      height: spec.recommendedHeightPx,
-    })),
-  })
-}
+const asCustomer = (actor: Actor) => ({
+  ...actor,
+  audit: (event: Parameters<typeof auditFromCustomerUser>[1]) => auditFromCustomerUser(actor.userId, event),
+})
 
 /**
  * Three ways to add creative to a campaign, one endpoint:
@@ -91,12 +67,8 @@ export async function POST(req: Request, { params }: Params) {
   const body: unknown = await req.json().catch(() => undefined)
   if (body === undefined) return jsonError("Invalid JSON", 400)
   return typeof body === "object" && body !== null && "uploadId" in body
-    ? attachDirectUpload(body, campaign, auth.access)
+    ? attachDirectUpload(body, campaign, asCustomer(auth.access))
     : attachFromLibrary(body, campaign, auth.access)
-}
-
-function validationError(error: z.ZodError) {
-  return jsonError("Validation failed", 400, error.flatten())
 }
 
 async function attachFromLibrary(body: unknown, campaign: CampaignWithCreatives, actor: Actor) {
@@ -151,68 +123,9 @@ async function uploadInline(req: Request, campaign: CampaignWithCreatives, actor
 
   const result = await storeCreativeFile(actor.orgId, file)
   if (result.error) return result.error
-  return attachNewFile(campaign, actor, {
+  return attachNewFile(campaign, asCustomer(actor), {
     stored: result.stored,
     filename: file.name,
     slot: slotParsed.data,
   })
-}
-
-async function attachDirectUpload(body: unknown, campaign: CampaignWithCreatives, actor: Actor) {
-  const parsed = campaignCreativeUploadSchema.safeParse(body)
-  if (!parsed.success) return validationError(parsed.error)
-  const { slot, ...upload } = parsed.data
-
-  const result = await claimDirectUpload(actor.orgId, upload)
-  if (result.error) return result.error
-  return attachNewFile(campaign, actor, { stored: result.stored, filename: upload.filename, slot })
-}
-
-async function attachNewFile(
-  campaign: CampaignWithCreatives,
-  actor: Actor,
-  input: { stored: StoredCreativeFile; filename: string | undefined; slot: CreativeSlot },
-) {
-  const { stored, filename, slot } = input
-  const format = campaign.format as CampaignFormat
-  const check = checkAgainstFormat(format, stored.uploaded.width, stored.uploaded.height)
-  if (!check.ok) {
-    // Roll the upload back: the advertiser picked this file for this campaign,
-    // so a file that can't run here shouldn't be left sitting in their library.
-    await destroyCampaignCreative(stored.uploaded.publicId, stored.resourceType)
-    return formatMismatch(format, check.message)
-  }
-
-  const created = await whileEditable(campaign.id, (tx) =>
-    tx.campaignCreative.create({
-      data: {
-        campaign: { connect: { id: campaign.id } },
-        slot,
-        // Every upload lands in the org's Media Library, so it can be reused on
-        // another campaign without uploading it again.
-        media_asset: {
-          create: mediaAssetCreateData({ orgId: actor.orgId, userId: actor.userId, filename, stored }),
-        },
-      },
-      include: { media_asset: true },
-    }),
-  )
-  if (!created) {
-    await destroyCampaignCreative(stored.uploaded.publicId, stored.resourceType)
-    return jsonError(CAMPAIGN_LOCKED, 409)
-  }
-
-  await auditFromCustomerUser(actor.userId, {
-    action: "create",
-    entity_type: "campaign_creative",
-    entity_id: created.id,
-    summary: `Campaign #${campaign.id} creative uploaded (${stored.resourceType})`,
-  })
-
-  return NextResponse.json(
-    // A "warn" is not a failure — the creative is saved and the UI surfaces
-    // the note so the advertiser can decide whether to replace it.
-    { ...toCampaignCreativeDto(created), warning: check.level === "warn" ? check.message : null },
-    { status: 201 },
-  )
 }

@@ -111,6 +111,8 @@ type EntityPageProps<T extends { id: number }> = {
   initialData?: Paginated<T>
   detailFields?: DetailFieldDef<T>[]
   getRecordTitle?: (row: T) => string
+  /** Extra buttons in the record panel's footer. */
+  detailActions?: (row: T) => React.ReactNode
   statusBulkOptions?: StatusBulkOption[]
   statusFilterOptions?: StatusBulkOption[]
   bulkActions?: BulkActionDef<T>[]
@@ -132,6 +134,7 @@ export function EntityPage<T extends { id: number }>({
   initialData,
   detailFields,
   getRecordTitle,
+  detailActions,
   statusBulkOptions,
   statusFilterOptions,
   bulkActions = [],
@@ -606,6 +609,7 @@ export function EntityPage<T extends { id: number }>({
                   <Trash2 data-icon="inline-start" />
                   Delete
                 </Button>
+                {detailActions?.(viewing)}
                 <Button type="button" variant="outline" onClick={() => setViewing(null)}>
                   Close
                 </Button>

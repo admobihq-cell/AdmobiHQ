@@ -8,11 +8,12 @@ type EmailLayoutProps = {
   preview: string
   children: React.ReactNode
   reason?: string
+  questions?: React.ReactNode
 }
 
 /** Outer shell: cream canvas, logo, one card, footer. The container is fluid
  * on phones and capped at 560px on laptops. */
-export function EmailLayout({ preview, children, reason }: EmailLayoutProps) {
+export function EmailLayout({ preview, children, reason, questions }: EmailLayoutProps) {
   return (
     <Html lang="en">
       <Head />
@@ -51,7 +52,7 @@ export function EmailLayout({ preview, children, reason }: EmailLayoutProps) {
 
           <Section style={emailStyles.content}>{children}</Section>
 
-          <Footer reason={reason} />
+          <Footer reason={reason} questions={questions} />
         </Container>
       </Body>
     </Html>
