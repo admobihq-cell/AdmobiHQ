@@ -39,7 +39,6 @@ export const OPS_SCREEN_RULES: Record<string, OpsRule> = {
   team: "admin",
   "settings/integrations": "admin",
   "settings/flags": ["flags"],
-  "settings/pauses": ["flags"],
   "dashboards/campaigns": ["campaigns"],
   "dashboards/advertisers": ["campaigns"],
   "dashboards/fleet": ["drivers"],

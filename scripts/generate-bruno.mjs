@@ -526,7 +526,7 @@ write(
     method: "post",
     url: "{{API_URL}}/v1/push-receipts/check",
     auth: "cron",
-    docs: "Accepts CRON_SECRET or Clerk ops JWT. Prefer cron_secret for scheduled runs.",
+    docs: "Accepts CRON_SECRET or a Clerk ops admin JWT. Prefer cron_secret for scheduled runs.",
   }),
 )
 
