@@ -105,10 +105,6 @@ export const navItems: Array<{
 
 export const secondaryItems: Array<{
   href: string
-  /** Where the link actually goes, when it differs from the active-match base
-   * (e.g. Settings highlights on /settings/* but links straight to its first
-   * tab so there's no /settings → /settings/flags redirect hop). */
-  linkHref?: string
   label: string
   icon: typeof Users
   permission?: OpsPermission
@@ -124,10 +120,8 @@ export const secondaryItems: Array<{
   { href: "/users", label: "Users", icon: IdCard, adminOnly: true },
   {
     href: "/settings",
-    linkHref: "/settings/flags",
     label: "Settings",
     icon: Settings,
-    permission: "flags",
   },
 ]
 

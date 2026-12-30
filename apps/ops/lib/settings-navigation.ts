@@ -1,37 +1,48 @@
 import { Boxes, Compass, ToggleLeft, type LucideIcon } from "lucide-react"
+import type { OpsPermission, OpsRole } from "@workspace/ops-contracts"
+
+import { canSeeNavItem } from "@/lib/navigation"
+
+export const SETTINGS_GROUPS = ["You", "Business", "Platform", "Health"] as const
 
 export type SettingsNavItem = {
   href: string
   label: string
   icon: LucideIcon
-  description: string
+  group: (typeof SETTINGS_GROUPS)[number]
+  /** Other words people type into ⌘K for this page. */
+  keywords: string[]
+  permission?: OpsPermission
+  adminOnly?: boolean
 }
 
+/** Same rules as each page's own check. A page with neither rule is open to everyone in the console. */
 export const settingsNavItems: SettingsNavItem[] = [
   {
+    href: "/settings/tour",
+    label: "Product tour",
+    icon: Compass,
+    group: "You",
+    keywords: ["help", "guide", "replay", "onboarding"],
+  },
+  {
     href: "/settings/flags",
-    label: "Platform flags",
+    label: "Flags",
     icon: ToggleLeft,
-    description: "Feature rollout controls",
+    group: "Platform",
+    keywords: ["feature", "platform", "deliveries", "switch"],
+    permission: "flags",
   },
   {
     href: "/settings/integrations",
     label: "Integrations",
     icon: Boxes,
-    description: "Tools, subscriptions & monthly cost",
-  },
-  {
-    href: "/settings/tour",
-    label: "Product tour",
-    icon: Compass,
-    description: "Replay the console orientation tour",
+    group: "Platform",
+    keywords: ["tools", "subscriptions", "cost", "software"],
+    adminOnly: true,
   },
 ]
 
-export function settingsNavItemForPath(pathname: string): SettingsNavItem {
-  return (
-    settingsNavItems.find(
-      (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
-    ) ?? settingsNavItems[0]!
-  )
+export function visibleSettingsItems(role: OpsRole, permissions: readonly OpsPermission[]): SettingsNavItem[] {
+  return settingsNavItems.filter((item) => canSeeNavItem(item, role, permissions))
 }

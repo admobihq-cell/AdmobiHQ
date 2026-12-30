@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useMemo } from "react"
-import { ArrowDownCircle, FilePlus2, Megaphone, Moon, Receipt, Settings, Wallet } from "lucide-react"
+import { ArrowDownCircle, FilePlus2, Megaphone, Moon, Receipt, Wallet } from "lucide-react"
 import type { OpsPermission, OpsRole, SearchGroup } from "@workspace/ops-contracts"
 
 import { CommandPalette, type PaletteItem } from "@workspace/ui/components/command-palette"
@@ -16,12 +16,7 @@ import {
   secondaryItems,
   type NavItem,
 } from "@/lib/navigation"
-
-const SETTINGS_TABS = [
-  { href: "/settings/flags", label: "Settings · Feature flags" },
-  { href: "/settings/integrations", label: "Settings · Integrations" },
-  { href: "/settings/tour", label: "Settings · Product tour" },
-]
+import { visibleSettingsItems } from "@/lib/settings-navigation"
 
 export function OpsCommandPalette({
   role,
@@ -38,12 +33,12 @@ export function OpsCommandPalette({
 
   const { pages, actions } = useMemo(() => {
     const can = (item: { permission?: OpsPermission; adminOnly?: boolean }) => canSeeNavItem(item, role, permissions)
-    const toPage = (item: NavItem & { linkHref?: string }, group: string): PaletteItem => ({
+    const toPage = (item: NavItem, group: string): PaletteItem => ({
       id: `page:${item.href}`,
       label: item.label,
       description: group,
       icon: item.icon,
-      href: item.linkHref ?? item.href,
+      href: item.href,
     })
 
     const pages: PaletteItem[] = [
@@ -58,9 +53,13 @@ export function OpsCommandPalette({
             href: `/finances?tab=${t.value}`,
           }))
         : []),
-      ...(can({ permission: "flags" })
-        ? SETTINGS_TABS.map((t) => ({ id: `page:${t.href}`, label: t.label, icon: Settings, href: t.href }))
-        : []),
+      ...visibleSettingsItems(role, permissions).map((t) => ({
+        id: `page:${t.href}`,
+        label: `Settings · ${t.label}`,
+        icon: t.icon,
+        href: t.href,
+        keywords: t.keywords,
+      })),
     ]
 
     const candidates: Array<PaletteItem | false> = [
