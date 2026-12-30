@@ -99,10 +99,10 @@ export function PlatformFlagsView() {
   return (
     <div className="flex flex-1 flex-col gap-8">
       <div className="space-y-2">
-        <h1 className="text-3xl font-semibold tracking-tight">Platform flags</h1>
+        <h2 className="text-xl font-semibold tracking-tight">Flags</h2>
         <p className="max-w-2xl text-sm text-muted-foreground">
-          Visibility switches shared across every customer and driver app. Toggling here takes
-          effect within about a minute — no deploy needed.
+          Visibility switches shared across every customer and driver app. Apps pick a
+          change up within about 15 minutes, with no release needed.
         </p>
       </div>
 

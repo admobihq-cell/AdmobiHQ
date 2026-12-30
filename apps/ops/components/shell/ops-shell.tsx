@@ -47,6 +47,7 @@ import {
   secondaryItems,
   type NavItem,
 } from "@/lib/navigation"
+import { settingsNavItems } from "@/lib/settings-navigation"
 import { opsTourChapters } from "@/lib/tour-chapters"
 
 const activeSidebarLinkClassName =
@@ -106,7 +107,7 @@ export function OpsShell({
   // never gets sent to Finances.
   const canOpenPage = useCallback(
     (href: string) => {
-      const item = navMatch([...dashboardNavItems, ...navItems, ...secondaryItems], href)
+      const item = navMatch([...dashboardNavItems, ...navItems, ...secondaryItems, ...settingsNavItems], href)
       return !item || canSeeNavItem(item, role, permissions)
     },
     [role, permissions],
@@ -207,7 +208,7 @@ export function OpsShell({
                         tooltip={item.label}
                       >
                         <Link
-                          href={item.linkHref ?? item.href}
+                          href={item.href}
                           data-tour-id={`tour-nav-${tourSlug(item.href)}`}
                         >
                           <item.icon />

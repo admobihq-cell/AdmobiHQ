@@ -3,7 +3,7 @@ import { redirect } from "next/navigation"
 import { PlatformFlagsView } from "@/components/settings/platform-flags-view"
 import { requireOpsPermission } from "@/lib/auth"
 
-export const metadata = { title: "Platform flags" }
+export const metadata = { title: "Flags" }
 
 export default async function PlatformFlagsPage() {
   try {

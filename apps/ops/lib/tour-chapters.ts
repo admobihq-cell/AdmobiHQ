@@ -399,7 +399,7 @@ export const opsTourChapters: TourChapter[] = [
     steps: [
       {
         route: "/settings/flags",
-        title: "Platform flags",
+        title: "Flags",
         description:
           "Switch product areas on or off for drivers and advertisers, like Deliveries. Changes apply to everyone, so check before you flip one.",
         selector: "main h2, main h1",
