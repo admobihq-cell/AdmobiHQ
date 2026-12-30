@@ -1,4 +1,4 @@
-import { Activity, Bell, Boxes, CirclePause, Compass, ToggleLeft, type LucideIcon } from "lucide-react"
+import { Activity, Bell, Boxes, Building2, CirclePause, Compass, ToggleLeft, type LucideIcon } from "lucide-react"
 import type { OpsPermission, OpsRole } from "@workspace/ops-contracts"
 
 import { canSeeNavItem } from "@/lib/navigation"
@@ -31,6 +31,14 @@ export const settingsNavItems: SettingsNavItem[] = [
     icon: Compass,
     group: "You",
     keywords: ["help", "guide", "replay", "onboarding"],
+  },
+  {
+    href: "/settings/company",
+    label: "Company & billing",
+    icon: Building2,
+    group: "Business",
+    keywords: ["invoice", "quote", "kra pin", "bank", "paybill", "address", "terms", "letterhead"],
+    adminOnly: true,
   },
   {
     href: "/settings/pauses",

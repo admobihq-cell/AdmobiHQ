@@ -4,6 +4,7 @@ import { exportFileName } from "@workspace/ops-contracts"
 
 import { getProofOfPlayStats } from "@/lib/analytics/report-queries"
 import { jsonError, parseId, requireCustomerPermissionAccess } from "@/lib/api-utils"
+import { loadCompany } from "@/lib/billing/company"
 import { buildProofOfPlay } from "@/lib/campaigns/campaign-statement"
 import { getOwnedCampaign } from "@/lib/campaigns/campaign-store"
 import { latin1 } from "@/lib/pdf/latin1"
@@ -46,7 +47,7 @@ export async function GET(_req: Request, { params }: Params) {
 
   try {
     const bytes = await renderPdf(
-      <CampaignStatementPdf title="Proof of play" {...statement} />,
+      <CampaignStatementPdf company={await loadCompany()} title="Proof of play" {...statement} />,
       {
         footer: CUSTOMER_PDF_FOOTER,
         metadata: {

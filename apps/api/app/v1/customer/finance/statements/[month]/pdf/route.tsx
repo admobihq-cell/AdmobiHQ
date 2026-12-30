@@ -4,6 +4,7 @@ import { exportFileName, formatKes, nairobiDay } from "@workspace/ops-contracts"
 
 import { listStatements, listTransactions, monthBounds } from "@/lib/analytics/finance-queries"
 import { jsonError, requireCustomerPermissionAccess } from "@/lib/api-utils"
+import { loadCompany } from "@/lib/billing/company"
 import { latin1 } from "@/lib/pdf/latin1"
 import { CUSTOMER_PDF_FOOTER } from "@/lib/pdf/primitives/brand"
 import { renderPdf } from "@/lib/pdf/render-pdf"
@@ -27,7 +28,7 @@ export async function GET(_req: Request, { params }: Params) {
 
   try {
     const bytes = await renderPdf(
-      <CampaignStatementPdf
+      <CampaignStatementPdf company={await loadCompany()}
         title={`Wallet statement ${month}`}
         subtitle="Admobi advertiser account"
         summary={[

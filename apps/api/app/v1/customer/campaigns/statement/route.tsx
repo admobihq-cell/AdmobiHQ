@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import { exportFileName } from "@workspace/ops-contracts"
 
 import { jsonError, requireCustomerPermissionAccess } from "@/lib/api-utils"
+import { loadCompany } from "@/lib/billing/company"
 import { buildBudgetStatement } from "@/lib/campaigns/campaign-statement"
 import { listOwnedCampaigns } from "@/lib/campaigns/campaign-store"
 import { CampaignStatementPdf } from "@/lib/pdf/templates/campaign-statement-pdf"
@@ -36,7 +37,7 @@ export async function GET() {
 
   try {
     const bytes = await renderPdf(
-      <CampaignStatementPdf title="Campaign budget statement" {...statement} />,
+      <CampaignStatementPdf company={await loadCompany()} title="Campaign budget statement" {...statement} />,
       {
         footer: CUSTOMER_PDF_FOOTER,
         metadata: {

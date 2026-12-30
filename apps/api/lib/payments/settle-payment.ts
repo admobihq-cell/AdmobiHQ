@@ -2,6 +2,7 @@ import type { Campaign, Prisma } from "@prisma/client"
 
 import { dueNowKes, nairobiDay } from "@workspace/ops-contracts"
 
+import { loadCompany, sellerOf } from "@/lib/billing/company"
 import { EDITABLE_STATUSES, isReadyToSubmit, missingCampaignFields } from "@/lib/campaigns/campaign-store"
 import {
   announceCampaignSubmitted,
@@ -124,6 +125,12 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
   // verify (read-only) and then serialise on the row lock below.
   const ps = await verifyTransaction(reference)
 
+  // Read outside the transaction, and never a reason not to credit money: without it the receipt prints the current details.
+  const seller = await loadCompany().then(sellerOf).catch((error) => {
+    console.error("[settle-payment] couldn't read company details:", error)
+    return null
+  })
+
   const outcome: Outcome = await prisma.$transaction(
     async (tx) => {
       const [row] = await tx.$queryRaw<{ status: string }[]>`
@@ -199,6 +206,7 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
           total_kes: amountKes,
           status: "paid",
           paid_at: paidAt,
+          seller: seller ?? undefined,
           lines: [
             {
               description: campaign ? `Campaign #${campaign.id} budget: ${campaign.name}` : "Account top-up",

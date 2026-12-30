@@ -1,5 +1,6 @@
 import { exportFileName, type BillingDocumentDto, type BillingSendOutcome } from "@workspace/ops-contracts"
 
+import { loadCompany } from "@/lib/billing/company"
 import { renderBillingDocumentPdf, toBillingPdfProps } from "@/lib/billing/pdf-props"
 import { renderTemplate } from "@/lib/email/render-template"
 import { sendEmail } from "@/lib/email/send-email"
@@ -20,7 +21,7 @@ export async function emailBillingDocument(doc: BillingDocumentDto): Promise<Doc
   if (!to) return { emailedTo: null, emailError: "No email address on this document, so nothing was emailed." }
 
   try {
-    const pdf = await renderBillingDocumentPdf(toBillingPdfProps(doc))
+    const pdf = await renderBillingDocumentPdf(toBillingPdfProps(doc, await loadCompany()))
     const html = await renderTemplate(BillingDocumentSent, {
       kind: doc.kind,
       number: doc.number,

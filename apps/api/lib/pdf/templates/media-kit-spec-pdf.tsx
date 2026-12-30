@@ -1,5 +1,6 @@
 import type { ReactElement } from "react"
 
+import type { CompanySeller } from "@workspace/ops-contracts"
 import {
   ASPECT_TOLERANCE,
   CREATIVE_FORMATS_LABEL,
@@ -8,8 +9,8 @@ import {
   MAX_CREATIVES_PER_CAMPAIGN,
 } from "@workspace/ops-contracts"
 
-import { ADMOBI_COMPANY } from "@/lib/billing/company"
 import { renderPdf } from "@/lib/pdf/render-pdf"
+import { latin1 } from "@/lib/pdf/latin1"
 import { BrandHeader, BrandPage, CUSTOMER_PDF_FOOTER, HAIRLINE, LABEL, MUTED, TABLE_CELL, TABLE_HEAD_CELL } from "@/lib/pdf/primitives/brand"
 
 /*
@@ -62,10 +63,10 @@ const RECOMMENDED: { title: string; body: string }[] = [
 
 const SECTION_GAP = { marginTop: 22 }
 
-export function MediaKitSpecPdf(): ReactElement {
+export function MediaKitSpecPdf({ company }: { company: CompanySeller }): ReactElement {
   return (
     <BrandPage>
-      <BrandHeader title="Creative specs" subtitle="Media kit - artwork for Admobi screens" />
+      <BrandHeader company={company} title="Creative specs" subtitle="Media kit - artwork for Admobi screens" />
 
       <span style={LABEL}>Panels</span>
       <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 10 }}>
@@ -120,15 +121,15 @@ export function MediaKitSpecPdf(): ReactElement {
       </div>
 
       <span style={{ ...SECTION_GAP, color: MUTED }}>
-        {`Questions about artwork? Write to ${ADMOBI_COMPANY.email} and our team will help.`}
+        {latin1(`Questions about artwork? Write to ${company.email} and our team will help.`)}
       </span>
     </BrandPage>
   )
 }
 
 /** The attachment bytes. Customer footer, not the internal "confidential" one. */
-export function renderMediaKitSpecPdf(): Promise<Uint8Array> {
-  return renderPdf(<MediaKitSpecPdf />, {
+export function renderMediaKitSpecPdf(company: CompanySeller): Promise<Uint8Array> {
+  return renderPdf(<MediaKitSpecPdf company={company} />, {
     footer: CUSTOMER_PDF_FOOTER,
     metadata: { title: "Admobi creative specs" },
   })

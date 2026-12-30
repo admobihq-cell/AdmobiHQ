@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest"
 
+import { ADMOBI_COMPANY } from "@/lib/billing/company"
+
 import { latin1 } from "../latin1"
 import { renderPdf } from "../render-pdf"
 import { BILLING_PDF_FOOTER, BillingDocumentPdf, type BillingDocumentPdfProps } from "./billing-document-pdf"
 
 /** The SwiftQuote sample the user supplied (SQ-1001-COPY). */
 const sample: BillingDocumentPdfProps = {
+  company: ADMOBI_COMPANY,
+  payTo: [["Bank", "Test Bank"], ["Account number", "0001"]],
   kind: "quote",
   number: "QT/2026/0001",
   pill: null,

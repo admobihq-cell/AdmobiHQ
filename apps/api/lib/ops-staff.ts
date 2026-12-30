@@ -53,3 +53,14 @@ export async function staffEmailsFor(type: OpsAlertType): Promise<string[]> {
     return []
   }
 }
+
+/** Every admin's address. Empty if staff can't be looked up. */
+export async function opsAdminEmails(): Promise<string[]> {
+  try {
+    const staff = (await loadOpsStaff()) ?? []
+    return staff.flatMap((person) => (person.role === "admin" && person.email && isAdmobiEmail(person.email) ? person.email : []))
+  } catch (error) {
+    console.error("[alerts] Couldn't read the admins:", error)
+    return []
+  }
+}

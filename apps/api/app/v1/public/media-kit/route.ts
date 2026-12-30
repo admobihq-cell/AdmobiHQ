@@ -11,6 +11,7 @@ import { verifyTurnstile } from "@/lib/turnstile"
 import { sendEmail } from "@/lib/email/send-email"
 import { renderTemplate } from "@/lib/email/render-template"
 import { MediaKitDelivery } from "@/lib/email/templates/MediaKitDelivery"
+import { loadCompany } from "@/lib/billing/company"
 import { renderMediaKitSpecPdf } from "@/lib/pdf/templates/media-kit-spec-pdf"
 
 export async function POST(req: Request) {
@@ -71,7 +72,7 @@ export async function POST(req: Request) {
       if (await underRecipientEmailCap(req, data.email)) {
         const [html, pdf] = await Promise.all([
           renderTemplate(MediaKitDelivery, { name: data.name }),
-          renderMediaKitSpecPdf(),
+          loadCompany().then(renderMediaKitSpecPdf),
         ])
         await sendEmail(data.email, "Your Admobi media kit", html, {
           attachments: [{ filename: "admobi-creative-specs.pdf", content: Buffer.from(pdf).toString("base64") }],

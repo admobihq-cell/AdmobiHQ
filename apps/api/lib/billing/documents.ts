@@ -21,7 +21,7 @@ import {
   orgDisplayName,
 } from "@workspace/ops-contracts"
 
-import { ADMOBI_COMPANY } from "@/lib/billing/company"
+import { loadCompany, savedSeller, sellerOf } from "@/lib/billing/company"
 import { prisma } from "@/lib/prisma"
 
 /**
@@ -151,6 +151,7 @@ export function toBillingDocumentDto(
       note: p.note ?? "",
       createdAt: p.created_at.toISOString(),
     })),
+    seller: savedSeller(row.seller),
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
   }
@@ -235,6 +236,7 @@ export async function changeBillingStatus(id: number, action: BillingStatusActio
   const data: Prisma.BillingDocumentUpdateManyMutationInput = { status: rule.to }
   if (action === "send") {
     data.sent_at = new Date()
+    data.seller = sellerOf(await loadCompany()) as Prisma.InputJsonValue
     // Freeze the customer as the org stands today: finance email and KRA PIN.
     if (doc.org_id) {
       const org = await prisma.advertiserOrg.findUnique({
@@ -278,7 +280,7 @@ export async function convertQuoteToInvoice(id: number, createdBy: string): Prom
     kind: "invoice",
     issueDate: today,
     dueDate: addDays(today, 14),
-    terms: ADMOBI_COMPANY.defaults.invoiceTerms,
+    terms: (await loadCompany()).invoiceTerms,
   }
   try {
     const newId = await prisma.$transaction(async (tx) => {

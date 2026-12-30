@@ -317,6 +317,7 @@ export const AUDIT_ENTITY_TYPES = [
   "advertiser_invitation",
   "advertiser_role",
   "scheduled_job",
+  "company_settings",
 ] as const
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number]
 

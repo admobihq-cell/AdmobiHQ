@@ -11,6 +11,7 @@ import {
 import { getCampaignReport } from "@/lib/analytics/report-queries"
 import { reportRequest } from "@/lib/analytics/report-request"
 import { jsonError, parseId } from "@/lib/api-utils"
+import { loadCompany } from "@/lib/billing/company"
 import { latin1 } from "@/lib/pdf/latin1"
 import { CUSTOMER_PDF_FOOTER } from "@/lib/pdf/primitives/brand"
 import { renderPdf } from "@/lib/pdf/render-pdf"
@@ -69,7 +70,7 @@ export async function GET(req: Request, { params }: Params) {
 
   try {
     const bytes = await renderPdf(
-      <CampaignStatementPdf
+      <CampaignStatementPdf company={await loadCompany()}
         title="Campaign report"
         subtitle={`${latin1(report.campaign.name)} - ${report.range.start} to ${report.range.end}`}
         summary={summaryOf(report)}

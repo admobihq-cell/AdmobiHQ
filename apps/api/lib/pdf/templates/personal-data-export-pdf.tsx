@@ -1,5 +1,7 @@
 import type { ReactElement } from "react"
 
+import type { CompanySeller } from "@workspace/ops-contracts"
+
 import { latin1 } from "@/lib/pdf/latin1"
 import {
   BrandHeader,
@@ -24,6 +26,7 @@ export type ExportBlock =
 export type ExportSection = { title: string; intro?: string; blocks: ExportBlock[] }
 
 export type PersonalDataExportPdfProps = {
+  company: CompanySeller
   subtitle: string
   preparedFor: ExportField[]
   sections: ExportSection[]
@@ -115,10 +118,10 @@ function Entries({ items }: { items: { title: string; lines: ExportField[] }[] }
  * Every string goes through latin1() here, in one place: the PDF font is
  * Latin-1 only and one emoji in a campaign name would otherwise throw.
  */
-export function PersonalDataExportPdf({ subtitle, preparedFor, sections, footnote }: PersonalDataExportPdfProps): ReactElement {
+export function PersonalDataExportPdf({ company, subtitle, preparedFor, sections, footnote }: PersonalDataExportPdfProps): ReactElement {
   return (
     <BrandPage>
-      <BrandHeader title="Your data" subtitle={latin1(subtitle)} />
+      <BrandHeader company={company} title="Your data" subtitle={latin1(subtitle)} />
 
       <span style={{ ...LABEL, marginBottom: 10 }}>Prepared for</span>
       <Fields items={preparedFor} />

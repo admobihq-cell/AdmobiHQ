@@ -8,10 +8,12 @@ import {
   type BillingDocumentKind,
   type BillingDocumentStatus,
   type BillingPaymentState,
+  type CompanyDetails,
+  type CompanySeller,
   type InvoiceDto,
+  payToLines,
 } from "@workspace/ops-contracts"
 
-import { ADMOBI_COMPANY } from "@/lib/billing/company"
 import { latin1 } from "@/lib/pdf/latin1"
 import { renderPdf } from "@/lib/pdf/render-pdf"
 import {
@@ -48,13 +50,22 @@ type PdfSource = BillingDocumentInput & {
   campaignName: string | null
   paidKes: number
   paymentState: BillingPaymentState | null
+  /** Copied when it was sent. */
+  seller: CompanySeller | null
 }
 
-/** Saved document or unsaved editor state → template props. Every string goes through latin1(). */
-export function toBillingPdfProps(doc: PdfSource): BillingDocumentPdfProps {
+/** Where to pay, on an invoice that is still owed. */
+const payTo = (seller: CompanySeller, owed: boolean) =>
+  owed ? payToLines(seller).map(([label, value]): [string, string] => [label, latin1(value)]) : []
+
+/** Saved document or unsaved editor state → template props. A draft prints `company` as it stands now. Every string goes through latin1(). */
+export function toBillingPdfProps(doc: PdfSource, company: CompanyDetails): BillingDocumentPdfProps {
+  const seller = doc.seller ?? company
   const totals = computeBillingTotals(doc)
   const showPaid = doc.kind === "invoice" && doc.paidKes > 0
   return {
+    company: seller,
+    payTo: payTo(seller, doc.kind === "invoice" && doc.status !== "void" && doc.paymentState !== "paid"),
     kind: doc.kind,
     number: doc.number ? latin1(doc.number) : null,
     pill: pillFor(doc.kind, doc.status, doc.paymentState),
@@ -103,9 +114,10 @@ export function toBillingPdfProps(doc: PdfSource): BillingDocumentPdfProps {
 export function previewPdfProps(
   body: BillingDocumentInput,
   saved: PdfSource | null,
-  campaignName: string | null
+  campaignName: string | null,
+  company: CompanyDetails
 ): BillingDocumentPdfProps {
-  if (saved && saved.status !== "draft") return toBillingPdfProps(saved)
+  if (saved && saved.status !== "draft") return toBillingPdfProps(saved, company)
   return toBillingPdfProps({
     ...body,
     kind: saved?.kind ?? body.kind,
@@ -114,7 +126,8 @@ export function previewPdfProps(
     campaignName,
     paidKes: saved?.paidKes ?? 0,
     paymentState: null,
-  })
+    seller: null,
+  }, company)
 }
 
 const RECEIPT_PILL: Record<InvoiceDto["status"], PdfPill> = {
@@ -131,11 +144,17 @@ const RECEIPT_PILL: Record<InvoiceDto["status"], PdfPill> = {
  */
 export function receiptPdfProps(
   invoice: InvoiceDto,
-  org: { name: string; billingEmail: string | null; taxPin: string | null }
+  org: { name: string; billingEmail: string | null; taxPin: string | null },
+  company: CompanyDetails,
+  /** Copied when it was issued. */
+  copied: CompanySeller | null
 ): BillingDocumentPdfProps {
   const paid = invoice.status === "paid"
+  const seller = copied ?? company
   const taxPct = invoice.subtotalKes > 0 ? Math.round((invoice.taxKes / invoice.subtotalKes) * 10000) / 100 : 0
   return {
+    company: seller,
+    payTo: payTo(seller, invoice.status === "issued" || invoice.status === "overdue"),
     kind: "invoice",
     number: latin1(invoice.number),
     pill: RECEIPT_PILL[invoice.status],
@@ -169,7 +188,7 @@ export function receiptPdfProps(
     paidKes: paid ? invoice.totalKes : null,
     balanceKes: paid ? 0 : null,
     note: paid && invoice.paidAt ? `Paid online via Paystack on ${nairobiDay(new Date(invoice.paidAt))}. Thank you.` : "",
-    paymentInstructions: paid ? "" : ADMOBI_COMPANY.defaults.paymentInstructions,
+    paymentInstructions: paid ? "" : latin1(company.paymentInstructions),
     terms: "",
   }
 }
