@@ -1,5 +1,7 @@
 import Link from "next/link"
 
+import { formatWhen } from "@/lib/format-when"
+
 /** "Last changed by …" under a settings page, linked to Activity for people who can open it. */
 export function LastChanged({
   email,
@@ -11,10 +13,9 @@ export function LastChanged({
   canSeeActivity: boolean
 }) {
   if (!email || !at) return null
-  const when = at.toLocaleString("en-KE", { timeZone: "Africa/Nairobi", dateStyle: "medium", timeStyle: "short" })
   return (
     <p className="text-xs text-muted-foreground">
-      Last changed by {email} · {when}
+      Last changed by {email} · {formatWhen(at)}
       {canSeeActivity ? (
         <>
           {" · "}

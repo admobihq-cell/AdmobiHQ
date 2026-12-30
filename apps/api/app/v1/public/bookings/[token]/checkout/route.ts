@@ -6,6 +6,7 @@ import { jsonError, parseJsonBody } from "@/lib/api-utils"
 import { bookingUrl } from "@/lib/bookings/booking-links"
 import { linkCanPay, linkDueKes } from "@/lib/bookings/booking-store"
 import { openBooking } from "@/lib/bookings/public-booking"
+import { pausedResponse } from "@/lib/pauses"
 import { checkoutErrorResponse } from "@/lib/payments/checkout-errors"
 import { startCheckout } from "@/lib/payments/start-checkout"
 import { prisma } from "@/lib/prisma"
@@ -22,6 +23,10 @@ export async function POST(req: Request, { params }: Params) {
   const parsed = await parseJsonBody(req, bookingCheckoutSchema)
   if ("error" in parsed) return parsed.error
   if (!linkCanPay(booking)) return jsonError("This booking can't be paid for now. Refresh to see where it stands.", 409)
+
+  // Not "bookings": ops promised this space. Before holdSlots, because a failed checkout releases the hold.
+  const paused = await pausedResponse("payments")
+  if (paused) return paused
 
   const amountKes = await prisma.$transaction((tx) => linkDueKes(tx, booking))
   if (amountKes <= 0) return jsonError("There's nothing left to pay", 409)

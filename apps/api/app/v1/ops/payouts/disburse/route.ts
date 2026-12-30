@@ -3,6 +3,7 @@ import { z } from "zod"
 
 import { auditFromOpsUser } from "@/lib/audit"
 import { jsonError, parseJsonBody, requireOpsPermissionAccess } from "@/lib/api-utils"
+import { PausedError, pausedErrorResponse } from "@/lib/pauses"
 import { disburse, InsufficientBalanceError } from "@/lib/payments/payouts"
 
 export const maxDuration = 300
@@ -27,6 +28,7 @@ export async function POST(req: Request) {
     })
     return NextResponse.json(result)
   } catch (error) {
+    if (error instanceof PausedError) return pausedErrorResponse(error)
     if (error instanceof InsufficientBalanceError) {
       return NextResponse.json(
         { error: error.message, balanceKes: error.balanceKes, requiredKes: error.requiredKes },

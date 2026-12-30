@@ -24,6 +24,17 @@ vi.mock("@/lib/campaigns/submit-campaign", async () => ({
   announceCampaignSubmitted: vi.fn(async () => undefined),
 }))
 
+let bookingsPaused = false
+vi.mock("@/lib/pauses", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/pauses")>("@/lib/pauses")
+  return {
+    ...actual,
+    pausedResponse: vi.fn(async (...keys: string[]) =>
+      bookingsPaused && keys.includes("bookings") ? actual.pausedErrorResponse(new actual.PausedError("Back soon")) : null,
+    ),
+  }
+})
+
 import { POST } from "./route"
 
 const submit = (id: number) =>
@@ -58,6 +69,7 @@ describe.skipIf(!databaseUrl)("submit campaign funding", { timeout: 30_000 }, ()
   }, 30_000)
 
   beforeEach(async () => {
+    bookingsPaused = false
     await prisma.walletTransaction.deleteMany({ where: { org_id: orgId } })
     await prisma.campaign.deleteMany({ where: { clerk_user_id: tag } })
   })
@@ -67,6 +79,19 @@ describe.skipIf(!databaseUrl)("submit campaign funding", { timeout: 30_000 }, ()
     await prisma.campaign.deleteMany({ where: { clerk_user_id: tag } })
     await prisma.advertiserOrg.deleteMany({ where: { id: orgId } })
     await prisma.$disconnect()
+  })
+
+  it("a bookings pause refuses an unpaid campaign but lets a paid one be resubmitted", async () => {
+    await topUp(60000)
+    bookingsPaused = true
+    const unpaid = await campaign()
+    const res = await submit(unpaid.id)
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toBe("Back soon")
+    expect(await prisma.campaign.findUniqueOrThrow({ where: { id: unpaid.id } })).toMatchObject({ status: "draft", funded_at: null })
+
+    const paid = await campaign({ funded_at: new Date(), status: "changes_requested" })
+    expect((await submit(paid.id)).status).toBe(200)
   })
 
   it("funds an unfunded campaign from a sufficient balance and submits it", async () => {

@@ -8,6 +8,7 @@ import { bookingChanged, bookingErrorResponse } from "@/lib/bookings/booking-htt
 import { BOOKING_INCLUDE } from "@/lib/bookings/booking-links"
 import { emailBookingLink } from "@/lib/bookings/booking-notify"
 import { createBooking, toOpsBooking } from "@/lib/bookings/booking-store"
+import { pausedResponse } from "@/lib/pauses"
 import { prisma } from "@/lib/prisma"
 
 /** Bookings ops made that still wait for the customer: to pay, or to send artwork. Soonest deadline first. */
@@ -34,6 +35,9 @@ export async function POST(req: Request) {
 
   const parsed = await parseJsonBody(req, bookingCreateSchema)
   if ("error" in parsed) return parsed.error
+
+  const paused = await pausedResponse("bookings")
+  if (paused) return paused
 
   let booked
   try {

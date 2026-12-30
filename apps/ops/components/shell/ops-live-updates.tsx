@@ -71,6 +71,8 @@ const ROUTES: Partial<Record<LiveTopic, Route>> = {
           }
         : null,
   },
+  // The strip above every page is server-rendered: the refresh is all it needs.
+  pause: { permission: "flags", keys: [] },
   payment: {
     permission: "finances",
     keys: [],

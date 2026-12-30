@@ -395,8 +395,15 @@ export const opsTourChapters: TourChapter[] = [
   {
     key: "settings",
     title: "Platform settings",
-    summary: "Feature flags that turn product areas on or off.",
+    summary: "Pause part of Admobi in a hurry, and turn product areas on or off.",
     steps: [
+      {
+        route: "/settings/pauses",
+        title: "Pause switches",
+        description:
+          "Stop payments, payouts, bookings or driver sign-ups for everyone, straight away. Every console page shows what is paused until someone resumes it.",
+        selector: "main h2, main h1",
+      },
       {
         route: "/settings/flags",
         title: "Flags",

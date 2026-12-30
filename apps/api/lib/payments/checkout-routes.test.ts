@@ -39,6 +39,23 @@ vi.mock("@/lib/payments/money-notify", () => ({
   notifyPaymentMismatch: vi.fn(async () => undefined),
 }))
 
+let paused: string[] = []
+vi.mock("@/lib/pauses", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/pauses")>("@/lib/pauses")
+  const refusal = (keys: string[]) => (keys.some((k) => paused.includes(k)) ? new actual.PausedError("Back soon") : null)
+  return {
+    ...actual,
+    assertNotPaused: vi.fn(async (key: string) => {
+      const error = refusal([key])
+      if (error) throw error
+    }),
+    pausedResponse: vi.fn(async (...keys: string[]) => {
+      const error = refusal(keys)
+      return error ? actual.pausedErrorResponse(error) : null
+    }),
+  }
+})
+
 import { POST as checkout } from "@/app/v1/customer/campaigns/[id]/checkout/route"
 import { GET as status } from "@/app/v1/customer/payments/[reference]/route"
 import { POST as topUp } from "@/app/v1/customer/payments/top-up/route"
@@ -72,6 +89,7 @@ describe.skipIf(!databaseUrl)("checkout, top-up and status routes", { timeout: 3
 
   beforeEach(async () => {
     denied = []
+    paused = []
     vi.clearAllMocks()
     initializeTransaction.mockResolvedValue({ authorizationUrl: "https://checkout.paystack.com/abc", accessCode: "abc" })
     await prisma.payment.deleteMany({ where: { org_id: { in: [orgId, otherOrgId] } } })
@@ -106,6 +124,25 @@ describe.skipIf(!databaseUrl)("checkout, top-up and status routes", { timeout: 3
         metadata: { payment_reference: body.reference, org_id: orgId, campaign_id: c.id },
       }),
     )
+  })
+
+  it("a pause refuses checkout and top-up with ops's message, and keeps the space an open payment page holds", async () => {
+    const heldUntil = new Date(Date.now() + 20 * 60_000)
+    const c = await campaign({ slots_held_until: heldUntil })
+    for (const key of ["payments", "bookings"]) {
+      paused = [key]
+      const res = await postCheckout(c.id)
+      expect(res.status).toBe(409)
+      expect((await res.json()).error).toBe("Back soon")
+    }
+    expect((await prisma.campaign.findUniqueOrThrow({ where: { id: c.id } })).slots_held_until).toEqual(heldUntil)
+
+    paused = ["payments"]
+    expect((await postTopUp({ amountKes: 500 })).status).toBe(409)
+    expect(initializeTransaction).not.toHaveBeenCalled()
+
+    paused = ["bookings"]
+    expect((await postTopUp({ amountKes: 500 })).status).toBe(200)
   })
 
   it("reuses an initiated payment within 30 minutes", async () => {

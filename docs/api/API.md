@@ -39,6 +39,7 @@ The page at `/` (`apps/api/app/page.tsx`) lists every route, grouped by who may 
 | `/v1/driver-applications` (+ `bulk-review`) | Ops Clerk JWT | Onboarding review (documents via driver instance). List takes `status` and `search` (name, phone, city). `POST …/bulk-review` works like the campaigns one: `{ ids (1–100), decision: "approved" \| "rejected", reason? }`, only `submitted` rows change, returns `{ updated, skipped }` |
 | `GET /v1/stats`, `GET /v1/audit`, `GET /v1/me` | Ops Clerk JWT | Dashboard stats, activity trail, current user |
 | `GET/PATCH /v1/flags` | Ops Clerk JWT | Platform flags (write); public read is `/v1/public/config` |
+| `GET/PATCH /v1/pauses` | Ops Clerk JWT (`flags`) | Pause switches: `payments`, `payouts`, `bookings`, `driver_signups`. `PATCH` takes `{ key, paused: true, reason, message, remindInHours? }` or `{ key, paused: false }`. Resuming payouts also needs `payouts`; resuming payments also needs `finances` (`403`). Stored in `platform_flags` under `pause_*` keys, never listed by `/v1/flags` or `/v1/public/config`. A paused action answers `409` with the message in `error`; it is read from the database each time, so it applies straight away |
 | `/v1/users` | Ops Clerk JWT, **admin role** | Platform user search (ops Users page) |
 | `/v1/team`, `/v1/roles` | Ops Clerk JWT (admin) | Staff invites + custom RBAC |
 | `GET/POST/PATCH /v1/support` | Ops Clerk JWT | Ops support console |

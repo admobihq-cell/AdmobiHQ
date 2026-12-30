@@ -45,6 +45,18 @@ vi.mock("@/lib/payments/money-notify", () => ({
   notifyPayoutDetailsChanged: (...a: unknown[]) => notify.notifyPayoutDetailsChanged(...a),
 }))
 
+let payoutsPaused = false
+vi.mock("@/lib/pauses", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/pauses")>("@/lib/pauses")
+  return {
+    ...actual,
+    assertNotPaused: vi.fn(async (key: string) => {
+      if (payoutsPaused && key === "payouts") throw new actual.PausedError("Driver payouts are paused")
+    }),
+  }
+})
+
+import { POST as retryRoute } from "@/app/v1/ops/payouts/[id]/retry/route"
 import { POST as disburseRoute } from "@/app/v1/ops/payouts/disburse/route"
 import { GET as listPayouts } from "@/app/v1/ops/payouts/route"
 import { POST as transferApproval } from "@/app/v1/payments/paystack/transfer-approval/route"
@@ -100,6 +112,7 @@ describe.skipIf(!databaseUrl)("driver payouts", { timeout: 60_000 }, () => {
 
   beforeEach(async () => {
     denied = []
+    payoutsPaused = false
     vi.clearAllMocks()
     vi.spyOn(console, "error").mockImplementation(() => {})
     timing.wait = async () => undefined
@@ -164,6 +177,21 @@ describe.skipIf(!databaseUrl)("driver payouts", { timeout: 60_000 }, () => {
     denied = ["payouts"]
     const res = await disburseRoute(new Request("http://localhost", { method: "POST", body: JSON.stringify({ payoutIds: [1] }) }))
     expect(res.status).toBe(403)
+  })
+
+  it("a pause refuses send and retry with a 409, never a 5xx, and changes nothing", async () => {
+    payoutsPaused = true
+    const p = await payout()
+    const failed = await payout({ status: "failed", reference: `adm-payout-${tag}-f`, period_month: new Date("2026-10-01") })
+    const send = await disburseRoute(new Request("http://localhost", { method: "POST", body: JSON.stringify({ payoutIds: [p.id] }) }))
+    const retry = await retryRoute(new Request("http://localhost", { method: "POST" }), { params: Promise.resolve({ id: String(failed.id) }) })
+    for (const res of [send, retry]) {
+      expect(res.status).toBe(409)
+      expect((await res.json()).error).toBe("Driver payouts are paused")
+    }
+    expect(paystack.bulkTransfer).not.toHaveBeenCalled()
+    expect((await prisma.payout.findUniqueOrThrow({ where: { id: p.id } })).status).toBe("pending")
+    expect((await prisma.payout.findUniqueOrThrow({ where: { id: failed.id } })).status).toBe("failed")
   })
 
   it("sends in chunks of 100 and marks every row processing first", async () => {
