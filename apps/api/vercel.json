@@ -11,6 +11,10 @@
       "schedule": "30 21 * * *"
     },
     {
+      "path": "/v1/cron/booking-reminders",
+      "schedule": "0 6 * * *"
+    },
+    {
       "path": "/v1/cron/privacy-retention",
       "schedule": "0 1 * * 0"
     }

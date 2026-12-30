@@ -56,7 +56,7 @@ export async function POST(req: Request, { params }: Params) {
   if (count === 0) return jsonError("This invitation is no longer open. Refresh to see where it stands.", 409)
 
   // The inviter is otherwise left watching a "pending" row that never moves.
-  await notifyCustomerUsers([invitation.invited_by_clerk_user_id], {
+  await notifyCustomerUsers(invitation.invited_by_clerk_user_id ? [invitation.invited_by_clerk_user_id] : [], {
     orgId: invitation.org_id,
     type: "org_invitation_declined",
     title: "Invitation declined",

@@ -78,7 +78,7 @@ export async function GET(req: Request) {
 
   // One batched Clerk lookup for the page, same as the campaigns list.
   const [uploaders, stars] = await Promise.all([
-    resolveCustomerIdentities(rows.map((r) => r.created_by_clerk_user_id), { orgId: auth.access.orgId }),
+    resolveCustomerIdentities(rows.map((r) => r.created_by_clerk_user_id).filter((v): v is string => !!v), { orgId: auth.access.orgId }),
     prisma.mediaAssetStar.findMany({
       where: { clerk_user_id: userId, media_asset_id: { in: rows.map((r) => r.id) } },
       select: { media_asset_id: true },
@@ -86,9 +86,9 @@ export async function GET(req: Request) {
   ])
   const starredIds = new Set(stars.map((star) => star.media_asset_id))
   const items = rows.map((row) => {
-    const uploader = uploaders.get(row.created_by_clerk_user_id)
+    const uploader = row.created_by_clerk_user_id ? uploaders.get(row.created_by_clerk_user_id) : undefined
     return toMediaAssetDto(row, {
-      createdByName: uploader?.name ?? uploader?.email ?? null,
+      createdByName: uploader?.name ?? uploader?.email ?? row.uploaded_by_label,
       starred: starredIds.has(row.id),
     })
   })

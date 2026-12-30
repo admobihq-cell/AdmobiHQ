@@ -67,6 +67,7 @@ export function toCampaignDto(
     reviewed_at: campaign.reviewed_at?.toISOString() ?? null,
     funded_at: campaign.funded_at?.toISOString() ?? null,
     review_reason: campaign.review_reason,
+    booked_by_ops: campaign.booked_by_ops_id != null,
     contact_name: campaign.contact_name,
     contact_email: campaign.contact_email,
     contact_phone: campaign.contact_phone,

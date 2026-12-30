@@ -6,6 +6,8 @@ import { CTAButton, DetailsCard, EmailLayout, emailStyles, Hero } from "@workspa
 interface CampaignSubmittedProps {
   name: string
   campaignName: string
+  /** A booking link, for a customer with no account to sign in to. */
+  url?: string
 }
 
 /** Advertiser app URL for a campaign. Unlike the driver templates, which
@@ -24,7 +26,7 @@ export function newCampaignUrl(): string {
   return `${base.replace(/\/$/, "")}/campaigns/new`
 }
 
-export const CampaignSubmitted = ({ name, campaignName }: CampaignSubmittedProps) => (
+export const CampaignSubmitted = ({ name, campaignName, url }: CampaignSubmittedProps) => (
   <EmailLayout preview="Your Admobi campaign is under review">
     <Hero headline="We got your campaign" status={{ tone: "info", label: "Under review" }} />
 
@@ -46,7 +48,7 @@ export const CampaignSubmitted = ({ name, campaignName }: CampaignSubmittedProps
     </Section>
 
     <Section style={emailStyles.cta}>
-      <CTAButton href={process.env.NEXT_PUBLIC_APP_URL ?? "https://app.admobihq.com"}>
+      <CTAButton href={url ?? process.env.NEXT_PUBLIC_APP_URL ?? "https://app.admobihq.com"}>
         View campaign status
       </CTAButton>
     </Section>

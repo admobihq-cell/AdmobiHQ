@@ -595,7 +595,9 @@ model AdvertiserInvitation {
   /// revoked_at (an admin withdrawing it) so the Team screen can say which
   /// happened instead of the row silently vanishing.
   declined_at              DateTime?
-  invited_by_clerk_user_id String
+  /// Null when ops booked for this person: the invitation then hands them the organization.
+  invited_by_clerk_user_id String?
+  makes_owner              Boolean       @default(false)
   created_at               DateTime      @default(now())
 
   @@unique([org_id, email])
@@ -723,7 +725,8 @@ model DriverNotification {
 /// screen-API seam" note in docs/shared/DATA-LAYER.md before adding it here.
 model Campaign {
   id            Int    @id @default(autoincrement())
-  clerk_user_id String
+  /// The advertiser who made it. Null when ops booked it for a customer (see booked_by_ops_id).
+  clerk_user_id String?
 
   name      String
   objective String? // awareness, traffic, launch, promotion, other
@@ -756,6 +759,20 @@ model Campaign {
   /// While checkout is open the bookings hold space until this moment. Null otherwise.
   slots_held_until DateTime?
 
+  /// Ops booked this for a customer who called or emailed: that person's id in the ops Clerk
+  /// instance, never the customer one. Null = the advertiser made it themselves.
+  booked_by_ops_id     String?
+  booked_by_ops_email  String?
+  lead_id              Int?
+  /// How long ops keeps the space for an unpaid booking. Separate from slots_held_until, so opening or
+  /// losing a checkout never shortens it.
+  ops_hold_until       DateTime?
+  /// Stamped before each automatic notice goes out, so a second run sends nothing. Moving the
+  /// deadline clears the first two.
+  hold_reminded_at     DateTime?
+  hold_lapsed_at       DateTime?
+  artwork_reminded_at  DateTime?
+
   contact_name  String?
   contact_email String?
   contact_phone String?
@@ -772,6 +789,7 @@ model Campaign {
   billingDocuments   BillingDocument[]
   payments           Payment[]
   slotBookings       SlotBooking[]
+  bookingLinks       BookingLink[]
 
   org_id Int?
   org    AdvertiserOrg? @relation(fields: [org_id], references: [id])
@@ -780,7 +798,23 @@ model Campaign {
   @@index([status, created_at])
   @@index([starts_on, ends_on])
   @@index([org_id, created_at])
+  @@index([ops_hold_until])
   @@map("campaigns")
+}
+
+/// A no-login link to one ops booking's page, where the customer pays and adds artwork. Each email or
+/// "Copy link" makes a new one and the older ones keep working, because only the hash is stored.
+/// Cancelling the booking or changing the contact email revokes them all.
+model BookingLink {
+  id          Int       @id @default(autoincrement())
+  campaign_id Int
+  campaign    Campaign  @relation(fields: [campaign_id], references: [id], onDelete: Cascade)
+  token_hash  String    @unique
+  created_at  DateTime  @default(now())
+  revoked_at  DateTime?
+
+  @@index([campaign_id])
+  @@map("booking_links")
 }
 
 /// A file in an advertiser org's Media Library. One asset can be attached to
@@ -857,7 +891,9 @@ model MediaAsset {
   status                   String         @default("ready")
   /// "upload" today; "google_drive" | "google_photos" are reserved.
   source                   String         @default("upload")
-  created_by_clerk_user_id String
+  /// Null when ops or a customer without an account added it; uploaded_by_label says who.
+  created_by_clerk_user_id String?
+  uploaded_by_label        String?
   created_at               DateTime       @default(now())
   updated_at               DateTime       @updatedAt
 
@@ -1011,8 +1047,8 @@ model Payment {
   wallet_transaction_id Int?               @unique
   walletTransaction     WalletTransaction? @relation(fields: [wallet_transaction_id], references: [id], onDelete: SetNull)
   raw_event             Json?
-  /// Clerk user id of whoever started the checkout.
-  created_by            String
+  /// Clerk user id of whoever started the checkout. Null when it was paid from a booking link.
+  created_by            String?
   /// When someone in ops first opened the ledger after this payment settled.
   /// Null on a success row = the "unseen payments" badge on Finances.
   ops_seen_at           DateTime?

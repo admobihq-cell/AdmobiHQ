@@ -9,6 +9,7 @@ import {
   destroyUnusedMedia,
   retireOrgRows,
   getOrgDetachmentImpact,
+  isEmptySoloOrg,
   isUntouchedSoloOrg,
   resolveInviterLabel,
   toOrgDto,
@@ -17,6 +18,8 @@ import { auditFromCustomerUser } from "@/lib/audit"
 import { jsonError, requireCustomerIdentityAccess } from "@/lib/api-utils"
 import { getCustomerIdentity, invalidateAdvertiserAccessCache } from "@/lib/customer/customer-auth"
 import { getCustomerEmail } from "@/lib/customer/customer-clerk"
+import { revokeClaimLinks } from "@/lib/bookings/booking-claim"
+import { lockOrg } from "@/lib/payments/funding"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { prisma } from "@/lib/prisma"
 
@@ -93,7 +96,10 @@ export async function GET(_req: Request, { params }: Params) {
       ])
       currentOrgName = org?.name ?? null
 
-      if (!existing.is_owner || memberCount > 1) {
+      if (invitation.makes_owner && existing.is_owner && memberCount === 1 && !(await isEmptySoloOrg(existing.org_id))) {
+        // Taking over an organization ops made never costs them one they already use.
+        conflict = "has_organization"
+      } else if (!existing.is_owner || memberCount > 1) {
         conflict = "existing_team"
       } else if (await isUntouchedSoloOrg(existing.org_id, existing.is_owner)) {
         conflict = "empty_solo_org"
@@ -108,7 +114,7 @@ export async function GET(_req: Request, { params }: Params) {
 
   return NextResponse.json({
     orgName: invitation.org.name,
-    roleName: await invitationRoleName(invitation.role_id),
+    roleName: invitation.makes_owner ? "Owner" : await invitationRoleName(invitation.role_id),
     inviterName: await resolveInviterLabel(invitation.invited_by_clerk_user_id),
     email: invitation.email,
     expiresAt: invitation.expires_at.toISOString(),
@@ -166,6 +172,10 @@ export async function POST(req: Request, { params }: Params) {
     const currentOrgName = currentOrg?.name ?? "your organization"
     const isSoloOrg = existing.is_owner && memberCount === 1
 
+    if (invitation.makes_owner && isSoloOrg && !(await isEmptySoloOrg(existing.org_id))) {
+      return jsonError(`You already use "${currentOrgName}". Contact us and we'll sort out where this campaign should live.`, 409)
+    }
+
     const blockedMessage = isSoloOrg && leaveSoleOrg ? orgDeletionBlockedMessage(await getOrgDeletionBlockers(existing.org_id)) : null
     if (blockedMessage) {
       return NextResponse.json({ error: blockedMessage, reason: "deletion_blocked" }, { status: 409 })
@@ -200,6 +210,13 @@ export async function POST(req: Request, { params }: Params) {
     }
   }
   const joined = await prisma.$transaction(async (tx) => {
+    if (invitation.makes_owner) {
+      // Locked and checked before anything is written, so two people can't both take over one organization.
+      await lockOrg(tx, invitation.org_id)
+      const org = await tx.advertiserOrg.findUniqueOrThrow({ where: { id: invitation.org_id }, select: { deleted_at: true } })
+      const members = await tx.advertiserMember.count({ where: { org_id: invitation.org_id, removed_at: null } })
+      if (org.deleted_at || members > 0) return null
+    }
     // Claimed first, and only while it is still open: it may have been revoked since it was read
     // above, and a second tap waits here for the first and then finds it taken.
     const { count } = await tx.advertiserInvitation.updateMany({
@@ -207,6 +224,8 @@ export async function POST(req: Request, { params }: Params) {
       data: { accepted_at: new Date() },
     })
     if (count === 0) return null
+    // Any link sent to another address stops working too.
+    if (invitation.makes_owner) await revokeClaimLinks(tx, invitation.org_id)
     // Only once the invitation is ours: nobody may lose their workspace and then not get in.
     const unusedMedia = leavingOrgId === null ? [] : await retireOrgRows(tx, leavingOrgId)
     let row
@@ -218,7 +237,7 @@ export async function POST(req: Request, { params }: Params) {
           org_id: invitation.org_id,
           removed_at: null,
           role_id: invitation.role_id,
-          is_owner: false,
+          is_owner: invitation.makes_owner,
         },
         include: { role: true },
       })
@@ -228,7 +247,7 @@ export async function POST(req: Request, { params }: Params) {
           org_id: invitation.org_id,
           clerk_user_id: auth.access.userId,
           role_id: invitation.role_id,
-          is_owner: false,
+          is_owner: invitation.makes_owner,
         },
         include: { role: true },
       })
@@ -254,7 +273,7 @@ export async function POST(req: Request, { params }: Params) {
     orgId: member.org_id,
     memberId: member.id,
     roleId: member.role_id,
-    roleName: member.role?.name ?? null,
+    roleName: member.is_owner ? "Owner" : (member.role?.name ?? null),
     org,
   })
 }

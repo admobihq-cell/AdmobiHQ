@@ -24,6 +24,8 @@ interface CampaignDecisionProps {
   /** Shown verbatim — this is the advertiser-visible review note ops wrote,
    * and paraphrasing it here would leave the email disagreeing with the app. */
   reason?: string | null
+  /** A booking link, for a customer with no account to sign in to. */
+  url?: string
 }
 
 const COPY: Record<
@@ -73,6 +75,7 @@ export const CampaignDecision = ({
   campaignId,
   decision,
   reason,
+  url,
 }: CampaignDecisionProps) => {
   const copy = COPY[decision]
 
@@ -104,7 +107,7 @@ export const CampaignDecision = ({
       </Section>
 
       <Section style={{ padding: "0 24px 24px" }}>
-        <CTAButton href={campaignUrl(campaignId)}>{copy.cta}</CTAButton>
+        <CTAButton href={url ?? campaignUrl(campaignId)}>{url ? "View campaign" : copy.cta}</CTAButton>
       </Section>
     </EmailLayout>
   )

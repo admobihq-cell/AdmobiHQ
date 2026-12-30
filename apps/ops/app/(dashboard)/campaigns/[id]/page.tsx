@@ -8,8 +8,9 @@ export default async function CampaignDetailPage({
 }: {
   params: Promise<{ id: string }>
 }) {
+  let access
   try {
-    await requireOpsPermission("campaigns")
+    access = await requireOpsPermission("campaigns")
   } catch {
     redirect("/overview")
   }
@@ -18,5 +19,10 @@ export default async function CampaignDetailPage({
   const campaignId = Number(id)
   if (!Number.isFinite(campaignId) || campaignId <= 0) notFound()
 
-  return <CampaignDetailView campaignId={campaignId} />
+  return (
+    <CampaignDetailView
+      campaignId={campaignId}
+      canRecordPayment={access.role === "admin" || access.permissions.includes("finances")}
+    />
+  )
 }

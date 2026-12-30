@@ -183,6 +183,20 @@ export default function InvitationScreen() {
   const declineButton = (
     <Button kind="text" label="Decline" disabled={busy} loading={decline.isPending} onPress={() => decline.mutate()} />
   )
+  if (p.conflict === "has_organization") {
+    return page(
+      who,
+      <>
+        {facts}
+        <Notice
+          tone="review"
+          title={`You already use ${p.currentOrgName ?? "another organization"}`}
+          detail="Contact us and we'll sort out where this campaign should live. Nothing changes until then."
+        />
+      </>,
+    )
+  }
+
   if (p.conflict === "existing_team") {
     return page(
       who,

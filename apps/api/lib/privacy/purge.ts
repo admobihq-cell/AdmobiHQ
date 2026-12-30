@@ -1,7 +1,8 @@
 import { FORMER_LABEL, RETENTION } from "@workspace/ops-contracts"
 
+import { retireOrgRows } from "@/lib/advertiser/advertiser-org"
 import { prisma } from "@/lib/prisma"
-import { destroyPrivateAssetConfirmed } from "@/lib/storage/private-media"
+import { destroyPrivateAssetConfirmed, type PrivateResourceType } from "@/lib/storage/private-media"
 
 /*
  * Deletion that the privacy policy promises, shared by the self-serve account
@@ -120,6 +121,52 @@ export type RetentionReport = {
   enforced: boolean
   abandonedApplications: { profiles: number; documents: number }
   closedIncidents: { incidents: number; photos: number }
+  unpaidBookings: { organizations: number }
+}
+
+/** Organizations ops made for a caller who never paid or signed up, with nothing done to them for 90 days. */
+export function staleBookingOrgs(now: Date) {
+  const before = new Date(now.getTime() - RETENTION.unpaidBookingDays * 86_400_000)
+  return prisma.advertiserOrg.findMany({
+    where: {
+      deleted_at: null,
+      members: { none: {} },
+      campaigns: {
+        some: { booked_by_ops_id: { not: null } },
+        every: { booked_by_ops_id: { not: null }, status: { in: ["draft", "cancelled"] }, funded_at: null, updated_at: { lt: before } },
+      },
+      // Any money, or a quote or invoice, makes it a record to keep.
+      walletTransactions: { none: {} },
+      invoices: { none: {} },
+      billingDocuments: { none: {} },
+      supportCases: { none: {} },
+      payments: { none: { status: { notIn: ["failed", "abandoned"] } } },
+    },
+    select: { id: true, mediaAssets: { select: { id: true, cloudinary_public_id: true, resource_type: true } } },
+  })
+}
+
+/** Removes who they were and their artwork. The rows stay, empty, because old payment attempts point at them. */
+export async function purgeBookingOrg(org: Awaited<ReturnType<typeof staleBookingOrgs>>[number]): Promise<void> {
+  const gone: number[] = []
+  for (const asset of org.mediaAssets) {
+    if (await destroyPrivateAssetConfirmed(asset.cloudinary_public_id, asset.resource_type as PrivateResourceType)) gone.push(asset.id)
+  }
+  await prisma.$transaction(
+    async (tx) => {
+      await tx.campaignCreative.deleteMany({ where: { media_asset_id: { in: gone } } })
+      await tx.mediaAsset.deleteMany({ where: { id: { in: gone } } })
+      // A file that survived is found again next week, so the rest waits for it.
+      if (gone.length < org.mediaAssets.length) return
+      await tx.bookingLink.deleteMany({ where: { campaign: { org_id: org.id } } })
+      await tx.campaign.updateMany({
+        where: { org_id: org.id },
+        data: { status: "cancelled", ops_hold_until: null, contact_name: null, contact_email: null, contact_phone: null, notes: null },
+      })
+      await retireOrgRows(tx, org.id)
+    },
+    { maxWait: 10_000, timeout: 20_000 },
+  )
 }
 
 /**
@@ -154,6 +201,9 @@ export async function runPrivacyRetention({ enforce, now = new Date() }: { enfor
     select: { id: true, photos: { select: { id: true, cloudinary_public_id: true } } },
   })
 
+  // 3. Bookings ops made for someone who never paid.
+  const staleOrgs = await staleBookingOrgs(now)
+
   const report: RetentionReport = {
     enforced: enforce,
     abandonedApplications: {
@@ -164,6 +214,7 @@ export async function runPrivacyRetention({ enforce, now = new Date() }: { enfor
       incidents: oldIncidents.length,
       photos: oldIncidents.reduce((n, i) => n + i.photos.length, 0),
     },
+    unpaidBookings: { organizations: staleOrgs.length },
   }
   if (!enforce) return report
 
@@ -194,6 +245,8 @@ export async function runPrivacyRetention({ enforce, now = new Date() }: { enfor
       },
     }),
   ])
+
+  for (const org of staleOrgs) await purgeBookingOrg(org)
 
   return report
 }

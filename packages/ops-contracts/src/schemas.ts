@@ -236,7 +236,7 @@ const dayIsoSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a YYYY-MM-DD date")
 
-const campaignFieldsSchema = z.object({
+export const campaignFieldsSchema = z.object({
   name: z.string().trim().min(1).max(120),
   // One or more objectives, ", "-joined (see splitCampaignList). Every entry
   // must be a known objective so the spend report can't grow junk buckets.
@@ -284,13 +284,13 @@ const campaignFieldsSchema = z.object({
 
 /** Day strings sort lexicographically, so a plain string compare is a correct
  * date compare here — no Date parsing needed. */
-function flightWindowIsOrdered(data: { starts_on?: string | null; ends_on?: string | null }): boolean {
+export function flightWindowIsOrdered(data: { starts_on?: string | null; ends_on?: string | null }): boolean {
   if (!data.starts_on || !data.ends_on) return true
   return data.ends_on >= data.starts_on
 }
 
 // Not `as const` — Zod's refine wants a mutable `path` array.
-const FLIGHT_WINDOW_ISSUE = {
+export const FLIGHT_WINDOW_ISSUE = {
   message: "The flight can't end before it starts",
   path: ["ends_on"],
 }

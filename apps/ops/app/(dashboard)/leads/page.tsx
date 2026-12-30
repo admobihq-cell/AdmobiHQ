@@ -8,20 +8,21 @@ import { listLeads } from "@/lib/queries/entities"
 import { requireOpsPermission } from "@/lib/auth"
 
 export default async function LeadsPage() {
+  let access
   try {
-    await requireOpsPermission("leads")
+    access = await requireOpsPermission("leads")
   } catch {
     redirect("/overview")
   }
 
   return (
     <Suspense fallback={<EntityPageChrome {...LEADS_PAGE} loading />}>
-      <LeadsPageContent />
+      <LeadsPageContent canBook={access.role === "admin" || access.permissions.includes("campaigns")} />
     </Suspense>
   )
 }
 
-async function LeadsPageContent() {
+async function LeadsPageContent({ canBook }: { canBook: boolean }) {
   const initialData = await listLeads()
-  return <LeadsView initialData={initialData} />
+  return <LeadsView initialData={initialData} canBook={canBook} />
 }
