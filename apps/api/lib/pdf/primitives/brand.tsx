@@ -1,7 +1,9 @@
 import type { CSSProperties, ReactElement, ReactNode } from "react"
 import { PageNumber, TotalPages } from "takumi-pdf/primitives"
 
-import { ADMOBI_COMPANY } from "@/lib/billing/company"
+import type { CompanySeller } from "@workspace/ops-contracts"
+
+import { latin1 } from "@/lib/pdf/latin1"
 import { WORDMARK_SRC } from "@/lib/pdf/logo-typemark"
 
 /*
@@ -55,15 +57,16 @@ export function BrandPage({ children }: { children: ReactNode }): ReactElement {
  * number or subtitle, and an optional status badge on the right; a black rule.
  */
 export function BrandHeader({
+  company,
   title,
   subtitle,
   badge,
 }: {
+  company: CompanySeller
   title: string
   subtitle?: string | null
   badge?: ReactNode
 }): ReactElement {
-  const company = ADMOBI_COMPANY
   const companyLines = [
     company.contactPerson,
     company.city,
@@ -71,7 +74,7 @@ export function BrandHeader({
     company.phone,
     company.website,
     company.taxPin ? `KRA PIN ${company.taxPin}` : "",
-  ].filter(Boolean)
+  ].filter(Boolean).map(latin1)
 
   return (
     <>
@@ -79,7 +82,7 @@ export function BrandHeader({
         <div style={{ display: "flex", flexDirection: "column" }}>
           {/* Source is 201x112 — fixed size keeps the aspect ratio */}
           <img src={WORDMARK_SRC} alt="Admobi" style={{ width: 92, height: 51.3 }} />
-          <span style={{ fontSize: 19, fontWeight: 700, marginTop: 10 }}>{company.name}</span>
+          <span style={{ fontSize: 19, fontWeight: 700, marginTop: 10 }}>{latin1(company.name)}</span>
           <div style={{ display: "flex", flexDirection: "column", color: MUTED, marginTop: 6, lineHeight: 1.55 }}>
             {companyLines.map((line) => (
               <span key={line}>{line}</span>

@@ -1,5 +1,7 @@
 import type { CSSProperties, ReactElement, ReactNode } from "react"
 
+import type { CompanySeller } from "@workspace/ops-contracts"
+
 import {
   BrandHeader,
   BrandPage,
@@ -19,6 +21,9 @@ export type PdfPill = {
 }
 
 export type BillingDocumentPdfProps = {
+  company: CompanySeller
+  /** Bank and paybill lines; empty when nothing is owed. */
+  payTo: [string, string][]
   kind: "quote" | "invoice"
   number: string | null
   pill: PdfPill | null
@@ -141,6 +146,7 @@ export function BillingDocumentPdf(props: BillingDocumentPdfProps): ReactElement
   return (
     <BrandPage>
       <BrandHeader
+        company={props.company}
         title={kind === "quote" ? "Quotation" : "Invoice"}
         subtitle={props.number ?? "DRAFT"}
         badge={props.pill ? <Pill pill={props.pill} /> : null}
@@ -195,6 +201,11 @@ export function BillingDocumentPdf(props: BillingDocumentPdfProps): ReactElement
           {props.note ? (
             <Section label="Note">
               <Paragraphs text={props.note} />
+            </Section>
+          ) : null}
+          {props.payTo.length > 0 ? (
+            <Section label="Pay to">
+              <KeyValue rows={props.payTo} />
             </Section>
           ) : null}
           {props.paymentInstructions ? (

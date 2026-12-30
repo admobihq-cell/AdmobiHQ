@@ -3,7 +3,7 @@ import { NextResponse } from "next/server"
 import type { BillingDocumentOptionsDto } from "@workspace/ops-contracts"
 
 import { requireOpsPermissionAccess } from "@/lib/api-utils"
-import { ADMOBI_COMPANY } from "@/lib/billing/company"
+import { loadCompany } from "@/lib/billing/company"
 import { prisma } from "@/lib/prisma"
 
 /** What the editor's pickers need: every org with its campaigns, and Admobi's default copy. Needs `finances`. */
@@ -11,6 +11,7 @@ export async function GET() {
   const auth = await requireOpsPermissionAccess("finances")
   if (auth.error) return auth.error
 
+  const { note, paymentInstructions, quoteTerms, invoiceTerms } = await loadCompany()
   const orgs = await prisma.advertiserOrg.findMany({
     where: { deleted_at: null },
     orderBy: { name: "asc" },
@@ -31,7 +32,7 @@ export async function GET() {
       taxPin: org.tax_pin,
       campaigns: org.campaigns,
     })),
-    defaults: { ...ADMOBI_COMPANY.defaults },
+    defaults: { note, paymentInstructions, quoteTerms, invoiceTerms },
   }
   return NextResponse.json(body)
 }

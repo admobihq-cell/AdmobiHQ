@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import type { CompanySeller } from "./company"
+
 /* ---- Hand-written quotes and invoices (billed outside the Paystack wallet) ---- */
 
 export const BILLING_DOCUMENT_KINDS = ["quote", "invoice"] as const
@@ -173,6 +175,8 @@ export type BillingDocumentDto = BillingDocumentInput &
     sourceQuoteId: number | null
     convertedInvoiceId: number | null
     payments: BillingPaymentDto[]
+    /** Admobi's details as copied when it was sent; null on a draft, which prints the current ones. */
+    seller: CompanySeller | null
     createdAt: string
     updatedAt: string
   }

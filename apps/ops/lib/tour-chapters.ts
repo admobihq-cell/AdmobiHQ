@@ -404,6 +404,13 @@ export const opsTourChapters: TourChapter[] = [
         selector: "main h2, main h1",
       },
       {
+        route: "/settings/company",
+        title: "Company & billing",
+        description:
+          "Admins keep Admobi's KRA PIN, bank and paybill details here. New invoices and quotes use them; ones already sent never change.",
+        selector: "main h2, main h1",
+      },
+      {
         route: "/settings/pauses",
         title: "Pause switches",
         description:

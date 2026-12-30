@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import type { BillingDocumentInput, InvoiceDto } from "@workspace/ops-contracts"
 
+import { ADMOBI_COMPANY, sellerOf } from "./company"
 import { pillFor, previewPdfProps, receiptPdfProps, toBillingPdfProps } from "./pdf-props"
 
 describe("pillFor", () => {
@@ -39,7 +40,7 @@ describe("receiptPdfProps", () => {
   const org = { name: "Nairoutes Ltd 🚕", billingEmail: "finance@nairoutes.test", taxPin: "P051234567Z" }
 
   it("renders a Paystack receipt in the same invoice layout, marked PAID", () => {
-    const props = receiptPdfProps(receipt, org)
+    const props = receiptPdfProps(receipt, org, ADMOBI_COMPANY, null)
     expect(props).toMatchObject({
       kind: "invoice",
       number: "INV-2026-000123",
@@ -58,17 +59,17 @@ describe("receiptPdfProps", () => {
   })
 
   it("maps open and overdue receipts to red pills without paid rows", () => {
-    expect(receiptPdfProps({ ...receipt, status: "issued", paidAt: null }, org)).toMatchObject({
+    expect(receiptPdfProps({ ...receipt, status: "issued", paidAt: null }, org, ADMOBI_COMPANY, null)).toMatchObject({
       pill: { label: "UNPAID", tone: "red" },
       paidKes: null,
     })
-    expect(receiptPdfProps({ ...receipt, status: "overdue", paidAt: null }, org).pill).toEqual({ label: "OVERDUE", tone: "red" })
-    expect(receiptPdfProps({ ...receipt, status: "void" }, org).pill).toEqual({ label: "VOID", tone: "grey" })
+    expect(receiptPdfProps({ ...receipt, status: "overdue", paidAt: null }, org, ADMOBI_COMPANY, null).pill).toEqual({ label: "OVERDUE", tone: "red" })
+    expect(receiptPdfProps({ ...receipt, status: "void" }, org, ADMOBI_COMPANY, null).pill).toEqual({ label: "VOID", tone: "grey" })
   })
 
   it("derives the VAT rate so the tax row reads correctly", () => {
     const taxed = { ...receipt, subtotalKes: 10000, taxKes: 1600, totalKes: 11600 }
-    expect(receiptPdfProps(taxed, org)).toMatchObject({ taxPct: 16, taxKes: 1600, totalKes: 11600 })
+    expect(receiptPdfProps(taxed, org, ADMOBI_COMPANY, null)).toMatchObject({ taxPct: 16, taxKes: 1600, totalKes: 11600 })
   })
 })
 
@@ -94,10 +95,11 @@ describe("toBillingPdfProps", () => {
     campaignName: null,
     paidKes: 0,
     paymentState: "unpaid",
+    seller: null,
   }
 
   it("latin1s free text and computes totals", () => {
-    const props = toBillingPdfProps(doc)
+    const props = toBillingPdfProps(doc, ADMOBI_COMPANY)
     expect(props.customer.name).not.toContain("🐘")
     expect(props.lines[0]).toMatchObject({ amountKes: 1000 })
     expect(props.taxKes).toBe(160)
@@ -105,10 +107,25 @@ describe("toBillingPdfProps", () => {
     expect(props.pill).toEqual({ label: "UNPAID", tone: "red" })
   })
 
+  it("prints a sent invoice with the details it was sent with, and a draft with today's", () => {
+    const today = { ...ADMOBI_COMPANY, name: "New name", bankName: "New Bank", accountNumber: "222" }
+    const seller = { ...sellerOf(ADMOBI_COMPANY), bankName: "Old Bank", accountNumber: "111" }
+    const sent = toBillingPdfProps({ ...doc, seller }, today)
+    expect(sent.company.name).toBe("Admobi Media")
+    expect(sent.payTo).toEqual([["Bank", "Old Bank"], ["Account number", "111"]])
+    const draft = previewPdfProps(doc, null, null, today)
+    expect(draft.company.name).toBe("New name")
+    expect(draft.payTo).toEqual([["Bank", "New Bank"], ["Account number", "222"]])
+    // Nothing is owed on these.
+    expect(toBillingPdfProps({ ...doc, seller, paymentState: "paid" }, today).payTo).toEqual([])
+    expect(toBillingPdfProps({ ...doc, seller, status: "void", paymentState: null }, today).payTo).toEqual([])
+    expect(toBillingPdfProps({ ...doc, seller, kind: "quote", paymentState: null }, today).payTo).toEqual([])
+  })
+
   it("previews a sent document from its saved copy, never the request body", () => {
     const saved = { ...doc, status: "sent" as const }
     const forged = { ...doc, lines: [{ description: "Made up", unit: "", quantity: 1, unitPriceKes: 1, taxable: false }] }
-    const props = previewPdfProps(forged, saved, null)
+    const props = previewPdfProps(forged, saved, null, ADMOBI_COMPANY)
     expect(props.lines).toHaveLength(1)
     expect(props.lines[0]!.description).toMatch(/^Screen time/)
     expect(props.totalKes).toBe(1160)
@@ -118,16 +135,16 @@ describe("toBillingPdfProps", () => {
   it("previews a draft from the request body, with its saved number", () => {
     const saved = { ...doc, status: "draft" as const }
     const edited = { ...doc, lines: [{ description: "Edited", unit: "", quantity: 1, unitPriceKes: 100, taxable: false }] }
-    const props = previewPdfProps(edited, saved, "Westlands")
+    const props = previewPdfProps(edited, saved, "Westlands", ADMOBI_COMPANY)
     expect(props.lines[0]!.description).toBe("Edited")
     expect(props.number).toBe("INV/2026/0001")
     expect(props.campaignName).toBe("Westlands")
-    expect(previewPdfProps(edited, null, null)).toMatchObject({ number: null, pill: { label: "DRAFT" } })
+    expect(previewPdfProps(edited, null, null, ADMOBI_COMPANY)).toMatchObject({ number: null, pill: { label: "DRAFT" } })
   })
 
   it("shows paid and balance only once money is in", () => {
-    expect(toBillingPdfProps(doc)).toMatchObject({ paidKes: null, balanceKes: null })
-    expect(toBillingPdfProps({ ...doc, paidKes: 400, paymentState: "part_paid" })).toMatchObject({
+    expect(toBillingPdfProps(doc, ADMOBI_COMPANY)).toMatchObject({ paidKes: null, balanceKes: null })
+    expect(toBillingPdfProps({ ...doc, paidKes: 400, paymentState: "part_paid" }, ADMOBI_COMPANY)).toMatchObject({
       paidKes: 400,
       balanceKes: 760,
     })

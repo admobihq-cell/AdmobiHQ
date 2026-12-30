@@ -339,3 +339,17 @@ Component names, exact wording, the preview markup, and test file layout.
 4. Booking links already sent can still be paid while bookings are paused, because
    that space was promised. Pausing payments does stop them.
 5. The pause message shows when someone tries the action, not before.
+
+## Addendum, 2026-12-30: built
+
+All five parts are built, one branch each, stacked in the order above. Not yet merged or released.
+What differs from the design:
+
+- **Health** leaves push out of Services. Expo push needs no setting on the server, so "Set up" would always
+  be true and say nothing.
+- **Nightly finance** used to swallow a failure in refunds, unsent refunds or disputes. It now names the failed
+  steps, and the run is recorded as Failed although the rest of the work is done.
+- **Company details** are stored as one JSON value, like a document's `customer`, not seventeen columns.
+- **Bank and paybill alerts** go to every admin directly, outside My alerts, so nobody can mute them.
+- **Releasing:** each migration must reach a database before the code that reads it. Checkout and payouts read the
+  pause columns on every call, so they would fail without them.

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import { exportFileName } from "@workspace/ops-contracts"
 
 import { jsonError } from "@/lib/api-utils"
+import { loadCompany } from "@/lib/billing/company"
 import { CUSTOMER_PDF_FOOTER } from "@/lib/pdf/primitives/brand"
 import { renderPdf } from "@/lib/pdf/render-pdf"
 import {
@@ -29,6 +30,7 @@ export async function personalDataExportResponse(
   try {
     const bytes = await renderPdf(
       <PersonalDataExportPdf
+        company={await loadCompany()}
         subtitle={`Personal data export · ${generatedAt}`}
         preparedFor={preparedFor}
         sections={sections}

@@ -1223,6 +1223,8 @@ model Invoice {
   due_on          DateTime       @db.Date
   paid_at         DateTime?
   lines           Json
+  /// Admobi's details as they stood when this was issued.
+  seller          Json?
   /// KRA eTIMS invoice number, once eTIMS is wired up.
   tax_invoice_ref String?
   is_demo         Boolean        @default(false)
@@ -1249,6 +1251,8 @@ model BillingDocument {
   /// Who it's addressed to: { name, contact, email, phone, address, taxPin, reference }.
   /// Refreshed from the org when the document is sent, then frozen.
   customer             Json
+  /// Admobi's own details, copied when the document is sent so a later change can't alter it.
+  seller               Json?
   issue_date           DateTime       @db.Date
   /// Expiry date for a quote.
   due_date             DateTime       @db.Date
@@ -1381,4 +1385,15 @@ model OpsAlertPreference {
 
   @@id([clerk_user_id, type, channel])
   @@map("ops_alert_preferences")
+}
+
+/// Admobi's own details, one row (id 1), edited in ops → Settings → Company & billing.
+/// No row means the defaults in apps/api/lib/billing/company.ts.
+model CompanySettings {
+  id               Int      @id @default(1)
+  details          Json // CompanyDetails in @workspace/ops-contracts
+  updated_by_email String?
+  updated_at       DateTime @updatedAt
+
+  @@map("company_settings")
 }

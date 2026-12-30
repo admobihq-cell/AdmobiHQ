@@ -5,12 +5,14 @@ vi.mock("@/lib/prisma", () => ({ prisma: {} }))
 import { processingSection } from "@/lib/privacy/data-export"
 
 import { renderPdf } from "../render-pdf"
+import { ADMOBI_COMPANY } from "@/lib/billing/company"
 import { PersonalDataExportPdf } from "./personal-data-export-pdf"
 
 describe("PersonalDataExportPdf", () => {
   it("renders every block kind, including user text with emoji and other scripts", async () => {
     const bytes = await renderPdf(
       <PersonalDataExportPdf
+        company={ADMOBI_COMPANY}
         subtitle="Personal data export · 17 Dec 2026"
         preparedFor={[{ label: "Name", value: "Wanjiru 🚀 Kamau" }, { label: "Email", value: "" }]}
         sections={[

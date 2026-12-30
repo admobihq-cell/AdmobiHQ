@@ -85,6 +85,9 @@ import {
   JOBS,
   type JobKey,
   type SystemHealthDto,
+  type CompanyDetails,
+  type CompanyDto,
+  type CompanyUpdateInput,
   type AlertChannel,
   type AlertPreferenceInput,
   type MyAlertsDto,
@@ -278,6 +281,13 @@ export type OpsClient = {
     mine: () => Promise<MyAlertsDto>
     update: (body: AlertPreferenceInput) => Promise<AlertPreferenceInput>
     sendTest: (channel: AlertChannel) => Promise<{ sentTo: string }>
+  }
+  /** Settings → Company & billing. Admins only. */
+  company: {
+    get: () => Promise<CompanyDto>
+    update: (body: CompanyUpdateInput) => Promise<CompanyDto>
+    /** Sample invoice PDF from details that needn't be saved. */
+    sample: (details: CompanyDetails) => Promise<Blob>
   }
   /** Settings → Health. Admins only. */
   health: {
@@ -816,6 +826,11 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
       update: (body) => request<AlertPreferenceInput>(`${apiPrefix}/ops/alerts`, { method: "PATCH", body: JSON.stringify(body) }),
       sendTest: (channel) =>
         request<{ sentTo: string }>(`${apiPrefix}/ops/alerts/test`, { method: "POST", body: JSON.stringify({ channel }) }),
+    },
+    company: {
+      get: () => request<CompanyDto>(`${apiPrefix}/ops/company`),
+      update: (body) => request<CompanyDto>(`${apiPrefix}/ops/company`, { method: "PATCH", body: JSON.stringify(body) }),
+      sample: (details) => requestBlob(`${apiPrefix}/ops/company/sample`, { method: "POST", body: JSON.stringify(details) }, 30_000),
     },
     health: {
       get: () => request<SystemHealthDto>(`${apiPrefix}/ops/health`),

@@ -1,5 +1,7 @@
 import type { ReactElement } from "react"
 
+import type { CompanySeller } from "@workspace/ops-contracts"
+
 import { latin1 } from "@/lib/pdf/latin1"
 import {
   BrandHeader,
@@ -13,6 +15,7 @@ import {
 } from "@/lib/pdf/primitives/brand"
 
 export type CampaignStatementPdfProps = {
+  company: CompanySeller
   title: string
   subtitle: string
   summary: readonly { label: string; value: string }[]
@@ -54,7 +57,7 @@ export function CampaignStatementPdf(props: CampaignStatementPdfProps): ReactEle
 
   return (
     <BrandPage>
-      <BrandHeader title={title} subtitle={subtitle} />
+      <BrandHeader company={props.company} title={title} subtitle={subtitle} />
 
       {summary.length > 0 ? (
         <div style={{ display: "flex", flexWrap: "wrap", width: "100%", marginBottom: 22 }}>

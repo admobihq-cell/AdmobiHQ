@@ -5,8 +5,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import type { BillingDocumentInput } from "@workspace/ops-contracts"
 
 import { testDatabaseUrl } from "@/lib/test-database-url"
+import { loadCompany, sellerOf } from "./company"
 import {
   assertCampaignBelongsToOrg,
+  changeBillingStatus,
   createBillingDocument,
   listBillingDocuments,
   updateBillingDocument,
@@ -89,6 +91,13 @@ describe.skipIf(!databaseUrl)("billing documents service", { timeout: 60_000 }, 
     await prisma.billingDocument.update({ where: { id: doc.id }, data: { status: "sent" } })
     expect(await updateBillingDocument(doc.id, input({ reference: "changed" }))).toBe("locked")
     expect(await updateBillingDocument(999_999_999, input())).toBe("not_found")
+  })
+
+  it("sending copies Admobi's details onto the document; a draft has none", async () => {
+    const draft = await createBillingDocument(input(), tag)
+    expect(draft.seller).toBeNull()
+    const sent = await changeBillingStatus(draft.id, "send")
+    expect(sent).toMatchObject({ status: "sent", seller: sellerOf(await loadCompany()) })
   })
 
   it("update recomputes totals on a draft", async () => {

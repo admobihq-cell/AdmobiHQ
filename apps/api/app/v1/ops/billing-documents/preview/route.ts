@@ -3,6 +3,7 @@ import { z } from "zod"
 import { billingDocumentInputSchema } from "@workspace/ops-contracts"
 
 import { jsonError, parseJsonBody, requireOpsPermissionAccess } from "@/lib/api-utils"
+import { loadCompany } from "@/lib/billing/company"
 import { getBillingDocument } from "@/lib/billing/documents"
 import { pdfResponse, previewPdfProps, renderBillingDocumentPdf } from "@/lib/billing/pdf-props"
 import { prisma } from "@/lib/prisma"
@@ -31,7 +32,7 @@ export async function POST(req: Request) {
   const campaign = document.campaignId
     ? await prisma.campaign.findUnique({ where: { id: document.campaignId }, select: { name: true } })
     : null
-  const props = previewPdfProps(document, saved, campaign?.name ?? null)
+  const props = previewPdfProps(document, saved, campaign?.name ?? null, await loadCompany())
 
   try {
     return pdfResponse(await renderBillingDocumentPdf(props), props.kind, props.number, "inline")

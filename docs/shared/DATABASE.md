@@ -65,6 +65,7 @@ See [SAFETY-SOS.md](./SAFETY-SOS.md) for the full flow.
 | `PlatformFlag` | `platform_flags` | Ops-controlled visibility toggles (e.g. the `deliveries` placeholder screens). Public and unauthenticated to **read** — flags are visibility switches, never secrets — Clerk ops JWT required to write. Rows keyed `pause_*` are the ops pause switches (`enabled` means paused, with a staff `reason`, the public `message` and an optional `remind_at`); they never appear in the flags list or the public config |
 | `JobRun` | `job_runs` | One row per run of a scheduled API job (ops → Settings → Health): trigger, status, error and the counts it returned |
 | `OpsAlertPreference` | `ops_alert_preferences` | What each member of staff changed in ops → Settings → My alerts. No row means the default |
+| `CompanySettings` | `company_settings` | One row: Admobi's own details for PDFs. Copied into `seller` on `billing_documents` and `invoices` when one is sent or issued |
 | `AuditEvent` | `audit_events` | Cross-app "who did what, when" trail — ops, public forms, customer apps. Write path is API route handlers only; client apps never insert directly |
 | `Integration` | `integrations` | A third-party tool/service the business pays for, managed at ops → Settings → Integrations. See [ops-integrations.html](./ops-integrations.html) |
 

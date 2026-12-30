@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { renderPdf } from "../render-pdf"
+import { ADMOBI_COMPANY } from "@/lib/billing/company"
 import { CampaignStatementPdf } from "./campaign-statement-pdf"
 
 /** The summary block and the totals <tfoot> are markup no other template
@@ -26,7 +27,7 @@ describe("CampaignStatementPdf", () => {
 
   it("renders a summary block, table and totals row to non-empty PDF bytes", async () => {
     const bytes = await renderPdf(
-      <CampaignStatementPdf
+      <CampaignStatementPdf company={ADMOBI_COMPANY}
         title="Campaign budget statement"
         {...base}
         totalsRow={["Total, all campaigns", "", "KES 120,000"]}
@@ -39,14 +40,14 @@ describe("CampaignStatementPdf", () => {
 
   it("survives names the font can't draw", async () => {
     const bytes = await renderPdf(
-      <CampaignStatementPdf title="Proof of play" {...base} subtitle="Sale 🎉" rows={[["Sale 🎉 → 促销", "", ""]]} />,
+      <CampaignStatementPdf company={ADMOBI_COMPANY} title="Proof of play" {...base} subtitle="Sale 🎉" rows={[["Sale 🎉 → 促销", "", ""]]} />,
     )
     expect(bytes.length).toBeGreaterThan(0)
   })
 
   it("renders without a totals row and with no rows at all", async () => {
     const bytes = await renderPdf(
-      <CampaignStatementPdf title="Proof of play" {...base} rows={[]} />,
+      <CampaignStatementPdf company={ADMOBI_COMPANY} title="Proof of play" {...base} rows={[]} />,
     )
     expect(bytes.length).toBeGreaterThan(0)
   })
