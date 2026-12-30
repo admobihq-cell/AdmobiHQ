@@ -3,6 +3,8 @@ import {
   getSenderEmail,
   resolveRecipients,
 } from "@/lib/email/config"
+import { staffEmailsFor } from "@/lib/ops-staff"
+import type { OpsAlertType } from "@workspace/ops-contracts"
 
 export type EmailAttachment = { filename: string; /** base64 */ content: string }
 
@@ -112,6 +114,11 @@ export async function sendEmailBatch(
   return { sent, failed }
 }
 
-export async function sendAdminEmail(subject: string, html: string) {
-  return sendEmail(getAdminEmails(), subject, html)
+/**
+ * An alert to ops: always the shared inbox (ADMIN_EMAIL), plus the staff who get `type` by email
+ * (Settings → My alerts). "system" is for the shared inbox only.
+ */
+export async function sendAdminEmail(subject: string, html: string, type: OpsAlertType | "system") {
+  const staff = type === "system" ? [] : await staffEmailsFor(type)
+  return sendEmail([...getAdminEmails(), ...staff], subject, html)
 }

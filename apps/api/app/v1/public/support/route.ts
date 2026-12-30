@@ -108,7 +108,7 @@ export async function POST(req: Request) {
           confirmationHtml,
         ).catch((error) => console.error("[support] Confirmation email failed:", error))
       }
-      await sendAdminEmail(`New support case #${supportCase.id}: ${data.subject}`, adminHtml)
+      await sendAdminEmail(`New support case #${supportCase.id}: ${data.subject}`, adminHtml, "support")
     } catch (emailError) {
       console.error("[support] Failed to queue emails:", emailError)
     }

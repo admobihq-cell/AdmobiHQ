@@ -110,7 +110,7 @@ export async function announceCampaignSubmitted(
       additionalInfo: `Campaign #${id} — ${campaign.format}, budget KES ${budget}`,
       reviewUrl: reviewUrl(`/campaigns/${id}`),
     })
-    await sendAdminEmail(`Campaign ready for review: ${campaign.name}`, adminHtml)
+    await sendAdminEmail(`Campaign ready for review: ${campaign.name}`, adminHtml, "campaign_submission")
   } catch (error) {
     console.error("[submit-campaign] Failed to send notifications:", error)
   }

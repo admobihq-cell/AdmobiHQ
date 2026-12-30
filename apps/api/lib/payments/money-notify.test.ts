@@ -115,7 +115,7 @@ describe("notifyPaymentReceived", () => {
     expect(notifyOpsStaffAlert).toHaveBeenCalledWith(
       expect.objectContaining({ type: "finance", title: "Payment received: KES 50,000 from Acme" }),
     )
-    expect(sendAdminEmail).toHaveBeenCalledWith("Payment received: KES 50,000 from Acme", "<html />")
+    expect(sendAdminEmail).toHaveBeenCalledWith("Payment received: KES 50,000 from Acme", "<html />", "finance")
   })
 })
 
@@ -171,7 +171,7 @@ describe("alertOpsFinance", () => {
     )
     expect(sendAdminEmail).not.toHaveBeenCalled()
     await alertOpsFinance({ title: "T", body: "B", email: true })
-    expect(sendAdminEmail).toHaveBeenCalledWith("T", "<html />")
+    expect(sendAdminEmail).toHaveBeenCalledWith("T", "<html />", "finance")
   })
 })
 

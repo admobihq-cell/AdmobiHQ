@@ -39,6 +39,7 @@ The page at `/` (`apps/api/app/page.tsx`) lists every route, grouped by who may 
 | `/v1/driver-applications` (+ `bulk-review`) | Ops Clerk JWT | Onboarding review (documents via driver instance). List takes `status` and `search` (name, phone, city). `POST …/bulk-review` works like the campaigns one: `{ ids (1–100), decision: "approved" \| "rejected", reason? }`, only `submitted` rows change, returns `{ updated, skipped }` |
 | `GET /v1/stats`, `GET /v1/audit`, `GET /v1/me` | Ops Clerk JWT | Dashboard stats, activity trail, current user |
 | `GET/PATCH /v1/flags` | Ops Clerk JWT | Platform flags (write); public read is `/v1/public/config` |
+| `GET/PATCH /v1/ops/alerts`, `POST /v1/ops/alerts/test` | Ops Clerk JWT | Your own alert settings: `PATCH { type, channel: "push" \| "email", enabled }`. Only types your role covers (`403` otherwise); SOS on phones can't be turned off (`400`). The test goes to the caller only |
 | `GET /v1/ops/health` | Ops Clerk JWT, **admin role** | Scheduled jobs with their status and last 14 runs (`job_runs`), and whether email and live updates are set up. The four job routes go through `jobRoute` (`apps/api/lib/jobs.ts`): it checks the caller, records the run, and emails the team when it fails. Starting one by hand while it is running is a `409` |
 | `GET/PATCH /v1/pauses` | Ops Clerk JWT (`flags`) | Pause switches: `payments`, `payouts`, `bookings`, `driver_signups`. `PATCH` takes `{ key, paused: true, reason, message, remindInHours? }` or `{ key, paused: false }`. Resuming payouts also needs `payouts`; resuming payments also needs `finances` (`403`). Stored in `platform_flags` under `pause_*` keys, never listed by `/v1/flags` or `/v1/public/config`. A paused action answers `409` with the message in `error`; it is read from the database each time, so it applies straight away |
 | `/v1/users` | Ops Clerk JWT, **admin role** | Platform user search (ops Users page) |
@@ -420,7 +421,7 @@ Opening and replying to one case is unchanged: the per-case `accessToken` return
 | `NEXT_PUBLIC_API_URL` | Yes | Canonical API origin (no trailing slash) |
 | `API_CORS_ORIGINS` | Yes | Comma-separated allowed browser/Expo origins (include driver-web `:3004` and driver-mobile `:8083` in local lists) |
 | `resend_api_key` | For emails | Moved from web |
-| `SENDER_EMAIL`, `ADMIN_EMAIL` | For emails | Form confirmation + alerts |
+| `SENDER_EMAIL`, `ADMIN_EMAIL` | For emails | Form confirmation + alerts. `ADMIN_EMAIL` is the shared inbox: it always gets every alert, whatever staff choose in My alerts |
 | `REDIS_URL` | Optional | Bull **email queue** (not rate limiting) |
 | `CRON_SECRET` | For scheduled/system callers | See [Service-to-service auth](#service-to-service-auth) |
 | `RELEASE_BROADCAST_SECRET` | For the OTA release notifier | Only authorizes the customer-mobile "new update" push. See [Service-to-service auth](#service-to-service-auth) |

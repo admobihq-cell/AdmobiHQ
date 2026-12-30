@@ -383,7 +383,7 @@ export function alertOpsFinance(p: { title: string; body: string; email?: boolea
       href: OPS_FINANCES_HREF,
     })
     if (p.email) {
-      await sendAdminEmail(p.title, await renderTemplate(MoneyUpdate, { title: p.title, body: p.body }))
+      await sendAdminEmail(p.title, await renderTemplate(MoneyUpdate, { title: p.title, body: p.body }), "finance")
     }
   })
 }

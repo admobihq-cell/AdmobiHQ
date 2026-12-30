@@ -1,22 +1,14 @@
-import { clerkClient } from "@clerk/nextjs/server"
-import type { OpsPermission } from "@workspace/ops-contracts"
+import type { OpsAlertType } from "@workspace/ops-contracts"
 
+import { loadOpsStaff, staffWanting } from "@/lib/ops-staff"
 import { prisma } from "@/lib/prisma"
 import { sendExpoPushMessages } from "@/lib/push/expo-push"
 import { recordPushTickets } from "@/lib/push/receipts"
 
-export type OpsAlertType =
-  | "campaign"
-  | "campaign_submission"
-  | "fleet"
-  | "driver"
-  | "waitlist"
-  | "media-kit"
-  | "support"
-  | "safety"
-  | "finance"
+/** Alerts that ring phones; a driver application only sends email. */
+export type OpsPushAlertType = Exclude<OpsAlertType, "driver_application">
 
-const TYPE_LABELS: Record<OpsAlertType, string> = {
+const TYPE_LABELS: Record<OpsPushAlertType, string> = {
   campaign: "Campaign brief",
   campaign_submission: "Campaign submission",
   fleet: "Fleet partnership",
@@ -32,7 +24,7 @@ const TYPE_LABELS: Record<OpsAlertType, string> = {
  * queue; "campaign_submission" is a signed-in advertiser's real campaign and
  * routes to the campaigns review queue. Do NOT collapse these — repointing
  * "campaign" would silently misroute every existing marketing-lead alert. */
-const ROUTE_SEGMENT: Record<OpsAlertType, string> = {
+const ROUTE_SEGMENT: Record<OpsPushAlertType, string> = {
   campaign: "leads",
   campaign_submission: "campaigns",
   fleet: "fleet",
@@ -44,42 +36,8 @@ const ROUTE_SEGMENT: Record<OpsAlertType, string> = {
   finance: "finances",
 }
 
-/** Who may read each alert: the permission of the screen it opens. SOS is an emergency, so it reaches everyone. */
-const PERMISSION: Record<OpsAlertType, OpsPermission | null> = {
-  campaign: "leads",
-  campaign_submission: "campaigns",
-  fleet: "fleet",
-  driver: "drivers",
-  waitlist: "waitlist",
-  "media-kit": "media_kit",
-  support: "support",
-  safety: null,
-  finance: "finances",
-}
-
-/** Which of `userIds` hold `permission`, by the same rules as `resolveOpsPermissions` in lib/auth.ts. */
-async function withPermission(userIds: string[], permission: OpsPermission): Promise<Set<string>> {
-  const organizationId = process.env.CLERK_ORG_ID
-  if (!organizationId) return new Set(userIds)
-  const [memberships, assignments, fallback] = await Promise.all([
-    // The team is far below 100, as in the team route.
-    (await clerkClient()).organizations.getOrganizationMembershipList({ organizationId, limit: 100 }),
-    prisma.opsRoleAssignment.findMany({ where: { clerk_user_id: { in: userIds } }, include: { role: true } }),
-    prisma.opsRole.findUnique({ where: { name: "Member" } }),
-  ])
-  const clerkRole = new Map(memberships.data.map((m) => [m.publicUserData?.userId, m.role]))
-  const assigned = new Map(assignments.map((a) => [a.clerk_user_id, a.role.permissions]))
-  return new Set(
-    userIds.filter((id) => {
-      const role = clerkRole.get(id)
-      if (!role) return false
-      return role === "org:admin" || (assigned.get(id) ?? fallback?.permissions ?? []).includes(permission)
-    }),
-  )
-}
-
 export type OpsStaffAlertInput = {
-  type: OpsAlertType
+  type: OpsPushAlertType
   entityId: number
   submitterName: string
   submitterCompany?: string
@@ -105,11 +63,14 @@ export async function notifyOpsStaffAlert(input: OpsStaffAlertInput) {
     let tokens = await prisma.opsPushToken.findMany({
       select: { id: true, expo_push_token: true, clerk_user_id: true },
     })
-    const permission = PERMISSION[input.type]
-    if (permission && tokens.length > 0) {
+    // An SOS is an emergency: every phone rings, so there is nobody to look up.
+    if (input.type !== "safety" && tokens.length > 0) {
       try {
-        const allowed = await withPermission([...new Set(tokens.map((t) => t.clerk_user_id))], permission)
-        tokens = tokens.filter((t) => allowed.has(t.clerk_user_id))
+        const staff = await loadOpsStaff()
+        if (staff) {
+          const wanting = new Set((await staffWanting(staff, input.type, "push")).map((person) => person.userId))
+          tokens = tokens.filter((t) => wanting.has(t.clerk_user_id))
+        }
       } catch (error) {
         // An alert nobody gets is worse than one a colleague without the role sees.
         console.error("[push] Couldn't read staff roles, alerting everyone:", error)

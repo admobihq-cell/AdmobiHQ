@@ -1,4 +1,4 @@
-import { Activity, Boxes, CirclePause, Compass, ToggleLeft, type LucideIcon } from "lucide-react"
+import { Activity, Bell, Boxes, CirclePause, Compass, ToggleLeft, type LucideIcon } from "lucide-react"
 import type { OpsPermission, OpsRole } from "@workspace/ops-contracts"
 
 import { canSeeNavItem } from "@/lib/navigation"
@@ -18,6 +18,13 @@ export type SettingsNavItem = {
 
 /** Same rules as each page's own check. A page with neither rule is open to everyone in the console. */
 export const settingsNavItems: SettingsNavItem[] = [
+  {
+    href: "/settings/alerts",
+    label: "My alerts",
+    icon: Bell,
+    group: "You",
+    keywords: ["notifications", "email", "phone", "push", "mute", "sos"],
+  },
   {
     href: "/settings/tour",
     label: "Product tour",

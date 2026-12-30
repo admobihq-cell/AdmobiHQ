@@ -67,7 +67,7 @@ export async function PATCH(req: Request) {
 async function announce(key: string, title: string, body: string) {
   if (key === "payments" || key === "payouts") return alertOpsFinance({ title, body, email: true })
   try {
-    await sendAdminEmail(title, await renderTemplate(MoneyUpdate, { title, body }))
+    await sendAdminEmail(title, await renderTemplate(MoneyUpdate, { title, body }), "system")
   } catch (error) {
     console.error("[pauses] email failed:", error)
   }

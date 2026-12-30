@@ -121,7 +121,8 @@ export async function POST(req: Request) {
 
       await sendAdminEmail(
         `New driver lead: ${parsed.data.name}`,
-        adminDriverHtml
+        adminDriverHtml,
+        "driver"
       )
 
       console.log("[Admobi API drivers] Driver emails queued")

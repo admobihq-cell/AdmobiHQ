@@ -395,8 +395,14 @@ export const opsTourChapters: TourChapter[] = [
   {
     key: "settings",
     title: "Platform settings",
-    summary: "Pause part of Admobi in a hurry, and turn product areas on or off.",
+    summary: "Choose your alerts, pause part of Admobi in a hurry, and turn product areas on or off.",
     steps: [
+      {
+        route: "/settings/alerts",
+        title: "My alerts",
+        description: "Choose which alerts reach your phone and your email, and send yourself a test. SOS always rings phones.",
+        selector: "main h2, main h1",
+      },
       {
         route: "/settings/pauses",
         title: "Pause switches",
