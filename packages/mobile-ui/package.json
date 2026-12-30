@@ -27,7 +27,7 @@
     "react-native-safe-area-context": "*"
   },
   "devDependencies": {
-    "@types/node": "^25.1.0",
+    "@types/node": "^26.6.12",
     "@types/react": "*",
     "@workspace/eslint-config": "*",
     "@workspace/typescript-config": "*",
