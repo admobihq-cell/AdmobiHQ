@@ -1,13 +1,17 @@
 import { useCallback } from "react"
+import { useRouter } from "expo-router"
+import { Button } from "@workspace/mobile-ui"
 import { LEAD_STATUS_OPTIONS } from "@workspace/ops-contracts"
 
 import { leadStatusVariant } from "@/components/app/entity-list-rows"
 import { detailValue, EntityDetail } from "@/components/entity/EntityDetail"
-import { useOpsClient } from "@/lib/ops-client"
+import { useCan, useOpsClient } from "@/lib/ops-client"
 import { budgetLabel } from "@/lib/sentence"
 
 export default function LeadDetailScreen() {
   const client = useOpsClient()
+  const router = useRouter()
+  const canBook = useCan()(["campaigns"])
   const load = useCallback((id: number) => client.leads.get(id), [client])
   const remove = useCallback((id: number) => client.leads.delete(id), [client])
 
@@ -17,6 +21,9 @@ export default function LeadDetailScreen() {
       load={load}
       remove={remove}
       editHref={(recordId) => `/(ops)/leads/edit/${recordId}`}
+      actions={(item) =>
+        canBook ? <Button size="medium" kind="secondary" icon="calendar" label="Book campaign" onPress={() => router.push(`/(ops)/campaigns/book?lead=${item.id}` as never)} /> : null
+      }
       statusOptions={LEAD_STATUS_OPTIONS}
       getStatus={(item) => item.status}
       getStatusVariant={leadStatusVariant}

@@ -116,7 +116,7 @@ import {
   SearchResponseDto,
 } from "@workspace/ops-contracts"
 
-import { sendToStorage } from "./send-to-storage"
+import { sendToStorage, type NativeFile } from "./send-to-storage"
 export { sendToStorage }
 
 import type { IntegrationTotals, IntegrationWrite } from "@workspace/ops-contracts/integration-costs"
@@ -352,7 +352,7 @@ export type OpsClient = {
     cancel: (id: number) => Promise<OpsBookingDto>
     recordPayment: (id: number, body: BookingPaymentInput) => Promise<{ funded: boolean; dueKes: number; spaceProblem: string | null }>
     submit: (id: number) => Promise<OpsBookingDto>
-    addArtwork: (id: number, file: File) => Promise<{ warning: string | null }>
+    addArtwork: (id: number, file: File | NativeFile) => Promise<{ warning: string | null }>
     removeArtwork: (id: number, creativeId: number) => Promise<SuccessResponse>
   }
   /** Command palette record search; groups the caller lacks permission for are left out. */

@@ -4,7 +4,7 @@ import { formatDate, formatDateTime, type FormFieldOption } from "@workspace/ops
 import * as Clipboard from "expo-clipboard"
 import * as Haptics from "expo-haptics"
 import { useLocalSearchParams, useRouter } from "expo-router"
-import { useCallback, useState } from "react"
+import { useCallback, useState, type ReactNode } from "react"
 import { Linking, Platform, View } from "react-native"
 
 import { Avatar, initialsOf } from "@/components/app/header-actions"
@@ -49,6 +49,8 @@ type EntityDetailProps<T> = {
   ) => Array<{ label: string; variant?: "default" | "primary" | "muted" }>
   sections: (item: T) => DetailSection[]
   editHref?: (id: number) => string
+  /** What this record leads to, under its name. */
+  actions?: (item: T) => ReactNode
   statusOptions?: FormFieldOption[]
   onStatusChange?: (id: number, status: string) => Promise<T>
   getStatus?: (item: T) => string | null | undefined
@@ -64,6 +66,7 @@ export function EntityDetail<T>({
   chips,
   sections,
   editHref,
+  actions,
   statusOptions,
   onStatusChange,
   getStatus,
@@ -188,6 +191,7 @@ export function EntityDetail<T>({
               {editHref ? <IconButton icon="edit-2" label="Edit record" onPress={() => router.push(editHref(id) as never)} /> : null}
               {remove ? <IconButton icon="trash-2" label="Delete record" disabled={deleteMutation.isPending} onPress={handleDelete} /> : null}
             </View>
+            {actions?.(item)}
 
             {detailSections
               .filter((section) => section.title !== FOOTNOTE_SECTION_TITLE)

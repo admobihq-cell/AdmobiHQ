@@ -11,9 +11,8 @@ import {
   DAYPART_LABELS,
   bikeSidesOptions,
   slotLengthOptions,
-  splitCampaignList,
-  type BookingCreateInput,
-  type CampaignDto,
+  type BookingBriefForm,
+  type BookingContactForm,
 } from "@workspace/ops-contracts"
 import { FORMAT_LABELS } from "@workspace/ops-contracts/campaign-flight"
 import { Button } from "@workspace/ui/components/button"
@@ -22,74 +21,6 @@ import { Input } from "@workspace/ui/components/input"
 import { Label } from "@workspace/ui/components/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@workspace/ui/components/select"
 import { Textarea } from "@workspace/ui/components/textarea"
-
-export type Brief = BookingCreateInput["brief"]
-export type Contact = { contactName: string; email: string | null; phone: string | null }
-
-type BriefForm = {
-  name: string
-  objective: string
-  markets: string[]
-  format: string
-  budget: string
-  startsOn: string
-  endsOn: string
-  slotSeconds: string
-  dayparts: string[]
-  bikes: string
-  bikeSides: string
-  notes: string
-}
-
-export const emptyBrief: BriefForm = {
-  name: "", objective: "awareness", markets: [], format: "taxi_top", budget: "", startsOn: "", endsOn: "",
-  slotSeconds: "15", dayparts: [...DAYPARTS], bikes: "1", bikeSides: "1", notes: "",
-}
-
-export function briefFrom(c: CampaignDto): BriefForm {
-  return {
-    name: c.name,
-    objective: splitCampaignList(c.objective)[0] ?? "awareness",
-    markets: splitCampaignList(c.market),
-    format: c.format,
-    budget: c.budget_kes ? String(Number(c.budget_kes)) : "",
-    startsOn: c.starts_on ?? "",
-    endsOn: c.ends_on ?? "",
-    slotSeconds: String(c.slot_seconds ?? 15),
-    dayparts: c.dayparts ? splitCampaignList(c.dayparts) : [...DAYPARTS],
-    bikes: String(c.bikes ?? 1),
-    bikeSides: String(c.bike_sides ?? 1),
-    notes: c.notes ?? "",
-  }
-}
-
-/** What the API takes, or the first thing still missing. */
-export function readBrief(f: BriefForm): { brief: Brief } | { error: string } {
-  const budget = Number(f.budget.replace(/[, ]/g, ""))
-  if (!f.name.trim()) return { error: "Give the campaign a name" }
-  if (!f.markets.length) return { error: "Pick at least one area" }
-  if (!f.startsOn || !f.endsOn) return { error: "Pick the start and end dates" }
-  if (f.endsOn < f.startsOn) return { error: "The end date is before the start date" }
-  if (!(budget > 0)) return { error: "Enter the budget in KES" }
-  const taxi = f.format !== "delivery_bike"
-  const bikes = f.format !== "taxi_top"
-  if (taxi && !f.dayparts.length) return { error: "Pick at least one time of day" }
-  if (bikes && !(Number(f.bikes) >= 1)) return { error: "Enter how many bikes" }
-  return {
-    brief: {
-      name: f.name.trim(),
-      objective: f.objective,
-      market: f.markets.join(", "),
-      format: f.format as Brief["format"],
-      budget_kes: budget,
-      starts_on: f.startsOn,
-      ends_on: f.endsOn,
-      ...(taxi ? { slot_seconds: Number(f.slotSeconds), dayparts: f.dayparts.join(", ") } : {}),
-      ...(bikes ? { bikes: Math.round(Number(f.bikes)), bike_sides: Number(f.bikeSides) } : {}),
-      notes: f.notes.trim(),
-    },
-  }
-}
 
 export function Field({ id, label, hint, children }: { id: string; label: string; hint?: string; children: ReactNode }) {
   return (
@@ -132,8 +63,8 @@ function Checks({ legend, options, value, onChange }: { legend: string; options:
   )
 }
 
-export function BriefFields({ value: f, onChange, budgetLocked }: { value: BriefForm; onChange: (next: BriefForm) => void; budgetLocked?: boolean }) {
-  const set = <K extends keyof BriefForm>(key: K) => (v: BriefForm[K]) => onChange({ ...f, [key]: v })
+export function BriefFields({ value: f, onChange, budgetLocked }: { value: BookingBriefForm; onChange: (next: BookingBriefForm) => void; budgetLocked?: boolean }) {
+  const set = <K extends keyof BookingBriefForm>(key: K) => (v: BookingBriefForm[K]) => onChange({ ...f, [key]: v })
   const typed = (key: "name" | "budget" | "startsOn" | "endsOn" | "bikes" | "notes") => ({
     id: `bk-${key}`,
     value: f[key],
@@ -177,18 +108,8 @@ export function BriefFields({ value: f, onChange, budgetLocked }: { value: Brief
   )
 }
 
-export type ContactForm = { contactName: string; email: string; phone: string }
-
-export function readContact(c: ContactForm): { contact: Contact } | { error: string } {
-  const email = c.email.trim() || null
-  const phone = c.phone.trim() || null
-  if (!c.contactName.trim()) return { error: "Enter who you spoke to" }
-  if (!email && !phone) return { error: "Enter a phone number or an email" }
-  return { contact: { contactName: c.contactName.trim(), email, phone } }
-}
-
-export function ContactFields({ value, onChange }: { value: ContactForm; onChange: (next: ContactForm) => void }) {
-  const typed = (key: keyof ContactForm) => ({ id: `bk-${key}`, value: value[key], onChange: (e: { target: { value: string } }) => onChange({ ...value, [key]: e.target.value }) })
+export function ContactFields({ value, onChange }: { value: BookingContactForm; onChange: (next: BookingContactForm) => void }) {
+  const typed = (key: keyof BookingContactForm) => ({ id: `bk-${key}`, value: value[key], onChange: (e: { target: { value: string } }) => onChange({ ...value, [key]: e.target.value }) })
   return (
     <>
       <Field id="bk-contactName" label="Contact name"><Input {...typed("contactName")} maxLength={120} /></Field>

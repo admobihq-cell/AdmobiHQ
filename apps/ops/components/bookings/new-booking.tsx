@@ -6,7 +6,17 @@ import { useRouter } from "next/navigation"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import { HOLD_DAYS, type BookingCustomerMatch, type BookingCreatedDto, type LeadDto } from "@workspace/ops-contracts"
+import {
+  HOLD_DAYS,
+  HOLD_DAY_OPTIONS,
+  bookingFromLead,
+  emptyBookingBrief,
+  readBookingBrief,
+  readBookingContact,
+  type BookingConflict,
+  type BookingCreatedDto,
+  type LeadDto,
+} from "@workspace/ops-contracts"
 import { OpsApiError, formatApiError } from "@workspace/ops-api-client"
 import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
@@ -17,11 +27,10 @@ import { PageHero } from "@/components/ui/page-hero"
 import { SectionCard } from "@/components/ui/section-card"
 import { useOpsClient } from "@/lib/ops-client"
 import { useDebouncedValue } from "@/lib/use-debounced-value"
-import { BriefFields, Choice, ContactFields, Field, FormError, emptyBrief, readBrief, readContact } from "./booking-form"
+import { BriefFields, Choice, ContactFields, Field, FormError } from "./booking-form"
 import { CopyField } from "./copy-field"
 
 type Org = { id: number; name: string }
-type Warning = { matches?: BookingCustomerMatch[]; duplicate?: { id: number; name: string } }
 
 /** Starts from a lead when it comes from one. */
 export function NewBooking({ leadId }: { leadId: number | null }) {
@@ -42,16 +51,14 @@ function NewBookingForm({ lead }: { lead: LeadDto | null }) {
   const router = useRouter()
   const queryClient = useQueryClient()
   const [org, setOrg] = useState<Org | null>(null)
-  const [company, setCompany] = useState(lead?.company_name ?? "")
-  const [contact, setContact] = useState({ contactName: lead?.contact_name ?? "", email: lead?.email ?? "", phone: lead?.phone ?? "" })
-  const [brief, setBrief] = useState({
-    ...emptyBrief,
-    ...(lead ? { name: `${lead.company_name} campaign`.slice(0, 120), startsOn: lead.campaign_start_date?.slice(0, 10) ?? "", notes: lead.additional_info ?? "" } : {}),
-  })
+  const [start] = useState(() => (lead ? bookingFromLead(lead) : { company: "", contact: { contactName: "", email: "", phone: "" }, brief: emptyBookingBrief }))
+  const [company, setCompany] = useState(start.company)
+  const [contact, setContact] = useState(start.contact)
+  const [brief, setBrief] = useState(start.brief)
   const [holdDays, setHoldDays] = useState(String(HOLD_DAYS.default))
   const [sendLink, setSendLink] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [warning, setWarning] = useState<Warning | null>(null)
+  const [warning, setWarning] = useState<BookingConflict | null>(null)
   const [saving, setSaving] = useState(false)
   const [done, setDone] = useState<BookingCreatedDto | null>(null)
 
@@ -66,10 +73,10 @@ function NewBookingForm({ lead }: { lead: LeadDto | null }) {
 
   async function save(confirmed = false) {
     setError(null)
-    const who = readContact(contact)
+    const who = readBookingContact(contact)
     if ("error" in who) return setError(who.error)
     if (!org && !company.trim()) return setError("Enter the company, or the person's name if there isn't one")
-    const what = readBrief(brief)
+    const what = readBookingBrief(brief)
     if ("error" in what) return setError(what.error)
     setSaving(true)
     try {
@@ -88,7 +95,7 @@ function NewBookingForm({ lead }: { lead: LeadDto | null }) {
       void queryClient.invalidateQueries({ queryKey: ["ops-campaigns"] })
       if (sendLink && who.contact.email && !made.emailed) toast.error("It's booked, but the email didn't send. Copy the link instead.")
     } catch (e) {
-      const issues = e instanceof OpsApiError ? (e.issues as Warning | undefined) : undefined
+      const issues = e instanceof OpsApiError ? (e.issues as BookingConflict | undefined) : undefined
       setWarning(issues?.matches || issues?.duplicate ? issues : null)
       setError(formatApiError(e))
     } finally {
@@ -169,7 +176,7 @@ function NewBookingForm({ lead }: { lead: LeadDto | null }) {
               id="bk-hold"
               value={holdDays}
               onChange={setHoldDays}
-              options={Array.from({ length: HOLD_DAYS.max }, (_, i) => ({ value: String(i + 1), label: i === 0 ? "1 day" : `${i + 1} days` }))}
+              options={HOLD_DAY_OPTIONS}
             />
           </Field>
           <label className="flex items-center gap-2 self-center text-sm">

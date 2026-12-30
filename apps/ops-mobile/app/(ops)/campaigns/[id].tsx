@@ -16,6 +16,7 @@ import { useLocalSearchParams, useRouter } from "expo-router"
 import { useState } from "react"
 import { Linking, Pressable, ScrollView, View } from "react-native"
 
+import { BookingCard } from "@/components/bookings/booking-card"
 import { PhotoViewer, PrivateImage, type OpenPhoto } from "@/components/app/private-image"
 import { SkeletonReview } from "@/components/app/skeleton"
 import { ReviewActions, canDecide, type ReviewInput } from "@/components/review/review-actions"
@@ -128,6 +129,8 @@ export default function CampaignDetailScreen() {
       </View>
 
       {data.review_reason ? <Notice tone="review" icon="message-square" title="Last note to the advertiser" detail={data.review_reason} /> : null}
+
+      {data.booked_by_ops ? <BookingCard campaign={data} /> : null}
 
       <Card flush>
         <Divided>

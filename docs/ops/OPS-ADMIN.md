@@ -110,6 +110,8 @@ How space is counted and held is in [APP.md](../customer/APP.md).
 2. Choose how long to hold the space: 1 to 7 days, 3 by default, never past the first day of the campaign. Nothing runs unpaid; the space frees itself when the time is up.
 3. They get an emailed link where they pay and add artwork without signing in. You can also copy the link into WhatsApp. Each email or copy makes a new link and the older ones keep working. Cancelling the booking, or changing the contact's email, turns them all off.
 
+The ops phone app can do all of this too: [MOBILE-OPS.md](./MOBILE-OPS.md#book-for-a-customer).
+
 **Waiting** (beside Calendar) lists bookings not yet in review. The booking card on the campaign has **Email link**, **Change hold**, **Edit**, **Add artwork** for files they sent you, **Send for review** and **Cancel booking**. **Record payment** (needs `finances` as well) is for bank or paybill money. A paid booking can't be cancelled there: withdraw or reject it, and the money stays on their account.
 
 If payment arrives after the hold ended and the space has gone, the money is kept on their account, the booking shows as unfunded, and both ops and the customer are told, so you can move the dates or refund.

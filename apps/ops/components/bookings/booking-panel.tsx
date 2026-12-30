@@ -10,8 +10,12 @@ import {
   CREATIVE_FILE_EXTENSIONS,
   CREATIVE_FORMATS_LABEL,
   HOLD_DAYS,
+  HOLD_DAY_OPTIONS,
+  bookingBriefFrom,
   formatKes,
   moneyOutcomeUnknown,
+  readBookingBrief,
+  readBookingContact,
   type CampaignDto,
   type OpsBookingDto,
 } from "@workspace/ops-contracts"
@@ -24,7 +28,7 @@ import { Skeleton } from "@workspace/ui/components/skeleton"
 import { SectionCard, SectionRow, SectionRows } from "@/components/ui/section-card"
 import { formatDateTime, formatLabel } from "@/lib/format"
 import { useOpsClient } from "@/lib/ops-client"
-import { ActionButton, BriefFields, Choice, ContactFields, Field, FormError, briefFrom, readBrief, readContact } from "./booking-form"
+import { ActionButton, BriefFields, Choice, ContactFields, Field, FormError } from "./booking-form"
 import { BookingStagePill } from "./bookings-waiting"
 import { CopyField } from "./copy-field"
 
@@ -188,7 +192,7 @@ function HoldDialog({ onClose, onSave }: { onClose: () => void; onSave: (days: n
   return (
     <Shell title="Hold the space" description="Counts from now, and never past the day the campaign starts." onClose={onClose} footer={<ActionButton run={() => onSave(Number(days))}>Save</ActionButton>}>
       <Field id="hold-days" label="Hold for">
-        <Choice id="hold-days" value={days} onChange={setDays} options={Array.from({ length: HOLD_DAYS.max }, (_, i) => ({ value: String(i + 1), label: i === 0 ? "1 day" : `${i + 1} days` }))} />
+        <Choice id="hold-days" value={days} onChange={setDays} options={HOLD_DAY_OPTIONS} />
       </Field>
     </Shell>
   )
@@ -236,7 +240,7 @@ function PaymentDialog({ booking, onClose, onDone }: { booking: OpsBookingDto; o
 
 function EditDialog({ campaign, booking, onClose, onDone }: { campaign: CampaignDto; booking: OpsBookingDto; onClose: () => void; onDone: () => void }) {
   const client = useOpsClient()
-  const [was] = useState(() => ({ brief: briefFrom(campaign), contact: { contactName: booking.contactName ?? "", email: booking.email ?? "", phone: booking.phone ?? "" } }))
+  const [was] = useState(() => ({ brief: bookingBriefFrom(campaign), contact: { contactName: booking.contactName ?? "", email: booking.email ?? "", phone: booking.phone ?? "" } }))
   const [brief, setBrief] = useState(was.brief)
   const [contact, setContact] = useState(was.contact)
   const [error, setError] = useState<string | null>(null)
@@ -245,9 +249,9 @@ function EditDialog({ campaign, booking, onClose, onDone }: { campaign: Campaign
 
   async function save() {
     setError(null)
-    const who = readContact(contact)
+    const who = readBookingContact(contact)
     if ("error" in who) return setError(who.error)
-    const what = readBrief(brief)
+    const what = readBookingBrief(brief)
     if ("error" in what) return setError(what.error)
     if (!briefChanged && !contactChanged) return onClose()
     try {

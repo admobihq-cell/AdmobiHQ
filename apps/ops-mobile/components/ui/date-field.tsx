@@ -1,5 +1,5 @@
 import { Icon, Sheet, Text, radii, type as typeScale, useUi } from "@workspace/mobile-ui"
-import { formatDate, shiftMonth } from "@workspace/ops-contracts"
+import { formatDate, nairobiDay, shiftMonth } from "@workspace/ops-contracts"
 import { useState } from "react"
 import { Pressable, View } from "react-native"
 
@@ -27,6 +27,7 @@ export function DateField({
   disabled = false,
 }: {
   label: string
+  /** Empty until one is picked. */
   value: string
   onChange: (day: string) => void
   /** The earliest day that can be picked. */
@@ -36,21 +37,22 @@ export function DateField({
 }) {
   const ui = useUi()
   const [open, setOpen] = useState(false)
-  const [month, setMonth] = useState(value.slice(0, 7))
+  const opensOn = () => (value || min || nairobiDay(new Date())).slice(0, 7)
+  const [month, setMonth] = useState(opensOn)
   return (
     <View>
       <Label>{label}</Label>
       <Pressable
         onPress={() => {
-          setMonth(value.slice(0, 7))
+          setMonth(opensOn())
           setOpen(true)
         }}
         disabled={disabled}
         accessibilityRole="button"
-        accessibilityLabel={`${label}: ${formatDate(value)}`}
+        accessibilityLabel={`${label}: ${value ? formatDate(value) : "not chosen"}`}
         style={{ ...inputStyle(ui, { error: !!error }), flexDirection: "row", alignItems: "center", gap: 8 }}
       >
-        <Text style={{ fontSize: 16, flex: 1 }}>{formatDate(value)}</Text>
+        <Text style={{ fontSize: 16, flex: 1, color: value ? ui.text : ui.muted }}>{value ? formatDate(value) : "Choose"}</Text>
         <Icon name="calendar" size={18} color={ui.muted} />
       </Pressable>
       {error ? <Text style={{ ...typeScale.meta, color: ui.bad, marginTop: 4 }}>{error}</Text> : null}

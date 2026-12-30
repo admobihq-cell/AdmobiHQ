@@ -201,3 +201,7 @@ never shortened by checkout, late payment, double payment, claim by the wrong
 email, claim race, payment without artwork, and link upload refused once in
 review or for another booking. Update OPS-ADMIN.md, API.md,
 AUTH.md and DATABASE.md in the same change.
+
+## Addendum, 2026-12-30
+
+Booking from ops-mobile was a non-goal for v1. The user then asked for it, so it was built on the same branch with the same API and form rules.
