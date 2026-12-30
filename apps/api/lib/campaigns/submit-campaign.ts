@@ -5,6 +5,7 @@ import { auditFromCustomerUser, auditPublic } from "@/lib/audit"
 import { mintBookingLink } from "@/lib/bookings/booking-links"
 import { CREATIVES_INCLUDE } from "@/lib/campaigns/campaign-store"
 import { getCustomerEmail, getCustomerName } from "@/lib/customer/customer-clerk"
+import { BOOKING_MAIL } from "@/lib/email/config"
 import { renderTemplate } from "@/lib/email/render-template"
 import { sendAdminEmail, sendEmail } from "@/lib/email/send-email"
 import { AdminAlert, reviewUrl } from "@/lib/email/templates/AdminAlert"
@@ -95,8 +96,9 @@ export async function announceCampaignSubmitted(
         name,
         campaignName: campaign.name,
         url: campaign.booked_by_ops_id ? await mintBookingLink(id) : undefined,
+        booking: campaign.booked_by_ops_id ? { id, name: campaign.name } : undefined,
       })
-      await sendEmail(contactEmail, "We got your Admobi campaign", html).catch((error) => console.error("[submit-campaign] Confirmation email failed:", error))
+      await sendEmail(contactEmail, "We got your Admobi campaign", html, campaign.booked_by_ops_id ? BOOKING_MAIL : {}).catch((error) => console.error("[submit-campaign] Confirmation email failed:", error))
     }
 
     const adminHtml = await renderTemplate(AdminAlert, {

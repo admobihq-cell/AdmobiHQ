@@ -8,6 +8,7 @@ import { mintBookingLink } from "@/lib/bookings/booking-links"
 import { toCampaignDto } from "@/lib/campaigns/campaign-dto"
 import { CREATIVES_INCLUDE } from "@/lib/campaigns/campaign-store"
 import { getCustomerEmail, getCustomerName } from "@/lib/customer/customer-clerk"
+import { BOOKING_MAIL } from "@/lib/email/config"
 import { renderTemplate } from "@/lib/email/render-template"
 import { sendEmail } from "@/lib/email/send-email"
 import {
@@ -140,8 +141,9 @@ export async function reviewCampaign(
         decision,
         reason: updated.review_reason,
         url: updated.booked_by_ops_id ? await mintBookingLink(id) : undefined,
+        booking: updated.booked_by_ops_id ? { id, name: updated.name } : undefined,
       })
-      await sendEmail(contactEmail, copy.title, html)
+      await sendEmail(contactEmail, copy.title, html, updated.booked_by_ops_id ? BOOKING_MAIL : {})
     }
   } catch (error) {
     console.error("[campaigns/review] Failed to send notifications:", error)

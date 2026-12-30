@@ -20,6 +20,12 @@ export async function GET(req: Request, { params }: Params) {
   if (opened.error) return opened.error
   const payment = await refreshPayment((await params).reference, opened.booking.org_id)
   if (!payment || payment.campaignId !== opened.booking.id) return jsonError("Not found", 404)
-  const body: BookingPaymentStatusDto = { status: STATUS[payment.status] ?? "failed", amountKes: payment.amountKes }
+  const body: BookingPaymentStatusDto = {
+    status: STATUS[payment.status] ?? "failed",
+    amountKes: payment.amountKes,
+    paidAt: payment.paidAt,
+    channel: payment.channel,
+    invoiceNumber: payment.invoiceNumber,
+  }
   return NextResponse.json(body, { headers: { "Cache-Control": "no-store" } })
 }

@@ -228,7 +228,7 @@ describe.skipIf(!databaseUrl)("campaigns ops books for a caller", { timeout: 120
     const reference = await pay(booking.token)
     expect(initializeTransaction).toHaveBeenCalledWith(expect.objectContaining({ callbackUrl: booking.url, email: email() }))
     const status = await paymentStatus(json(undefined, "GET"), { params: Promise.resolve({ token: booking.token, reference }) })
-    expect(await status.json()).toEqual({ status: "success", amountKes: FULL_DAY_KES })
+    expect(await status.json()).toEqual({ status: "success", amountKes: FULL_DAY_KES, paidAt: expect.any(String), channel: expect.anything(), invoiceNumber: expect.any(String) })
     expect(await view(booking.token)).toMatchObject({ stage: "needs_artwork", dueKes: 0, canPay: false, canUpload: true, holdUntil: null })
     expect((await db.lead.findUniqueOrThrow({ where: { id: lead.id } })).status).toBe("won")
 
@@ -585,7 +585,7 @@ describe.skipIf(!databaseUrl)("campaigns ops books for a caller", { timeout: 120
     mail.length = 0
     await runBookingReminders()
     await runBookingReminders()
-    expect(mailTo(email()).map((m) => m.subject)).toEqual(["Your booking is about to be released"])
+    expect(mailTo(email()).map((m) => m.subject)).toEqual([expect.stringMatching(/^Your booking is about to be released: /)])
     await lapse(b.id)
     await runBookingReminders()
     await runBookingReminders()
@@ -606,7 +606,7 @@ describe.skipIf(!databaseUrl)("campaigns ops books for a caller", { timeout: 120
     mail.length = 0
     await runBookingReminders()
     await runBookingReminders()
-    expect(mailTo(email()).map((m) => m.subject)).toEqual(["We still need your artwork"])
+    expect(mailTo(email()).map((m) => m.subject)).toEqual([expect.stringMatching(/^We still need your artwork: /)])
   })
 
   it("forgets a caller who never paid after 90 days, and nobody who did", async () => {

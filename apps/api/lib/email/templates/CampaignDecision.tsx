@@ -12,6 +12,8 @@ import {
   type StatusTone,
 } from "@workspace/email"
 
+import { bookingQuestions, type BookingRef } from "@/lib/email/templates/BookingQuestions"
+
 import { campaignUrl } from "@/lib/email/templates/CampaignSubmitted"
 
 export type CampaignDecisionKind = "approved" | "rejected" | "changes_requested"
@@ -26,6 +28,7 @@ interface CampaignDecisionProps {
   reason?: string | null
   /** A booking link, for a customer with no account to sign in to. */
   url?: string
+  booking?: BookingRef
 }
 
 const COPY: Record<
@@ -76,11 +79,12 @@ export const CampaignDecision = ({
   decision,
   reason,
   url,
+  booking,
 }: CampaignDecisionProps) => {
   const copy = COPY[decision]
 
   return (
-    <EmailLayout preview={copy.preview}>
+    <EmailLayout preview={copy.preview} questions={bookingQuestions(booking)}>
       <Hero headline={copy.heading} status={copy.status} />
 
       <Section style={emailStyles.body}>

@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { getSupportEmail } from "@/lib/email/config"
+import { BOOKING_MAIL, getSupportEmail } from "@/lib/email/config"
 import { renderTemplate } from "@/lib/email/render-template"
 import { sendEmail, sendEmailBatch } from "@/lib/email/send-email"
+import { MoneyUpdate } from "@/lib/email/templates/MoneyUpdate"
 import { OutreachMessage } from "@/lib/email/templates/OutreachMessage"
 
 describe("OutreachMessage", () => {
@@ -15,6 +16,15 @@ describe("OutreachMessage", () => {
     expect(html).toContain("We can help.")
     expect(html).toContain("The Admobi team")
     expect(html).toContain("owner or admin of Sunrise Foods")
+  })
+})
+
+describe("a booking email", () => {
+  it("says how to get help, and which campaign to quote", async () => {
+    const html = await renderTemplate(MoneyUpdate, { title: "T", body: "B", booking: { id: 5266, name: "Java Launch" } })
+    expect(html).toContain("https://admobihq.com/help/contact")
+    expect(html).toMatch(/5266[^]*Java Launch/)
+    expect(await renderTemplate(MoneyUpdate, { title: "T", body: "B" })).not.toContain("help/contact")
   })
 })
 
@@ -81,6 +91,14 @@ describe("sending", () => {
     fetchMock.mockResolvedValue({ ok: false, status: 429, headers: { get: () => "0" }, text: async () => "slow down" })
     expect(await sendEmailBatch(messages(5), { pauseMs: 0 })).toEqual({ sent: 0, failed: 5 })
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it("sends booking mail from the bookings address, with replies to an inbox that receives", async () => {
+    fetchMock.mockResolvedValue({ ok: true, text: async () => "" })
+    await sendEmail("a@example.com", "S", "<p>h</p>", BOOKING_MAIL)
+    const body = JSON.parse(fetchMock.mock.calls[0]![1].body)
+    expect(body.from).toContain("bookings@mail.admobihq.com")
+    expect(body.reply_to).toBe("bookings@admobihq.com")
   })
 
   it("passes replyTo through sendEmail as reply_to", async () => {

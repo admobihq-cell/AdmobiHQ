@@ -174,4 +174,4 @@ export type BookingCustomerMatch = {
 
 export type BookingCreatedDto = { id: number; url: string; emailed: boolean }
 
-export type BookingPaymentStatusDto = { status: "pending" | "success" | "failed" | "review"; amountKes: number }
+export type BookingPaymentStatusDto = { status: "pending" | "success" | "failed" | "review"; amountKes: number; paidAt: string | null; channel: string | null; invoiceNumber: string | null }

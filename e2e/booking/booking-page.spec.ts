@@ -107,7 +107,9 @@ test("a customer without an account pays, adds artwork and sends the campaign to
   await payOnPaystack(page)
   await page.waitForURL(/\/booking\//, { timeout: 90_000 })
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("You're booked. Now add your artwork", { timeout: 90_000 })
-  await expect(page.getByText("We received KES 5,000. Thank you.")).toBeVisible()
+  // The receipt prints first, then the booking comes back under it.
+  await expect(page.getByText("Payment receipt")).toBeVisible()
+  await expect(page.getByText("Payment complete")).toBeVisible()
   await expect(page.getByRole("button", { name: /^Pay/ })).toHaveCount(0)
   expect(new URL(page.url()).search).toBe("")
 

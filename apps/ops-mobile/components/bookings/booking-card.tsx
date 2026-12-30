@@ -127,7 +127,7 @@ export function BookingCard({ campaign }: { campaign: CampaignDto }) {
                 />
               )}
               {booking.email ? (
-                <Button size="medium" kind="secondary" icon="mail" label="Email link" {...busy("email")} onPress={() => act("email", () => client.bookings.link(id, true).then(() => ({ text: `Link sent to ${booking.email}`, ok: true })))} />
+                <Button size="medium" kind="secondary" icon="mail" label="Resend email" {...busy("email")} onPress={() => act("email", () => client.bookings.link(id, true).then(() => ({ text: `Link sent to ${booking.email}`, ok: true })))} />
               ) : null}
               {editable && !booking.funded && canRecordPayment ? <Button size="medium" kind="secondary" icon="credit-card" label="Record payment" disabled={action.isPending} onPress={() => setOpen("pay")} /> : null}
               {editable ? (

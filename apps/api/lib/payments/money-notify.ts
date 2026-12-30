@@ -11,6 +11,7 @@ import {
 } from "@/lib/advertiser/advertiser-notify"
 import { getCustomerEmail } from "@/lib/customer/customer-clerk"
 import { getDriverEmail } from "@/lib/driver/driver-clerk"
+import { BOOKING_MAIL } from "@/lib/email/config"
 import { renderTemplate } from "@/lib/email/render-template"
 import { sendAdminEmail, sendEmail } from "@/lib/email/send-email"
 import { MoneyUpdate } from "@/lib/email/templates/MoneyUpdate"
@@ -104,7 +105,9 @@ async function emailOrgContact(orgId: number, input: { title: string; body: stri
       title: input.title,
       body: input.body,
       ...(link ? { cta: { label: "View your booking", href: link } } : {}),
+      ...(campaignId ? { booking: { id: campaignId } } : {}),
     }),
+    BOOKING_MAIL,
   )
 }
 
@@ -136,15 +139,18 @@ export function notifyPaymentReceived(p: {
   const payer = safely("notifyPaymentReceived", async () => {
     const to = await receiptAddresses(p.orgId, p.payerUserId)
     if (to.length) {
+      // Nobody signed in to pay it: it came from a booking page.
+      const booking = p.campaign && !p.payerUserId ? p.campaign : null
       const html = await renderTemplate(PaymentReceipt, {
         amountKes: p.amountKes,
         method: channelLabel(p.channel),
         invoiceNumber: p.invoiceNumber,
         campaignName: p.campaign?.name ?? null,
         paidAt: new Date(),
+        ...(booking ? { booking, url: (await bookingLinkFor(booking.id)) ?? undefined } : {}),
       })
       const subject = `Receipt: ${kes(p.amountKes)} for ${p.campaign?.name ?? "account top-up"}`
-      await sendEmail(to, subject, html)
+      await sendEmail(to, subject, html, booking ? BOOKING_MAIL : {})
     }
     if (!p.campaign) {
       await noticeBillingReaders(p.orgId, {

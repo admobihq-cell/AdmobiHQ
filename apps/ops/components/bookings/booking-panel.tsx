@@ -111,7 +111,7 @@ export function BookingPanel({ campaign, canRecordPayment }: { campaign: Campaig
             ) : null}
             {booking.email ? (
               <ActionButton size="sm" variant="outline" run={() => act(() => client.bookings.link(id, true), `Link sent to ${booking.email}`)}>
-                Email link
+                Resend email
               </ActionButton>
             ) : null}
             {unpaid && canRecordPayment ? <Button size="sm" variant="outline" onClick={() => setOpen("pay")}>Record payment</Button> : null}

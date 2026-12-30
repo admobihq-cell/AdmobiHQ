@@ -14,7 +14,7 @@ export async function POST(req: Request, { params }: Params) {
   const { booking } = opened
   if (booking.org?._count.members) return jsonError("Someone already has an account for this. Sign in to see it.", 409)
   if (!booking.contact_email) return jsonError("There's no email on this booking yet. Contact us to add one.", 400)
-  if (!(await emailClaimLink(booking.org_id, booking.contact_email, booking.name))) {
+  if (!(await emailClaimLink(booking.org_id, booking.contact_email, booking))) {
     return jsonError("The email couldn't be sent. Try again shortly.", 409)
   }
   return NextResponse.json({ success: true })

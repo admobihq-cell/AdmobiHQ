@@ -91,6 +91,7 @@ function BookingForm({ lead }: { lead: LeadDto | null }) {
     },
     onSettled: () => guard.finish(),
   })
+  const resend = useMutation({ mutationFn: (id: number) => client.bookings.link(id, true) })
   const busy = book.isPending
   const made = book.data
   const touched = company !== start.company || contact !== start.contact || brief !== start.brief
@@ -128,6 +129,11 @@ function BookingForm({ lead }: { lead: LeadDto | null }) {
         />
         <Text style={{ ...typeScale.body, color: ui.muted }}>The customer pays and adds artwork on this page. They don&rsquo;t need an account.</Text>
         <ShareLink campaign={brief.name.trim()} url={made.url} />
+        {contact.email.trim() ? (
+          <Button size="medium" kind="secondary" icon="mail" label={made.emailed || resend.isSuccess ? "Resend email" : "Email link"} loading={resend.isPending} onPress={() => resend.mutate(made.id)} />
+        ) : null}
+        {resend.isSuccess ? <Notice tone="good" icon="check" title={`Link sent to ${contact.email.trim()}`} /> : null}
+        {resend.error ? <Notice title={formatOpsError(resend.error, API_URL)} /> : null}
       </Screen>
     )
   }

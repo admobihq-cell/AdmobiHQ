@@ -5,7 +5,7 @@ import type { Campaign } from "@prisma/client"
 import { mintClaimLink } from "@/lib/bookings/booking-claim"
 import { mintBookingLink } from "@/lib/bookings/booking-links"
 import { renderTemplate } from "@/lib/email/render-template"
-import { getSupportEmail } from "@/lib/email/config"
+import { BOOKING_MAIL } from "@/lib/email/config"
 import { sendAdminEmail, sendEmail } from "@/lib/email/send-email"
 import { reviewUrl } from "@/lib/email/templates/AdminAlert"
 import { BookingInvite } from "@/lib/email/templates/BookingInvite"
@@ -59,8 +59,9 @@ export async function emailBookingLink(campaign: Campaign, company: string, url:
         amount: formatKes(Number(campaign.budget_kes ?? 0)),
         heldUntil: campaign.ops_hold_until ? holdLabel(campaign.ops_hold_until) : "you pay",
         url,
+        booking: { id: campaign.id, name: campaign.name },
       }),
-      { replyTo: getSupportEmail() },
+      BOOKING_MAIL,
     ),
   )
   return sent?.success ?? false
@@ -80,7 +81,7 @@ export async function tellBookingContact(
     )
     return
   }
-  await safely("tellBookingContact", async () => sendEmail(to, notice.title, await renderTemplate(MoneyUpdate, notice), { replyTo: getSupportEmail() }))
+  await safely("tellBookingContact", async () => sendEmail(to, `${notice.title}: ${campaign.name}`, await renderTemplate(MoneyUpdate, { ...notice, booking: { id: campaign.id, name: campaign.name } }), BOOKING_MAIL))
 }
 
 /** Money arrived but the campaign couldn't use it: cancelled, already paid, short, or its space is gone. */
@@ -104,12 +105,12 @@ export async function afterBookingPaid(campaignId: number, { needsArtwork }: { n
         cta: { label: "Add artwork", href: await mintBookingLink(campaignId) },
       })
     }
-    if (campaign.org_id && campaign.contact_email) await emailClaimLink(campaign.org_id, campaign.contact_email, campaign.name)
+    if (campaign.org_id && campaign.contact_email) await emailClaimLink(campaign.org_id, campaign.contact_email, campaign)
   })
 }
 
 /** "Track your campaign": null when someone already has an account there. True when it went out. */
-export async function emailClaimLink(orgId: number, email: string, campaignName: string): Promise<boolean> {
+export async function emailClaimLink(orgId: number, email: string, campaign: Pick<Campaign, "id" | "name">): Promise<boolean> {
   const sent = await safely("emailClaimLink", async () => {
     const href = await mintClaimLink(orgId, email)
     if (!href) return null
@@ -118,9 +119,11 @@ export async function emailClaimLink(orgId: number, email: string, campaignName:
       "Track your Admobi campaign",
       await renderTemplate(MoneyUpdate, {
         title: "Track your campaign",
-        body: `Create an account with this email address to follow ${campaignName}, see its reports and download your receipts. It's optional: your campaign runs either way.`,
+        body: `Create an account with this email address to follow ${campaign.name}, see its reports and download your receipts. It's optional: your campaign runs either way.`,
         cta: { label: "Create your account", href },
+        booking: { id: campaign.id, name: campaign.name },
       }),
+      BOOKING_MAIL,
     )
   })
   return sent?.success ?? false

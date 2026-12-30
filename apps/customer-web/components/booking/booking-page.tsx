@@ -25,7 +25,10 @@ import { Card, CardContent } from "@workspace/ui/components/card"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
 import { Input } from "@workspace/ui/components/input"
 import { Label } from "@workspace/ui/components/label"
+import { useReceiptPrinterStage } from "@workspace/ui/components/receipt-printer"
 import { Skeleton } from "@workspace/ui/components/skeleton"
+
+import { PaymentPrinter } from "@/components/billing/payment-printer"
 
 const SUPPORT_EMAIL = "support@admobihq.com"
 /** Paystack usually confirms in seconds; M-Pesa can take a minute. */
@@ -143,6 +146,10 @@ function Booking({ api, booking: b, payment, refresh }: { api: string; booking: 
   const copy = unpaidStage && b.dueKes === 0 ? PAID_NO_SPACE : STAGE[b.stage]
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const receipt = payment.receipt
+  const stage = useReceiptPrinterStage(receipt?.paid ?? false)
+  // The rest waits for the receipt, so it doesn't still ask them to pay.
+  const printing = receipt && !receipt.gaveUp && stage !== "complete"
 
   async function submit() {
     setSending(true)
@@ -153,8 +160,24 @@ function Booking({ api, booking: b, payment, refresh }: { api: string; booking: 
     setSending(false)
   }
 
+  const printer = receipt ? (
+    <div className="flex justify-center">
+      <PaymentPrinter
+        stage={stage}
+        gaveUp={receipt.gaveUp}
+        reference={receipt.reference}
+        payment={receipt.view}
+        purpose="Campaign payment"
+        slowNote="Taking longer than usual. We'll email you when it lands."
+        note={`For ${b.campaignName}`}
+      />
+    </div>
+  ) : null
+  if (printing) return printer
+
   return (
     <div className="grid gap-6">
+      {printer}
       <div className="grid gap-3">
         <StatusPill tone={copy.tone}>{copy.pill}</StatusPill>
         <h1 className="text-2xl font-semibold tracking-tight text-balance">{copy.title}</h1>
@@ -197,14 +220,20 @@ function Booking({ api, booking: b, payment, refresh }: { api: string; booking: 
 }
 
 /** `open`: we don't yet know how it went. */
-type Payment = { message: string | null; open: boolean }
+type Payment = {
+  message: string | null
+  open: boolean
+  /** What the printer shows: only while a payment is confirming, or once it has arrived. */
+  receipt?: { reference: string; paid: boolean; gaveUp: boolean; view?: BookingPaymentStatusDto }
+}
 
 /** Watches the payment they came back from until it settles, and says what is happening. */
 function usePaymentReturn(token: string, reference: string | null): Payment {
   const queryClient = useQueryClient()
   const [payment, setPayment] = useState<Payment>({
-    message: reference ? "Confirming your payment. This can take a minute." : null,
+    message: null,
     open: reference !== null,
+    ...(reference ? { receipt: { reference, paid: false, gaveUp: false } } : {}),
   })
 
   useEffect(() => {
@@ -212,22 +241,23 @@ function usePaymentReturn(token: string, reference: string | null): Payment {
     let stopped = false
     let timer: ReturnType<typeof setTimeout>
     const started = Date.now()
-    const finish = async (message: string | null, open = false) => {
+    const finish = async (message: string | null, open = false, paid?: BookingPaymentStatusDto) => {
       // A refresh later must not start checking an old payment again.
       window.history.replaceState(null, "", window.location.pathname)
       await queryClient.invalidateQueries({ queryKey: ["booking", token] })
-      setPayment({ message, open })
+      setPayment({ message, open, ...(paid ? { receipt: { reference, paid: true, gaveUp: false, view: paid } } : {}) })
     }
     const check = async () => {
       const res = await publicApiFetch<BookingPaymentStatusDto>(`bookings/${encodeURIComponent(token)}/payments/${encodeURIComponent(reference)}`)
       if (stopped) return
-      if (res.ok && res.data.status === "success") return finish(`We received ${formatKes(res.data.amountKes)}. Thank you.`)
+      if (res.ok && res.data.status === "success") return finish(null, false, res.data)
       if (res.ok && res.data.status === "failed") return finish("The payment didn't go through and nothing was charged. You can try again.")
       if (res.ok && res.data.status === "review") return finish("We're checking your payment and will email you. Please don't pay again.", true)
       if (!res.ok && res.status === 404) return finish(null)
       if (Date.now() - started > POLL_FOR_MS) {
-        return setPayment({ message: "Your payment is taking longer than usual to confirm. We'll email you when it does. Please don't pay again.", open: true })
+        return setPayment({ message: "Your payment is taking longer than usual to confirm. We'll email you when it does. Please don't pay again.", open: true, receipt: { reference, paid: false, gaveUp: true, view: res.ok ? res.data : undefined } })
       }
+      if (res.ok) setPayment({ message: null, open: true, receipt: { reference, paid: false, gaveUp: false, view: res.data } })
       timer = setTimeout(() => void check(), POLL_MS)
     }
     void check()

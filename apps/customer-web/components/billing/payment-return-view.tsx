@@ -2,14 +2,12 @@
 
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
-import { formatKes } from "@workspace/ops-contracts"
 
 import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent } from "@workspace/ui/components/card"
-import { ReceiptPrinter, useReceiptPrinterStage } from "@workspace/ui/components/receipt-printer"
+import { useReceiptPrinterStage } from "@workspace/ui/components/receipt-printer"
 
-import { formatDate } from "@workspace/ops-contracts/billing-format"
-import { PAYMENT_CHANNELS } from "@workspace/ops-contracts/wallet"
+import { PaymentPrinter } from "@/components/billing/payment-printer"
 import { loadFailedForNow, useCheckoutCampaign } from "@/lib/use-campaigns"
 import { usePaymentStatus, type PaymentStatusView } from "@/lib/use-payments"
 
@@ -80,62 +78,21 @@ export function PaymentReturnView() {
 function PrintedReceipt({ view, reference, gaveUp }: { view?: PaymentStatusView; reference: string; gaveUp: boolean }) {
   const paid = view?.status === "success"
   const stage = useReceiptPrinterStage(paid)
-  const amount = view ? formatKes(view.amountKes) : "KES —"
   // Paid, but not in review: the space went while they paid, or there is more to pay.
   const waiting = view?.campaignSubmitted === false
   const purpose = view?.campaignId ? "Campaign payment" : "Balance top-up"
 
   return (
     <div className="mx-auto flex w-full max-w-sm flex-1 flex-col items-center justify-center gap-6 py-10">
-      <ReceiptPrinter.Root stage={stage} aria-label="Payment confirmation">
-        <ReceiptPrinter.Machine>
-          <ReceiptPrinter.Header>
-            <span className="pt-1 pl-1 text-[10px] font-semibold tracking-[0.25em] text-zinc-400 uppercase">Admobi</span>
-            <span aria-hidden className="mt-1.5 mr-1 flex gap-1.5">
-              <span className={`size-1.5 rounded-full ${paid ? "bg-green-400" : "bg-zinc-600"}`} />
-              <span className={`size-1.5 rounded-full ${paid ? "bg-zinc-600" : "animate-pulse bg-amber-400"}`} />
-            </span>
-          </ReceiptPrinter.Header>
-          <ReceiptPrinter.Screen>
-            <ReceiptPrinter.Status>
-              {stage === "processing" ? (gaveUp ? "Still confirming" : "Confirming payment") : undefined}
-            </ReceiptPrinter.Status>
-            <p className="mt-4 font-mono text-2xl tabular-nums">{amount}</p>
-            <p className="mt-1 text-xs text-zinc-500">
-              {stage === "processing"
-                ? gaveUp
-                  ? "Taking longer than usual. We'll notify you when it lands."
-                  : "Approve the M-Pesa prompt on your phone if you haven't yet."
-                : purpose}
-            </p>
-          </ReceiptPrinter.Screen>
-        </ReceiptPrinter.Machine>
-
-        <ReceiptPrinter.Output>
-          <ReceiptPrinter.Paper>
-            <p className="text-center text-sm font-semibold tracking-[0.2em] uppercase">Admobi</p>
-            <p className="mt-1 text-center text-[11px] text-zinc-500">Payment receipt</p>
-            <ReceiptPrinter.Rule />
-            <div className="grid gap-1.5">
-              <ReceiptPrinter.Row label="Date" value={view?.paidAt ? formatDate(view.paidAt) : "—"} />
-              <ReceiptPrinter.Row label="Reference" value={view?.reference ?? reference} />
-              <ReceiptPrinter.Row
-                label="Method"
-                value={view?.channel ? (PAYMENT_CHANNELS[view.channel] ?? view.channel.replace(/_/g, " ")) : "—"}
-              />
-              <ReceiptPrinter.Row label="Invoice" value={view?.invoiceNumber ?? "—"} />
-              <ReceiptPrinter.Row label="For" value={purpose} />
-            </div>
-            <ReceiptPrinter.Rule />
-            <ReceiptPrinter.Row label="Total paid" value={amount} strong />
-            <ReceiptPrinter.Rule />
-            <p className="text-center text-[11px] text-zinc-500">
-              {view?.campaignId && !waiting ? "Added to your balance. Your campaign is with our team for review." : "Added to your balance."}
-            </p>
-            <p className="mt-2 text-center text-[11px] text-zinc-500">Thank you</p>
-          </ReceiptPrinter.Paper>
-        </ReceiptPrinter.Output>
-      </ReceiptPrinter.Root>
+      <PaymentPrinter
+        stage={stage}
+        gaveUp={gaveUp}
+        reference={reference}
+        payment={view}
+        purpose={purpose}
+        slowNote="Taking longer than usual. We'll notify you when it lands."
+        note={view?.campaignId && !waiting ? "Added to your balance. Your campaign is with our team for review." : "Added to your balance."}
+      />
 
       {stage === "complete" && waiting ? (
         <p role="status" className="text-center text-sm">

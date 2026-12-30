@@ -27,7 +27,7 @@ import { PageHero } from "@/components/ui/page-hero"
 import { SectionCard } from "@/components/ui/section-card"
 import { useOpsClient } from "@/lib/ops-client"
 import { useDebouncedValue } from "@/lib/use-debounced-value"
-import { BriefFields, Choice, ContactFields, Field, FormError } from "./booking-form"
+import { ActionButton, BriefFields, Choice, ContactFields, Field, FormError } from "./booking-form"
 import { CopyField } from "./copy-field"
 
 type Org = { id: number; name: string }
@@ -115,6 +115,22 @@ function NewBookingForm({ lead }: { lead: LeadDto | null }) {
             <CopyField label="Booking link" value={done.url} />
             <div className="flex flex-wrap gap-2">
               <Button onClick={() => router.push(`/campaigns/${done.id}`)}>Open the booking</Button>
+              {contact.email.trim() ? (
+                <ActionButton
+                  variant="outline"
+                  run={() =>
+                    client.bookings.link(done.id, true).then(
+                      () => {
+                        setDone({ ...done, emailed: true })
+                        toast.success(`Link sent to ${contact.email.trim()}`)
+                      },
+                      (e) => toast.error(formatApiError(e)),
+                    )
+                  }
+                >
+                  {done.emailed ? "Resend email" : "Email link"}
+                </ActionButton>
+              ) : null}
               <Button variant="outline" asChild><Link href="/campaigns">Back to campaigns</Link></Button>
             </div>
           </div>

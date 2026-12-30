@@ -10,6 +10,8 @@ import {
   ReceiptTable,
 } from "@workspace/email"
 
+import { bookingQuestions, type BookingRef } from "@/lib/email/templates/BookingQuestions"
+
 interface PaymentReceiptProps {
   amountKes: number
   /** "M-Pesa", "Card", … — already humanised by the caller. */
@@ -18,6 +20,9 @@ interface PaymentReceiptProps {
   /** Campaign name, or null for a standalone top-up. */
   campaignName: string | null
   paidAt: Date
+  /** A booking link, for a customer with no account to open billing in. */
+  url?: string
+  booking?: BookingRef
 }
 
 export function billingInvoicesUrl(): string {
@@ -34,10 +39,12 @@ export const PaymentReceipt = ({
   invoiceNumber,
   campaignName,
   paidAt,
+  url,
+  booking,
 }: PaymentReceiptProps) => {
   const amount = `KES ${formatKes(amountKes)}`
   return (
-    <EmailLayout preview={`Receipt: ${amount}`}>
+    <EmailLayout preview={`Receipt: ${amount}`} questions={bookingQuestions(booking)}>
       <Hero headline="Payment received" status={{ tone: "success", label: "Paid" }} />
 
       <Section style={emailStyles.body}>
@@ -66,7 +73,7 @@ export const PaymentReceipt = ({
       </Section>
 
       <Section style={emailStyles.cta}>
-        <CTAButton href={billingInvoicesUrl()}>View receipt</CTAButton>
+        <CTAButton href={url ?? billingInvoicesUrl()}>{url ? "View your booking" : "View receipt"}</CTAButton>
       </Section>
     </EmailLayout>
   )
