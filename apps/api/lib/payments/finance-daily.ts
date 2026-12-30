@@ -83,6 +83,8 @@ export async function sendFinanceDigest(): Promise<{ items: number }> {
 
 /** The nightly run, in order (spec §5.3, §5.4, §8.3). */
 export async function runFinanceDaily(today: Date = new Date()) {
+  // Steps that failed without stopping the rest; the job is then recorded as failed.
+  const failedSteps: string[] = []
   const payments = await reconcileStalePayments()
   const spend = await writeDailySpend(today)
   const credit = await releaseCompletedCredit(today)
@@ -90,18 +92,21 @@ export async function runFinanceDaily(today: Date = new Date()) {
   // Refunds made in the Paystack dashboard, or whose webhook never arrived.
   const refunds = await reconcileRefunds().catch((error) => {
     console.error("[finance-daily] refund reconcile failed:", error)
+    failedSteps.push("refunds")
     return { imported: 0 }
   })
   // Ours that Paystack never received. Only once the list above was read: that is what matches them.
   const unsentRefunds = await reconcileUnsentRefunds().catch((error) => {
     console.error("[finance-daily] unsent refund check failed:", error)
+    failedSteps.push("unsent refunds")
     return { released: 0 }
   })
   // Chargebacks whose webhook never arrived (Paystack stops retrying after 72 h).
   const disputes = await reconcileDisputes().catch((error) => {
     console.error("[finance-daily] dispute reconcile failed:", error)
+    failedSteps.push("disputes")
     return { applied: 0 }
   })
   const digest = await sendFinanceDigest()
-  return { payments, spend, credit, transfers, refunds, unsentRefunds, disputes, digest }
+  return { payments, spend, credit, transfers, refunds, unsentRefunds, disputes, digest, failedSteps }
 }

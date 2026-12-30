@@ -185,6 +185,7 @@ const NOTES: Record<string, string> = {
   "/v1/flags": "Read and set platform flags",
   "/v1/pauses": "Pause or resume payments, payouts, bookings and driver sign-ups",
   "/v1/audit": "Paginated audit events",
+  "/v1/ops/health": "Scheduled jobs, their latest runs, and which services are set up",
   "/v1/ops/documents/export": "Render a table export as PDF or Excel",
   "/v1/ops/finance/transactions": "Record a wallet ledger entry by hand",
   "/v1/ops/payments/refunds": "Refund unused credit to the original Paystack payments",

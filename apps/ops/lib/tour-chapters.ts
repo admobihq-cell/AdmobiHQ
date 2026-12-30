@@ -405,6 +405,13 @@ export const opsTourChapters: TourChapter[] = [
         selector: "main h2, main h1",
       },
       {
+        route: "/settings/health",
+        title: "Health",
+        description:
+          "Admins see whether the jobs Admobi runs by itself are on time, and what the last run did. Failed and late jobs come first.",
+        selector: "main h2, main h1",
+      },
+      {
         route: "/settings/flags",
         title: "Flags",
         description:

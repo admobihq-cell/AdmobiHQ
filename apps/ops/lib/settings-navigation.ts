@@ -1,4 +1,4 @@
-import { Boxes, CirclePause, Compass, ToggleLeft, type LucideIcon } from "lucide-react"
+import { Activity, Boxes, CirclePause, Compass, ToggleLeft, type LucideIcon } from "lucide-react"
 import type { OpsPermission, OpsRole } from "@workspace/ops-contracts"
 
 import { canSeeNavItem } from "@/lib/navigation"
@@ -47,6 +47,13 @@ export const settingsNavItems: SettingsNavItem[] = [
     icon: Boxes,
     group: "Platform",
     keywords: ["tools", "subscriptions", "cost", "software"],
+    adminOnly: true,
+  },  {
+    href: "/settings/health",
+    label: "Health",
+    icon: Activity,
+    group: "Health",
+    keywords: ["status", "jobs", "cron", "uptime", "down", "paystack", "failed", "late"],
     adminOnly: true,
   },
 ]

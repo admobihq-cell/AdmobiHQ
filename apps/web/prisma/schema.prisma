@@ -1355,3 +1355,18 @@ model Integration {
   @@index([status])
   @@map("integrations")
 }
+
+/// One run of a scheduled API job, shown in ops → Settings → Health.
+model JobRun {
+  id          Int       @id @default(autoincrement())
+  job         String // JOB_KEYS in @workspace/ops-contracts
+  trigger     String // schedule, manual
+  status      String    @default("running") // running, ok, failed
+  started_at  DateTime  @default(now())
+  finished_at DateTime?
+  error       String?
+  summary     Json?
+
+  @@index([job, started_at])
+  @@map("job_runs")
+}

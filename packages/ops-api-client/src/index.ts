@@ -82,6 +82,9 @@ import {
   type PlatformFlagUpdateInput,
   type PauseDto,
   type PauseUpdateInput,
+  JOBS,
+  type JobKey,
+  type SystemHealthDto,
   type PlatformUserListDto,
   type PlatformUserType,
   type SafetyIncidentDetailDto,
@@ -266,6 +269,12 @@ export type OpsClient = {
   }
   pauses: {
     update: (body: PauseUpdateInput) => Promise<PauseDto>
+  }
+  /** Settings → Health. Admins only. */
+  health: {
+    get: () => Promise<SystemHealthDto>
+    /** Waits for the job to finish, which can take minutes. */
+    runJob: (job: JobKey) => Promise<unknown>
   }
   team: {
     list: () => Promise<TeamDto>
@@ -792,6 +801,10 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
           method: "PATCH",
           body: JSON.stringify(body),
         }),
+    },
+    health: {
+      get: () => request<SystemHealthDto>(`${apiPrefix}/ops/health`),
+      runJob: (job) => request<unknown>(JOBS[job].path, { method: "POST" }, SLOW_TIMEOUT_MS),
     },
     pauses: {
       update: (body) =>

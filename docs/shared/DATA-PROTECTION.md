@@ -82,7 +82,7 @@ A Clerk lookup that *fails* stays blank; only a successful lookup that comes bac
 
 ## Retention cron
 
-`GET/POST /v1/cron/privacy-retention`, weekly (Sunday 01:00 UTC, `apps/api/vercel.json`), with `CRON_SECRET` or an ops JWT. It does three things:
+`GET/POST /v1/cron/privacy-retention`, weekly (Sunday 01:00 UTC, `apps/api/vercel.json`), with `CRON_SECRET` or an ops admin JWT. It does three things:
 
 1. **Abandoned driver applications.** Profiles in `draft`/`changes_requested`/`rejected` untouched for `RETENTION.abandonedDriverApplicationMonths` (12) → documents destroyed in Cloudinary and their rows deleted.
 2. **Closed safety incidents.** `resolved`/`cancelled` incidents last updated more than `RETENTION.closedSafetyIncidentMonths` (36) months ago → photos destroyed, and GPS coordinates and `driver_phone` cleared.

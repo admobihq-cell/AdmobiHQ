@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useQueries } from "@tanstack/react-query"
-import { Car, FileText, FileUser, LifeBuoy, Mail, Megaphone, Siren, Truck } from "lucide-react"
+import { Activity, Car, FileText, FileUser, LifeBuoy, Mail, Megaphone, Siren, Truck } from "lucide-react"
 
 import type { NotificationFeedItem } from "@workspace/ui/lib/notifications"
-import { formatLabel, type OpsPermission, type OpsRole } from "@workspace/ops-contracts"
+import { formatLabel, jobNeedsAttention, JOBS, type OpsPermission, type OpsRole } from "@workspace/ops-contracts"
 
 import { useOpsClient } from "@/lib/ops-client"
 
@@ -83,6 +83,7 @@ export function useOpsNotifications(access: Access) {
     driverLeadsQuery,
     waitlistQuery,
     mediaKitQuery,
+    healthQuery,
   ] = useQueries({
     queries: [
       // First in the array so SOS lands first in rawItems — an emergency
@@ -150,6 +151,14 @@ export function useOpsNotifications(access: Access) {
         retry: false,
         refetchOnWindowFocus: false,
       },
+      {
+        // Shared with Settings → Health.
+        queryKey: ["ops-health"],
+        enabled: access.role === "admin",
+        queryFn: () => client.health.get(),
+        retry: false,
+        refetchOnWindowFocus: false,
+      },
     ],
   })
 
@@ -179,6 +188,23 @@ export function useOpsNotifications(access: Access) {
           ...(i.driver_phone ? [{ label: "Call driver", href: `tel:${i.driver_phone}` }] : []),
         ],
         createdAt: i.created_at,
+      })
+    }
+
+    for (const job of healthQuery.data?.jobs ?? []) {
+      const last = job.runs[0]
+      if (!last || !jobNeedsAttention(job.status)) continue
+      const { label } = JOBS[job.key]
+      items.push({
+        // Per run, so the next failure is unread again.
+        id: `job:${job.key}:${last.id}:${job.status}`,
+        title: job.status === "late" ? `${label} is late` : `${label} failed`,
+        body: job.status === "late" ? "It hasn't run when it should have." : (last.error ?? "It never finished."),
+        category: "Health",
+        tone: "warning",
+        icon: Activity,
+        href: "/settings/health",
+        createdAt: last.started_at,
       })
     }
 
@@ -300,6 +326,7 @@ export function useOpsNotifications(access: Access) {
     driverLeadsQuery.data,
     waitlistQuery.data,
     mediaKitQuery.data,
+    healthQuery.data,
   ])
 
   const items = useMemo<NotificationFeedItem[]>(
@@ -320,6 +347,7 @@ export function useOpsNotifications(access: Access) {
     driverLeadsQuery,
     waitlistQuery,
     mediaKitQuery,
+    healthQuery,
   ]
 
   return {

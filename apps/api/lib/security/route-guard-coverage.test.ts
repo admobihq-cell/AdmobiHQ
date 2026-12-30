@@ -38,7 +38,7 @@ const GUARDS = [
 
 // Helpers that call a guard internally and return/throw on failure. Verified by
 // reading each one. A route delegating entirely to one of these is guarded.
-const VETTED_WRAPPERS = ["reportRequest", "handleBulkRequest"]
+const VETTED_WRAPPERS = ["reportRequest", "handleBulkRequest", "jobRoute"]
 
 const AUTH_TOKENS = [...GUARDS, ...VETTED_WRAPPERS]
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const
