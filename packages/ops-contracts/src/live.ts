@@ -14,6 +14,8 @@ export const LIVE_TOPICS = [
   "application",
   /** A public form came in; `type` says which one. */
   "submission",
+  /** A pause switch changed: every open console refreshes its warning strip. */
+  "pause",
 ] as const
 export type LiveTopic = (typeof LIVE_TOPICS)[number]
 

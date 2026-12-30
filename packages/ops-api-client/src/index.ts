@@ -80,6 +80,8 @@ import {
   type PaginatedResponse,
   type PlatformFlagDto,
   type PlatformFlagUpdateInput,
+  type PauseDto,
+  type PauseUpdateInput,
   type PlatformUserListDto,
   type PlatformUserType,
   type SafetyIncidentDetailDto,
@@ -261,6 +263,9 @@ export type OpsClient = {
   flags: {
     list: () => Promise<{ items: PlatformFlagDto[] }>
     update: (body: PlatformFlagUpdateInput) => Promise<PlatformFlagDto>
+  }
+  pauses: {
+    update: (body: PauseUpdateInput) => Promise<PauseDto>
   }
   team: {
     list: () => Promise<TeamDto>
@@ -784,6 +789,13 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
       list: () => request<{ items: PlatformFlagDto[] }>(`${apiPrefix}/flags`),
       update: (body) =>
         request<PlatformFlagDto>(`${apiPrefix}/flags`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
+    },
+    pauses: {
+      update: (body) =>
+        request<PauseDto>(`${apiPrefix}/pauses`, {
           method: "PATCH",
           body: JSON.stringify(body),
         }),

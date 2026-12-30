@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 
 import { auditPublic } from "@/lib/audit"
+import { pausedResponse } from "@/lib/pauses"
 import { prisma } from "@/lib/prisma"
 import { driverJoinSchema } from "@/lib/validation/lead-schemas"
 import { sendAdminEmail, sendEmail } from "@/lib/email/send-email"
@@ -35,6 +36,9 @@ export async function POST(req: Request) {
       { status: 400 },
     )
   }
+
+  const paused = await pausedResponse("driver_signups")
+  if (paused) return paused
 
   try {
     const data = await prisma.driver.create({

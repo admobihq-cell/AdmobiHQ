@@ -463,6 +463,11 @@ model SafetyIncidentUpdate {
 model PlatformFlag {
   key              String   @id
   enabled          Boolean  @default(false)
+  /// The last three are for pause switches (keys starting `pause_`), where `enabled` means paused.
+  /// Why, for staff; what the refused person reads; and when to ask if it should still be paused.
+  reason           String?
+  message          String?
+  remind_at        DateTime?
   updated_by_email String?
   updated_at       DateTime @updatedAt
 

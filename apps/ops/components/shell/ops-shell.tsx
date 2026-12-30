@@ -87,6 +87,7 @@ export function OpsShell({
   orgName,
   userId,
   pendingCounts = {},
+  notice,
 }: {
   children: React.ReactNode
   role: OpsRole
@@ -99,6 +100,8 @@ export function OpsShell({
    * Keyed rather than named per section: a third hardcoded branch here was the
    * wrong shape. */
   pendingCounts?: Partial<Record<string, number>>
+  /** Shown above every page, e.g. what is paused. */
+  notice?: React.ReactNode
 }) {
   const pathname = usePathname()
   const router = useRouter()
@@ -248,6 +251,7 @@ export function OpsShell({
           </header>
           <OpsLiveUpdates role={role} permissions={permissions} />
           <main className="flex min-h-[calc(100vh-3rem)] flex-1 flex-col gap-4 p-4 md:p-6">
+            {notice}
             {children}
           </main>
         </SidebarInset>

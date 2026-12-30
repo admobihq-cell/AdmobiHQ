@@ -10,6 +10,7 @@ import {
 import { availableKes, dueNowKes, flightEnded, unspentBudgetKes } from "@/lib/payments/funding"
 import { payerEmail, startCheckout } from "@/lib/payments/start-checkout"
 import { prisma } from "@/lib/prisma"
+import { pausedResponse } from "@/lib/pauses"
 import { checkoutErrorResponse } from "@/lib/payments/checkout-errors"
 import { holdSlots, refusalMessage, releaseHold } from "@/lib/slots/slot-store"
 
@@ -41,6 +42,10 @@ export async function POST(_req: Request, { params }: Params) {
   if (flightEnded(campaign)) {
     return jsonError("This campaign's dates have already passed. Pick new dates to submit it.", 400)
   }
+
+  // Before holdSlots: a failed checkout releases the hold, and an earlier payment page may still be open.
+  const paused = await pausedResponse("bookings", "payments")
+  if (paused) return paused
 
   // Display-grade read; settlePayment re-checks under the org lock.
   const available = await prisma.$transaction((tx) => availableKes(tx, auth.access.orgId))

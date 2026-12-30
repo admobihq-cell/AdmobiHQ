@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto"
 import type { PaymentStatus } from "@workspace/ops-contracts"
 
 import { getCustomerEmail } from "@/lib/customer/customer-clerk"
+import { assertNotPaused } from "@/lib/pauses"
 import { initializeTransaction } from "@/lib/payments/paystack"
 import { invoiceNumber, settlePayment } from "@/lib/payments/settle-payment"
 import { prisma } from "@/lib/prisma"
@@ -39,6 +40,8 @@ export async function startCheckout(input: {
   /** Where Paystack sends them back; the advertiser app's return page by default. */
   callbackUrl?: string
 }): Promise<{ authorizationUrl: string; reference: string; amountKes: number }> {
+  // Above the reuse below, so a paused checkout can't be reopened either.
+  await assertNotPaused("payments")
   const callbackUrl = input.callbackUrl ?? process.env.PAYSTACK_CALLBACK_URL?.trim()
   if (!callbackUrl || !/^https?:\/\//.test(callbackUrl)) throw new CheckoutConfigError("PAYSTACK_CALLBACK_URL is not set")
 

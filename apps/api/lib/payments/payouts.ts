@@ -1,6 +1,7 @@
 import type { DriverProfile } from "@prisma/client"
 import { canSendPayout, estimateTransferFeeKes } from "@workspace/ops-contracts"
 
+import { assertNotPaused } from "@/lib/pauses"
 import { alertOpsFinance, notifyPayoutUpdate } from "@/lib/payments/money-notify"
 import {
   bulkTransfer,
@@ -157,6 +158,7 @@ export async function disburse(
   payoutIds: number[],
   opsEmail: string,
 ): Promise<{ queued: number; skipped: { id: number; reason: string }[] }> {
+  await assertNotPaused("payouts")
   const rows = await prisma.payout.findMany({ where: { id: { in: payoutIds } }, include: { driverProfile: true } })
   const skipped: { id: number; reason: string }[] = []
   for (const id of payoutIds) if (!rows.some((r) => r.id === id)) skipped.push({ id, reason: "Not found" })

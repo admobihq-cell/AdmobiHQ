@@ -13,6 +13,7 @@ import { renderTemplate } from "@/lib/email/render-template"
 import { sendAdminEmail, sendEmail } from "@/lib/email/send-email"
 import { AdminAlert, reviewUrl } from "@/lib/email/templates/AdminAlert"
 import { DriverApplicationSubmitted } from "@/lib/email/templates/DriverApplicationSubmitted"
+import { pausedResponse } from "@/lib/pauses"
 import { prisma } from "@/lib/prisma"
 import { publishDriverNotice } from "@/lib/driver/publish-driver-notice"
 import { liveChannel, publishLive } from "@/lib/realtime"
@@ -31,6 +32,9 @@ export async function POST() {
   if (missingFields.length > 0 || missingDocuments.length > 0) {
     return jsonError("Profile is incomplete", 400, { missingFields, missingDocuments })
   }
+
+  const paused = await pausedResponse("driver_signups")
+  if (paused) return paused
 
   // Checked again under the lock: a second tap must not resubmit (or undo a decision made in
   // between), and a document removed in another tab must not leave an incomplete application.

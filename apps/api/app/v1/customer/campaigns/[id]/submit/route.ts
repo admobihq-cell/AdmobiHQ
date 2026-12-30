@@ -10,6 +10,7 @@ import {
   missingCampaignFields,
 } from "@/lib/campaigns/campaign-store"
 import { announceCampaignSubmitted, markCampaignSubmitted } from "@/lib/campaigns/submit-campaign"
+import { pausedResponse } from "@/lib/pauses"
 import { availableKes, dueNowKes, flightEnded, unspentBudgetKes } from "@/lib/payments/funding"
 import { fundAndBook } from "@/lib/payments/settle-payment"
 import { prisma } from "@/lib/prisma"
@@ -42,6 +43,12 @@ export async function POST(_req: Request, { params }: Params) {
   }
   if (flightEnded(campaign)) {
     return jsonError("This campaign's dates have already passed. Pick new dates to submit it.", 400)
+  }
+
+  // One already paid for can still be resubmitted.
+  if (!campaign.funded_at) {
+    const paused = await pausedResponse("bookings")
+    if (paused) return paused
   }
 
   // Pay at submission (spec §5.1): an unfunded campaign is funded from the

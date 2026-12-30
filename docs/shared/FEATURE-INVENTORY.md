@@ -62,7 +62,7 @@ Collections (`apps/web/collections/`, Postgres schema `cms`): **BlogPosts**, **H
 
 | Resource | Routes | Notes |
 |---|---|---|
-| Health / misc | `health`, `me`, `stats`, `audit`, `flags`, `users` | `users` is admin-only (security audit M4) |
+| Health / misc | `health`, `me`, `stats`, `audit`, `flags`, `pauses`, `users` | `users` is admin-only (security audit M4) |
 | CRM | `leads`, `fleet`, `drivers`, `waitlist`, `media-kit` × (list, `[id]`, `bulk`) + `public/{leads,drivers,waitlist,media-kit}` | Full CRUD + public intake; leads/drivers/media-kit intake verifies Cloudflare Turnstile |
 | Campaigns (ops) | `campaigns`, `[id]`, `[id]/review`, `[id]/creatives/[creativeId]/file` | Review queue: approve / request changes / reject / unapprove |
 | Campaigns (advertiser) | `customer/campaigns`, `[id]`, `[id]/submit`, `[id]/creatives(+[creativeId], +file)`, `[id]/proof-of-play`, `statement` | Org-scoped; `proof-of-play` and `statement` render PDFs |
@@ -81,7 +81,7 @@ Collections (`apps/web/collections/`, Postgres schema `cms`): **BlogPosts**, **H
 
 ### 1.3 `apps/ops` — internal operations console
 
-**39 pages.** Sign-in/sign-up (Clerk), then a dashboard shell: Home, Overview (stats, action queue, quick links), four more **Dashboards** (Campaigns, Advertisers, Fleet, Support & safety), Map (simulated demo fleet with H3 markets — see [OPS-ADMIN.md](../ops/OPS-ADMIN.md#network-map-demo-fleet)), Leads, Fleet, Drivers, Waitlist, Media Kit, Driver Applications (+ detail/review), **Campaigns** (+ detail/review), **Advertiser orgs** (+ detail), **SOS** (+ incident), Announcements, Support (+ thread detail), Finances (five tabs, with manual ledger entry), Activity (audit feed), Content (links to Payload admin), Team, Team Roles, Users (+ Customers, Admins), Settings (+ Flags, **Integrations** ledger, Tour).
+**40 pages.** Sign-in/sign-up (Clerk), then a dashboard shell: Home, Overview (stats, action queue, quick links), four more **Dashboards** (Campaigns, Advertisers, Fleet, Support & safety), Map (simulated demo fleet with H3 markets — see [OPS-ADMIN.md](../ops/OPS-ADMIN.md#network-map-demo-fleet)), Leads, Fleet, Drivers, Waitlist, Media Kit, Driver Applications (+ detail/review), **Campaigns** (+ detail/review), **Advertiser orgs** (+ detail), **SOS** (+ incident), Announcements, Support (+ thread detail), Finances (five tabs, with manual ledger entry), Activity (audit feed), Content (links to Payload admin), Team, Team Roles, Users (+ Customers, Admins), Settings (+ Pause switches, Flags, **Integrations** ledger, Tour).
 
 **Notifications** is a permission-filtered "attention queue" that aggregates open review work (submitted driver applications, live support cases) and new public-form submissions client-side from existing ops-API endpoints, with a per-browser "triaged" flag. The header bell shares it, and it is not linked in the sidebar. The bell's dropdown (`NotificationPeek` in `@workspace/ui`, shared with customer-web and driver-web) shows a card per item with All / Unread / Urgent tabs; items can carry an `icon` and up to two inline `actions`, which ops uses for its next steps (SOS: Respond and Call driver; driver application: Review application; support: Open case; campaign lead: View leads and Email; fleet partner: View partners).
 
