@@ -100,6 +100,7 @@ export async function POST(req: Request) {
       await sendAdminEmail(
         `🚨 SOS #${incident.id}: ${formatLabel(incident.type)} — ${driverName}`,
         html,
+        "safety",
       )
     } catch (emailError) {
       console.error("[sos] Failed to queue admin email:", emailError)

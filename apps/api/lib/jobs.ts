@@ -79,7 +79,7 @@ export async function jobRoute(job: JobKey, req: Request, run: () => Promise<obj
 async function tellTeam(job: JobKey, error: string) {
   try {
     const title = `${JOBS[job].label} failed`
-    await sendAdminEmail(title, await renderTemplate(MoneyUpdate, { title, body: `${error.slice(0, 500)} Open Settings → Health in the console to run it again.` }))
+    await sendAdminEmail(title, await renderTemplate(MoneyUpdate, { title, body: `${error.slice(0, 500)} Open Settings → Health in the console to run it again.` }), "system")
   } catch (e) {
     console.error("[jobs] couldn't email the team:", e)
   }

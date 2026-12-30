@@ -1370,3 +1370,15 @@ model JobRun {
   @@index([job, started_at])
   @@map("job_runs")
 }
+
+/// A staff member's own choice on ops → Settings → My alerts. No row means the default.
+model OpsAlertPreference {
+  clerk_user_id String
+  type          String // OPS_ALERT_TYPES in @workspace/ops-contracts
+  channel       String // push, email
+  enabled       Boolean
+  updated_at    DateTime @updatedAt
+
+  @@id([clerk_user_id, type, channel])
+  @@map("ops_alert_preferences")
+}

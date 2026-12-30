@@ -27,7 +27,7 @@ function formatUpdated(flag: PlatformFlagDto): string | null {
   })}`
 }
 
-function FlagSwitch({
+export function FlagSwitch({
   checked,
   onChange,
   disabled,

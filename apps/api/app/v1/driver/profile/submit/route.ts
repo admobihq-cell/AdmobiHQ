@@ -86,7 +86,7 @@ export async function POST() {
       additionalInfo: `Driver profile #${updated.id}`,
       reviewUrl: reviewUrl(`/driver-applications/${updated.id}`),
     })
-    await sendAdminEmail(`Driver application ready for review: ${name}`, adminHtml)
+    await sendAdminEmail(`Driver application ready for review: ${name}`, adminHtml, "driver_application")
   } catch (error) {
     console.error("[driver/profile/submit] Failed to send notifications:", error)
   }

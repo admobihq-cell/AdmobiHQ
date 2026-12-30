@@ -85,6 +85,9 @@ import {
   JOBS,
   type JobKey,
   type SystemHealthDto,
+  type AlertChannel,
+  type AlertPreferenceInput,
+  type MyAlertsDto,
   type PlatformUserListDto,
   type PlatformUserType,
   type SafetyIncidentDetailDto,
@@ -269,6 +272,12 @@ export type OpsClient = {
   }
   pauses: {
     update: (body: PauseUpdateInput) => Promise<PauseDto>
+  }
+  /** Settings → My alerts: always your own. */
+  alerts: {
+    mine: () => Promise<MyAlertsDto>
+    update: (body: AlertPreferenceInput) => Promise<AlertPreferenceInput>
+    sendTest: (channel: AlertChannel) => Promise<{ sentTo: string }>
   }
   /** Settings → Health. Admins only. */
   health: {
@@ -801,6 +810,12 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
           method: "PATCH",
           body: JSON.stringify(body),
         }),
+    },
+    alerts: {
+      mine: () => request<MyAlertsDto>(`${apiPrefix}/ops/alerts`),
+      update: (body) => request<AlertPreferenceInput>(`${apiPrefix}/ops/alerts`, { method: "PATCH", body: JSON.stringify(body) }),
+      sendTest: (channel) =>
+        request<{ sentTo: string }>(`${apiPrefix}/ops/alerts/test`, { method: "POST", body: JSON.stringify({ channel }) }),
     },
     health: {
       get: () => request<SystemHealthDto>(`${apiPrefix}/ops/health`),

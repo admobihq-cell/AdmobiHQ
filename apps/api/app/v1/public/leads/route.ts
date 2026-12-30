@@ -120,7 +120,8 @@ export async function POST(req: Request) {
 
         await sendAdminEmail(
           `New Campaign Submission: ${parsed.data.company}`,
-          adminHtml
+          adminHtml,
+          "campaign"
         )
 
         console.log("[Admobi API leads] Campaign emails queued")
@@ -209,7 +210,8 @@ export async function POST(req: Request) {
 
         await sendAdminEmail(
           `New Fleet Partnership Application: ${parsed.data.fleetOrCompanyName}`,
-          adminFleetHtml
+          adminFleetHtml,
+          "fleet"
         )
 
         console.log("[Admobi API leads] Fleet emails queued")

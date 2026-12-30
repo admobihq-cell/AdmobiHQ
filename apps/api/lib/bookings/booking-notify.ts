@@ -37,6 +37,7 @@ export function alertOpsBooking(campaignId: number, title: string, body: string)
       sendAdminEmail(
         title,
         await renderTemplate(MoneyUpdate, { title, body, cta: { label: "Open campaign", href: reviewUrl(`/campaigns/${campaignId}`) } }),
+        "campaign_submission",
       ),
     ),
   ])

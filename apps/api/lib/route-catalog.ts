@@ -185,6 +185,8 @@ const NOTES: Record<string, string> = {
   "/v1/flags": "Read and set platform flags",
   "/v1/pauses": "Pause or resume payments, payouts, bookings and driver sign-ups",
   "/v1/audit": "Paginated audit events",
+  "/v1/ops/alerts": "Read and change your own alert settings",
+  "/v1/ops/alerts/test": "Send yourself a test alert",
   "/v1/ops/health": "Scheduled jobs, their latest runs, and which services are set up",
   "/v1/ops/documents/export": "Render a table export as PDF or Excel",
   "/v1/ops/finance/transactions": "Record a wallet ledger entry by hand",
