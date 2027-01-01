@@ -2,10 +2,13 @@ import { createHash } from "node:crypto"
 
 import type { User } from "@clerk/backend"
 import type { AccountNote, AccountRestriction, Prisma } from "@prisma/client"
+import { NextResponse } from "next/server"
 import {
   isRestrictionActive,
+  orgConfirmName,
   orgDisplayName,
   RESTRICTION_LABELS,
+  SIGN_IN_SERVICE_DOWN_CODE,
   suspensionEndsAt,
   type AccountHistoryDto,
   type AccountNoteCreateInput,
@@ -27,6 +30,7 @@ import { jsonError } from "@/lib/api-utils"
 import { customerClerkClient } from "@/lib/customer/customer-clerk"
 import { driverClerkClient } from "@/lib/driver/driver-clerk"
 import { lockOrg } from "@/lib/payments/funding"
+import { toPlatformUserDto } from "@/lib/platform-users"
 import { prisma } from "@/lib/prisma"
 import { forgetLiveOrgId } from "@/lib/realtime"
 
@@ -44,6 +48,8 @@ export class ControlError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** Lets a screen tell this refusal from others with the same status. */
+    readonly code?: string,
   ) {
     super(message)
   }
@@ -53,12 +59,14 @@ export async function controlled(work: () => Promise<Response>): Promise<Respons
   try {
     return await work()
   } catch (error) {
-    if (error instanceof ControlError) return jsonError(error.message, error.status)
+    if (error instanceof ControlError) return error.code ? NextResponse.json({ error: error.message, code: error.code }, { status: error.status }) : jsonError(error.message, error.status)
     throw error
   }
 }
 
 export const isUserType = (type: string): type is PlatformUserType => type === "customers" || type === "drivers"
+
+const SIGN_IN_DOWN = "We couldn't reach the sign-in service. Nothing was changed. Please try again."
 
 const WHO: Record<AccountSubject, string> = { customer: "advertiser", driver: "driver", org: "organization" }
 const clerkFor = (type: PersonType) => (type === "driver" ? driverClerkClient : customerClerkClient)
@@ -70,7 +78,7 @@ export async function findPerson(type: PersonType, id: string): Promise<User | n
   } catch (error) {
     if ((error as { status?: number }).status === 404) return null
     console.error(`[account-controls] couldn't read ${type} from Clerk:`, error)
-    throw new ControlError("We couldn't reach the sign-in service. Nothing was changed. Please try again.", 502)
+    throw new ControlError(SIGN_IN_DOWN, 502, SIGN_IN_SERVICE_DOWN_CODE)
   }
 }
 
@@ -112,7 +120,8 @@ export async function phoneHashes(type: PersonType, user: User): Promise<string[
   return [...new Set([phone, user.primaryPhoneNumber?.phoneNumber].flatMap((p) => phoneHash(p) ?? []))]
 }
 
-const personNames = (user: User) => [user.fullName, user.username, personEmail(user), user.primaryPhoneNumber?.phoneNumber, user.id]
+/** `name` is what ops sees on the page, which falls back to part of the email. */
+const personNames = (user: User) => [toPlatformUserDto(user).name, user.fullName, user.username, personEmail(user), user.primaryPhoneNumber?.phoneNumber, user.id]
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex")
 export const emailHash = (email: string | null | undefined) => (email?.trim() ? sha256(email.trim().toLowerCase()) : null)
@@ -228,7 +237,8 @@ export async function restrictPerson(type: PersonType, id: string, input: Restri
     target = { subject: type, id, label: user.fullName ?? email ?? id, email_hash: emailHash(email), phone_hash: (await phoneHashes(type, user))[0] }
   } catch (error) {
     // Clerk is down. A ban shouldn't wait for it, so typing the user id is enough, and we go by what we hold ourselves.
-    if (!(error instanceof ControlError && error.status === 502 && input.kind === "ban" && input.confirm.trim() === id)) throw error
+    if (!(error instanceof ControlError && error.code === SIGN_IN_SERVICE_DOWN_CODE && input.kind === "ban")) throw error
+    if (input.confirm.trim() !== id) throw new ControlError(`${SIGN_IN_DOWN} If the ban can't wait, type their user id instead of their name.`, 502, SIGN_IN_SERVICE_DOWN_CODE)
     const { email, phone, name } = await storedContact(type, id)
     refuseSelf(email ? [email] : [])
     target = { subject: type, id, label: name ?? id, email_hash: emailHash(email), phone_hash: phoneHash(phone) }
@@ -245,7 +255,7 @@ export async function restrictPerson(type: PersonType, id: string, input: Restri
 export async function suspendOrg(id: number, input: RestrictionCreateInput, actor: Actor): Promise<RestrictionResultDto> {
   const org = await getOrg(id)
   if (org.deleted_at) throw new ControlError("This organization was deleted.", 409)
-  checkConfirm("confirm" in input ? input.confirm : undefined, [org.name])
+  checkConfirm("confirm" in input ? input.confirm : undefined, [orgConfirmName(org)])
   return { restriction: toRestrictionDto(await place({ subject: "org", id: String(id), label: `${org.name} (#${id})` }, input, actor)), signedOut: null }
 }
 
@@ -261,7 +271,7 @@ export async function liftRestriction(row: AccountRestriction, input: Restrictio
   let label = row.subject_id
   if (subject === "org") {
     const org = await getOrg(Number(row.subject_id))
-    checkConfirm(input.confirm, [org.name])
+    checkConfirm(input.confirm, [orgConfirmName(org)])
     label = `${org.name} (#${org.id})`
   } else if (row.kind !== "payout_hold") {
     // Someone who deleted their account has no name left to type.

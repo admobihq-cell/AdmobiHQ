@@ -1,5 +1,5 @@
 import type { AdvertiserInvitation, AdvertiserOrg, Prisma } from "@prisma/client"
-import { FORMER_LABEL, type MemberRestoreInput, type OpsAdvertiserOrgDetailDto, type OpsOwnershipTransferInput } from "@workspace/ops-contracts"
+import { FORMER_LABEL, orgConfirmName, type MemberRestoreInput, type OpsAdvertiserOrgDetailDto, type OpsOwnershipTransferInput } from "@workspace/ops-contracts"
 
 import { accountHistory, auditControl, checkConfirm, ControlError, findPerson, getOrg, type Actor } from "@/lib/access/account-controls"
 import { sendMemberRestored, sendOwnershipMoved } from "@/lib/access/account-messages"
@@ -146,7 +146,7 @@ async function invitationEmail(
 /** Makes one member the only owner. Whoever owned it stays as a member, with the role they had or "Member". */
 export async function transferOwnership(orgId: number, input: OpsOwnershipTransferInput, actor: Actor): Promise<void> {
   const org = await liveOrg(orgId)
-  checkConfirm(input.confirm, [org.name])
+  checkConfirm(input.confirm, [orgConfirmName(org)])
   const target = await prisma.advertiserMember.findFirst({ where: { id: input.memberId, org_id: orgId, removed_at: null } })
   if (!target) throw new ControlError("Member not found", 404)
   const person = await findPerson("customer", target.clerk_user_id)

@@ -12,7 +12,7 @@ import {
   markCampaignSubmitted,
   type SubmittedCampaign,
 } from "@/lib/campaigns/submit-campaign"
-import { afterBookingPaid, alertBookingNotApplied, tellBookingPaymentWaits } from "@/lib/bookings/booking-notify"
+import { afterBookingPaid, alertBookingNotApplied, bookingContactToReach, tellBookingPaymentWaits } from "@/lib/bookings/booking-notify"
 import { availableKes, flightEnded, lockOrg, unspentBudgetKes } from "@/lib/payments/funding"
 import { bookSlots, lockCampaign, type SlotRefusal } from "@/lib/slots/slot-store"
 import {
@@ -353,11 +353,14 @@ export async function settlePayment(reference: string, { quiet = false } = {}): 
           email: true,
         })
       }
+      // Paid from the booking link, which nobody signs in to: they hear it from us, not from an inbox.
+      const promised = outcome.restricted === "org" && outcome.campaign?.bookedByOps && !payment.created_by ? outcome.campaign.id : null
       if (outcome.restricted && !org?.deleted_at) {
         const waiting = outcome.heldBack && outcome.campaign ? ` "${outcome.campaign.name}" (campaign #${outcome.campaign.id}) was not started.` : ""
+        const contact = promised === null ? "" : ` ${await bookingContactToReach(promised)}`
         await alertOpsFinance({
           title: `Payment from a restricted ${outcome.restricted === "org" ? "organization" : "person"}: ${amountKes} KES, ${org?.name ?? `org #${payment.org_id}`}`,
-          body: `Payment ${reference} was opened before the ${outcome.restricted === "org" ? "organization was suspended" : "payer was banned or suspended"}.${waiting} The money is in the organization's balance (org #${payment.org_id}): keep it there, or refund it from Finances.`,
+          body: `Payment ${reference} was opened before the ${outcome.restricted === "org" ? "organization was suspended" : "payer was banned or suspended"}.${waiting} The money is in the organization's balance (org #${payment.org_id}): keep it there, or refund it from Finances.${contact}`,
           email: true,
         })
       }
@@ -370,10 +373,7 @@ export async function settlePayment(reference: string, { quiet = false } = {}): 
         // Then it is only money in the balance, and that is what the payer is told.
         campaign: outcome.restricted ? null : outcome.campaign,
       })
-      // Paid from the booking link, which nobody signs in to: they hear it from us, not from an inbox.
-      if (outcome.restricted === "org" && outcome.campaign?.bookedByOps && !payment.created_by) {
-        await tellBookingPaymentWaits(outcome.campaign.id, amountKes)
-      }
+      if (promised !== null) await tellBookingPaymentWaits(promised, amountKes)
       if (outcome.submitted) {
         await announceCampaignSubmitted(outcome.submitted, { userId: payment.created_by })
       } else if (outcome.campaign && !outcome.awaitingArtwork && !outcome.restricted) {

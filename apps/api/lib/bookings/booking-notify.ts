@@ -106,6 +106,17 @@ export async function tellBookingPaymentWaits(campaignId: number, amountKes: num
   })
 }
 
+/** For finance, when `tellBookingPaymentWaits` is sent: who was promised a call, and how to reach them. */
+export async function bookingContactToReach(campaignId: number): Promise<string> {
+  const c = await safely("bookingContactToReach", () =>
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { contact_name: true, contact_email: true, contact_phone: true } }),
+  )
+  const told = c?.contact_email ? "We told them someone from Admobi will be in touch" : "They haven't heard from us"
+  const ways = [c?.contact_email, c?.contact_phone].filter(Boolean).join(" or ")
+  if (!ways) return `Please contact the person who booked: their details are on the page of campaign #${campaignId}.`
+  return `${told}, so please contact ${c?.contact_name ?? "the person who booked"}: ${ways}.`
+}
+
 /** The booking is paid for: the lead is won, and the customer hears what's next. */
 export async function afterBookingPaid(campaignId: number, { needsArtwork }: { needsArtwork: boolean }): Promise<void> {
   await safely("afterBookingPaid", async () => {

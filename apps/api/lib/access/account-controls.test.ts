@@ -2,7 +2,7 @@ import { PrismaPg } from "@prisma/adapter-pg"
 import { PrismaClient } from "@prisma/client"
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { AUDIT_ENTITY_TYPES, nairobiDay, type AccountPersonDto, type OpsAdvertiserOrgDetailDto } from "@workspace/ops-contracts"
+import { AUDIT_ENTITY_TYPES, nairobiDay, orgConfirmName, type AccountPersonDto, type OpsAdvertiserOrgDetailDto } from "@workspace/ops-contracts"
 
 import { testDatabaseUrl } from "@/lib/test-database-url"
 
@@ -283,7 +283,13 @@ describe.skipIf(!databaseUrl)("ops account controls", { timeout: 60_000 }, () =>
   it("still bans when Clerk is down, if the user id is typed, and when the SOS check fails", async () => {
     mocks.customer.state.down = true
     mocks.customer.state.sessionsDown = true
-    expect((await call(restrictRoute, advertiser(owner), ban(`${tag} Owner`))).status).toBe(502)
+    const refused = await call(restrictRoute, advertiser(owner), ban(`${tag} Owner`))
+    expect([refused.status, refused.body.code]).toEqual([502, "sign_in_service_down"])
+    expect(refused.body.error).toContain("type their user id instead of their name")
+    // The page can't be read either, and says which service is down. Nothing but a ban has this way round.
+    expect((await call(personRoute, advertiser(owner))).body.code).toBe("sign_in_service_down")
+    const suspended = await call(restrictRoute, advertiser(owner), { ...ban(owner), kind: "suspend", endsOn: nairobiDay(new Date(Date.now() + 3 * 86_400_000)) })
+    expect([suspended.status, suspended.body.error]).toEqual([502, expect.not.stringContaining("user id")])
     const banned = await call(restrictRoute, advertiser(owner), ban(owner))
     expect([banned.status, banned.body.signedOut]).toEqual([201, false])
     mocks.ops.userId = member
@@ -294,6 +300,19 @@ describe.skipIf(!databaseUrl)("ops account controls", { timeout: 60_000 }, () =>
     const driverBan = await call(restrictRoute, aDriver, ban(`${tag} Driver`))
     read.mockRestore()
     expect([driverBan.status, driverBan.body.signedOut]).toEqual([201, false])
+  })
+
+  it("takes the name ops sees on the page, also when the person gave none or the organization has none", async () => {
+    mocks.customer.people.set(owner, { id: owner, email: `${owner}@x.test`, fullName: "" })
+    const shown = ((await call(personRoute, advertiser(owner))).body as AccountPersonDto).user.name
+    expect((await call(restrictRoute, advertiser(owner), ban(shown))).status).toBe(201)
+    await prisma.advertiserOrg.update({ where: { id: org }, data: { name: "" } })
+    try {
+      const body = { kind: "suspend", reason: PRIVATE, publicMessage: "Unpaid invoices.", confirm: orgConfirmName({ id: org, name: "" }) }
+      expect((await call(suspendOrgRoute, { id: String(org) }, body)).status).toBe(201)
+    } finally {
+      await prisma.advertiserOrg.update({ where: { id: org }, data: { name: orgName } })
+    }
   })
 
   it("a double click saves and sends one warning", async () => {

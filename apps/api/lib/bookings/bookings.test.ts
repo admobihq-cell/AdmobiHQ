@@ -438,6 +438,21 @@ describe.skipIf(!databaseUrl)("campaigns ops books for a caller", { timeout: 120
     const notice = mailTo(email()).find((m) => m.subject.startsWith("We received your payment"))
     expect(notice?.props.body).toMatch(/will be in touch/)
     expect(JSON.stringify(mailTo(email()))).not.toMatch(/suspend|restrict|Unpaid invoices/i)
+    // That was a promise, so finance is asked to keep it, and told who and how.
+    const finance = mailTo("ADMIN").find((m) => m.subject.startsWith("Payment from a restricted organization"))
+    expect(finance?.props.body).toContain(`We told them someone from Admobi will be in touch, so please contact Amina: ${email()}.`)
+  })
+
+  it("has finance call the contact of a payment held back when there is no email on the booking", async () => {
+    const b = await book()
+    const { reference, amountKes } = (await (await checkout(json({}), tok(b.token))).json()) as { reference: string; amountKes: number }
+    paystackSays(reference, amountKes)
+    await suspendOrgOf(b.id)
+    await db.campaign.update({ where: { id: b.id }, data: { contact_email: null, contact_phone: "0712 345 678" } })
+    mail.length = 0
+    await settlePayment(reference)
+    const finance = mailTo("ADMIN").find((m) => m.subject.startsWith("Payment from a restricted organization"))
+    expect(finance?.props.body).toContain("They haven't heard from us, so please contact Amina: 0712 345 678.")
   })
 
   it("isn't chased for payment or artwork while the organization is suspended, and is afterwards", async () => {
