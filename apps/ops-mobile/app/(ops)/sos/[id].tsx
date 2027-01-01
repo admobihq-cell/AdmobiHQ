@@ -13,7 +13,7 @@ import { ApiErrorBanner } from "@/components/ui/api-error-banner"
 import { formatOpsError, formatSendError } from "@/lib/format-error"
 import { API_URL, useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
-import { incidentLook, isLive, needsAck } from "@/lib/respond"
+import { escalationNotes, incidentLook, isLive, needsAck } from "@/lib/respond"
 import { sentence } from "@/lib/sentence"
 
 export default function SosDetailScreen() {
@@ -57,6 +57,8 @@ export default function SosDetailScreen() {
   const driver = incident.driver_name ?? "Unnamed driver"
   const lat = incident.last_lat ?? incident.reported_lat
   const lng = incident.last_lng ?? incident.reported_lng
+  const logged = Boolean(incident.logged_by_name)
+  const reachable = incident.has_account !== false
   const map = lat !== null && lng !== null ? `https://www.google.com/maps?q=${lat},${lng}` : null
   const failed = update.error ? <ApiErrorBanner message={formatOpsError(update.error, API_URL)} /> : null
 
@@ -100,7 +102,7 @@ export default function SosDetailScreen() {
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={typeScale.row}>{driver}</Text>
             <Text style={{ ...typeScale.meta, color: ui.muted }} selectable>
-              {incident.driver_phone ?? "No number on file. Reply below instead."}
+              {incident.driver_phone ?? (reachable ? "No number on file. Reply below instead." : "No number was given, and they have no account.")}
             </Text>
           </View>
         </View>
@@ -112,18 +114,27 @@ export default function SosDetailScreen() {
             {map ? <Button size="medium" kind="secondary" icon="map-pin" label="Open map" style={{ flex: 1 }} onPress={() => void Linking.openURL(map)} /> : null}
           </View>
         ) : null}
+        {incident.reported_place ? (
+          <Text style={typeScale.body} selectable>
+            {`They said: ${incident.reported_place}`}
+          </Text>
+        ) : null}
         <Text style={{ ...typeScale.meta, color: ui.muted }}>
           {map
             ? incident.last_location_at
               ? `Last seen on the map ${formatRelativeTime(incident.last_location_at)}`
               : "The map shows where it was reported"
-            : "No location: the phone had no signal. Ask the driver where they are."}
+            : logged
+              ? incident.reported_place
+                ? "No map position: they phoned this in."
+                : "No place was given. Ask the driver where they are."
+              : "No location: the phone had no signal. Ask the driver where they are."}
         </Text>
       </Card>
 
       <Card>
         <View style={{ gap: 2 }}>
-          <Text style={{ ...typeScale.meta, fontWeight: "600", color: ui.muted }}>Driver&rsquo;s note</Text>
+          <Text style={{ ...typeScale.meta, fontWeight: "600", color: ui.muted }}>{logged ? "What the driver said" : "Driver\u2019s note"}</Text>
           <Text style={typeScale.body} selectable>
             {incident.description || "No note. Call them."}
           </Text>
@@ -144,7 +155,7 @@ export default function SosDetailScreen() {
       ) : null}
 
       <Updates incident={incident} driver={driver} />
-      {live ? <Text style={{ ...typeScale.meta, color: ui.muted }}>Only the driver can cancel an SOS. Resolving needs a note.</Text> : null}
+      {live ? <Text style={{ ...typeScale.meta, color: ui.muted }}>{reachable ? "Only the driver can cancel an SOS. Resolving needs a note." : "Resolve it when it\u2019s handled. That needs a note."}</Text> : null}
 
       <Sheet
         visible={resolving}
@@ -178,7 +189,7 @@ export default function SosDetailScreen() {
             editable={!busy}
           />
         </View>
-        <Text style={{ ...typeScale.meta, color: ui.muted }}>The driver sees this, and it stays on the incident&rsquo;s record.</Text>
+        <Text style={{ ...typeScale.meta, color: ui.muted }}>{reachable ? "The driver sees this, and it stays on the incident\u2019s record." : "This stays on the incident\u2019s record."}</Text>
       </Sheet>
     </Screen>
   )
@@ -198,8 +209,13 @@ function Banner({ incident, driver }: { incident: SafetyIncidentDetailDto; drive
         {isLive(incident) ? `${driver} needs help` : driver}
       </Text>
       <Text style={{ ...typeScale.meta, color: fg }}>
-        {`${sentence(incident.type)} · ${incident.severity} · reported ${formatRelativeTime(incident.created_at)}`}
+        {`${sentence(incident.type)} · ${incident.severity} · ${incident.logged_by_name ? `logged by ${incident.logged_by_name}` : "reported"} ${formatRelativeTime(incident.created_at)}`}
       </Text>
+      {escalationNotes(incident).map((note) => (
+        <Text key={note} style={{ ...typeScale.meta, color: fg }}>
+          {note}
+        </Text>
+      ))}
       {incident.acknowledged_at ? (
         <Text style={{ ...typeScale.meta, color: fg }}>
           {`Acknowledged ${formatRelativeTime(incident.acknowledged_at)} by ${incident.acknowledged_by_email ?? "the ops team"}`}
@@ -214,7 +230,10 @@ function Updates({ incident, driver }: { incident: SafetyIncidentDetailDto; driv
   const client = useOpsClient()
   const queryClient = useQueryClient()
   const [text, setText] = useState("")
-  const [to, setTo] = useState<"driver" | "team">("driver")
+  const [choice, setTo] = useState<"driver" | "team">("driver")
+  // Nobody would get a reply: they have no account, only a phone.
+  const reachable = incident.has_account !== false
+  const to = reachable ? choice : "team"
   const send = useMutation({
     mutationFn: () => client.safety.reply(incident.id, { body: text.trim(), internal_note: to === "team" }),
     onSuccess: () => {
@@ -252,14 +271,18 @@ function Updates({ incident, driver }: { incident: SafetyIncidentDetailDto; driv
         </Divided>
       )}
       <View style={{ padding: 14, gap: 10 }}>
-        <Segmented
-          options={[
-            { value: "driver", label: "To the driver" },
-            { value: "team", label: "Team only" },
-          ]}
-          value={to}
-          onChange={setTo}
-        />
+        {reachable ? (
+          <Segmented
+            options={[
+              { value: "driver", label: "To the driver" },
+              { value: "team", label: "Team only" },
+            ]}
+            value={to}
+            onChange={setTo}
+          />
+        ) : (
+          <Text style={{ ...typeScale.meta, color: ui.muted }}>They have no account, so only the team sees this. Call them instead.</Text>
+        )}
         <Field
           value={text}
           onChangeText={setText}

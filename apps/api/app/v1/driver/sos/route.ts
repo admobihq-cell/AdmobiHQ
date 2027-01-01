@@ -1,25 +1,13 @@
 import { NextResponse } from "next/server"
 
-import { formatLabel, safetyIncidentCreateSchema } from "@workspace/ops-contracts"
+import { safetyIncidentCreateSchema } from "@workspace/ops-contracts"
 
 import { auditFromDriverUser } from "@/lib/audit"
 import { jsonError, parseJsonBody, requireDriverAccess } from "@/lib/api-utils"
-import { reviewUrl } from "@/lib/email/templates/AdminAlert"
-import { SafetyIncidentAlert } from "@/lib/email/templates/SafetyIncidentAlert"
-import { renderTemplate } from "@/lib/email/render-template"
-import { sendAdminEmail } from "@/lib/email/send-email"
-import { finishAfterResponse } from "@/lib/finish-after-response"
-import { notifyOpsStaffAlert } from "@/lib/push/ops-alerts"
 import { prisma } from "@/lib/prisma"
-import { liveChannel, publishLive } from "@/lib/realtime"
 import { checkRateLimit } from "@/lib/rate-limit"
-import { severityForType, toDriverIncident, toDriverIncidentSummary } from "@/lib/safety/safety-incident"
-
-/** Google Maps deep link, or null when the device had no fix. */
-function mapsUrlFor(lat: number | null, lng: number | null): string | null {
-  if (lat === null || lng === null) return null
-  return `https://www.google.com/maps?q=${lat},${lng}`
-}
+import { createIncident } from "@/lib/safety/create-incident"
+import { toDriverIncident, toDriverIncidentSummary } from "@/lib/safety/safety-incident"
 
 export async function POST(req: Request) {
   const auth = await requireDriverAccess()
@@ -50,61 +38,25 @@ export async function POST(req: Request) {
       select: { full_name: true, phone: true },
     })
 
-    const incident = await prisma.safetyIncident.create({
-      data: {
+    const incident = await createIncident(
+      {
         driver_clerk_user_id: auth.access.userId,
         driver_name: profile?.full_name ?? null,
         driver_phone: profile?.phone ?? null,
         type: data.type,
-        severity: severityForType(data.type),
         description: data.description ?? null,
         reported_lat: data.reported_lat ?? null,
         reported_lng: data.reported_lng ?? null,
         reported_accuracy_m: data.reported_accuracy_m ?? null,
       },
-    })
-    // Before the emails: an emergency should reach an open ops tab first.
-    await publishLive([liveChannel.ops], { topic: "sos", id: incident.id })
-
-    const driverName = incident.driver_name ?? "A driver"
-
-    // Fire-and-forget: a push failure must never fail the incident write.
-    finishAfterResponse(notifyOpsStaffAlert({
-      type: "safety",
-      entityId: incident.id,
-      submitterName: driverName,
-      title: `🚨 SOS — ${formatLabel(incident.type)}`,
-      body: `${driverName} · tap to respond`,
-      channelId: "safety",
-      color: "#dc2626",
-    }))
-
-    await auditFromDriverUser(auth.access.userId, {
-      action: "create",
-      entity_type: "safety_incident",
-      entity_id: incident.id,
-      summary: `Filed SOS #${incident.id} (${incident.type})`,
-    })
-
-    try {
-      const html = await renderTemplate(SafetyIncidentAlert, {
-        incidentId: incident.id,
-        driverName,
-        driverPhone: incident.driver_phone,
-        type: incident.type,
-        severity: incident.severity,
-        description: incident.description,
-        mapsUrl: mapsUrlFor(incident.reported_lat, incident.reported_lng),
-        opsUrl: reviewUrl(`/sos/${incident.id}`),
-      })
-      await sendAdminEmail(
-        `🚨 SOS #${incident.id}: ${formatLabel(incident.type)} — ${driverName}`,
-        html,
-        "safety",
-      )
-    } catch (emailError) {
-      console.error("[sos] Failed to queue admin email:", emailError)
-    }
+      (filed) =>
+        auditFromDriverUser(auth.access.userId, {
+          action: "create",
+          entity_type: "safety_incident",
+          entity_id: filed.id,
+          summary: `Filed SOS #${filed.id} (${filed.type})`,
+        }),
+    )
 
     return NextResponse.json(
       { success: true, data: toDriverIncident(incident, [], []) },

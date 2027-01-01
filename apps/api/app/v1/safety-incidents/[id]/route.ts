@@ -75,6 +75,10 @@ export async function PATCH(req: Request, { params }: Params) {
     if (isTerminalStatus(existing.status)) {
       return jsonError("This report just changed. Refresh and try again.", 409)
     }
+    // Someone has seen it, and it would sit among the unanswered ones without ever being escalated.
+    if (parsed.data.status === "new") {
+      return jsonError("This report has been seen, so it can't go back to new", 400)
+    }
     if (parsed.data.status === "resolved" && !parsed.data.resolution?.trim()) {
       return jsonError("A resolution note is required to resolve an incident", 400)
     }
@@ -84,7 +88,7 @@ export async function PATCH(req: Request, { params }: Params) {
 
     // First acknowledgement only — re-acknowledging must not restart the clock
     // the whole SLA display is measured against.
-    if (parsed.data.status !== "new" && !existing.acknowledged_at) {
+    if (!existing.acknowledged_at) {
       data.acknowledged_at = now
       data.acknowledged_by_email = access.email
     }

@@ -28,6 +28,14 @@ interface SafetyIncidentAlertProps {
   mapsUrl?: string | null
   /** Absolute ops URL — build it with reviewUrl() from AdminAlert.tsx. */
   opsUrl?: string
+  /** When it was filed. Now, when left out. */
+  createdAt?: Date
+  /** Where the caller said they were, when staff logged it. */
+  place?: string | null
+  /** Who in ops logged it for a driver who phoned. */
+  loggedBy?: string | null
+  /** Set when nobody has answered: the time it was still waiting, e.g. "14:03". */
+  waitingAsOf?: string
 }
 
 function titleCase(value: string): string {
@@ -46,8 +54,12 @@ export const SafetyIncidentAlert = ({
   description,
   mapsUrl,
   opsUrl,
+  createdAt,
+  place,
+  loggedBy,
+  waitingAsOf,
 }: SafetyIncidentAlertProps) => {
-  const reportedAt = new Date().toLocaleString("en-KE", {
+  const reportedAt = (createdAt ?? new Date()).toLocaleString("en-KE", {
     timeZone: "Africa/Nairobi",
     dateStyle: "medium",
     timeStyle: "short",
@@ -69,17 +81,25 @@ export const SafetyIncidentAlert = ({
       : []),
     { label: "Severity", value: titleCase(severity) },
     ...(description ? [{ label: "What they said", value: description }] : []),
-    {
-      label: "Location",
-      value: mapsUrl ? (
-        <Link href={mapsUrl} style={emailStyles.link}>
-          Open in Google Maps
-        </Link>
-      ) : (
-        "Unavailable — the device had no fix when the report was filed."
-      ),
-    },
+    ...(place ? [{ label: "Where they said", value: place }] : []),
+    ...(place && !mapsUrl
+      ? []
+      : [
+          {
+            label: "Location",
+            value: mapsUrl ? (
+              <Link href={mapsUrl} style={emailStyles.link}>
+                Open in Google Maps
+              </Link>
+            ) : loggedBy ? (
+              "Unknown. Ask them where they are."
+            ) : (
+              "Unavailable — the device had no fix when the report was filed."
+            ),
+          },
+        ]),
     { label: "Reported", value: `${reportedAt} EAT` },
+    ...(loggedBy ? [{ label: "Logged by", value: loggedBy }] : []),
   ]
 
   return (
@@ -87,19 +107,22 @@ export const SafetyIncidentAlert = ({
       <Hero
         headline={`SOS — ${titleCase(type)}`}
         tone="ink"
-        status={{ tone: "danger", label: "Needs a response" }}
+        status={{ tone: "danger", label: waitingAsOf ? `Still waiting as of ${waitingAsOf}` : "Needs a response" }}
       />
 
       <Section style={emailStyles.body}>
         <Text style={emailStyles.paragraph}>
-          A driver has reported a safety incident from the Admobi driver app.
-          Acknowledge it in ops so they know someone has seen it, then call them.
+          {waitingAsOf ? "Nobody has answered this SOS yet. " : ""}
+          {loggedBy
+            ? "A driver phoned about a safety incident and our team logged it. "
+            : "A driver has reported a safety incident from the Admobi driver app. "}
+          Acknowledge it in ops so everyone knows someone is on it, then call them.
         </Text>
 
         <DetailsCard rows={rows} />
 
         <Callout tone="warning">
-          Internal alert from the Admobi driver app. Admobi is not an emergency
+          Internal alert. Admobi is not an emergency
           service — if the driver needs police, ambulance, or fire, they should
           call 999.
         </Callout>

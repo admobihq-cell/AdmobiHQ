@@ -34,6 +34,7 @@ import { cn } from "@workspace/ui/lib/utils"
 
 import { ImageLightbox } from "@workspace/ui/components/image-lightbox"
 
+import { escalationNote } from "@/components/sos/escalation-note"
 import { IncidentTypeIcon } from "@/components/sos/incident-type-icon"
 import { SosDetailSkeleton } from "@/components/sos/sos-detail-skeleton"
 import { StatusBadge } from "@/components/entity/status-badge"
@@ -128,6 +129,7 @@ function IncidentPhoto({
 
 function ackSummary(incident: SafetyIncidentDetailDto): string {
   if (!incident.acknowledged_at) {
+    if (TERMINAL.has(incident.status)) return "Closed before anyone acknowledged it"
     const seconds = Math.floor((Date.now() - new Date(incident.created_at).getTime()) / 1000)
     const late = seconds > ACK_TARGET_SECONDS
     return late
@@ -182,7 +184,7 @@ export function SosDetailView({ incidentId }: { incidentId: number }) {
   })
 
   const replyMutation = useMutation({
-    mutationFn: () => client.safety.reply(incidentId, { body: reply.trim(), internal_note: internalNote }),
+    mutationFn: () => client.safety.reply(incidentId, { body: reply.trim(), internal_note: internalNote || incidentQuery.data?.has_account === false }),
     onSuccess: () => {
       setReply("")
       setInternalNote(false)
@@ -207,6 +209,11 @@ export function SosDetailView({ incidentId }: { incidentId: number }) {
   const lng = incident.last_lng ?? incident.reported_lng
   const mapsHref = lat !== null && lng !== null ? `https://www.google.com/maps?q=${lat},${lng}` : null
   const live = !TERMINAL.has(incident.status)
+  const logged = Boolean(incident.logged_by_name)
+  // Nobody would get a reply: they have no account, only a phone.
+  const reachable = incident.has_account !== false
+  const noteOnly = internalNote || !reachable
+  const escalated = escalationNote(incident)
   // WhatsApp only takes the international form, and drivers type 0712 345 678.
   const localNumber = incident.driver_phone ? normalizeMpesaNumber(incident.driver_phone) : null
   const whatsappHref = incident.driver_phone
@@ -229,8 +236,8 @@ export function SosDetailView({ incidentId }: { incidentId: number }) {
           <h1 className="truncate text-xl font-semibold tracking-tight">
             {formatLabel(incident.type)}
           </h1>
-          <p className="truncate text-sm text-muted-foreground">
-            Incident #{incident.id} · {incident.driver_name ?? "Unnamed driver"} · Filed{" "}
+          <p className="text-sm text-muted-foreground">
+            Incident #{incident.id} · {incident.driver_name ?? "Unnamed driver"} · {logged ? `Logged by ${incident.logged_by_name}` : "Filed"}{" "}
             {formatDateTime(incident.created_at)}
           </p>
         </div>
@@ -243,17 +250,18 @@ export function SosDetailView({ incidentId }: { incidentId: number }) {
       <div
         className={cn(
           "rounded-lg border px-4 py-3 text-sm",
-          incident.acknowledged_at
+          incident.acknowledged_at || !live
             ? "border-border bg-muted/40 text-muted-foreground"
             : "border-destructive/40 bg-destructive/10 font-medium text-destructive",
         )}
       >
         {ackSummary(incident)}
+        {escalated ? <p className="mt-1 text-xs font-normal">{escalated}</p> : null}
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex flex-col gap-6">
-          <SectionCard title="What the driver reported">
+          <SectionCard title={logged ? "What the driver said" : "What the driver reported"}>
             <div className="space-y-4">
               <p className="whitespace-pre-line text-sm">
                 {incident.description || "No description given — call them."}
@@ -316,21 +324,28 @@ export function SosDetailView({ incidentId }: { incidentId: number }) {
               <Textarea
                 value={reply}
                 onChange={(e) => setReply(e.target.value)}
-                placeholder={internalNote ? "Write an internal note…" : "Reply to the driver…"}
+                placeholder={noteOnly ? "Write an internal note…" : "Reply to the driver…"}
+                aria-label={noteOnly ? "Internal note" : "Reply to the driver"}
                 rows={3}
                 className={cn(
-                  internalNote &&
+                  noteOnly &&
                     "border-amber-300 focus-visible:ring-amber-300/50 dark:border-amber-900",
                 )}
               />
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <label className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Checkbox
-                    checked={internalNote}
-                    onCheckedChange={(v) => setInternalNote(v === true)}
-                  />
-                  Internal note — the driver won&apos;t see this
-                </label>
+                {reachable ? (
+                  <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Checkbox
+                      checked={internalNote}
+                      onCheckedChange={(v) => setInternalNote(v === true)}
+                    />
+                    Internal note — the driver won&apos;t see this
+                  </label>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    They have no account, so only the team sees this. Call them instead.
+                  </p>
+                )}
                 <Button
                   disabled={!reply.trim() || replyMutation.isPending}
                   loading={replyMutation.isPending}
@@ -338,7 +353,7 @@ export function SosDetailView({ incidentId }: { incidentId: number }) {
                   onClick={() => replyMutation.mutate()}
                 >
                   <MessageSquare className="size-4" />
-                  Send
+                  {noteOnly ? "Save note" : "Send"}
                 </Button>
               </div>
             </div>
@@ -376,7 +391,7 @@ export function SosDetailView({ incidentId }: { incidentId: number }) {
                     <Textarea
                       value={resolution}
                       onChange={(e) => setResolution(e.target.value)}
-                      placeholder="What happened and how it was handled — the driver sees this."
+                      placeholder={reachable ? "What happened and how it was handled — the driver sees this." : "What happened and how it was handled."}
                       rows={3}
                       autoFocus
                     />
@@ -444,13 +459,18 @@ export function SosDetailView({ incidentId }: { incidentId: number }) {
                 </div>
               ) : (
                 <p className="text-xs text-muted-foreground">
-                  No number on file — reply in the thread instead.
+                  {reachable ? "No number on file — reply in the thread instead." : "No number was given, and they have no account."}
                 </p>
               )}
             </div>
           </SectionCard>
 
           <SectionCard title="Location">
+            {incident.reported_place ? (
+              <p className="mb-3 text-sm last:mb-0">
+                They said: <span className="font-medium break-words">{incident.reported_place}</span>
+              </p>
+            ) : null}
             {mapsHref ? (
               <div className="space-y-2">
                 <Button variant="outline" asChild className="w-full">
@@ -474,9 +494,9 @@ export function SosDetailView({ incidentId }: { incidentId: number }) {
                   </p>
                 )}
               </div>
-            ) : (
+            ) : incident.reported_place ? null : (
               <p className="text-sm text-muted-foreground">
-                No location — the device had no fix. Ask the driver where they are.
+                {logged ? "No place was given. Ask the driver where they are." : "No location — the device had no fix. Ask the driver where they are."}
               </p>
             )}
           </SectionCard>

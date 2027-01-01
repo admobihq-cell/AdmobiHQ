@@ -53,6 +53,10 @@ const NON_CLERK_AUTH = new Set([
   // The single-use, SHA-256-hashed invitation token IS the credential.
   "v1/customer/org/invitations/accept/[token]/route.ts",
   "v1/customer/org/invitations/decline/[token]/route.ts",
+  // Vercel makes a function with a queue trigger (vercel.json) private: only Vercel Queues can call it
+  // (vercel.com/docs/queues/concepts#consumer-function-security). @vercel/queue itself checks no signature, so
+  // escalateIncident also refuses a stage before its time: a forged call can only do what the timer would.
+  "api/queues/sos-escalation/route.ts",
 ])
 
 /** Body of each exported handler, with the parameter list skipped. */

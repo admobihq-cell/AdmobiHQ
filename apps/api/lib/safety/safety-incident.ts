@@ -39,6 +39,11 @@ export function isTerminalStatus(status: string): boolean {
   return TERMINAL.has(status)
 }
 
+/** A phone number for comparing: "+254 712 345 678", "0712-345-678" and "712345678" are the same one. */
+export function phoneDigits(phone: string): string {
+  return phone.replace(/\D/g, "").replace(/^(?:254|0)/, "")
+}
+
 /**
  * Decides whether a location re-ping should be written.
  *
@@ -126,6 +131,11 @@ export function toOpsIncident(i: SafetyIncident, photoCount: number): SafetyInci
     ...toDriverIncidentSummary(i, photoCount),
     acknowledged_by_email: i.acknowledged_by_email,
     resolved_by_email: i.resolved_by_email,
+    reported_place: i.reported_place,
+    logged_by_name: i.logged_by_name,
+    has_account: i.driver_clerk_user_id !== null,
+    escalated_at: i.escalated_at?.toISOString() ?? null,
+    admins_alerted_at: i.admins_alerted_at?.toISOString() ?? null,
   }
 }
 

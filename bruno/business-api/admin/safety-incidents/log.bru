@@ -1,0 +1,30 @@
+meta {
+  name: Log an SOS for a caller
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{API_URL}}/v1/safety-incidents
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+body:json {
+  {
+    "client_request_id": "{{$guid}}",
+    "driver_name": "Joseph Mwangi",
+    "driver_phone": "0712 345 678",
+    "type": "accident",
+    "description": "Rear-ended, nobody hurt",
+    "reported_place": "Museum Hill roundabout"
+  }
+}
+
+docs {
+  Needs the `safety` permission, and alerts every ops phone. 409 with `open_incident_id` when the driver already has an open report, until `confirmed: true`.
+}

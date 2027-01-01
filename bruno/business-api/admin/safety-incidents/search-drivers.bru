@@ -1,0 +1,19 @@
+meta {
+  name: Find a driver for an SOS
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{API_URL}}/v1/safety-incidents/drivers?q=0712
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+docs {
+  Needs the `safety` permission. Name, number and any open report only, at most 10.
+}

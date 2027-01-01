@@ -1,5 +1,6 @@
 import {
   SAFETY_TERMINAL_STATUSES,
+  formatDateTime,
   formatRelativeTime,
   type SafetyIncidentDto,
   type SupportCaseDto,
@@ -23,6 +24,19 @@ export function incidentLook(incident: Pick<SafetyIncidentDto, "status" | "ackno
   if (incident.status === "resolved") return { label: "Resolved", tone: "good" }
   if (incident.status === "cancelled") return { label: "Cancelled by the driver", tone: "neutral" }
   return { label: sentence(incident.status), tone: "review" }
+}
+
+/** Who was alerted again because nobody answered. */
+export const escalationNotes = (incident: Pick<SafetyIncidentDto, "escalated_at" | "admins_alerted_at">): string[] => [
+  ...(incident.escalated_at ? [`All staff alerted again ${formatDateTime(incident.escalated_at)}`] : []),
+  ...(incident.admins_alerted_at ? [`Every admin alerted ${formatDateTime(incident.admins_alerted_at)}`] : []),
+]
+
+/** When it was last escalated: "Escalated at 14:03", in Nairobi. */
+export function escalatedAt(incident: Pick<SafetyIncidentDto, "escalated_at" | "admins_alerted_at">): string | null {
+  const last = incident.admins_alerted_at ?? incident.escalated_at
+  if (!last) return null
+  return `Escalated at ${new Date(last).toLocaleTimeString("en-GB", { timeZone: "Africa/Nairobi", hour: "2-digit", minute: "2-digit" })}`
 }
 
 /** An open case is waiting on ops; a pending one has been answered. */

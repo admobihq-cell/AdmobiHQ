@@ -26,7 +26,9 @@ import {
   type ColumnDef,
   type SortingState,
 } from "@/components/ui/data-table"
+import { escalationNote } from "@/components/sos/escalation-note"
 import { IncidentTypeIcon } from "@/components/sos/incident-type-icon"
+import { LogSosDialog } from "@/components/sos/log-sos-dialog"
 import { PageHero } from "@/components/ui/page-hero"
 import { StatusBadge } from "@/components/entity/status-badge"
 import { TablePagination } from "@/components/ui/table-pagination"
@@ -46,6 +48,9 @@ const exportColumns: ExportColumn<SafetyIncidentDto>[] = [
   { key: "severity", header: "Severity", value: (r) => formatLabel(r.severity) },
   { key: "status", header: "Status", value: (r) => formatLabel(r.status) },
   { key: "description", header: "Description", value: (r) => r.description },
+  { key: "place", header: "Place given", value: (r) => r.reported_place ?? null },
+  { key: "logged_by", header: "Logged by", value: (r) => r.logged_by_name ?? null },
+  { key: "escalation", header: "Escalated", value: (r) => escalationNote(r) },
 ]
 const TERMINAL = new Set<string>(SAFETY_TERMINAL_STATUSES)
 
@@ -61,6 +66,9 @@ function mapsUrl(incident: SafetyIncidentDto): string | null {
   if (lat === null || lng === null) return null
   return `https://www.google.com/maps?q=${lat},${lng}`
 }
+
+/** "14:03", in Nairobi. */
+const clockTime = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { timeZone: "Africa/Nairobi", hour: "2-digit", minute: "2-digit" })
 
 function SosLink({
   id,
@@ -143,6 +151,11 @@ const columns: ColumnDef<SafetyIncidentDto, unknown>[] = [
     cell: ({ row }) => (
       <SosLink id={row.original.id} className="block">
         <AckClock incident={row.original} />
+        {row.original.escalated_at || row.original.admins_alerted_at ? (
+          <span className={cn("mt-0.5 block text-xs", isAwaitingAck(row.original) ? "text-destructive" : "text-muted-foreground")} title={escalationNote(row.original) ?? undefined}>
+            Escalated at {clockTime((row.original.admins_alerted_at ?? row.original.escalated_at)!)}
+          </span>
+        ) : null}
       </SosLink>
     ),
   },
@@ -166,6 +179,7 @@ const columns: ColumnDef<SafetyIncidentDto, unknown>[] = [
         ) : (
           <span className="text-xs text-muted-foreground">No number on file</span>
         )}
+        {row.original.logged_by_name ? <span className="text-xs text-muted-foreground">Logged by {row.original.logged_by_name}</span> : null}
       </div>
     ),
   },
@@ -217,7 +231,7 @@ const columns: ColumnDef<SafetyIncidentDto, unknown>[] = [
     cell: ({ row }) => {
       const href = mapsUrl(row.original)
       if (!href) {
-        return <span className="text-xs text-muted-foreground">Unavailable</span>
+        return <span className="block max-w-48 truncate text-xs text-muted-foreground">{row.original.reported_place || "Unavailable"}</span>
       }
       return (
         <a
@@ -332,7 +346,8 @@ export function SosView() {
     <div className="flex flex-1 flex-col gap-6">
       <PageHero
         title="SOS"
-        description="Safety incidents reported by drivers from the driver app. Acknowledge fast, then call them."
+        description="Safety incidents from the driver app, and from drivers who phone. Acknowledge fast, then call them. With no answer, all staff are alerted again after 3 minutes and every admin after 10."
+        actions={<LogSosDialog />}
       />
 
       {unackedCount > 0 ? (
@@ -405,7 +420,7 @@ export function SosView() {
             <ShieldCheck className="size-5 text-muted-foreground" />
             <p className="text-sm font-medium text-foreground">No incidents. Good.</p>
             <p className="text-xs text-muted-foreground">
-              SOS reports from the driver app appear here immediately.
+              SOS reports appear here immediately.
             </p>
           </div>
         ) : (

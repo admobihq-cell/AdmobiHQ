@@ -1,6 +1,18 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "ignoreCommand": "node ../../scripts/vercel-ignore-build.mjs",
+  "functions": {
+    "app/api/queues/sos-escalation/route.ts": {
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "sos-escalation",
+          "retryAfterSeconds": 30,
+          "maxDeliveries": 10
+        }
+      ]
+    }
+  },
   "crons": [
     {
       "path": "/v1/push-receipts/check",

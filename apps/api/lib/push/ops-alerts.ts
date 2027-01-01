@@ -55,16 +55,25 @@ export type OpsStaffAlertInput = {
   /** Overrides the `/(ops)/<segment>/<entityId>` deep link — finance alerts
    * point at the single ops-mobile finances screen, which has no [id] route. */
   href?: string
+  /** Only these people's phones, whatever their alert settings say. */
+  onlyUserIds?: string[]
 }
 
-/** Fire-and-forget push to the devices of ops staff who may see what it is about. */
-export async function notifyOpsStaffAlert(input: OpsStaffAlertInput) {
+/**
+ * Push to the devices of ops staff who may see what it is about. Never throws: returns how many
+ * phones Expo accepted it for, so a caller that must reach someone can try again on 0.
+ */
+export async function notifyOpsStaffAlert(input: OpsStaffAlertInput): Promise<number> {
+  let queued = 0
   try {
     let tokens = await prisma.opsPushToken.findMany({
       select: { id: true, expo_push_token: true, clerk_user_id: true },
     })
     // An SOS is an emergency: every phone rings, so there is nobody to look up.
-    if (input.type !== "safety" && tokens.length > 0) {
+    if (input.onlyUserIds) {
+      const only = new Set(input.onlyUserIds)
+      tokens = tokens.filter((t) => only.has(t.clerk_user_id))
+    } else if (input.type !== "safety" && tokens.length > 0) {
       try {
         const staff = await loadOpsStaff()
         if (staff) {
@@ -78,7 +87,7 @@ export async function notifyOpsStaffAlert(input: OpsStaffAlertInput) {
     }
 
     if (tokens.length === 0) {
-      return
+      return 0
     }
 
     const title = input.title ?? `New ${TYPE_LABELS[input.type]}`
@@ -105,6 +114,8 @@ export async function notifyOpsStaffAlert(input: OpsStaffAlertInput) {
     }))
 
     const { outcomes, invalidTokens } = await sendExpoPushMessages(messages)
+    // Counted first: if the bookkeeping below fails, the phones have still rung.
+    queued = outcomes.filter((outcome) => outcome.status === "queued").length
 
     await recordPushTickets({ audience: "ops", outcomes })
 
@@ -114,11 +125,11 @@ export async function notifyOpsStaffAlert(input: OpsStaffAlertInput) {
       })
     }
 
-    const queued = outcomes.filter((outcome) => outcome.status === "queued").length
     console.log(
       `[push] Ops alert queued (${input.type} #${input.entityId}) for ${queued}/${tokens.length} device(s)`,
     )
   } catch (error) {
     console.error("[push] Failed to notify ops staff:", error)
   }
+  return queued
 }

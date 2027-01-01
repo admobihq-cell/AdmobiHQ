@@ -26,7 +26,7 @@ import { formatOpsError } from "@/lib/format-error"
 import { API_URL, useCan, useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
 import { sentence } from "@/lib/sentence"
-import { ackFirst, ago, caseFrom, caseLook, incidentLook, isLive, needsAck } from "@/lib/respond"
+import { ackFirst, ago, caseFrom, caseLook, escalatedAt, incidentLook, isLive, needsAck } from "@/lib/respond"
 
 /** Drivers' SOS reports, then support cases. Someone who handles only one of them sees only that one. */
 export default function RespondScreen() {
@@ -124,7 +124,7 @@ function Incidents({ query }: { query: ListQuery<Incident> }) {
                     key={incident.id}
                     tile={<IconTile icon="alert-triangle" tone={needsAck(incident) ? "bad" : "neutral"} />}
                     title={`${incident.driver_name ?? "Unnamed driver"} · ${sentence(incident.type)}`}
-                    detail={look.label}
+                    detail={[look.label, escalatedAt(incident)].filter(Boolean).join(" · ")}
                     detailTone={look.tone}
                     trailing={<Time iso={incident.created_at} />}
                     onPress={() => router.push(`/(ops)/sos/${incident.id}`)}
@@ -132,6 +132,7 @@ function Incidents({ query }: { query: ListQuery<Incident> }) {
                 )
               })}
               {live.length === 0 && !query.error ? <Row icon="check" tone="good" title="Nobody needs help right now" detail="New reports show up here straight away." /> : null}
+              <Row icon="phone" title="Log an SOS" detail="For a driver who phones" onPress={() => router.push("/(ops)/sos/new")} />
               <Row icon="clock" title="All incidents" detail="Search and past reports" onPress={() => router.push("/(ops)/sos")} />
             </Divided>
           )}

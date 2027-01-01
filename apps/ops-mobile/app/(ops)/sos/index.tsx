@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query"
-import { Notice } from "@workspace/mobile-ui"
+import { IconButton, Notice } from "@workspace/mobile-ui"
 import { SAFETY_INCIDENT_STATUSES, SAFETY_INCIDENT_TYPES, formatDateTime, formatLabel, formatRelativeTime, type SafetyIncidentDto } from "@workspace/ops-contracts"
 import { useRouter } from "expo-router"
 import { useState } from "react"
@@ -13,7 +13,7 @@ import { SearchBox } from "@/components/ui/search-box"
 import type { ExportColumn } from "@/lib/export-list"
 import { useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
-import { ackFirst, needsAck } from "@/lib/respond"
+import { ackFirst, escalatedAt, escalationNotes, needsAck } from "@/lib/respond"
 import { sentence } from "@/lib/sentence"
 import { useSearch } from "@/lib/use-search"
 
@@ -35,6 +35,9 @@ const EXPORT_COLUMNS: ExportColumn<SafetyIncidentDto>[] = [
   { header: "Severity", value: (r) => formatLabel(r.severity) },
   { header: "Status", value: (r) => formatLabel(r.status) },
   { header: "Description", value: (r) => r.description },
+  { header: "Place given", value: (r) => r.reported_place ?? null },
+  { header: "Logged by", value: (r) => r.logged_by_name ?? null },
+  { header: "Escalated", value: (r) => escalationNotes(r).join(" · ") || null },
 ]
 
 /** Every SOS report, past ones included. The Respond tab has just the live ones. */
@@ -74,6 +77,7 @@ export default function SosListScreen() {
         <>
           <SearchBox value={search.text} onChange={search.setText} placeholder="Search driver, phone or report">
             <ListExportButton entity="safety" title="SOS" columns={EXPORT_COLUMNS} rows={items} />
+            <IconButton icon="plus" label="Log an SOS for a driver who phoned" tone="ink" size={44} onPress={() => router.push("/(ops)/sos/new")} />
           </SearchBox>
           <FilterMenus
             menus={[
@@ -96,13 +100,21 @@ export default function SosListScreen() {
       empty={
         search.query || status || type
           ? { icon: "search", title: "No matches", detail: "Try other words, or clear the filter." }
-          : { icon: "check", title: "No incidents", detail: "Drivers' SOS reports show up here." }
+          : { icon: "check", title: "No incidents", detail: "SOS reports show up here." }
       }
       renderRow={(item) => (
         <ListRow
           title={item.driver_name ?? "Unnamed driver"}
           subtitle={`${sentence(item.type)} · ${formatLabel(item.severity)}`}
-          meta={item.acknowledged_at ? `Acknowledged ${formatRelativeTime(item.acknowledged_at)}` : needsAck(item) ? "Not acknowledged" : undefined}
+          meta={
+            [
+              item.acknowledged_at ? `Acknowledged ${formatRelativeTime(item.acknowledged_at)}` : needsAck(item) ? "Not acknowledged" : null,
+              escalatedAt(item),
+              item.logged_by_name ? `Logged by ${item.logged_by_name}` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ") || undefined
+          }
           initials={item.driver_name ?? "?"}
           statusLabel={formatLabel(item.status)}
           statusVariant={STATUS_VARIANT[item.status] ?? "muted"}

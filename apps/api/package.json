@@ -27,6 +27,7 @@
     "@upstash/redis": "^1.41.1",
     "@vercel/blob": "^3.0.0",
     "@vercel/functions": "^3.12.1",
+    "@vercel/queue": "^0.12.1",
     "@workspace/email": "*",
     "@workspace/ops-contracts": "*",
     "@workspace/ops-queries": "*",

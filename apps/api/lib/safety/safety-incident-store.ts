@@ -24,10 +24,10 @@ export async function loadOwnedIncident(
 /**
  * Lifecycle events (acknowledged / resolved / cancelled) land in the same
  * thread the humans write to, so the detail view is one chronological feed
- * rather than a timeline plus a separate conversation.
+ * rather than a timeline plus a separate conversation. The driver sees them unless `internal`.
  */
-export async function appendSystemUpdate(incidentId: number, body: string): Promise<void> {
+export async function appendSystemUpdate(incidentId: number, body: string, { internal = false } = {}): Promise<void> {
   await prisma.safetyIncidentUpdate.create({
-    data: { incident_id: incidentId, author_type: "system", body },
+    data: { incident_id: incidentId, author_type: "system", body, internal_note: internal },
   })
 }
