@@ -127,7 +127,7 @@ Spec features 33, 34a remaining screens.
 
 ## Task 16: Privacy, docs and API requests
 
-New tables in account deletion, retention, data export and privacy categories (map-messages-reports.md bug 36, map-ops-sos-controls.md bugs 10, 40). Ban evidence (hash) survives deletion, with the reason documented. Apply every doc, privacy and export item listed under "Needed from others" in all task-N-report.md files. An unsubscribe link must do nothing once the account is deleted. The payments export gains the invoice number (exact change in task-3-report.md). Feature inventory, Bruno requests, DATA-LAYER.md, environment variable docs.
+New tables in account deletion, retention, data export and privacy categories (map-messages-reports.md bug 36, map-ops-sos-controls.md bugs 10, 40). Ban evidence (hash) survives deletion, with the reason documented. Apply every doc, privacy and export item listed under "Needed from others" in all task-N-report.md files. An unsubscribe link must do nothing once the account is deleted. Blank the live service keys in `apps/api/vitest.config.ts` (Resend, Upstash, Paystack, Clerk, Blob, Cloudinary, Sentry): `lib/load-env` gives every local test the real ones. The payments export gains the invoice number (exact change in task-3-report.md). Feature inventory, Bruno requests, DATA-LAYER.md, environment variable docs.
 **Owns:** lib/privacy/**, data-export.ts, contracts/privacy.ts, bruno/**, docs/** not claimed earlier.
 
 ## Order
