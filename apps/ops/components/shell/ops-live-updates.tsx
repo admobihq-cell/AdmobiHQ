@@ -26,9 +26,6 @@ const SOS_NEWS: Record<string, string> = {
   cancelled: "A driver cancelled their SOS",
 }
 
-/** A payment on an invoice is two events, in either order, and only the other one names the invoice. */
-const PAIR_MS = 1000
-
 /** What each ops event refreshes, and the toast a viewer with the permission sees. */
 const ROUTES: Partial<Record<LiveTopic, Route>> = {
   sos: {
@@ -79,7 +76,7 @@ const ROUTES: Partial<Record<LiveTopic, Route>> = {
   payment: {
     permission: "finances",
     keys: [],
-    // `id` is the invoice it paid, added below. Invoice money isn't in the ledger.
+    // `id` is the invoice it paid, if it paid one. Invoice money isn't in the ledger.
     toast: ({ id }) => ({
       title: "Payment received",
       tone: "success",
@@ -143,7 +140,6 @@ export function OpsLiveUpdates({ role, permissions }: { role: OpsRole; permissio
   const queryClient = useQueryClient()
   const router = useRouter()
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const lastDocument = useRef<{ id: number; at: number } | null>(null)
 
   useEffect(() => () => clearTimeout(refreshTimer.current), [])
 
@@ -161,24 +157,14 @@ export function OpsLiveUpdates({ role, permissions }: { role: OpsRole; permissio
     (event: LiveEvent) => {
       const route = event.topic === "submission" ? SUBMISSIONS[event.type ?? ""] : ROUTES[event.topic]
       if (!route) return
-      if (event.topic === "billing-document" && event.id) lastDocument.current = { id: event.id, at: Date.now() }
       for (const key of route.keys) void queryClient.invalidateQueries({ queryKey: key })
       refreshSidebar()
       // Your own action refreshes the screen without toasting you about it.
       if (event.actor && event.actor === userId) return
       if (role !== "admin" && !permissions.includes(route.permission)) return
-      const show = (shown: LiveEvent) => {
-        const toast = route.toast?.(shown)
-        // The publisher's nonce is the same in every open tab, so only one of them plays the sound.
-        if (toast) liveToast({ ...toast, key: event.nonce ?? `${event.topic}:${event.id}`, overflowHref: "/notifications" })
-      }
-      if (event.topic !== "payment") return show(event)
-      const since = Date.now() - PAIR_MS
-      setTimeout(() => {
-        const paired = lastDocument.current
-        lastDocument.current = null
-        show(paired && paired.at >= since ? { ...event, id: paired.id } : event)
-      }, PAIR_MS)
+      const toast = route.toast?.(event)
+      // The publisher's nonce is the same in every open tab, so only one of them plays the sound.
+      if (toast) liveToast({ ...toast, key: event.nonce ?? `${event.topic}:${event.id}`, overflowHref: "/notifications" })
     },
     [permissions, queryClient, refreshSidebar, role, userId]
   )

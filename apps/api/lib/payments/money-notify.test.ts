@@ -40,6 +40,11 @@ vi.mock("@/lib/prisma", () => ({
   },
 }))
 
+const publishLive = vi.fn(async (..._a: unknown[]) => undefined)
+vi.mock("@/lib/realtime", async () => ({
+  ...(await vi.importActual<typeof import("@/lib/realtime")>("@/lib/realtime")),
+  publishLive: (...a: unknown[]) => publishLive(...a),
+}))
 const sendNotices = vi.fn()
 vi.mock("@/lib/notifications/send-once", () => ({ sendNotices: (...a: unknown[]) => sendNotices(...a) }))
 
@@ -265,6 +270,16 @@ describe("billing document payments", () => {
     expect(alerts[0].body).toContain("Paystack dashboard")
     expect(notifyCustomerUsers).toHaveBeenCalledTimes(2)
     err.mockRestore()
+  })
+
+  it("the live payment event names the invoice, and a top-up's names nothing", async () => {
+    const { notifyDocumentPaid, notifyPaymentReceived } = await m()
+    const events = () => publishLive.mock.calls.map((c) => c[1]).filter((e) => (e as { topic: string }).topic === "payment")
+    await notifyDocumentPaid({ ...paid, document: invoice })
+    expect(events()).toEqual([{ topic: "payment", id: 5 }])
+    publishLive.mockClear()
+    await notifyPaymentReceived({ orgId: 1, payerUserId: "user_a", amountKes: 1000, channel: "card", invoiceNumber: "INV-1", campaign: null })
+    expect(events()).toEqual([{ topic: "payment" }])
   })
 
   it("a failed invoice payment isn't called a top-up", async () => {

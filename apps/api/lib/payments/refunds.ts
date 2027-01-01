@@ -3,7 +3,10 @@ import { randomBytes } from "node:crypto"
 import type { Payment, Prisma } from "@prisma/client"
 
 import { documentStanding, recordOnlineMoney, standingText } from "@/lib/billing/documents"
-import { applyDispute, disputePrefix, disputeRows, disputeState, firstTime, heldByDispute, readDisputes, type PaystackDispute } from "@/lib/payments/disputes"
+import {
+  applyDispute, archivedKey, disputePrefix, disputeResults, disputeRows, disputeState, firstTime, heldByDispute, knownResults, readDisputes, reportDispute, settleDispute,
+  type DisputeOutcome, type PaystackDispute, type Snapshot,
+} from "@/lib/payments/disputes"
 import { availableKes, lockOrg } from "@/lib/payments/funding"
 import { alertOpsFinance, notifyRefundUpdate } from "@/lib/payments/money-notify"
 import { createRefund, fromSubunit, listRefunds, PaystackError, verifyTransaction, type PaystackRefund } from "@/lib/payments/paystack"
@@ -39,10 +42,18 @@ const refundMethod = (channel: string | null): "mpesa" | "card" | "other" =>
 const isDefiniteRejection = (error: unknown) =>
   error instanceof PaystackError && [400, 401, 403, 404, 422].includes(error.status)
 
-/** A refund that will never complete: give the money back to the balance, or to the invoice it paid, once. */
-async function failRefund(refundId: number, reason: string, { neverSent = false } = {}): Promise<boolean> {
+/**
+ * A refund that will never complete: give the money back to the balance, or to the invoice it paid, once. What a lost
+ * dispute is owed of it (it was its payout, or had left it short) goes to that dispute in the same step, so it is never free.
+ * Null when it had already ended.
+ */
+async function failRefund(
+  refundId: number,
+  reason: string,
+  { neverSent = false, sync }: { neverSent?: boolean; sync?: { payment: Payment; snapshot: Snapshot } } = {},
+): Promise<{ dispute: PaystackDispute; outcome: DisputeOutcome }[] | null> {
   const { org_id } = await prisma.refund.findUniqueOrThrow({ where: { id: refundId }, select: { org_id: true } })
-  const changed = await prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
     // A dispute reads which refunds still count under the same lock.
     await lockOrg(tx, org_id)
     const { count } = await tx.refund.updateMany({
@@ -50,7 +61,15 @@ async function failRefund(refundId: number, reason: string, { neverSent = false 
       where: { id: refundId, status: { in: ["pending", "processing", "needs_attention"] }, ...(neverSent ? { provider_refund_id: null } : {}) },
       data: { status: "failed" },
     })
-    if (!count) return false
+    if (!count) return null
+    const settleLost = async () => {
+      const settled = []
+      for (const dispute of sync?.snapshot.disputes.filter((d) => disputeState(d) === "lost") ?? []) {
+        const outcome = await settleDispute(tx, sync!.payment, dispute, sync!.snapshot)
+        if (outcome) settled.push({ dispute, outcome })
+      }
+      return settled
+    }
     const refund = await tx.refund.findUniqueOrThrow({
       where: { id: refundId },
       include: { payment: { select: { billing_document_id: true, channel: true, reference: true } } },
@@ -70,7 +89,7 @@ async function failRefund(refundId: number, reason: string, { neverSent = false 
           note: `Refund failed: ${reason}`.slice(0, 500),
         })
       }
-      return true
+      return settleLost()
     }
     await tx.walletTransaction.createMany({
       data: [
@@ -86,9 +105,8 @@ async function failRefund(refundId: number, reason: string, { neverSent = false 
       ],
       skipDuplicates: true,
     })
-    return true
-  })
-  return changed
+    return settleLost()
+  }, { maxWait: 10_000, timeout: 20_000 })
 }
 
 async function markNeedsAttention(refundId: number): Promise<boolean> {
@@ -189,8 +207,6 @@ export async function refundCredit(input: {
     { maxWait: 10_000, timeout: 20_000 },
   )
 
-  let sent = 0
-  let rejected = 0
   const rejectedOn = new Set<string>()
   for (const slice of slices) {
     try {
@@ -206,14 +222,10 @@ export async function refundCredit(input: {
         where: { id: slice.id, status: "pending" },
         data: { status: result.status === "processed" ? "processed" : "processing" },
       })
-      sent += 1
     } catch (error) {
       console.error(`[refunds] Paystack refund ${slice.reference} failed:`, error)
       const refused = isDefiniteRejection(error)
-      if (refused) {
-        rejected += 1
-        rejectedOn.add(slice.paymentReference)
-      }
+      if (refused) rejectedOn.add(slice.paymentReference)
       const changed = refused
         ? await failRefund(slice.id, error instanceof Error ? error.message : "rejected by Paystack")
         : await markNeedsAttention(slice.id)
@@ -224,19 +236,21 @@ export async function refundCredit(input: {
   // An open dispute could only take what those refunds left, so it may be owed more now.
   for (const reference of rejectedOn) await syncAgain(reference)
 
-  // A8 once per request, not once per slice.
-  if (sent > 0) {
-    const first = await prisma.refund.findUniqueOrThrow({ where: { id: slices[0]!.id }, include: { payment: true } })
+  // A8 once per request, not once per slice. Only what is still on its way: a webhook may have failed one by now.
+  const rows = await prisma.refund.findMany({ where: { id: { in: slices.map((s) => s.id) } }, include: { payment: true }, orderBy: { id: "asc" } })
+  const rejected = rows.filter((r) => r.status === "failed").length
+  const sent = rows.filter((r) => r.status !== "failed" && r.provider_refund_id)
+  if (sent[0]) {
     await notifyRefundUpdate({
       orgId: input.orgId,
-      amountKes,
-      method: refundMethod(first.payment.channel),
+      amountKes: roundKes(sent.reduce((sum, r) => sum + Number(r.amount_kes), 0)),
+      method: refundMethod(sent[0].payment.channel),
       stage: "sent",
-      payerUserId: first.payment.created_by,
+      payerUserId: sent[0].payment.created_by,
     })
   }
 
-  return { refundIds: slices.map((s) => s.id), rejected, unconfirmed: slices.length - sent - rejected }
+  return { refundIds: slices.map((s) => s.id), rejected, unconfirmed: slices.length - sent.length - rejected }
 }
 
 const onInvoice = async (payment: Payment) =>
@@ -261,6 +275,37 @@ async function alertCheck(payment: Payment, item: PaystackRefund, why: "covered"
   })
 }
 
+/**
+ * A lost chargeback's payout failed, or one that may have been. Once per chargeback. It says what we do with the next
+ * refund of that amount, because nobody can tell a new payout from a refund of the customer's own.
+ */
+async function alertPayoutFailed(payment: Payment, item: PaystackRefund, { disputes }: Snapshot) {
+  if (disputes.length === 0) return
+  const kes = fromSubunit(item.amount)
+  const memory = await refundMemory(prisma, [item])
+  const held = heldByDispute(await disputeRows(prisma, payment))
+  for (const d of disputes) {
+    const state = disputeState(d)
+    const heldKes = Math.max(0, held.get(d.id) ?? 0)
+    const isKnown = state === "lost" && (item.dispute === d.id || memory.paidFor(item).includes(d.id))
+    // Archived before we heard the result: what it holds, if anything, doesn't cover this refund.
+    const mayBe = state === "unknown" && heldKes < kes && kes <= claimKes(d, payment) && !(madeAt(item) < madeAt(d)) && !item.dispute
+    if (!isKnown && !mayBe) continue
+    const title = `Check this chargeback: ${isKnown ? "its payout" : "a refund that may be its payout"} failed, ${kes} KES on ${payment.reference} (org #${payment.org_id})`
+    if (!(await firstTime(payment, `${disputePrefix(payment.reference)}${d.id}-payout-failed`, title))) continue
+    // This says all that the alert for when Paystack archives the dispute would.
+    await firstTime(payment, archivedKey(payment.reference, d.id), title)
+    const from = payment.billing_document_id === null ? "the org's balance" : "the invoice"
+    await alertOpsFinance({
+      title,
+      body: isKnown
+        ? `Paystack refund ${item.id} was to pay out dispute ${d.id}, which we lost, and it failed. ${heldKes} KES stays off ${from} for the dispute. The next refund of ${kes} KES on this payment counts as the new payout and isn't taken off again. If you refund the customer that amount for another reason, take it off by hand.`
+        : `Paystack refund ${item.id} failed, and Paystack archived dispute ${d.id} without telling us how it ended. If we lost the dispute, that refund was its payout and ${kes} KES is still owed, but only ${heldKes} KES is off ${from} for it. See in the Paystack dashboard how the dispute ended.`,
+      email: true,
+    })
+  }
+}
+
 /** We had closed this refund one way and Paystack now says the other. No money is moved: a person decides. */
 async function alertChanged(payment: Payment, refundId: number, item: PaystackRefund) {
   const row = await prisma.refund.findUniqueOrThrow({ where: { id: refundId }, select: { status: true, reference: true, amount_kes: true } })
@@ -278,23 +323,26 @@ async function alertChanged(payment: Payment, refundId: number, item: PaystackRe
 const madeAt = (item: { created_at?: string; createdAt?: string }) => Date.parse(item.created_at ?? item.createdAt ?? "")
 const isOurs = (item: PaystackRefund, reference?: string) => /^adm-refund-\d+:/.test(item.merchant_note ?? "") || Boolean(reference?.startsWith("adm-refund-"))
 
-/** One payment as Paystack had it when we last asked. */
-type Snapshot = { items: PaystackRefund[]; disputes: PaystackDispute[] }
+/** What a dispute is about: the amount it names, or else all of the payment. */
+const claimKes = (d: PaystackDispute, payment: Payment) => Math.min(fromSubunit(d.refund_amount || d.transaction?.amount || 0) || Number(payment.amount_kes), Number(payment.amount_kes))
 
 const seenKey = (refundId: number) => `ps-refund-${refundId}-disputes`
 const quietKey = (refundId: number) => `ps-refund-${refundId}-quiet`
 const toldKey = (refundId: number) => `ps-refund-${refundId}-told`
 
-/** What we remember of these refunds in the audit log: the chargebacks each could pay out when we first saw it, and if the customer still hasn't heard of it. */
+export const payoutKey = (refundId: number) => `ps-refund-${refundId}-payout`
+
+/** What we remember of these refunds in the audit log: the chargebacks each could pay out when we first saw it, the one it did pay out, and if the customer still hasn't heard of it. */
 async function refundMemory(tx: Prisma.TransactionClient, items: PaystackRefund[]) {
   const events = await tx.auditEvent.findMany({
-    where: { entity_type: "refund", entity_id: { in: items.flatMap((item) => [seenKey(item.id), quietKey(item.id), toldKey(item.id)]) } },
+    where: { entity_type: "refund", entity_id: { in: items.flatMap((item) => [seenKey(item.id), quietKey(item.id), toldKey(item.id), payoutKey(item.id)]) } },
     select: { entity_id: true, metadata: true },
   })
-  const keys = new Map(events.map((e) => [e.entity_id, e.metadata as { disputes?: number[] } | null]))
+  const keys = new Map(events.map((e) => [e.entity_id, e.metadata as { disputes?: number[]; isLarger?: true } | null]))
   return {
     seen: (item: PaystackRefund) => (keys.has(seenKey(item.id)) ? (keys.get(seenKey(item.id))?.disputes ?? []) : null),
-    wasUnclear: (item: PaystackRefund) => keys.has(quietKey(item.id)),
+    paidFor: (item: PaystackRefund) => keys.get(payoutKey(item.id))?.disputes ?? [],
+    wasUnclear: (item: PaystackRefund) => keys.has(quietKey(item.id)) && !keys.get(quietKey(item.id))?.isLarger,
     isQuiet: (item: PaystackRefund) => keys.has(quietKey(item.id)) && !keys.has(toldKey(item.id)),
   }
 }
@@ -304,9 +352,10 @@ async function refundMemory(tx: Prisma.TransactionClient, items: PaystackRefund[
  * one of exactly its amount that no other dispute has and that wasn't made before it. Without dates, a refund we already
  * had can only be the payout of a dispute it was first seen with. An archived dispute without a result is matched by
  * what it holds. `unclear` are refunds that may still turn out to be a payout: the dispute is open, its amount or result
- * isn't named, or a refund like it failed. The caller holds `lockOrg`, so our own side can't change meanwhile.
+ * isn't named, or a refund like it failed. But when that one was known to be the payout, the next one is the new payout.
+ * `waiting` are refunds larger than an undecided dispute: the result may be larger too, so the customer isn't told yet. The caller holds `lockOrg`, so our own side can't change meanwhile.
  */
-export async function matchPayouts(tx: Prisma.TransactionClient, payment: Payment, { items, disputes }: Snapshot) {
+export async function matchPayouts(tx: Prisma.TransactionClient, payment: Payment, { items, disputes }: Pick<Snapshot, "items" | "disputes">) {
   const held = heldByDispute(await disputeRows(tx, payment))
   const rows = new Map((await tx.refund.findMany({ where: { payment_id: payment.id, provider_refund_id: { not: null } } })).map((r) => [r.provider_refund_id, r]))
   const memory = await refundMemory(tx, items)
@@ -315,7 +364,7 @@ export async function matchPayouts(tx: Prisma.TransactionClient, payment: Paymen
     return row && row.status !== "failed" ? Number(row.amount_kes) : 0
   }
   const heldKes = (d: PaystackDispute) => Math.max(0, held.get(d.id) ?? 0)
-  const namedKes = (d: PaystackDispute) => Math.min(fromSubunit(d.refund_amount || d.transaction?.amount || 0) || Number(payment.amount_kes), Number(payment.amount_kes))
+  const namedKes = (d: PaystackDispute) => claimKes(d, payment)
   const isDated = (item: PaystackRefund, d: PaystackDispute) => !Number.isNaN(madeAt(item) - madeAt(d))
   const mayPay = (item: PaystackRefund, d: PaystackDispute) =>
     !item.dispute && (isDated(item, d) ? madeAt(item) >= madeAt(d) : (memory.seen(item)?.includes(d.id) ?? !rows.has(String(item.id))))
@@ -326,6 +375,8 @@ export async function matchPayouts(tx: Prisma.TransactionClient, payment: Paymen
   const payouts = new Map<number, number>()
   const unclear = new Set<number>()
   const paid = new Set<number>()
+  /** Payouts there is no doubt about, which no refund names. */
+  const sure = new Set<number>()
   for (const d of disputes) {
     const named = live.filter((item) => item.dispute === d.id)
     if (named.length === 0 || disputeState(d) === "won") continue
@@ -349,30 +400,51 @@ export async function matchPayouts(tx: Prisma.TransactionClient, payment: Paymen
   // The newest dispute first: fewer refunds are new enough for it.
   for (const d of disputes.filter((x) => isDecided(x) && !paid.has(x.id)).sort((a, b) => (madeAt(b) - madeAt(a) || b.id - a.id))) {
     const exact = live.filter((item) => !payouts.has(item.id) && !unclear.has(item.id) && mayPay(item, d) && fits(item, d))
-    const payout = exact.find((item) => !rows.has(String(item.id))) ?? exact[0]
+    const isNoted = (item: PaystackRefund) => memory.paidFor(item).includes(d.id)
+    const payout = exact.find(isNoted) ?? exact.find((item) => !rows.has(String(item.id))) ?? exact[0]
     if (!payout) continue
+    // Lost without an amount, what it took is only a guess at what was paid out. With another refund there it may be that one.
+    if (disputeState(d) === "lost" && !d.refund_amount && !isNoted(payout) && live.some((item) => item !== payout && !payouts.has(item.id) && mayPay(item, d))) continue
     paid.add(d.id)
-    // If one just like it failed, that one may have been the payout and this one a refund of its own.
-    const oneFailed = theirs.some((item) => item.status === "failed" && (item.dispute === d.id || (mayPay(item, d) && item.amount === payout.amount)))
+    // If one just like it failed, that one may have been the payout and this one a refund of its own. If we know it was, a
+    // refund that only comes up now replaces it.
+    const isLater = isNoted(payout) || (!rows.has(String(payout.id)) && memory.seen(payout) === null)
+    const oneFailed = theirs.some((item) => {
+      if (item.status !== "failed") return false
+      if (item.dispute === d.id || isNoted(item)) return !isLater
+      return mayPay(item, d) && item.amount === payout.amount
+    })
     if (oneFailed) unclear.add(payout.id)
-    else payouts.set(payout.id, d.id)
+    else {
+      payouts.set(payout.id, d.id)
+      if (exact.length === 1) sure.add(payout.id)
+    }
   }
 
   const undecided = disputes.filter((d) => {
     const state = disputeState(d)
     return !paid.has(d.id) && (state === "open" || (state === "lost" && !d.refund_amount) || (state === "unknown" && heldKes(d) > 0))
   })
+  const waiting = new Set<number>()
   for (const item of live) {
-    if (!payouts.has(item.id) && undecided.some((d) => mayPay(item, d) && fromSubunit(item.amount) <= Math.max(namedKes(d), heldKes(d)))) unclear.add(item.id)
+    if (payouts.has(item.id)) continue
+    const mayBeFor = undecided.filter((d) => mayPay(item, d))
+    if (mayBeFor.some((d) => fromSubunit(item.amount) <= Math.max(namedKes(d), heldKes(d)))) unclear.add(item.id)
+    else if (mayBeFor.length > 0 && !unclear.has(item.id)) waiting.add(item.id)
   }
   return {
     payouts,
     unclear,
+    waiting,
     isQuiet: memory.isQuiet,
+    /** Payouts of this dispute to remember, for when one fails: nothing at Paystack would say what it was. */
+    toNote: (d: PaystackDispute) => live.filter((item) => sure.has(item.id) && payouts.get(item.id) === d.id && !memory.paidFor(item).includes(d.id)),
     /** What each dispute's payouts are, and how much of them we had already taken off as refunds. */
     paidOut: (d: PaystackDispute) => {
       const mine = live.filter((item) => payouts.get(item.id) === d.id)
-      return { count: mine.length, kes: roundKes(mine.reduce((sum, item) => sum + fromSubunit(item.amount), 0)), recordedKes: roundKes(mine.reduce((sum, item) => sum + recordedKes(item), 0)) }
+      // One that names it and failed is still owed. Until Paystack names an amount, nothing says if another has replaced it.
+      const failed = d.refund_amount ? [] : theirs.filter((item) => item.status === "failed" && item.dispute === d.id)
+      return { count: mine.length + failed.length, kes: roundKes([...mine, ...failed].reduce((sum, item) => sum + fromSubunit(item.amount), 0)), recordedKes: roundKes(mine.reduce((sum, item) => sum + recordedKes(item), 0)) }
     },
     /** The disputes an undated refund could pay out, to remember when it is first seen. Null when we already do. */
     toRemember: (item: PaystackRefund) =>
@@ -384,7 +456,7 @@ export async function matchPayouts(tx: Prisma.TransactionClient, payment: Paymen
 const MAX_PASSES = 8
 
 /**
- * Everything Paystack holds on one payment, brought into our ledger: its disputes, then its refunds. Then it is all read
+ * Everything Paystack holds on one payment, brought into our ledger: its refunds that failed, its disputes, then its other refunds. Then it is all read
  * again, until a fresh answer changes nothing: a dispute that is won or a refund that fails leaves room for what was cut
  * short, and another run may have finished with a newer answer than ours.
  * Every webhook, the nightly run and every refund that fails go through here, so the order they come in doesn't matter.
@@ -394,38 +466,41 @@ const MAX_PASSES = 8
 export async function syncPaymentMoney(
   payment: Payment,
   heard: { disputeId?: number; isNew?: boolean } = {},
-): Promise<{ imported: number; changed: boolean; items: PaystackRefund[] }> {
+): Promise<{ imported: number; changed: boolean } & Pick<Snapshot, "items" | "disputes">> {
   // Never credited (Paystack charged the wrong amount, or it hasn't settled yet): there is nothing to take
   // off. One that settles later is picked up by the nightly run.
   if (payment.status !== "success") {
     console.warn(`[payments] ignoring Paystack refunds and disputes on ${payment.reference}: it was never credited (${payment.status})`)
-    return { imported: 0, changed: false, items: [] }
+    return { imported: 0, changed: false, items: [], disputes: [] }
   }
   const txId = payment.provider_tx_id ?? (await verifyTransaction(payment.reference)).id
   let imported = 0
   for (let pass = 0; ; pass++) {
+    // Counted before we ask Paystack: if another run adds to it meanwhile, our answer may be older than what it acted on.
+    const results = await disputeResults(prisma, payment)
     const items = await listRefunds({ transactionId: txId })
     const known = [...(await disputeRows(prisma, payment)).map((r) => r.disputeId), ...items.flatMap((item) => item.dispute || []), ...(heard.disputeId ? [heard.disputeId] : [])]
-    const disputes = await readDisputes(payment, txId, known)
+    const disputes = knownResults(await readDisputes(payment, txId, known), items, results)
     if (pass === MAX_PASSES) {
       console.error(`[payments] ${payment.reference} still changed after ${MAX_PASSES} passes`)
       const title = `Check this payment: ${payment.reference} keeps changing (org #${payment.org_id})`
       if (await firstTime(payment, `${payment.reference}-unsettled`, title)) {
         await alertOpsFinance({ title, body: "Its refunds and chargebacks changed each time we read them from Paystack, so what we hold may not be right. Compare it in the Paystack dashboard.", email: true })
       }
-      return { imported, changed: true, items }
+      return { imported, changed: true, items, disputes }
     }
     // Decided ones first: one that is won makes room for one that is open.
     const isOpen = (d: PaystackDispute) => Number(disputeState(d) === "open")
     disputes.sort((a, b) => isOpen(a) - isOpen(b) || a.id - b.id)
 
-    let moved = false
+    const snapshot = { items, disputes, results }
+    let moved = (await applyRefunds(payment, snapshot, "failed")).changed
     for (const dispute of disputes) {
-      if (await applyDispute(payment, dispute, { items, disputes }, pass === 0 && Boolean(heard.isNew) && dispute.id === heard.disputeId)) moved = true
+      if (await applyDispute(payment, dispute, snapshot, pass === 0 && Boolean(heard.isNew) && dispute.id === heard.disputeId)) moved = true
     }
-    const result = await applyRefunds(payment, { items, disputes })
+    const result = await applyRefunds(payment, snapshot, "others")
     imported += result.imported
-    if (!moved && !result.changed) return { imported, changed: pass > 0, items }
+    if (!moved && !result.changed) return { imported, changed: pass > 0, items, disputes }
   }
 }
 
@@ -448,11 +523,10 @@ async function syncAgain(reference: string): Promise<void> {
  * left free can be spent and money held too long can be given back; `applyDispute` then takes it into account.
  * Never more than the payment has left; the rest follows if a dispute is won.
  */
-async function applyRefunds(payment: Payment, snapshot: Snapshot): Promise<{ imported: number; changed: boolean }> {
+async function applyRefunds(payment: Payment, snapshot: Snapshot, which: "failed" | "others"): Promise<{ imported: number; changed: boolean }> {
   let imported = 0
   let changed = false
-  // Failed ones first: they leave room for the others.
-  for (const item of [...snapshot.items].sort((a, b) => Number(b.status === "failed") - Number(a.status === "failed"))) {
+  for (const item of snapshot.items.filter((i) => (i.status === "failed") === (which === "failed"))) {
     const providerId = String(item.id)
     const noteRef = item.merchant_note?.match(/^(adm-refund-\d+):/)?.[1]
     let row =
@@ -468,7 +542,10 @@ async function applyRefunds(payment: Payment, snapshot: Snapshot): Promise<{ imp
     if (!isOurs(item, row?.reference)) {
       // A refund Paystack never sent moved no money: nothing to import.
       if (item.status === "failed") {
-        if (!row) continue
+        if (!row) {
+          await alertPayoutFailed(payment, item, snapshot)
+          continue
+        }
         isQuiet = (await refundMemory(prisma, [item])).isQuiet(item)
       } else {
         const outcome = await recordRefund(payment, item, snapshot)
@@ -495,7 +572,7 @@ async function applyRefunds(payment: Payment, snapshot: Snapshot): Promise<{ imp
         if (!outcome.refund) continue
         row = outcome.refund
         if (outcome.isNew) imported += 1
-        if (outcome.isPayout || outcome.isUnclear) isQuiet = true
+        if (outcome.isPayout || outcome.isUnclear || outcome.isWaiting) isQuiet = true
         else if (outcome.wasQuiet) {
           // It was the customer's own after all. One notice, of where it stands now.
           isQuiet = true
@@ -518,12 +595,21 @@ async function applyRefunds(payment: Payment, snapshot: Snapshot): Promise<{ imp
         else await alertChanged(payment, row.id, item)
         break
       }
-      case "failed":
-        if (await failRefund(row.id, "Paystack reported the refund failed")) {
+      case "failed": {
+        const settled = await failRefund(row.id, "Paystack reported the refund failed", { sync: { payment, snapshot } })
+        if (!settled) await alertChanged(payment, row.id, item)
+        else {
           changed = true
           await tell("delayed")
-        } else await alertChanged(payment, row.id, item)
+          const paidFor = (await refundMemory(prisma, [item])).paidFor(item)
+          for (const { dispute, outcome } of settled) {
+            // What a dispute takes because its own payout failed is in the alert below.
+            if (item.dispute !== dispute.id && !paidFor.includes(dispute.id)) await reportDispute(payment, dispute, outcome)
+          }
+        }
+        if (!isOurs(item, row.reference)) await alertPayoutFailed(payment, item, snapshot)
         break
+      }
       case "needs-attention":
         if (await markNeedsAttention(row.id)) await tell("delayed")
         break
@@ -545,7 +631,8 @@ function recordRefund(payment: Payment, item: PaystackRefund, snapshot: Snapshot
     const match = await matchPayouts(tx, payment, snapshot)
     const isPayout = match.payouts.has(item.id)
     const isUnclear = match.unclear.has(item.id)
-    const nothing = { refund: have, isNew: false, addKes: 0, skippedKes: 0, document: null, availableAfter: 0, isPayout, isUnclear, wasQuiet: match.isQuiet(item) }
+    const isWaiting = match.waiting.has(item.id)
+    const nothing = { refund: have, isNew: false, addKes: 0, skippedKes: 0, document: null, availableAfter: 0, isPayout, isUnclear, isWaiting, wasQuiet: match.isQuiet(item) }
     // A dispute already holds it, or it failed while we waited for the lock and its money is back.
     if (isPayout || have?.status === "failed") return { ...nothing, isUnclear: false }
     // One of our own refunds on this payment has no Paystack id yet (webhook raced the save, or
@@ -572,17 +659,19 @@ function recordRefund(payment: Payment, item: PaystackRefund, snapshot: Snapshot
     }
     const skippedKes = roundKes(amountKes - recordKes)
     const addKes = roundKes(recordKes - haveKes)
-    const remember = (key: string, summary: string, disputes?: number[]) =>
+    const remember = (key: string, summary: string, metadata?: Prisma.InputJsonObject) =>
       tx.auditEvent.create({
         data: {
           app: "api", actor_type: "system", action: "update", entity_type: "refund", entity_id: key, org_id: payment.org_id, summary,
-          ...(disputes ? { metadata: { disputes } } : {}),
+          ...(metadata ? { metadata } : {}),
         },
       })
     const couldPay = match.toRemember(item)
-    if (couldPay && (couldPay.length > 0 || addKes <= 0)) await remember(seenKey(item.id), `Refund ${reference} first seen, with ${couldPay.length} chargeback(s) it could pay out`, couldPay)
+    if (couldPay && (couldPay.length > 0 || addKes <= 0)) await remember(seenKey(item.id), `Refund ${reference} first seen, with ${couldPay.length} chargeback(s) it could pay out`, { disputes: couldPay })
     if (addKes <= 0) return { ...nothing, skippedKes }
-    if (!have && isUnclear) await remember(quietKey(item.id), `Refund ${reference} may be a chargeback's payout, so the customer isn't told yet`)
+    if (!have && (isUnclear || isWaiting)) {
+      await remember(quietKey(item.id), `Refund ${reference} may be a chargeback's payout, so the customer isn't told yet`, isWaiting ? { isLarger: true } : undefined)
+    }
 
     const documentId = payment.billing_document_id
     const parts = have
@@ -693,7 +782,7 @@ export async function reconcileUnsentRefunds(olderThanMinutes = 60): Promise<{ r
   for (const refund of stuck) {
     try {
       const { payment } = refund
-      const { items } = await syncPaymentMoney(payment)
+      const { items, disputes } = await syncPaymentMoney(payment)
       const known = new Set(
         (
           await prisma.refund.findMany({
@@ -702,9 +791,14 @@ export async function reconcileUnsentRefunds(olderThanMinutes = 60): Promise<{ r
           })
         ).map((r) => r.provider_refund_id),
       )
+      // A chargeback's payout has no refund of its own here: the dispute holds it.
+      const { payouts } = await prisma.$transaction(async (tx) => {
+        await lockOrg(tx, payment.org_id)
+        return matchPayouts(tx, payment, { items, disputes })
+      })
       const now = await prisma.refund.findUniqueOrThrow({ where: { id: refund.id } })
       if (now.provider_refund_id) continue
-      if (items.every((item) => item.status === "failed" || known.has(String(item.id)))) {
+      if (items.every((item) => item.status === "failed" || known.has(String(item.id)) || payouts.has(item.id))) {
         if (!(await failRefund(refund.id, "it never reached Paystack", { neverSent: true }))) continue
         released += 1
         await syncAgain(payment.reference)
@@ -715,6 +809,14 @@ export async function reconcileUnsentRefunds(olderThanMinutes = 60): Promise<{ r
         })
       } else {
         await markNeedsAttention(refund.id)
+        const title = `Check this refund: ${Number(refund.amount_kes)} KES on ${payment.reference} was never confirmed (org #${refund.org_id})`
+        if (await firstTime(payment, `${refund.reference}-unsent`, title)) {
+          await alertOpsFinance({
+            title,
+            body: `Paystack never confirmed ${refund.reference}, and it has a refund on this payment that we can't place, which may be this one. The amount stays off the org's balance until that is clear. Compare both in the Paystack dashboard.`,
+            email: true,
+          })
+        }
       }
     } catch (error) {
       console.error(`[refunds] checking unsent ${refund.reference} failed:`, error)

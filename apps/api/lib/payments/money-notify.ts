@@ -234,7 +234,8 @@ export function notifyDocumentPaid(p: {
     })
   })
   const channels = [liveChannel.org(p.orgId), liveChannel.ops]
-  const live = [publishLive(channels, { topic: "payment" }), publishLive(channels, { topic: "billing-document", id: p.document.id })]
+  // `id` is the invoice it paid, not the payment. Only invoice payments carry one.
+  const live = [publishLive(channels, { topic: "payment", id: p.document.id }), publishLive(channels, { topic: "billing-document", id: p.document.id })]
   return Promise.all([receipt, inbox, ops, ...live]).then(() => undefined)
 }
 

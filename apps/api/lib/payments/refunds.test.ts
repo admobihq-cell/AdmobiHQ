@@ -246,6 +246,15 @@ describe.skipIf(!databaseUrl)("refundCredit", { timeout: 60_000 }, () => {
     expect(notifyRefundUpdate).not.toHaveBeenCalledWith(expect.objectContaining({ stage: "sent" }))
   })
 
+  it("tells the customer only what was really sent when Paystack turns part of it down", async () => {
+    await paid(20000, 2)
+    await paid(10000, 1)
+    createRefund.mockRejectedValueOnce(new PaystackError("Transaction has been fully reversed", 400, {}))
+    const result = await refundCredit({ orgId, amountKes: 30000, reason: "unused", opsEmail: "o@x" })
+    expect(result).toMatchObject({ rejected: 1, unconfirmed: 0 })
+    expect(notifyRefundUpdate.mock.calls.map((c) => c[0]).filter((n) => n.stage === "sent")).toEqual([expect.objectContaining({ amountKes: 20000 })])
+  })
+
   it("a refund that never reached Paystack goes back to the balance the next night, unless Paystack has an unexplained one", async () => {
     await paid(10000, 1)
     createRefund.mockRejectedValue(new TypeError("fetch failed"))
