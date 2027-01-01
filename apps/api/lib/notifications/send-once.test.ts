@@ -209,6 +209,50 @@ describe.skipIf(!testDatabaseUrl())("sendNotices", { timeout: 30_000 }, () => {
     expect(await row("email")).toBeNull()
   })
 
+  it("gives everyone their inbox note and push before any email, even if time runs out", async () => {
+    const people = Array.from({ length: 25 }, (_, i) => `${user}_${i}`)
+    await prisma.customerPushToken.createMany({ data: people.map((id) => ({ expo_push_token: `tok_${id}`, clerk_user_id: id })) })
+    const many = people.map((clerkUserId) => notice({ clerkUserId }))
+    const stopAt = Date.now() + 60_000
+    const clock = vi.spyOn(Date, "now")
+    email.mockImplementationOnce(async () => {
+      clock.mockReturnValue(stopAt + 1)
+      return { success: true }
+    })
+    try {
+      expect(await sendNotices(many, { stopAt })).toMatchObject({ inbox: 25, push: 25, email: 1, failed: 0, notReached: 24 })
+    } finally {
+      clock.mockRestore()
+    }
+    expect(await sendNotices(many)).toMatchObject({ inbox: 0, push: 0, email: 24, notReached: 0 })
+  })
+
+  it("marks a message failed when its third attempt never finished", async () => {
+    await sendNotices([notice()])
+    const where = { dedupe_key: sendKey(notice(), "email") }
+    await prisma.notificationSend.update({ where, data: { status: "claimed", attempts: 3, claimed_at: new Date() } })
+    await sendNotices([notice()])
+    expect((await row("email"))?.status).toBe("claimed")
+    await prisma.notificationSend.update({ where, data: { claimed_at: new Date(Date.now() - 16 * 60_000) } })
+    expect(await sendNotices([notice()])).toMatchObject({ email: 0 })
+    expect(await row("email")).toMatchObject({ status: "failed", attempts: 3, error: expect.any(String) })
+    expect(email).toHaveBeenCalledTimes(1)
+  })
+
+  it("doesn't count opted-out people as held back for the missing secret", async () => {
+    vi.stubEnv("UNSUBSCRIBE_SECRET", "")
+    await turnOff("campaign_updates", "email")
+    expect(await sendNotices([notice()])).toMatchObject({ email: 0, skipped: 1, emailsHeldNoUnsubscribeSecret: 0 })
+  })
+
+  it("sends nothing optional about a suspended organization's booking to someone without an account", async () => {
+    const org = await prisma.advertiserOrg.create({ data: { name: `${tag} Guest org` } })
+    await restrict("suspend", null, "org", String(org.id))
+    const guest = notice({ clerkUserId: null, emailTo: "guest@example.com", orgId: org.id })
+    expect(await sendNotices([guest])).toMatchObject({ email: 0, skipped: 1 })
+    expect(await row("email", guest)).toMatchObject({ status: "skipped", error: "Restricted" })
+  })
+
   it("gives back the emails it had no time for, without using up an attempt", async () => {
     const two = [notice(), notice({ subject: `${subject}:late` })]
     const stopAt = Date.now() + 60_000

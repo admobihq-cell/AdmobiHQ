@@ -53,6 +53,14 @@ it("keeps customers, drivers and organizations apart, and a ban above a suspensi
   expect(await restrictionFor("org", 7)).toMatchObject({ scope: "org", message: expect.stringContaining("support") })
 })
 
+it("shows the suspension that ends last, and one with no end above all", async () => {
+  findMany.mockResolvedValue([row("driver", "u1", "suspend", new Date("2027-02-01")), row("driver", "u1", "suspend", new Date("2027-03-01"))])
+  expect((await restrictionFor("driver", "u1"))?.endsAt).toBe("2027-03-01T00:00:00.000Z")
+  forgetRestrictions()
+  findMany.mockResolvedValue([row("org", "7", "suspend", new Date("2027-02-01")), row("org", "7", "suspend")])
+  expect((await restrictionFor("org", 7))?.endsAt).toBeNull()
+})
+
 it("a payout hold stops payouts and nothing else", async () => {
   findMany.mockResolvedValue([row("driver", "u1", "payout_hold", null, null), row("driver", "u2", "ban")])
   expect(await restrictionFor("driver", "u1")).toBeNull()

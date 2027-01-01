@@ -44,9 +44,21 @@ it("asks again after no answer only when a key makes that safe", async () => {
   expect(post).toHaveBeenCalledTimes(3)
 })
 
-it("counts a key Resend has already used as sent, but not one still in progress", async () => {
+it("counts a key Resend has already used as sent", async () => {
   post.mockResolvedValueOnce(reply(409, '{"name":"invalid_idempotent_request"}'))
   expect(await sendEmail("a@x.co", "s", "h", { idempotencyKey: "k" })).toMatchObject({ success: true })
-  post.mockResolvedValueOnce(reply(409, '{"name":"concurrent_idempotent_requests"}'))
-  await expect(sendEmail("a@x.co", "s", "h", { idempotencyKey: "k" })).rejects.toThrow("concurrent")
+})
+
+it("waits and asks again while Resend is still working on the first try", async () => {
+  const busy = () => reply(409, '{"name":"concurrent_idempotent_requests"}')
+  post.mockRejectedValueOnce(new Error("timeout")).mockResolvedValueOnce(busy()).mockResolvedValueOnce(reply(200))
+  const sent = expect(sendEmail("a@x.co", "s", "h", { idempotencyKey: "k" })).resolves.toMatchObject({ success: true })
+  await vi.advanceTimersByTimeAsync(5000)
+  await sent
+  expect(post).toHaveBeenCalledTimes(3)
+  post.mockImplementation(async () => busy())
+  const stuck = expect(sendEmail("a@x.co", "s", "h", { idempotencyKey: "k" })).rejects.toThrow("concurrent")
+  await vi.advanceTimersByTimeAsync(5000)
+  await stuck
+  expect(post).toHaveBeenCalledTimes(5)
 })

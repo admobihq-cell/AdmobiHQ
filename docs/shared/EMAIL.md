@@ -44,7 +44,7 @@ Anything a job sends, and any notice that must not repeat, goes through `sendNot
 - **Retries.** Calling it again with the same notices retries what failed, three attempts in all. A claim older than 15 minutes counts as abandoned. Nothing retries by itself.
 - **The record is honest.** `sent` means Resend or Expo accepted it. `skipped` is final: turned off, restricted, no phone or no address. `failed` is worth another try.
 - **No double email after a crash.** The ledger key is also Resend's idempotency key, which Resend remembers for 24 hours. A crash in the moment between sending and recording, retried more than 24 hours later, can still repeat one email. Expo has no such key, so a push can repeat after a crash.
-- **Choices and restrictions** are read just before each group of 20 people. Choices never remove the inbox row. Someone banned or suspended, or in a suspended organization, gets no optional message at all, but always gets the always-on ones.
+- **Choices and restrictions** are read just before each group of people. Everyone's inbox note and push go before the first email, so a run that is out of time has still reached everybody. Choices never remove the inbox row. Someone banned or suspended, or in a suspended organization, gets no optional message at all, but always gets the always-on ones.
 - **People without an account** can't save a choice, so of the optional messages they only get "campaign live" and the wrap-up, about their own booking.
 
 ### Unsubscribe links

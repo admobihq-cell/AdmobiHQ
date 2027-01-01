@@ -51,7 +51,11 @@ export function forgetRestrictions(): void {
 const blocks = (row: Row) => row.kind === "ban" || row.kind === "suspend"
 
 function noticeFor(rows: Row[], type: AccountSubject, id: string): AccountRestrictionNotice | null {
-  const mine = rows.filter((row) => blocks(row) && row.subject_type === type && row.subject_id === id)
+  const end = (row: Row) => row.ends_at?.getTime() ?? Infinity
+  // The one that ends last is the one that decides when they are back.
+  const mine = rows
+    .filter((row) => blocks(row) && row.subject_type === type && row.subject_id === id)
+    .sort((a, b) => (end(a) === end(b) ? 0 : end(b) - end(a)))
   const row = mine.find((r) => r.kind === "ban") ?? mine[0]
   if (!row) return null
   return {

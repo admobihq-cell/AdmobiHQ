@@ -11,6 +11,7 @@ export type EmailAttachment = { filename: string; /** base64 */ content: string 
 /** A stuck request must not hold up everyone after it. */
 const TIMEOUT_MS = 15_000
 const RETRY_WAIT_MAX_S = 10
+const IN_PROGRESS_WAIT_MS = 5_000
 
 export async function sendEmail(
   to: string | string[],
@@ -60,8 +61,15 @@ export async function sendEmail(
       result = await post()
     }
 
+    let error = result.ok ? "" : await result.text()
+    if (options.idempotencyKey && result.status === 409 && error.includes("concurrent_idempotent_requests")) {
+      // Resend is still working on our first try, so ask how that one ended.
+      await new Promise((resolve) => setTimeout(resolve, IN_PROGRESS_WAIT_MS))
+      result = await post()
+      error = result.ok ? "" : await result.text()
+    }
+
     if (!result.ok) {
-      const error = await result.text()
       // Same key, different content (a new link or PDF): Resend already has this message from an earlier try.
       if (!(options.idempotencyKey && result.status === 409 && error.includes("invalid_idempotent_request"))) {
         throw new Error(`Resend error: ${error}`)

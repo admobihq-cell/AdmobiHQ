@@ -3,6 +3,7 @@ import { createHash } from "node:crypto"
 import { Prisma } from "@prisma/client"
 
 import {
+  NOTIFICATION_AUDIENCES,
   OPTIONAL_NOTIFICATIONS,
   type NotificationAudience,
   type NotificationSendKind,
@@ -39,7 +40,7 @@ export type Claim = { key: string; attempt: number }
 
 /**
  * Takes the messages that are ours to send: new ones, failed ones, and ones claimed over 15 minutes ago by a run that
- * died, up to three attempts. Returns key → attempt; a key left out is done, given up on, or being sent elsewhere.
+ * died, up to three attempts. One that died on its third is marked failed. Returns key → attempt; a key left out is done, given up on, or being sent elsewhere.
  */
 export async function claimSends(entries: SendEntry[], db: Prisma.TransactionClient = prisma): Promise<Map<string, number>> {
   // One row per key, or Postgres refuses the statement; in one order, so two runs can't deadlock.
@@ -49,14 +50,18 @@ export async function claimSends(entries: SendEntry[], db: Prisma.TransactionCli
   const values = unique.map(
     (e) => Prisma.sql`(${e.key}, ${e.kind}, ${e.channel}, ${e.audience}, ${e.clerkUserId}, ${e.orgId ?? null}, ${e.campaignId ?? null}, 'claimed', 1, ${now})`,
   )
-  const rows = await db.$queryRaw<{ dedupe_key: string; attempts: number }[]>`
+  const rows = await db.$queryRaw<{ dedupe_key: string; attempts: number; status: string }[]>`
     INSERT INTO notification_sends AS s (dedupe_key, kind, channel, audience, clerk_user_id, org_id, campaign_id, status, attempts, claimed_at)
     VALUES ${Prisma.join(values)}
-    ON CONFLICT (dedupe_key) DO UPDATE SET status = 'claimed', attempts = s.attempts + 1, claimed_at = ${now}, error = NULL
-    WHERE s.attempts < ${MAX_ATTEMPTS}
-      AND (s.status = 'failed' OR (s.status = 'claimed' AND s.claimed_at < ${now} - interval '15 minutes'))
-    RETURNING s.dedupe_key, s.attempts`
-  return new Map(rows.map((row) => [row.dedupe_key, row.attempts]))
+    ON CONFLICT (dedupe_key) DO UPDATE SET
+      status = CASE WHEN s.attempts < ${MAX_ATTEMPTS} THEN 'claimed' ELSE 'failed' END,
+      attempts = CASE WHEN s.attempts < ${MAX_ATTEMPTS} THEN s.attempts + 1 ELSE s.attempts END,
+      claimed_at = CASE WHEN s.attempts < ${MAX_ATTEMPTS} THEN ${now} ELSE s.claimed_at END,
+      error = CASE WHEN s.attempts < ${MAX_ATTEMPTS} THEN NULL ELSE 'The last attempt never finished' END
+    WHERE (s.status = 'failed' AND s.attempts < ${MAX_ATTEMPTS})
+      OR (s.status = 'claimed' AND s.claimed_at < ${now} - interval '15 minutes')
+    RETURNING s.dedupe_key, s.attempts, s.status`
+  return new Map(rows.flatMap((row) => (row.status === "claimed" ? [[row.dedupe_key, row.attempts] as const] : [])))
 }
 
 /** Records how claimed messages ended. Does nothing to one that another run has since taken over. */
@@ -260,7 +265,7 @@ function withUnsubscribe(html: string, type: OptionalNotificationType, token: st
   return end === -1 ? html + line : html.slice(0, end) + line + html.slice(end)
 }
 
-async function sendEmails(jobs: Job[], audience: NotificationAudience, summary: SendSummary, stopAt = Infinity): Promise<void> {
+async function sendEmails(jobs: Job[], audience: NotificationAudience, summary: SendSummary, late: Set<Notice>, stopAt = Infinity): Promise<void> {
   const claimed = await claimJobs(jobs, summary)
   const ids = claimed.flatMap((job) => job.notice.clerkUserId ?? [])
   const lookup = ids.length > 0 ? await resolveContacts(audience, ids) : null
@@ -269,7 +274,7 @@ async function sendEmails(jobs: Job[], audience: NotificationAudience, summary: 
   for (const [i, job] of claimed.entries()) {
     if (Date.now() >= stopAt) {
       await releaseSends(claimed.slice(i))
-      summary.notReached += claimed.length - i
+      for (const left of claimed.slice(i)) late.add(left.notice)
       return
     }
     const { notice, key } = job
@@ -309,54 +314,65 @@ async function sendEmails(jobs: Job[], audience: NotificationAudience, summary: 
   }
 }
 
+const goesBy = (notice: Notice, channel: OutreachChannel) =>
+  channel === "email" ? Boolean(notice.email) : Boolean(notice.clerkUserId && (channel === "push" ? notice.push : notice.inbox))
+
 /** A chunk of emails must finish well inside the 15 minutes a claim lasts. */
 const EMAIL_CHUNK = 20
 const CHUNK = 100
 
 /**
  * Sends each notice at most once per person and channel, however often or however many at once it runs. Call it again
- * with the same notices to retry failures. Choices and restrictions are read just before each chunk.
+ * with the same notices to retry failures. Everyone's inbox and push go first, then the emails one by one, so a run that
+ * hits `stopAt` has still reached everybody. Choices and restrictions are read just before each group.
  *
  * One bad recipient never stops the rest. It throws only when the database can't be used: fine in a job, but a route
- * should catch it. `recheck` gets each chunk just before it goes and returns the ones still due.
+ * should catch it. `recheck` gets each group just before it goes and returns the ones still due; it sees a notice twice,
+ * before its inbox and push and again before its email.
  */
 export async function sendNotices(
   notices: Notice[],
   { stopAt, recheck }: { stopAt?: number; recheck?: (chunk: Notice[]) => Promise<Notice[]> } = {},
 ): Promise<SendSummary> {
   const summary: SendSummary = { inbox: 0, push: 0, email: 0, skipped: 0, failed: 0, notReached: 0, emailsHeldNoUnsubscribeSecret: 0 }
-  const size = notices.some((notice) => notice.email) ? EMAIL_CHUNK : CHUNK
+  const late = new Set<Notice>()
 
-  for (let i = 0; i < notices.length; i += size) {
-    if (stopAt !== undefined && Date.now() >= stopAt) {
-      summary.notReached += notices.length - i
-      break
-    }
-    const chunk = notices.slice(i, i + size)
-    const due = recheck ? await recheck(chunk) : chunk
-
-    const jobs = new Map<string, Job>()
-    for (const notice of due) {
-      const add = (channel: OutreachChannel) => {
-        const key = sendKey(notice, channel)
-        if (!jobs.has(key)) jobs.set(key, { notice, channel, key, blocked: null })
+  const inGroups = async (channels: OutreachChannel[], size: number, send: (jobs: Job[]) => Promise<void>) => {
+    const wanted = notices.filter((notice) => channels.some((channel) => goesBy(notice, channel)))
+    for (let i = 0; i < wanted.length; i += size) {
+      if (stopAt !== undefined && Date.now() >= stopAt) {
+        for (const notice of wanted.slice(i)) late.add(notice)
+        return
       }
-      if (notice.inbox && notice.clerkUserId) add("in_app")
-      if (notice.push && notice.clerkUserId) add("push")
-      if (!notice.email) continue
-      if (notice.clerkUserId && preferenceFor(notice.kind, "email") && !canUnsubscribe()) summary.emailsHeldNoUnsubscribeSecret += 1
-      else add("email")
-    }
-
-    const all = [...jobs.values()]
-    await blockedReasons(all)
-    await writeInbox(all.filter((job) => job.channel === "in_app"), summary)
-    for (const audience of ["customer", "driver"] as const) {
-      await sendPushes(all.filter((job) => job.channel === "push" && job.notice.audience === audience), audience, summary)
-      await sendEmails(all.filter((job) => job.channel === "email" && job.notice.audience === audience), audience, summary, stopAt)
+      const group = wanted.slice(i, i + size)
+      const jobs = new Map<string, Job>()
+      for (const notice of recheck ? await recheck(group) : group) {
+        for (const channel of channels) {
+          const key = sendKey(notice, channel)
+          if (goesBy(notice, channel) && !jobs.has(key)) jobs.set(key, { notice, channel, key, blocked: null })
+        }
+      }
+      const all = [...jobs.values()]
+      await blockedReasons(all)
+      await send(all)
     }
   }
 
+  await inGroups(["in_app", "push"], CHUNK, async (jobs) => {
+    await writeInbox(jobs.filter((job) => job.channel === "in_app"), summary)
+    for (const audience of NOTIFICATION_AUDIENCES) {
+      await sendPushes(jobs.filter((job) => job.channel === "push" && job.notice.audience === audience), audience, summary)
+    }
+  })
+  await inGroups(["email"], EMAIL_CHUNK, async (jobs) => {
+    const held = canUnsubscribe() ? [] : jobs.filter((job) => !job.blocked && job.notice.clerkUserId && preferenceFor(job.notice.kind, "email"))
+    summary.emailsHeldNoUnsubscribeSecret += held.length
+    for (const audience of NOTIFICATION_AUDIENCES) {
+      await sendEmails(jobs.filter((job) => !held.includes(job) && job.notice.audience === audience), audience, summary, late, stopAt)
+    }
+  })
+
+  summary.notReached = late.size
   if (summary.emailsHeldNoUnsubscribeSecret > 0) {
     console.error(`[notifications] UNSUBSCRIBE_SECRET isn't set: held back ${summary.emailsHeldNoUnsubscribeSecret} optional email(s)`)
   }
