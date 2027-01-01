@@ -321,6 +321,7 @@ export const AUDIT_ENTITY_TYPES = [
   "account_restriction",
   "account_note",
   "holiday_greeting",
+  "ops_media_asset",
   "billing_document",
   "payment",
   "refund",

@@ -181,7 +181,7 @@ function PeekCard({
     >
       {item.imageUrl ? (
         // Plain img: remote CDN thumbnail, no Next Image in this shared package.
-        <img src={item.imageUrl} alt="" className="size-9 shrink-0 rounded-full border object-cover" />
+        <img src={item.imageUrl} alt={item.imageAlt ?? ""} className="size-9 shrink-0 rounded-full border object-cover" />
       ) : (
         <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-full", tone.wrap)} aria-hidden>
           <Icon className={cn("size-4", tone.glyph)} />

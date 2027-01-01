@@ -91,6 +91,8 @@ export const orgBroadcastCreateSchema = z
     template_id: z.number().int().positive().nullable().optional(),
     email_subject: emailSubject.optional(),
     email_body: emailBody.optional(),
+    /** Only a picture from the library, or one of our earlier uploads. */
+    image_url: z.string().url().nullable().optional(),
   })
   .superRefine((value, ctx) => {
     if (value.channels.includes("email") && (!value.email_subject || !value.email_body)) {

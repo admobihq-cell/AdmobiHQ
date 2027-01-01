@@ -3,6 +3,7 @@ import { z } from "zod"
 import { nairobiDay } from "./analytics"
 import { slugifyForFilename } from "./format"
 import { NOTIFICATION_AUDIENCES, type NotificationAudience } from "./notification-types"
+import { jobRunsAgainToday } from "./jobs"
 import { outreachFields, type OutreachChannel } from "./outreach"
 
 export const HOLIDAY_KEYS = [
@@ -271,6 +272,8 @@ const fields = {
   body: outreachFields.body,
   email_subject: outreachFields.emailSubject.nullable(),
   email_body: outreachFields.emailBody.nullable(),
+  /** Only a picture from the library, or one of our earlier uploads. */
+  image_url: z.string().url().nullable(),
   /** Only for a holiday ops added. The listed ones always repeat. */
   repeats_yearly: z.boolean(),
 }
@@ -282,6 +285,7 @@ export const holidayCreateSchema = z
     enabled: fields.enabled.default(true),
     email_subject: fields.email_subject.default(null),
     email_body: fields.email_body.default(null),
+    image_url: fields.image_url.default(null),
     repeats_yearly: fields.repeats_yearly.default(false),
   })
   .refine((v) => !v.channels.includes("email") || (v.email_subject && v.email_body), {
@@ -297,7 +301,7 @@ export const holidayUpdateSchema = z
   .refine((v) => Object.values(v).some((value) => value !== undefined), "Nothing to update")
 export type HolidayUpdateInput = z.infer<typeof holidayUpdateSchema>
 
-/** Confirming today sends at once. */
+/** Confirming today sends at once, or from 8 am when it is still night. */
 export const holidayConfirmSchema = z.strictObject({ date: z.iso.date() })
 export type HolidayConfirmInput = z.infer<typeof holidayConfirmSchema>
 
@@ -332,6 +336,8 @@ export type HolidayGreetingDto = {
   body: string
   email_subject: string | null
   email_body: string | null
+  image_url: string | null
+  image_alt: string | null
   /** Always true for a listed holiday. */
   repeats_yearly: boolean
   status: HolidayStatus
@@ -396,17 +402,24 @@ export function holidayNote(h: Parameters<typeof holidayState>[0] & Pick<Holiday
   return [own, state === "confirm" || state === "today" || state === "planned" ? inboxOnly : null].filter(Boolean).join(" ") || null
 }
 
+/** The first hour, in Nairobi, a greeting may start: nobody is greeted in the night. */
+export const FIRST_GREETING_HOUR = 8
 /** The hour, in Nairobi, from which a greeting that hasn't started stays unsent: nobody is greeted in the evening. */
 export const LAST_GREETING_HOUR = 18
 
 /** Nairobi is three hours ahead of UTC all year. */
 export const nairobiHour = (now: Date) => (now.getUTCHours() + 3) % 24
 
+/** Whether confirming `date` starts sending at once. In the night the morning run sends it instead. */
+export const confirmingSendsNow = (h: Pick<HolidayGreetingDto, "enabled">, date: string, greetingsOn: boolean, now: Date): boolean =>
+  date === nairobiDay(now) && h.enabled && greetingsOn && nairobiHour(now) >= FIRST_GREETING_HOUR
+
 /** What to ask before switching a greeting on, when that can send it today. Null when there is nothing to ask. */
 export function holidayTurnOnQuestion(h: HolidayGreetingDto, greetingsOn: boolean, now: Date): string | null {
   const today = nairobiDay(now)
   if (h.enabled || !greetingsOn || holidayState({ ...h, enabled: true }, today) !== "today") return null
   if (nairobiHour(now) >= LAST_GREETING_HOUR) return `${h.name} is today, but the last run has passed. No greeting goes out this year.`
+  if (!jobRunsAgainToday("holiday_greetings", now)) return `${h.name} is today, and today's last run was due at 5 pm, so it may be too late today. If it still goes out, it can't be called back.`
   return `${h.name} is today, so the greeting goes to ${describeHolidayAudience(h.audiences).toLowerCase()} at the next run today. It can't be called back.`
 }
 

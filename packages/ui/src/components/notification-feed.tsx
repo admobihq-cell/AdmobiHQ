@@ -326,7 +326,7 @@ export function NotificationFeed({
                           // Plain img: remote CDN thumbnail, no Next Image in this shared package.
                           <img
                             src={item.imageUrl}
-                            alt=""
+                            alt={item.imageAlt ?? ""}
                             className="mt-0.5 size-9 shrink-0 rounded-md border object-cover"
                           />
                         ) : (

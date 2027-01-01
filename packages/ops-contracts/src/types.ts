@@ -132,6 +132,9 @@ export type DriverNotificationDto = {
   type: string
   title: string
   body: string
+  /** A holiday greeting's picture. Left out by an older API. */
+  image_url?: string | null
+  image_alt?: string | null
   read_at: string | null
   created_at: string
 }
@@ -144,6 +147,9 @@ export type CustomerNotificationDto = {
   title: string
   body: string
   href: string | null
+  /** A holiday greeting's picture. Left out by an older API. */
+  image_url?: string | null
+  image_alt?: string | null
   read_at: string | null
   created_at: string
 }
@@ -433,6 +439,8 @@ export type AnnouncementDto = {
   body: string
   category: string
   image_url: string | null
+  /** What the picture shows. Null on messages from before the picture library. */
+  image_alt?: string | null
   sent_by_email: string
   target_apps: string[]
   target_count: number

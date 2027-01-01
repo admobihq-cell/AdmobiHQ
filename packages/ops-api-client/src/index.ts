@@ -24,6 +24,9 @@ import {
   type AnnouncementTemplateDto,
   type AnnouncementTemplateUpdateInput,
   type BroadcastCreateInput,
+  type OpsPictureCreateInput,
+  type OpsPictureDto,
+  type OpsPictureUpdateInput,
   type OrgBroadcastCreateInput,
   type OrgBroadcastPreview,
   type OrgBroadcastPreviewInput,
@@ -238,6 +241,16 @@ export type OpsClient = {
     skip: (id: number) => Promise<HolidayGreetingDto>
     /** Sends nothing. */
     preview: (id: number) => Promise<HolidayPreviewDto>
+  }
+  /** The ops team's own pictures, for announcements and holiday greetings. All need `announcements`. */
+  pictures: {
+    /** Newest first. `search` looks in names and descriptions. */
+    list: (params?: { page?: number; pageSize?: number; search?: string }) => Promise<PaginatedResponse<OpsPictureDto>>
+    /** Takes a `File`, or React Native's `{ uri, name, type }`. */
+    upload: (file: Blob | { uri: string; name: string; type: string }, words: OpsPictureCreateInput) => Promise<OpsPictureDto>
+    update: (id: number, body: OpsPictureUpdateInput) => Promise<OpsPictureDto>
+    /** Hides it. Messages already sent keep showing it. */
+    remove: (id: number) => Promise<unknown>
   }
   leads: EntityResource<
     LeadDto,
@@ -786,6 +799,19 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
         request(`${apiPrefix}/ops/holidays/${id}/confirm`, { method: "POST", body: JSON.stringify(body) }, SLOW_TIMEOUT_MS),
       skip: (id) => request(`${apiPrefix}/ops/holidays/${id}/skip`, { method: "POST" }),
       preview: (id) => request(`${apiPrefix}/ops/holidays/${id}/preview`, {}, SLOW_TIMEOUT_MS),
+    },
+    pictures: {
+      list: (params) => request(`${apiPrefix}/ops/media?${buildListQueryParams({ ...params })}`),
+      upload: (file, { name, alt }) => {
+        const form = new FormData()
+        // As in `uploadImage`: React Native takes { uri, name, type }.
+        form.append("file", file as Blob)
+        form.append("name", name)
+        form.append("alt", alt)
+        return request(`${apiPrefix}/ops/media`, { method: "POST", body: form }, SLOW_TIMEOUT_MS)
+      },
+      update: (id, body) => request(`${apiPrefix}/ops/media/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      remove: (id) => request(`${apiPrefix}/ops/media/${id}`, { method: "DELETE" }),
     },
     leads: createEntityResource(`${apiPrefix}/leads`),
     fleet: createEntityResource(`${apiPrefix}/fleet`),

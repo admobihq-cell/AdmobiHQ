@@ -11,7 +11,7 @@ import {
   holidayCreateSchema,
   holidayIsOpen,
   holidayNeedsConfirmation,
-  describeHolidayAudience, holidayNote, holidayRepeats, holidayState, holidayTurnOnQuestion, sameDayIn, sameHolidayName, secondHolidayDate, type HolidayGreetingDto,
+  confirmingSendsNow, describeHolidayAudience, holidayNote, holidayRepeats, holidayState, holidayTurnOnQuestion, sameDayIn, sameHolidayName, secondHolidayDate, type HolidayGreetingDto,
   holidayUpdateSchema,
 } from "./holidays"
 
@@ -186,8 +186,22 @@ it("asks before a greeting is switched on only when that sends it today", () => 
   const at = (iso: string) => new Date(iso)
   expect(holidayTurnOnQuestion(h, true, at("2027-12-25T07:00:00Z"))).toContain("next run today")
   expect(holidayTurnOnQuestion(h, true, at("2027-12-25T15:00:00Z"))).toContain("last run has passed")
+  // The 5 pm run has been due, and there is no other today.
+  expect(holidayTurnOnQuestion(h, true, at("2027-12-25T13:59:00Z"))).toContain("next run today")
+  expect(holidayTurnOnQuestion(h, true, at("2027-12-25T14:30:00Z"))).toMatch(/may be too late today/)
+  expect(holidayTurnOnQuestion(h, true, at("2027-12-25T14:30:00Z"))).not.toContain("next run")
   expect(holidayTurnOnQuestion(h, false, at("2027-12-25T07:00:00Z"))).toBeNull()
   expect(holidayTurnOnQuestion(h, true, at("2027-12-24T07:00:00Z"))).toBeNull()
   // An unconfirmed day still waits for someone to confirm it.
   expect(holidayTurnOnQuestion({ ...h, needs_confirmation: true, confirm_range: { min: "2027-12-25", max: "2027-12-28" } }, true, at("2027-12-25T07:00:00Z"))).toBeNull()
+})
+
+it("sends on confirming only for today, switched on, and not in the night", () => {
+  const sends = (time: string, date = "2027-03-20", enabled = true, on = true) => confirmingSendsNow({ enabled }, date, on, new Date(time))
+  expect(sends("2027-03-20T05:00:00Z")).toBe(true)
+  // 07:59 in Nairobi.
+  expect(sends("2027-03-20T04:59:00Z")).toBe(false)
+  expect(sends("2027-03-20T05:00:00Z", "2027-03-21")).toBe(false)
+  expect(sends("2027-03-20T05:00:00Z", "2027-03-20", false)).toBe(false)
+  expect(sends("2027-03-20T05:00:00Z", "2027-03-20", true, false)).toBe(false)
 })

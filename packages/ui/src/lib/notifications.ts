@@ -40,6 +40,8 @@ export type NotificationFeedItem = {
   /** Internal route this notification points at, if any. */
   href?: string
   imageUrl?: string | null
+  /** What the picture shows. */
+  imageAlt?: string | null
   /** Glyph for the kind of notification; falls back to the tone's icon. */
   icon?: ComponentType<{ className?: string }>
   /** Up to two inline buttons in the bell peek. The first `primary` one is filled. */
