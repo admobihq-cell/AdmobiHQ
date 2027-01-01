@@ -1,0 +1,175 @@
+import type { StatusTone } from "./analytics"
+import { outcomeUnknown } from "./campaign-change-format"
+import { shortTimestamp } from "./campaign-flight"
+import {
+  SHARE_LINK_DAYS,
+  type ReportKind,
+  type ReportSettingsDto,
+  type ReportSettingsInput,
+  type ReportShareLinkCreatedDto,
+  type ReportShareLinkDto,
+} from "./report-sharing"
+
+/** Report links and report recipients, as customer-web and customer-mobile show them. */
+
+// Plays
+
+/** Null means that plays weren't counted when it was booked. That isn't 0. */
+export const playsText = (plays: number | null): string => (plays === null ? "No count for this campaign" : plays.toLocaleString("en-KE"))
+
+// Share links
+
+export const SHARE_INTRO = `Anyone with a link can see this report without signing in. It shows no money. A link works for ${SHARE_LINK_DAYS} days, and you can cancel it before that.`
+export const COPY_NOW = "Copy it now. You can't see this address again after you leave this page."
+export const CANCEL_QUESTION = {
+  title: "Cancel this link?",
+  body: "People who have it won't be able to open the report any more. You can't undo this, but you can make a new link.",
+  confirm: "Cancel the link",
+  keep: "Keep it",
+}
+
+export type ShareLinkRow = { id: number; title: string; detail: string; label: string; tone: StatusTone; active: boolean }
+
+/** Working links first, each group newest first as the API sends them. */
+export function shareLinkRows(links: readonly ReportShareLinkDto[], now: Date = new Date()): ShareLinkRow[] {
+  const rows = links.map((l): ShareLinkRow => {
+    const title = `Made ${l.createdByName ? `by ${l.createdByName} ` : ""}on ${shortTimestamp(l.createdAt)}`
+    if (l.revokedAt) return { id: l.id, title, detail: `Cancelled on ${shortTimestamp(l.revokedAt)}`, label: "Cancelled", tone: "neutral", active: false }
+    if (new Date(l.expiresAt) <= now) return { id: l.id, title, detail: `Ended on ${shortTimestamp(l.expiresAt)}`, label: "Ended", tone: "neutral", active: false }
+    return { id: l.id, title, detail: `Works until ${shortTimestamp(l.expiresAt)}`, label: "Works", tone: "good", active: true }
+  })
+  return [...rows.filter((r) => r.active), ...rows.filter((r) => !r.active)]
+}
+
+export type ReportSharingState = {
+  status: "loading" | "error" | "ready"
+  links: ReportShareLinkDto[]
+  /** The last link made here. Its address exists nowhere else. */
+  made: { id: number; url: string } | null
+  /** A link is being made. */
+  busy: boolean
+  cancelling: number | null
+  /** We can't tell if a link was made, so no other can be until the list is read. */
+  unsure: boolean
+  problem: string | null
+}
+
+type Api = {
+  list: () => Promise<ReportShareLinkDto[]>
+  make: () => Promise<ReportShareLinkCreatedDto>
+  cancel: (id: number) => Promise<unknown>
+}
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong. Try again.")
+
+/** The links of one campaign's report. A second press while one is being made does nothing. */
+export function createReportSharing(api: Api) {
+  let state: ReportSharingState = { status: "loading", links: [], made: null, busy: false, cancelling: null, unsure: false, problem: null }
+  const listeners = new Set<() => void>()
+  /** What was there before the link we lost the answer about. */
+  let before = new Set<number>()
+  const update = (change: Partial<ReportSharingState>) => {
+    state = { ...state, ...change }
+    for (const listener of listeners) listener()
+  }
+
+  async function lookForLostLink() {
+    try {
+      const links = await api.list()
+      const found = links.some((l) => !before.has(l.id))
+      update({
+        links,
+        unsure: false,
+        problem: found
+          ? "We lost the connection. A link was made, but we can't show its address. Cancel it in the list and make another."
+          : "We lost the connection, and no link was made. Try again.",
+      })
+    } catch {
+      update({ unsure: true, problem: "We lost the connection, so we don't know if a link was made. Check again before you make another." })
+    }
+  }
+
+  return {
+    get: () => state,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+    load: async () => {
+      update({ status: state.status === "ready" ? "ready" : "loading" })
+      try {
+        update({ links: await api.list(), status: "ready" })
+      } catch {
+        if (state.status !== "ready") update({ status: "error" })
+      }
+    },
+    make: async () => {
+      if (state.busy || state.unsure || state.status !== "ready") return
+      update({ busy: true, problem: null })
+      before = new Set(state.links.map((l) => l.id))
+      try {
+        const { url, ...link } = await api.make()
+        update({ links: [link, ...state.links], made: { id: link.id, url } })
+      } catch (error) {
+        if (outcomeUnknown(error)) await lookForLostLink()
+        else update({ problem: messageOf(error) })
+      }
+      update({ busy: false })
+    },
+    checkAgain: async () => {
+      if (state.busy) return
+      update({ busy: true })
+      await lookForLostLink()
+      update({ busy: false })
+    },
+    /** True when the link doesn't work any more. */
+    cancel: async (id: number): Promise<boolean> => {
+      if (state.cancelling !== null) return false
+      update({ cancelling: id, problem: null })
+      let done = false
+      try {
+        await api.cancel(id)
+        done = true
+        update({ links: state.links.map((l) => (l.id === id ? { ...l, revokedAt: new Date().toISOString() } : l)) })
+      } catch (error) {
+        try {
+          const links = await api.list()
+          done = Boolean(links.find((l) => l.id === id)?.revokedAt)
+          update({ links, problem: done ? null : outcomeUnknown(error) ? "The link isn't cancelled, so it still works. Try again." : messageOf(error) })
+        } catch {
+          update({ problem: outcomeUnknown(error) ? "We lost the connection, so we don't know if the link is cancelled. Try again." : messageOf(error) })
+        }
+      }
+      update({ cancelling: null, ...(done && state.made?.id === id ? { made: null } : {}) })
+      return done
+    },
+    clearProblem: () => {
+      if (!state.unsure && state.problem) update({ problem: null })
+    },
+  }
+}
+export type ReportSharing = ReturnType<typeof createReportSharing>
+
+// Who gets the reports
+
+export const REPORT_KIND_LABELS: Record<ReportKind, { label: string; about: string }> = {
+  monthly: { label: "Monthly report", about: "Early each month, about the month before." },
+  campaign: { label: "Campaign report", about: "The day after a campaign ends." },
+}
+export const RECIPIENTS_INTRO = "We email these to people on your team. Each person can still turn off their own in their notification settings."
+export const RECIPIENTS_DEFAULT = "You haven't chosen yet, so the owner and admins get both."
+
+/** What to start from: the saved lists, without people who have left since. */
+export function recipientChoices({ monthly, campaign, members }: ReportSettingsDto): ReportSettingsInput {
+  const here = new Set(members.map((m) => m.clerkUserId))
+  return { monthly: monthly.filter((id) => here.has(id)), campaign: campaign.filter((id) => here.has(id)) }
+}
+
+export function toggleRecipient(choices: ReportSettingsInput, kind: ReportKind, clerkUserId: string): ReportSettingsInput {
+  const list = choices[kind]
+  return { ...choices, [kind]: list.includes(clerkUserId) ? list.filter((id) => id !== clerkUserId) : [...list, clerkUserId] }
+}
+
+export const memberName = (m: ReportSettingsDto["members"][number]) => m.name ?? m.email ?? "Team member"
+export const NO_MONEY_COPY = "Their copy shows no money, because their role can't see billing."
+export const nobodyGets = (kind: ReportKind) => `Nobody gets the ${REPORT_KIND_LABELS[kind].label.toLowerCase()}.`
