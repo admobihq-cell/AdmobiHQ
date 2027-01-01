@@ -113,8 +113,8 @@ export default function NewAnnouncementScreen() {
 
   const orgIds = orgs.map((org) => org.id)
   const reach = useQuery({
-    queryKey: ["outreach-reach", orgIds, scope],
-    queryFn: () => client.notifications.previewOrgBroadcast({ org_ids: orgIds, member_scope: scope }),
+    queryKey: ["outreach-reach", orgIds, scope, channels],
+    queryFn: () => client.notifications.previewOrgBroadcast({ org_ids: orgIds, member_scope: scope, ...(channels.length > 0 ? { channels } : {}) }),
     enabled: toOrgs && orgIds.length > 0,
     staleTime: 0,
   })

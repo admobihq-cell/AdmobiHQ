@@ -116,12 +116,23 @@ const CHANNEL_HINTS: Record<OutreachChannel, string> = {
 }
 
 /** How it goes out: any mix of the three. */
-export function ChannelRows({ value, onChange, disabled }: { value: OutreachChannel[]; onChange: (next: OutreachChannel[]) => void; disabled?: boolean }) {
+export function ChannelRows({
+  value,
+  onChange,
+  disabled,
+  pushHint,
+}: {
+  value: OutreachChannel[]
+  onChange: (next: OutreachChannel[]) => void
+  disabled?: boolean
+  /** When phones other than advertisers' get it too. */
+  pushHint?: string
+}) {
   return OUTREACH_CHANNELS.map((channel) => (
     <CheckRow
       key={channel}
       label={OUTREACH_CHANNEL_LABELS[channel]}
-      detail={CHANNEL_HINTS[channel]}
+      detail={channel === "push" && pushHint ? pushHint : CHANNEL_HINTS[channel]}
       checked={value.includes(channel)}
       disabled={disabled}
       onPress={() => onChange(OUTREACH_CHANNELS.filter((c) => (c === channel ? !value.includes(c) : value.includes(c))))}

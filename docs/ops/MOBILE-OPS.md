@@ -193,7 +193,7 @@ The magnifier at the top of every tab opens `/(ops)/search`, on the same `GET /v
 
 ## Announcements
 
-`/(ops)/announcements` (permission `announcements`) has **Sent** and **Templates**. **New** writes one of two kinds:
+`/(ops)/announcements` (permission `announcements`) has **Sent**, **Templates** and **Holidays**. **New** writes one of two kinds:
 
 - **Everyone**: a push or in-app notice to every user of the chosen apps, with an optional image.
 - **Chosen advertisers**: in-app notice, push and email, in any mix, to the owners and admins (or every member) of the advertisers picked. It can start from a template, and shows how many people it reaches before sending. **Message** on an at-risk account in the Advertisers dashboard opens it on that account with the matching template (`?orgs=1&intent=dormant`).
@@ -201,6 +201,8 @@ The magnifier at the top of every tab opens `/(ops)/search`, on the same `GET /v
 **First name** and **Organisation** insert `{{first_name}}` or `{{org_name}}` at the cursor of whichever field was used last, and are refused if they would pass the limit (**65** title, **178** message). A tag that nothing would fill in stops the send. The preview uses sample values; drivers have no organisation. Templates are written, changed and archived at `/(ops)/announcements/templates/[id]`.
 
 Sending waits up to 310 seconds, because a large send takes minutes. If no answer comes back, the screen says so and points to the list instead of offering to send again. Wording, limits and rules shared with the web are in `@workspace/ops-contracts` (`announcement-ui.ts`, `outreach.ts`).
+
+**Holidays** lists the automatic greetings of the coming 12 months. Open one to confirm its date, change or skip it, and **Add a holiday** for one that isn't listed. Confirming today sends at once, so it asks first. A reminder to confirm a date opens this tab. The rules are in [OPS-ADMIN.md](./OPS-ADMIN.md#announcements). The full email preview is on the web only.
 
 ## Shared list, record and form screens
 

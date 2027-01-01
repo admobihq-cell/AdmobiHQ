@@ -6,6 +6,7 @@ import {
   createInFlightGuard,
   describeAnnouncementTargets,
   describeAudience,
+  describeChannels,
   formatDateTime,
   moneyOutcomeUnknown,
   type AnnouncementDto,
@@ -49,6 +50,9 @@ export function AnnouncementDetailSheet({ announcement: a, onClose }: { announce
     if (!act.isPending) onClose()
   }
   const d = a ? announcementDelivery(a) : null
+  const wholeApp = (a?.audience ?? "apps") === "apps"
+  // A greeting counts people, not phones: nobody is waited for.
+  const greeting = a?.audience === "holiday"
   const targets = a ? describeAnnouncementTargets(a.target_apps) : ""
 
   return (
@@ -73,9 +77,9 @@ export function AnnouncementDetailSheet({ announcement: a, onClose }: { announce
           </>
         ) : (
           <>
-            {/* Sent to chosen advertisers: the list of who isn't kept, so it can't be repeated. */}
-            {a.audience === "orgs" ? null : <Button kind="secondary" icon="refresh-cw" label="Send again" onPress={() => setAsking("resend")} />}
-            {a.deleted_at ? null : <Button kind="text" label="Delete" onPress={() => setAsking("delete")} />}
+            {/* Chosen advertisers aren't kept, so that can't be repeated. A greeting goes to each person once. */}
+            {!wholeApp ? null : <Button kind="secondary" icon="refresh-cw" label="Send again" onPress={() => setAsking("resend")} />}
+            {a.deleted_at || greeting ? null : <Button kind="text" label="Delete" onPress={() => setAsking("delete")} />}
           </>
         )
       }
@@ -106,7 +110,7 @@ export function AnnouncementDetailSheet({ announcement: a, onClose }: { announce
               ) : null}
             </View>
             {d.target === 0 ? (
-              <Text style={{ ...typeScale.meta, color: ui.muted }}>No one had the chosen apps installed.</Text>
+              <Text style={{ ...typeScale.meta, color: ui.muted }}>{greeting ? "Nobody has been greeted yet." : "No one had the chosen apps installed."}</Text>
             ) : (
               <>
                 <View
@@ -120,13 +124,29 @@ export function AnnouncementDetailSheet({ announcement: a, onClose }: { announce
                 </View>
                 <Legend color={ui.good} text={`${plural(d.delivered, "person").replace("persons", "people")} reached`} />
                 {d.invalid > 0 ? <Legend color={ui.bad} text={`${plural(d.invalid, "phone")} no longer registered`} /> : null}
-                {d.unconfirmed > 0 ? <Legend color={ui.faint} text={`${plural(d.unconfirmed, "push").replace("pushs", "pushes")} not confirmed yet`} /> : null}
+                {d.unconfirmed > 0 ? (
+                  <Legend
+                    color={ui.faint}
+                    text={greeting ? `${plural(d.unconfirmed, "person").replace("persons", "people")} not reached` : `${plural(d.unconfirmed, "push").replace("pushs", "pushes")} not confirmed yet`}
+                  />
+                ) : null}
+                {greeting || (d.unconfirmed > 0 && (!a.channels?.length || a.channels.includes("push"))) ? (
+                  <Text style={{ ...typeScale.meta, color: ui.muted }}>
+                    {greeting
+                      ? "People who turned greetings off only get the inbox note."
+                      : "People who turned these off only get the inbox note, so some may never be confirmed."}
+                  </Text>
+                ) : null}
               </>
             )}
           </Card>
           <Card flush>
             <Divided>
               <InfoRow label="Sent to" value={describeAudience(a)} />
+              {wholeApp ? null : <InfoRow label="Channels" value={describeChannels(a.channels ?? [])} />}
+              {a.channels?.includes("email") ? (
+                <InfoRow label="Emails" value={`${a.email_sent_count ?? 0} sent${(a.email_failed_count ?? 0) > 0 ? `, ${a.email_failed_count} failed` : ""}`} />
+              ) : null}
               <InfoRow label="Category" value={sentence(a.category ?? "announcement")} />
               <InfoRow label="Sent by" value={a.sent_by_email ?? "Unknown"} />
               <InfoRow label="Status" value={a.deleted_at ? `Deleted ${formatDateTime(a.deleted_at)}` : sentence(a.status)} />

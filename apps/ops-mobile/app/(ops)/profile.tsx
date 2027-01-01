@@ -29,6 +29,12 @@ const THEMES: { value: ThemeOption; label: string }[] = [
 
 const FLAG_COPY: Record<string, { label: string; detail: string }> = {
   deliveries: { label: "Deliveries", detail: "Shows the Deliveries preview screens to advertisers and drivers. Booking isn't built yet." },
+  lifecycle_messages: { label: "Campaign messages", detail: "Tells advertisers when a campaign starts, is about to end and has ended, and reminds them to advertise again." },
+  campaign_reports: { label: "Automatic reports", detail: "Emails advertisers a monthly report and one after each campaign, and lets them share a report by link." },
+  invoice_payments: { label: "Pay invoices online", detail: "Lets customers pay an invoice with Paystack. Payments already open still go through when this is off." },
+  artwork_changes: { label: "Replace artwork", detail: "Lets advertisers send new artwork for a running campaign. The old ad stays until the new one is marked as loaded." },
+  campaign_copies: { label: "Duplicate, extend and add budget", detail: "Shows the buttons that start a new booking from an existing campaign." },
+  holiday_greetings: { label: "Holiday greetings", detail: "Sends the greetings set up in Announcements, under Holidays, to advertisers and drivers." },
 }
 
 export default function AccountScreen() {

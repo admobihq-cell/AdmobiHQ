@@ -1,7 +1,20 @@
-import { useInfiniteQuery } from "@tanstack/react-query"
-import { Button, Segmented, TourTarget } from "@workspace/mobile-ui"
-import { INTENT_LABELS, describeAudience, describeChannels, formatDateTime, formatLabel, formatRelativeTime, type AnnouncementDto } from "@workspace/ops-contracts"
-import { useRouter } from "expo-router"
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
+import { Button, Notice, Segmented, TourTarget } from "@workspace/mobile-ui"
+import {
+  HOLIDAY_STATE_LABELS,
+  INTENT_LABELS,
+  describeAudience,
+  describeChannels,
+  describeHolidayAudience,
+  formatDate,
+  formatDateTime,
+  formatLabel,
+  formatRelativeTime,
+  holidayState,
+  nairobiDay,
+  type AnnouncementDto,
+} from "@workspace/ops-contracts"
+import { useLocalSearchParams, useRouter } from "expo-router"
 import { useState } from "react"
 
 import { AnnouncementDetailSheet } from "@/components/announcements/announcement-detail-sheet"
@@ -16,12 +29,14 @@ import { useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
 import { sentence } from "@/lib/sentence"
 import { useAnnouncementTemplates } from "@/lib/use-announcement-templates"
+import { holidaysQuery } from "@/lib/use-holidays"
 import { useSearch } from "@/lib/use-search"
 
-type View = "sent" | "templates"
+type View = "sent" | "templates" | "holidays"
 const VIEWS: { value: View; label: string }[] = [
   { value: "sent", label: "Sent" },
   { value: "templates", label: "Templates" },
+  { value: "holidays", label: "Holidays" },
 ]
 
 const EXPORT_COLUMNS: ExportColumn<AnnouncementDto>[] = [
@@ -37,9 +52,11 @@ const EXPORT_COLUMNS: ExportColumn<AnnouncementDto>[] = [
 /** What's been sent to advertisers and drivers and how each one went, and the ready-made wording. */
 export default function AnnouncementsScreen() {
   usePageHeader("Announcements")
-  const [view, setView] = useState<View>("sent")
+  // A reminder to confirm a holiday opens straight on that tab.
+  const params = useLocalSearchParams<{ view?: string }>()
+  const [view, setView] = useState<View>(VIEWS.find((v) => v.value === params.view)?.value ?? "sent")
   const tabs = <Segmented fill options={VIEWS} value={view} onChange={setView} />
-  return view === "sent" ? <Sent tabs={tabs} /> : <Templates tabs={tabs} />
+  return view === "sent" ? <Sent tabs={tabs} /> : view === "templates" ? <Templates tabs={tabs} /> : <Holidays tabs={tabs} />
 }
 
 function Sent({ tabs }: { tabs: React.ReactElement }) {
@@ -119,6 +136,42 @@ function Templates({ tabs }: { tabs: React.ReactElement }) {
           onPress={() => router.push(`/(ops)/announcements/templates/${t.id}` as never)}
         />
       )}
+    />
+  )
+}
+
+function Holidays({ tabs }: { tabs: React.ReactElement }) {
+  const router = useRouter()
+  const query = useQuery(holidaysQuery(useOpsClient()))
+  const today = nairobiDay(new Date())
+  return (
+    <RecordList
+      inset={14}
+      source={{ items: query.data?.items ?? [], loading: query.isPending, refreshing: query.isRefetching, error: query.error, refetch: () => void query.refetch() }}
+      skeleton={<SkeletonListRows lead="none" end="chevron" count={8} />}
+      header={
+        <>
+          {tabs}
+          {query.data && !query.data.greetings_on ? (
+            <Notice tone="neutral" title="Holiday greetings are switched off" detail="Nothing is sent until an admin turns them on in Account, under Flags." />
+          ) : null}
+          <Button kind="secondary" icon="plus" label="Add a holiday" onPress={() => router.push("/(ops)/announcements/holidays/new" as never)} />
+        </>
+      }
+      empty={{ icon: "calendar", title: "No holidays planned", detail: "Add one to greet advertisers and drivers on the day." }}
+      renderRow={(h) => {
+        const state = holidayState(h, today)
+        return (
+          <ListRow
+            title={h.name}
+            subtitle={`${h.needs_confirmation && !h.date_confirmed ? "About " : ""}${formatDate(h.date)}`}
+            meta={h.audiences.length > 1 ? describeChannels(h.channels) : `${describeHolidayAudience(h.audiences)} · ${describeChannels(h.channels)}`}
+            statusLabel={HOLIDAY_STATE_LABELS[state]}
+            statusVariant={state === "confirm" || state === "missed" ? "attention" : "muted"}
+            onPress={() => router.push(`/(ops)/announcements/holidays/${h.id}` as never)}
+          />
+        )
+      }}
     />
   )
 }
