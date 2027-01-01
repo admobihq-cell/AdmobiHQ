@@ -11,6 +11,9 @@ vi.mock("@/lib/push/broadcast-orgs", () => ({
   broadcastToOrgs: (...a: unknown[]) => (broadcastToOrgs as (...x: unknown[]) => unknown)(...a),
 }))
 
+const pictureForMessage = vi.hoisted(() => vi.fn())
+vi.mock("@/lib/ops-media/pictures", async () => ({ ...(await vi.importActual<object>("@/lib/ops-media/pictures")), pictureForMessage }))
+
 import { POST } from "./route"
 
 const post = (body: unknown) =>
@@ -24,6 +27,7 @@ describe("POST /v1/notifications/broadcast-orgs", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.stubEnv("UNSUBSCRIBE_SECRET", "test-secret")
+    pictureForMessage.mockResolvedValue({ image_url: null, image_alt: null })
   })
   afterAll(() => vi.unstubAllEnvs())
 
@@ -51,6 +55,18 @@ describe("POST /v1/notifications/broadcast-orgs", () => {
   it("rejects an unknown placeholder before sending anything", async () => {
     const res = await post({ ...valid, title: "Hi {{name}}" })
     expect(res.status).toBe(400)
+    expect(broadcastToOrgs).not.toHaveBeenCalled()
+  })
+
+  it("sends a library picture with its description, and refuses any other", async () => {
+    const image_url = "https://store.public.blob.vercel-storage.com/ops-pictures/flag.png"
+    pictureForMessage.mockResolvedValue({ image_url, image_alt: "The Kenyan flag" })
+    expect((await post({ ...valid, image_url })).status).toBe(201)
+    expect((broadcastToOrgs.mock.calls as unknown[][])[0]![0]).toMatchObject({ image_url, image_alt: "The Kenyan flag" })
+
+    broadcastToOrgs.mockClear()
+    pictureForMessage.mockResolvedValue(null)
+    expect((await post({ ...valid, image_url: "https://example.com/x.png" })).status).toBe(400)
     expect(broadcastToOrgs).not.toHaveBeenCalled()
   })
 

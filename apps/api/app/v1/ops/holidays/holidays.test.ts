@@ -165,6 +165,39 @@ describe.skipIf(!testDatabaseUrl())("ops holidays", { timeout: 60_000 }, () => {
     expect(await prisma.holidayGreeting.findUnique({ where: { id: eid.id } })).toMatchObject({ title: eid.title, status: "sending" })
   })
 
+  it("confirms in the night without waking anyone, and the morning run sends it", async () => {
+    const eid = await find("eid_al_fitr")
+    on(EID, "01:00")
+    expect(await (await CONFIRM(req({ date: EID }), at(eid.id))).json()).toMatchObject({ date_confirmed: true, status: "planned" })
+    expect(email).not.toHaveBeenCalled()
+    on(EID, "05:00")
+    await runHolidayGreetings()
+    expect(await prisma.holidayGreeting.findUnique({ where: { id: eid.id } })).toMatchObject({ status: "sent" })
+  })
+
+  it("takes a picture from the library only, shows it in the preview, and can lose it again", async () => {
+    const eid = await find("eid_al_fitr")
+    const picture = await prisma.opsMediaAsset.create({ data: { name: tag, alt: "A crescent moon", url: `https://store.example.com/${tag}.png`, content_type: "image/png", size_bytes: 1, width: 1200, height: 600, created_by_email: tag } })
+    try {
+      const other = await PATCH(req({ image_url: "https://res.cloudinary.com/admobi/image/upload/org_12/creative.png" }), at(eid.id))
+      expect(other.status).toBe(400)
+      expect((await other.json()).error).toBe("Choose a picture from the library.")
+      expect((await POST(req({ ...custom, image_url: "https://example.com/x.png" }))).status).toBe(400)
+      expect(await find("eid_al_fitr")).toMatchObject({ image_url: null, image_alt: null })
+
+      expect(await (await PATCH(req({ image_url: picture.url }), at(eid.id))).json()).toMatchObject({ image_url: picture.url, image_alt: "A crescent moon" })
+      expect(audit.mock.calls.at(-1)![1]).toMatchObject({ summary: expect.stringContaining("picture") })
+      expect((await (await PREVIEW(req(), at(eid.id))).json()).email_html).toMatch(/<img[^>]*alt="A crescent moon"/)
+      // Changing something else keeps it, even one that is no longer known to us.
+      await prisma.holidayGreeting.update({ where: { id: eid.id }, data: { image_url: "https://old.example.com/x.png", image_alt: "Old" } })
+      expect(await (await PATCH(req({ title: "Eid" }), at(eid.id))).json()).toMatchObject({ title: "Eid", image_url: "https://old.example.com/x.png", image_alt: "Old" })
+      expect(await (await PATCH(req({ image_url: null }), at(eid.id))).json()).toMatchObject({ image_url: null, image_alt: null })
+      expect(await (await POST(req({ ...custom, image_url: picture.url }))).json()).toMatchObject({ image_url: picture.url, image_alt: "A crescent moon" })
+    } finally {
+      await prisma.opsMediaAsset.delete({ where: { id: picture.id } })
+    }
+  })
+
   it("skips one for this year", async () => {
     const eid = await find("eid_al_fitr")
     expect(await (await SKIP(req(), at(eid.id))).json()).toMatchObject({ status: "skipped", enabled: true })
@@ -232,12 +265,14 @@ describe.skipIf(!testDatabaseUrl())("ops holidays", { timeout: 60_000 }, () => {
     expect(audit).toHaveBeenCalledTimes(1)
     expect((await list()).items.filter((h) => h.holiday_key === once.holiday_key)).toHaveLength(1)
 
-    // One the team has changed stays.
+    // One the team has changed stays, and repeats again when this year's is switched back.
     await PATCH(req({ repeats_yearly: true }), at(once.id))
     const next = (await list()).items.find((h) => h.holiday_key === once.holiday_key && h.year === once.year + 1)!
     await PATCH(req({ title: "Kept" }), at(next.id))
     await PATCH(req({ repeats_yearly: false }), at(once.id))
     expect((await list()).items.find((h) => h.id === next.id)).toMatchObject({ title: "Kept", repeats_yearly: false })
+    await PATCH(req({ repeats_yearly: true }), at(once.id))
+    expect((await list()).items.find((h) => h.id === next.id)).toMatchObject({ title: "Kept", repeats_yearly: true })
   })
 
   it("refuses a second holiday by nearly the same name, when adding, renaming or moving", async () => {

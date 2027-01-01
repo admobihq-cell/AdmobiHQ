@@ -46,10 +46,12 @@ export async function previewOrgBroadcast(
  * and `audience = "orgs"`, which keeps them out of the public feed, and never touch anonymous
  * push tokens.
  */
-export async function broadcastToOrgs(input: OrgBroadcastCreateInput, sender: BroadcastSender) {
+export async function broadcastToOrgs(input: OrgBroadcastCreateInput & { image_alt?: string | null }, sender: BroadcastSender) {
   const useInApp = input.channels.includes("in_app")
   const usePush = input.channels.includes("push")
   const useEmail = input.channels.includes("email")
+
+  const picture = { image_url: input.image_url ?? null, image_alt: input.image_alt ?? null }
 
   const { recipients, wantsPush, wantsEmail } = await reachable(input.org_ids, input.member_scope, input.channels)
   const recipientIds = recipients.map((r) => r.clerkUserId)
@@ -65,6 +67,7 @@ export async function broadcastToOrgs(input: OrgBroadcastCreateInput, sender: Br
       title: input.title,
       body: input.body,
       category: input.category,
+      ...picture,
       sent_by_clerk_id: sender.clerkUserId,
       sent_by_email: sender.email,
       target_apps: [],
@@ -100,7 +103,8 @@ export async function broadcastToOrgs(input: OrgBroadcastCreateInput, sender: Br
     app: string
     title: string
     body: string
-    image_url: null
+    image_url: string | null
+    image_alt: string | null
     category: string
   }[] = []
   const pushPayloads: { to: string; title: string; body: string }[] = []
@@ -113,7 +117,7 @@ export async function broadcastToOrgs(input: OrgBroadcastCreateInput, sender: Br
     const title = renderAnnouncementTemplate(input.title, vars)
     const body = renderAnnouncementTemplate(input.body, vars)
 
-    const base = { broadcast_id: broadcast.id, clerk_user_id: recipient.clerkUserId, title, body, image_url: null, category: input.category }
+    const base = { broadcast_id: broadcast.id, clerk_user_id: recipient.clerkUserId, title, body, ...picture, category: input.category }
     // Mobile inbox for in-app and push alike (as the app-wide path does); web only for in-app.
     if (useInApp || usePush) deliveryRows.push({ ...base, app: "customer-mobile" })
     if (useInApp) deliveryRows.push({ ...base, app: "customer-web" })
@@ -150,6 +154,7 @@ export async function broadcastToOrgs(input: OrgBroadcastCreateInput, sender: Br
           color: "#0b6e4f",
           priority: "high" as const,
           data: { type: "announcement", category: input.category },
+          ...(picture.image_url ? { richContent: { image: picture.image_url } } : {}),
         })),
       )
       queuedPush = result.outcomes.filter((o) => o.status === "queued").length
@@ -179,7 +184,12 @@ export async function broadcastToOrgs(input: OrgBroadcastCreateInput, sender: Br
           return {
             to: job.to,
             subject: job.subject,
-            html: await renderTemplate(OutreachMessage, { orgName: job.orgName, body: job.body, unsubscribeUrl: unsubscribePageUrl(token) }),
+            html: await renderTemplate(OutreachMessage, {
+              orgName: job.orgName,
+              body: job.body,
+              image: picture.image_url ? { url: picture.image_url, alt: picture.image_alt ?? "" } : undefined,
+              unsubscribeUrl: unsubscribePageUrl(token),
+            }),
             headers: unsubscribeHeaders(token),
           }
         }),

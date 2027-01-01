@@ -11,6 +11,7 @@ vi.mock("@/lib/push/recipient-names", () => ({ resolveFirstNames: async () => ne
 
 import { prisma } from "@/lib/prisma"
 
+import { listAnnouncementDeliveriesPage } from "./announcement-inbox"
 import { broadcastAnnouncement } from "./broadcast-announcement"
 
 const tag = `ba${Date.now()}`
@@ -70,5 +71,24 @@ describe.skipIf(!testDatabaseUrl())("broadcastAnnouncement", { timeout: 60_000 }
       "driver-web:off",
       "driver-web:wants",
     ])
+  })
+
+  it("carries a picture with its description, and never loads it", async () => {
+    const picture = { image_url: "https://store.example.com/ops-pictures/gone.png", image_alt: "The Kenyan flag" }
+    const load = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("The picture can't be loaded"))
+    const sent = await broadcastAnnouncement({ ...input, target_apps: [...input.target_apps], ...picture }, sender)
+    expect(load).not.toHaveBeenCalled()
+    load.mockRestore()
+    expect(sent).toMatchObject(picture)
+    const rows = await prisma.announcementDelivery.findMany({ where: { broadcast_id: sent.id } })
+    expect(rows.length).toBeGreaterThan(0)
+    for (const row of rows) expect(row).toMatchObject(picture)
+    expect(push.mock.calls[0]![0][0]).toMatchObject({ richContent: { image: picture.image_url } })
+
+    // Taking the picture out of the library changes nothing for a message that has gone.
+    const asset = await prisma.opsMediaAsset.create({ data: { name: tag, alt: picture.image_alt, url: picture.image_url, content_type: "image/png", size_bytes: 1, width: 1, height: 1, created_by_email: tag, archived_at: new Date() } })
+    const reader = rows.find((row) => row.app === "driver-web")!
+    expect((await listAnnouncementDeliveriesPage("driver-web", reader.clerk_user_id)).items[0]).toMatchObject(picture)
+    await prisma.opsMediaAsset.delete({ where: { id: asset.id } })
   })
 })

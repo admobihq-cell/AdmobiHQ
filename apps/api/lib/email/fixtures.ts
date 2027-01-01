@@ -111,6 +111,8 @@ add("OutreachMessage", OutreachMessage, { orgName: "Sunrise Foods", body: "Hi An
 // New lifecycle emails
 add("AdvertiserWelcome", AdvertiserWelcome, { name: "Amina" }, { worst: { name: UNBROKEN } })
 add("DriverWelcome", DriverWelcome, { name: "Joseph" }, { worst: { name: UNBROKEN } })
+add("OutreachMessage.picture", OutreachMessage, { orgName: "Sunrise Foods", body: "Hi Ann,\n\nNew areas are open.\n\nThe Admobi team", image: { url: "https://admobihq.com/og.png", alt: "A taxi screen in Westlands" }, unsubscribeUrl: "https://app.admobihq.com/unsubscribe/abc" }, { keep: ["unsubscribeUrl"] })
+add("HolidayGreeting.picture", HolidayGreeting, { title: "Happy Jamhuri Day", body: "Hi Amina,\n\nWe wish you a happy Jamhuri Day.\n\nThe Admobi team", image: { url: "https://admobihq.com/og.png", alt: "The Kenyan flag" } })
 add("HolidayGreeting", HolidayGreeting, { title: "Happy Jamhuri Day", body: "Hi Amina,\n\nToday Kenya celebrates becoming a republic. We wish you a happy Jamhuri Day.\n\nThe Admobi team" }, { worst: { title: UNBROKEN, body: `${UNBROKEN}\n\n${LONG}` } })
 add("CampaignLive", CampaignLive, { name: "Amina", campaignName: "Safaricom Festive Push", campaignId: 42, startsToday: true, areas: "CBD, Westlands", dates: "8 – 21 Dec", days: 14, playsBooked: 12600 }, { worst: { campaignName: UNBROKEN, areas: UNBROKEN, days: 365, playsBooked: 1184200000 } })
 add("CampaignLive.booking", CampaignLive, { name: "Amina", campaignName: "Kilimani Launch Week", campaignId: 42, startsToday: false, areas: "Kilimani", dates: "8 – 14 Dec", days: 7, playsBooked: null, url: "https://app.admobihq.com/booking/abc", booking: { id: 42, name: "Kilimani Launch Week" } }, { keep: ["url"], worst: { campaignName: UNBROKEN } })

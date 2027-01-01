@@ -49,6 +49,8 @@ const copied = (row: HolidayGreeting) => ({
   body: row.body,
   email_subject: row.email_subject,
   email_body: row.email_body,
+  image_url: row.image_url,
+  image_alt: row.image_alt,
 })
 
 /**
@@ -196,6 +198,8 @@ export function toHolidayDto(row: HolidayGreeting, today: string, quiet: Map<num
     body: row.body,
     email_subject: row.email_subject,
     email_body: row.email_body,
+    image_url: row.image_url,
+    image_alt: row.image_alt,
     repeats_yearly: isKnown(row.holiday_key) || row.repeats_yearly,
     status: row.status as HolidayStatus,
     sent_at: row.sent_at?.toISOString() ?? null,

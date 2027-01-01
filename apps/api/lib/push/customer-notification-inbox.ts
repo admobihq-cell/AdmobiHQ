@@ -1,5 +1,6 @@
 import type { CustomerNotificationDto } from "@workspace/ops-contracts"
 
+import { withGreetingPicture } from "@/lib/holidays/inbox-picture"
 import { prisma } from "@/lib/prisma"
 
 /**
@@ -39,6 +40,8 @@ function toDto(row: {
   title: string
   body: string
   href: string | null
+  image_url: string | null
+  image_alt: string | null
   read_at: Date | null
   created_at: Date
 }): CustomerNotificationDto {
@@ -48,6 +51,8 @@ function toDto(row: {
     title: row.title,
     body: row.body,
     href: row.href,
+    image_url: row.image_url,
+    image_alt: row.image_alt,
     read_at: row.read_at?.toISOString() ?? null,
     created_at: row.created_at.toISOString(),
   }
@@ -85,7 +90,7 @@ export async function listCustomerNotificationsPage(
   const page = hasMore ? rows.slice(0, limit) : rows
 
   return {
-    items: page.map(toDto),
+    items: (await withGreetingPicture("customer", page)).map(toDto),
     next_cursor: hasMore ? (page[page.length - 1]?.id ?? null) : null,
     unread_count,
   }

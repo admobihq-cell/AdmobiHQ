@@ -12,6 +12,8 @@ export type AnnouncementDeliveryDto = {
   title: string
   body: string
   image_url: string | null
+  /** What the picture shows. Null without one, or from before the picture library. */
+  image_alt: string | null
   category: string
   read_at: string | null
   created_at: string
@@ -30,6 +32,7 @@ const DELIVERY_SELECT = {
   title: true,
   body: true,
   image_url: true,
+  image_alt: true,
   category: true,
   read_at: true,
   created_at: true,
@@ -40,6 +43,7 @@ function toDto(row: {
   title: string
   body: string
   image_url: string | null
+  image_alt: string | null
   category: string
   read_at: Date | null
   created_at: Date
@@ -49,6 +53,7 @@ function toDto(row: {
     title: row.title,
     body: row.body,
     image_url: row.image_url,
+    image_alt: row.image_alt,
     category: row.category,
     read_at: row.read_at?.toISOString() ?? null,
     created_at: row.created_at.toISOString(),

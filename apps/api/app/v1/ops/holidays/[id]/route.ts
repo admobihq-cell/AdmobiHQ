@@ -7,6 +7,7 @@ import { jsonError, parseId, parseJsonBody, requireOpsPermissionAccess } from "@
 import { auditFromOpsUser } from "@/lib/audit"
 import { holidayDto, isKnown, lastPlannedDay, sameHolidayNear } from "@/lib/holidays/holidays"
 import { CHANGED_MEANWHILE, openHoliday, saveIfUnchanged } from "@/lib/holidays/open-holiday"
+import { NOT_OUR_PICTURE, pictureForMessage } from "@/lib/ops-media/pictures"
 import { prisma } from "@/lib/prisma"
 import { dayDate } from "@/lib/reports/period"
 
@@ -20,6 +21,7 @@ const FIELD_NAMES: Record<keyof HolidayUpdateInput, string> = {
   body: "message",
   email_subject: "email subject",
   email_body: "email",
+  image_url: "picture",
   repeats_yearly: "every year or not",
 }
 
@@ -35,10 +37,10 @@ async function setRepeats(id: number, repeats: boolean, access: Parameters<typeo
   if (row.repeats_yearly !== repeats) {
     const removed = await prisma.$transaction(async (tx) => {
       await tx.holidayGreeting.update({ where: { id }, data: { repeats_yearly: repeats, updated_by_email: access.email } })
-      if (repeats) return 0
       const later = { holiday_key: row.holiday_key, year: { gt: row.year } }
-      const { count } = await tx.holidayGreeting.deleteMany({ where: { ...later, status: "planned", broadcast_id: null, updated_by_email: null } })
-      await tx.holidayGreeting.updateMany({ where: later, data: { repeats_yearly: false } })
+      const { count } = repeats ? { count: 0 } : await tx.holidayGreeting.deleteMany({ where: { ...later, status: "planned", broadcast_id: null, updated_by_email: null } })
+      // The latest one decides whether another follows.
+      await tx.holidayGreeting.updateMany({ where: later, data: { repeats_yearly: repeats } })
       return count
     })
     await auditFromOpsUser(access, {
@@ -76,10 +78,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       return jsonError("Only a holiday your team added can change its name, date or repeat.", 400)
     }
     const merged = holidayCreateSchema.safeParse({
-      ...Object.fromEntries((Object.keys(FIELD_NAMES) as (keyof HolidayUpdateInput)[]).map((key) => [key, parsed.data[key] ?? dto[key]])),
-      // Null clears an email; only leaving it out keeps what was saved.
-      email_subject: parsed.data.email_subject === undefined ? dto.email_subject : parsed.data.email_subject,
-      email_body: parsed.data.email_body === undefined ? dto.email_body : parsed.data.email_body,
+      ...Object.fromEntries((Object.keys(FIELD_NAMES) as (keyof HolidayUpdateInput)[]).map((key) => [
+        key,
+        // Null clears an email or a picture; only leaving it out keeps what was saved.
+        parsed.data[key] === undefined ? dto[key] : parsed.data[key],
+      ])),
     })
     if (!merged.success) return jsonError(merged.error.issues[0]?.message ?? "Validation failed", 400, merged.error.flatten())
     const { date, ...rest } = merged.data
@@ -90,8 +93,13 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       if (same) return jsonError(`${same.name} is already on the list, on ${toDayIso(same.date)}.`, 409)
     }
 
+    // Checked only when it changes, so a greeting never gets stuck on the picture it has.
+    const picture = keys.includes("image_url") ? await pictureForMessage(rest.image_url) : {}
+    if (!picture) return jsonError(NOT_OUR_PICTURE, 400)
+
     const saved = await saveIfUnchanged(row, {
       ...rest,
+      ...picture,
       ...(keys.includes("date") ? { date: dayDate(date), year: Number(date.slice(0, 4)) } : {}),
       updated_by_email: auth.access.email,
     })

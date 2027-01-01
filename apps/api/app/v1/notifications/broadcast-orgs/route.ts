@@ -6,6 +6,7 @@ import { auditFromOpsUser } from "@/lib/audit"
 import { jsonError, parseJsonBody } from "@/lib/api-utils"
 import { requireOpsPermission } from "@/lib/auth"
 import { canUnsubscribe } from "@/lib/notifications/unsubscribe"
+import { NOT_OUR_PICTURE, pictureForMessage } from "@/lib/ops-media/pictures"
 import { broadcastToOrgs } from "@/lib/push/broadcast-orgs"
 
 // Email goes out in batches of 100 and renders per recipient; give a big send room.
@@ -30,7 +31,10 @@ export async function POST(req: Request) {
   }
 
   try {
-    const broadcast = await broadcastToOrgs(parsed.data, { clerkUserId: access.userId, email: access.email })
+    const picture = await pictureForMessage(parsed.data.image_url)
+    if (!picture) return jsonError(NOT_OUR_PICTURE, 400)
+
+    const broadcast = await broadcastToOrgs({ ...parsed.data, ...picture }, { clerkUserId: access.userId, email: access.email })
 
     await auditFromOpsUser(access, {
       action: "broadcast",

@@ -26,6 +26,9 @@ vi.mock("@/lib/realtime", async () => ({ ...(await vi.importActual<object>("@/li
 import { forgetRestrictions } from "@/lib/access/restrictions"
 import { prisma } from "@/lib/prisma"
 
+import { listCustomerNotificationsPage } from "@/lib/push/customer-notification-inbox"
+import { listDriverNotificationsPage } from "@/lib/push/driver-notification-inbox"
+
 import { inboxOnly, planHolidays, type HolidayRow } from "./holidays"
 import { greetingPeople } from "./people"
 import { claimHoliday, runHolidayGreetings, sendConfirmedHoliday } from "./send-greetings"
@@ -43,11 +46,13 @@ describe.skipIf(!testDatabaseUrl())("holiday greetings", { timeout: 60_000 }, ()
   /** Addresses that differ from `<id>@example.com`. */
   const address = new Map<string, string>()
 
-  const flag = (enabled: boolean) =>
+  const PICTURE = { image_url: "https://store.example.com/ops-pictures/gone.png", image_alt: "Fireworks over Nairobi" }
+
+  const flag = (enabled: boolean, since = new Date()) =>
     prisma.platformFlag.upsert({
       where: { key: "holiday_greetings" },
-      create: { key: "holiday_greetings", enabled, first_enabled_at: new Date(), updated_by_email: tag },
-      update: { enabled, first_enabled_at: new Date() },
+      create: { key: "holiday_greetings", enabled, first_enabled_at: since, updated_by_email: tag },
+      update: { enabled, first_enabled_at: since },
     })
   const clearHolidays = async () => {
     await prisma.holidayGreeting.deleteMany({ where: { year: { gte: 2090 } } })
@@ -355,11 +360,11 @@ describe.skipIf(!testDatabaseUrl())("holiday greetings", { timeout: 60_000 }, ()
     expect(planned.find((r) => r.holiday_key === "boxing_day")!.enabled).toBe(false)
 
     const christmas = planned.find((r) => r.holiday_key === "christmas")!
-    await prisma.holidayGreeting.update({ where: { id: christmas.id }, data: { title: "Season's greetings", enabled: false, status: "skipped" } })
+    await prisma.holidayGreeting.update({ where: { id: christmas.id }, data: { title: "Season's greetings", enabled: false, status: "skipped", ...PICTURE } })
     await planHolidays("2090-12-24")
     expect(await prisma.holidayGreeting.count({ where: { holiday_key: "christmas", year: 2091 } })).toBe(0)
     await planHolidays("2090-12-27")
-    expect(await prisma.holidayGreeting.findFirst({ where: { holiday_key: "christmas", year: 2091 } })).toMatchObject({ title: "Season's greetings", enabled: false, status: "planned" })
+    expect(await prisma.holidayGreeting.findFirst({ where: { holiday_key: "christmas", year: 2091 } })).toMatchObject({ title: "Season's greetings", enabled: false, status: "planned", ...PICTURE })
   })
 
   it("waits to plan next year's moon holiday until this year's can't be changed any more", async () => {
@@ -399,6 +404,67 @@ describe.skipIf(!testDatabaseUrl())("holiday greetings", { timeout: 60_000 }, ()
     await runHolidayGreetings(at("2090-12-25", "14:30"))
     expect(await got(owner)).toEqual(["in_app", "push", "email"])
     expect(await prisma.customerNotification.count({ where: { clerk_user_id: owner } })).toBe(1)
+  })
+
+  it("starts no greeting in the night when someone runs the job by hand", async () => {
+    const h = await holiday("christmas", "2090-12-25")
+    // 07:59 in Nairobi.
+    expect(await runHolidayGreetings(at("2090-12-25", "04:59"))).toMatchObject({ sent: [], failedSteps: [] })
+    expect((await row(h.id)).status).toBe("planned")
+    expect(await got(owner)).toEqual([])
+    await runHolidayGreetings(at("2090-12-25", "05:00"))
+    expect((await row(h.id)).status).toBe("sent")
+  })
+
+  it("says once, the next day, that a greeting never started", async () => {
+    await holiday("christmas", "2090-12-25")
+    await holiday("boxing_day", "2090-12-25", { enabled: false })
+    await holiday("diwali", "2090-12-25", { status: "skipped" })
+    await holiday("eid_al_fitr", "2090-12-25")
+    await holiday("jamhuri_day", "2090-12-24")
+    expect((await runHolidayGreetings(at("2090-12-26")) as { failedSteps: string[] }).failedSteps).toEqual(["christmas: it was due yesterday and never started, so nobody was greeted"])
+    expect(await runHolidayGreetings(at("2090-12-26", "08:00"))).toMatchObject({ failedSteps: [] })
+  })
+
+  it("doesn't blame a day before greetings were switched on, or an evening after its last run", async () => {
+    await holiday("christmas", "2090-12-25")
+    await flag(true, at("2090-12-26", "04:00")())
+    expect(await runHolidayGreetings(at("2090-12-26"))).toMatchObject({ failedSteps: [] })
+    await flag(true, at("2090-12-25", "14:30")())
+    expect(await runHolidayGreetings(at("2090-12-26"))).toMatchObject({ failedSteps: [] })
+    await flag(true, at("2090-12-25", "13:30")())
+    expect(await runHolidayGreetings(at("2090-12-26"))).toMatchObject({ failedSteps: [expect.stringContaining("never started")] })
+  })
+
+  it("greets with the picture in the inbox, on the phone and in the email, even when it can't be loaded", async () => {
+    const h = await holiday("christmas", "2090-12-25", { ...PICTURE, title: "Happy Christmas, {{first_name}}" })
+    const load = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("The picture can't be loaded"))
+    await runHolidayGreetings(at("2090-12-25"))
+    expect(load).not.toHaveBeenCalled()
+    load.mockRestore()
+    expect(await row(h.id)).toMatchObject({ status: "sent", broadcast: PICTURE })
+    expect(await got(owner)).toEqual(["in_app", "push", "email"])
+    expect(expo.mock.calls[0]![0][0]).toMatchObject({ richContent: { image: PICTURE.image_url } })
+    expect(emailsTo(`${owner}@example.com`)[0]![2]).toMatch(/<img[^>]*alt="Fireworks over Nairobi"/)
+
+    // The inbox rows were written by today's clock, so put them on the day.
+    const day = { created_at: at("2090-12-25", "05:01")() }
+    await prisma.customerNotification.updateMany({ where: { clerk_user_id: owner }, data: day })
+    await prisma.driverNotification.updateMany({ where: { clerk_user_id: driver }, data: day })
+    await prisma.customerNotification.create({ data: { clerk_user_id: owner, type: "payment_received", title: "Happy Christmas, Amina", body: "We wish you a good day.", ...day } })
+    const mine = (await listCustomerNotificationsPage(owner)).items
+    expect(mine.find((i) => i.type === "holiday_greeting")).toMatchObject(PICTURE)
+    expect(mine.find((i) => i.type === "payment_received")).toMatchObject({ image_url: null, image_alt: null })
+    expect((await listDriverNotificationsPage(driver)).items[0]).toMatchObject(PICTURE)
+  })
+
+  it("gives each of two greetings on one day its own picture, or none", async () => {
+    await holiday("christmas", "2090-12-25", PICTURE)
+    await holiday("custom_party", "2090-12-25")
+    await runHolidayGreetings(at("2090-12-25"))
+    await prisma.driverNotification.updateMany({ where: { clerk_user_id: driver }, data: { created_at: at("2090-12-25", "05:01")() } })
+    const items = (await listDriverNotificationsPage(driver)).items
+    expect(Object.fromEntries(items.map((i) => [i.title, i.image_url]))).toEqual({ "Happy christmas": PICTURE.image_url, "Happy custom_party": null })
   })
 
   it("starts no greeting in the evening, but finishes one that began", async () => {
@@ -506,7 +572,7 @@ describe.skipIf(!testDatabaseUrl())("holiday greetings", { timeout: 60_000 }, ()
 
   it("plans a holiday the team added again each year, only while it repeats, and never twice in one year", async () => {
     const changed = { channels: ["in_app"], audiences: ["driver"], title: "Our day", enabled: false }
-    await holiday("custom_ours", "2090-07-10", { ...changed, repeats_yearly: true, status: "sent" })
+    await holiday("custom_ours", "2090-07-10", { ...changed, ...PICTURE, repeats_yearly: true, status: "sent" })
     await holiday("custom_once", "2090-07-10", { status: "sent" })
     await planHolidays("2090-07-09")
     expect(await prisma.holidayGreeting.count({ where: { holiday_key: "custom_ours" } })).toBe(1)
@@ -514,7 +580,7 @@ describe.skipIf(!testDatabaseUrl())("holiday greetings", { timeout: 60_000 }, ()
     await planHolidays("2090-07-13")
     const next = await prisma.holidayGreeting.findMany({ where: { holiday_key: { in: ["custom_ours", "custom_once"] }, year: 2091 } })
     expect(next).toHaveLength(1)
-    expect(next[0]).toMatchObject({ ...changed, holiday_key: "custom_ours", name: "custom_ours", date: date("2091-07-10"), repeats_yearly: true, status: "planned", updated_by_email: null })
+    expect(next[0]).toMatchObject({ ...changed, ...PICTURE, holiday_key: "custom_ours", name: "custom_ours", date: date("2091-07-10"), repeats_yearly: true, status: "planned", updated_by_email: null })
     // Moved within its year, it still doesn't come twice.
     await prisma.holidayGreeting.update({ where: { id: next[0]!.id }, data: { date: date("2091-12-30") } })
     await planHolidays("2091-08-01")

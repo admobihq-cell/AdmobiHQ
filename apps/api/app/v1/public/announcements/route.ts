@@ -36,6 +36,7 @@ export async function GET(req: Request) {
         body: true,
         category: true,
         image_url: true,
+        image_alt: true,
         created_at: true,
       },
     })

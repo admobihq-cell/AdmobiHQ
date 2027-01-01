@@ -1,5 +1,6 @@
 import type { DriverNotificationDto } from "@workspace/ops-contracts"
 
+import { withGreetingPicture } from "@/lib/holidays/inbox-picture"
 import { prisma } from "@/lib/prisma"
 
 const PAGE_LIMIT_DEFAULT = 25
@@ -26,6 +27,8 @@ function toDto(row: {
   type: string
   title: string
   body: string
+  image_url: string | null
+  image_alt: string | null
   read_at: Date | null
   created_at: Date
 }): DriverNotificationDto {
@@ -34,6 +37,8 @@ function toDto(row: {
     type: row.type,
     title: row.title,
     body: row.body,
+    image_url: row.image_url,
+    image_alt: row.image_alt,
     read_at: row.read_at?.toISOString() ?? null,
     created_at: row.created_at.toISOString(),
   }
@@ -66,7 +71,7 @@ export async function listDriverNotificationsPage(
   const page = hasMore ? rows.slice(0, limit) : rows
 
   return {
-    items: page.map(toDto),
+    items: (await withGreetingPicture("driver", page)).map(toDto),
     next_cursor: hasMore ? (page[page.length - 1]?.id ?? null) : null,
     unread_count,
   }

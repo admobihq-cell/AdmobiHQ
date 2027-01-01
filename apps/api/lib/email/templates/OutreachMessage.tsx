@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Link, Section, Text } from "react-email"
+import { Img, Link, Section, Text } from "react-email"
 
 import { EmailLayout, emailStyles } from "@workspace/email"
 
@@ -7,10 +7,11 @@ interface OutreachMessageProps {
   orgName: string
   /** Paragraphs separated by a blank line. */
   body: string
+  image?: { url: string; alt: string }
   unsubscribeUrl: string
 }
 
-export const OutreachMessage = ({ orgName, body, unsubscribeUrl }: OutreachMessageProps) => {
+export const OutreachMessage = ({ orgName, body, image, unsubscribeUrl }: OutreachMessageProps) => {
   const paragraphs = body
     .split(/\n{2,}/)
     .map((p) => p.trim())
@@ -26,6 +27,7 @@ export const OutreachMessage = ({ orgName, body, unsubscribeUrl }: OutreachMessa
         </Link>
       }
     >
+      {image ? <Img src={image.url} alt={image.alt} width={560} style={{ display: "block", height: "auto", maxWidth: "100%", width: "100%" }} /> : null}
       <Section style={{ ...emailStyles.body, paddingBottom: "16px" }}>
         {paragraphs.map((paragraph, i) => (
           <Text key={i} style={emailStyles.paragraph}>

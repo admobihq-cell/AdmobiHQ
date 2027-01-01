@@ -118,6 +118,22 @@ describe.skipIf(!databaseUrl)("broadcastToOrgs", { timeout: 60_000 }, () => {
     expect(sendEmailBatch.mock.calls[0]![1]).toEqual({ replyTo: "support@admobihq.com" })
   })
 
+  it("carries a picture to the inbox, the phone and the email, and never loads it", async () => {
+    const picture = { image_url: "https://store.example.com/ops-pictures/gone.png", image_alt: "The Kenyan flag" }
+    const load = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("The picture can't be loaded"))
+    const b = await broadcastToOrgs({ ...base, ...picture }, sender)
+    expect(load).not.toHaveBeenCalled()
+    load.mockRestore()
+    expect(b).toMatchObject({ ...picture, email_sent_count: 1 })
+    for (const row of await deliveries(b.id)) expect(row).toMatchObject(picture)
+    expect(sendExpoPushMessages.mock.calls[0]![0][0]).toMatchObject({ richContent: { image: picture.image_url } })
+    expect(sendEmailBatch.mock.calls[0]![0][0].html).toMatch(/<img[^>]*alt="The Kenyan flag"[^>]*src="https:\/\/store\.example\.com\/ops-pictures\/gone\.png"/)
+
+    vi.clearAllMocks()
+    await broadcastToOrgs(base, sender)
+    expect(sendExpoPushMessages.mock.calls[0]![0][0]).not.toHaveProperty("richContent")
+  })
+
   it("everyone adds the plain member", async () => {
     const b = await broadcastToOrgs({ ...base, member_scope: "everyone", channels: ["in_app"] }, sender)
     expect(b.target_count).toBe(2)

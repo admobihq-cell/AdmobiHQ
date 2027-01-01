@@ -2,6 +2,7 @@ import type { HolidayGreeting } from "@prisma/client"
 
 import {
   ANNOUNCEMENT_TARGET_APPS,
+  FIRST_GREETING_HOUR,
   formatDate,
   HOLIDAY_CONFIRM_DAYS,
   jobRunsAgainToday,
@@ -66,6 +67,8 @@ export async function claimHoliday(id: number, today: string): Promise<boolean> 
         channels: quiet ? ["in_app"] : row.channels,
         email_subject: email ? row.email_subject : null,
         email_body: email ? row.email_body : null,
+        image_url: row.image_url,
+        image_alt: row.image_alt,
         status: "sending",
       },
     })
@@ -96,15 +99,17 @@ const recordCounts = (row: HolidayGreeting, counts: Awaited<ReturnType<typeof ta
     data: { delivered_count: counts.people, email_sent_count: counts.emails, email_failed_count: counts.emailsFailed, status },
   })
 
-async function render(title: string, body: string): Promise<string> {
+type GreetingPicture = Pick<HolidayGreeting, "image_url" | "image_alt">
+
+async function render(title: string, body: string, { image_url, image_alt }: GreetingPicture): Promise<string> {
   const [{ renderTemplate }, { HolidayGreeting }] = await Promise.all([import("@/lib/email/render-template"), import("@/lib/email/templates/HolidayGreeting")])
-  return renderTemplate(HolidayGreeting, { title, body })
+  return renderTemplate(HolidayGreeting, { title, body, image: image_url ? { url: image_url, alt: image_alt ?? "" } : undefined })
 }
 
 const PREVIEW_VARS = { firstName: "Jordan", orgName: "Acme Ads" }
 /** The email as it would look, with a sample name. */
-export const previewEmail = (row: Pick<HolidayGreeting, "title" | "email_body">) =>
-  render(renderAnnouncementTemplate(row.title, PREVIEW_VARS), renderAnnouncementTemplate(row.email_body ?? "", PREVIEW_VARS))
+export const previewEmail = (row: Pick<HolidayGreeting, "title" | "email_body"> & GreetingPicture) =>
+  render(renderAnnouncementTemplate(row.title, PREVIEW_VARS), renderAnnouncementTemplate(row.email_body ?? "", PREVIEW_VARS), row)
 
 /** `later` is what the next run today sends by itself; `failed` is what somebody should know about now. */
 type Result = { summary: SendSummary; failed: string[]; later: string[]; dayOver: boolean }
@@ -138,10 +143,10 @@ export async function sendHoliday(id: number, { stopAt, clock = () => new Date()
       clerkUserId: person.clerkUserId,
       // As with any announcement, one that goes to phones is in the inbox too.
       inbox: channels.includes("in_app") || channels.includes("push") ? message : undefined,
-      push: channels.includes("push") && !person.turnedOff.includes("push") ? message : undefined,
+      push: channels.includes("push") && !person.turnedOff.includes("push") ? { ...message, image: row.image_url ?? undefined } : undefined,
       email:
         channels.includes("email") && row.email_subject && row.email_body && !person.turnedOff.includes("email")
-          ? { replyTo: getSupportEmail(), build: async () => ({ subject: fill(row.email_subject!), html: await render(message.title, fill(row.email_body!)) }) }
+          ? { replyTo: getSupportEmail(), build: async () => ({ subject: fill(row.email_subject!), html: await render(message.title, fill(row.email_body!), row) }) }
           : undefined,
     }
   })
@@ -276,6 +281,28 @@ async function missedUnconfirmed(today: string): Promise<string[]> {
   return rows.filter((row) => !dateIsSure(row)).map((row) => `${row.name}: nobody confirmed the date, so no greeting went out`)
 }
 
+/**
+ * Yesterday's greetings that were due and that no run ever started, each told once. Nothing was due before greetings
+ * were first switched on, or after that day's last run.
+ */
+async function neverStarted(now: Date, launched: Date): Promise<string[]> {
+  const today = nairobiDay(now)
+  const yesterday = addDays(today, -1)
+  const launchDay = nairobiDay(launched)
+  if (launchDay > yesterday || (launchDay === yesterday && !jobRunsAgainToday("holiday_greetings", launched))) return []
+  const told: string[] = []
+  for (const row of await prisma.holidayGreeting.findMany({ where: { status: "planned", enabled: true, date: dayDate(yesterday) }, orderBy: { id: "asc" } })) {
+    if (!dateIsSure(row)) continue
+    // Its day has passed, so this stamp has no other use. Whichever run stamps it first is the one that tells.
+    const { count } = await prisma.holidayGreeting.updateMany({
+      where: { id: row.id, status: "planned", OR: [{ reminded_day_at: null }, { reminded_day_at: { lt: new Date(`${today}T00:00:00+03:00`) } }] },
+      data: { reminded_day_at: now },
+    })
+    if (count > 0) told.push(`${row.name}: it was due yesterday and never started, so nobody was greeted`)
+  }
+  return told
+}
+
 /* ---- The job ---- */
 
 /**
@@ -288,10 +315,14 @@ export async function runHolidayGreetings(clock: () => Date = () => new Date()) 
   const now = clock()
   const today = nairobiDay(now)
   const failedSteps = await closeEarlierDays(today)
-  if (!(await flagLaunchedAt(HOLIDAY_FLAG))) return { off: true as const, ...(failedSteps.length > 0 ? { failedSteps } : {}) }
+  const launched = await flagLaunchedAt(HOLIDAY_FLAG)
+  if (!launched) return { off: true as const, ...(failedSteps.length > 0 ? { failedSteps } : {}) }
+  failedSteps.push(...(await neverStarted(now, launched)))
   await planHolidays(today)
 
   for (const row of await prisma.holidayGreeting.findMany({ where: { status: "planned", enabled: true, date: dayDate(today) }, orderBy: { id: "asc" } })) {
+    // Someone ran it by hand in the night. The morning run starts them.
+    if (nairobiHour(now) < FIRST_GREETING_HOUR) continue
     if (nairobiHour(now) < LAST_GREETING_HOUR) await claimHoliday(row.id, today)
     else if (dateIsSure(row)) failedSteps.push(`${row.name}: not sent, as it is too late in the day to start`)
   }

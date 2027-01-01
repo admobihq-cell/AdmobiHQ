@@ -1,6 +1,6 @@
 import { after, NextResponse } from "next/server"
 
-import { formatDate, holidayConfirmSchema } from "@workspace/ops-contracts"
+import { FIRST_GREETING_HOUR, formatDate, holidayConfirmSchema, nairobiHour } from "@workspace/ops-contracts"
 
 import { jsonError, parseJsonBody, requireOpsPermissionAccess } from "@/lib/api-utils"
 import { auditFromOpsUser } from "@/lib/audit"
@@ -34,7 +34,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (!(await saveIfUnchanged(row, { date: dayDate(date), date_confirmed_at: new Date(), date_confirmed_by: auth.access.email, updated_by_email: auth.access.email }))) {
       return jsonError(CHANGED_MEANWHILE, 409)
     }
-    const sending = date === today && (await flagLaunchedAt(HOLIDAY_FLAG)) !== null && (await claimHoliday(row.id, today))
+    // In the night it only saves the day, and the morning run sends it.
+    const sending = date === today && nairobiHour(new Date()) >= FIRST_GREETING_HOUR && (await flagLaunchedAt(HOLIDAY_FLAG)) !== null && (await claimHoliday(row.id, today))
     // First of all, so nothing below can keep a claimed greeting from going.
     if (sending) {
       const send = () => sendConfirmedHoliday(row.id)

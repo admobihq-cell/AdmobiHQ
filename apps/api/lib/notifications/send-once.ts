@@ -101,7 +101,8 @@ export type Notice = {
   campaignId?: number | null
   /** `type` is the inbox row's type, if not the kind. Drivers' inbox rows have no link. */
   inbox?: { title: string; body: string; href?: string; type?: string }
-  push?: { title: string; body: string; href?: string }
+  /** `image` is a picture's public address. Phones load it themselves, and show the alert without it if they can't. */
+  push?: { title: string; body: string; href?: string; image?: string }
   email?: {
     from?: string
     replyTo?: string
@@ -222,6 +223,7 @@ async function sendPushes(jobs: Job[], audience: NotificationAudience, summary: 
           color: "#0b6e4f",
           priority: "high" as const,
           data: (job.notice.push!.href ? { href: job.notice.push!.href } : {}) as Record<string, string>,
+          ...(job.notice.push!.image ? { richContent: { image: job.notice.push!.image } } : {}),
         },
       })),
   )

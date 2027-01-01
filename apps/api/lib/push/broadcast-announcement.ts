@@ -98,7 +98,8 @@ async function collectWebRecipients(app: "customer-web" | "driver-web"): Promise
 }
 
 export async function broadcastAnnouncement(
-  input: BroadcastCreateInput,
+  /** The route has checked that the picture is ours, and added its description. */
+  input: BroadcastCreateInput & { image_alt?: string | null },
   sender: BroadcastSender,
 ) {
   const targetApps = input.target_apps
@@ -143,6 +144,7 @@ export async function broadcastAnnouncement(
       body: input.body,
       category: input.category,
       image_url: input.image_url ?? null,
+      image_alt: input.image_alt ?? null,
       sent_by_clerk_id: sender.clerkUserId,
       sent_by_email: sender.email,
       target_apps: targetApps,
@@ -183,6 +185,7 @@ export async function broadcastAnnouncement(
     title: string
     body: string
     image_url: string | null
+    image_alt: string | null
     category: string
   }[] = []
 
@@ -216,6 +219,7 @@ export async function broadcastAnnouncement(
         title,
         body,
         image_url: input.image_url ?? null,
+        image_alt: input.image_alt ?? null,
         category: input.category,
       })
 
@@ -289,6 +293,7 @@ export async function broadcastAnnouncement(
         title: renderAnnouncementTemplate(input.title, vars),
         body: renderAnnouncementTemplate(input.body, vars),
         image_url: input.image_url ?? null,
+        image_alt: input.image_alt ?? null,
         category: input.category,
       })
     }

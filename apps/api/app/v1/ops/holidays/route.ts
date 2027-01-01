@@ -6,6 +6,7 @@ import { customHolidayKey, holidayCreateSchema, nairobiDay, toDayIso, type Holid
 import { jsonError, parseJsonBody, requireOpsPermissionAccess } from "@/lib/api-utils"
 import { auditFromOpsUser } from "@/lib/audit"
 import { HOLIDAY_FLAG, holidayDto, holidaysToAdd, inboxOnly, lastPlannedDay, loadHolidays, planHolidays, sameHolidayNear, toHolidayDto } from "@/lib/holidays/holidays"
+import { NOT_OUR_PICTURE, pictureForMessage } from "@/lib/ops-media/pictures"
 import { flagLaunchedAt } from "@/lib/platform-flags"
 import { prisma } from "@/lib/prisma"
 import { dayDate } from "@/lib/reports/period"
@@ -48,8 +49,11 @@ export async function POST(req: Request) {
     const same = await sameHolidayNear(input.name, date)
     if (same) return jsonError(`${same.name} is already on the list, on ${toDayIso(same.date)}.`, 409)
 
+    const picture = await pictureForMessage(input.image_url)
+    if (!picture) return jsonError(NOT_OUR_PICTURE, 400)
+
     const row = await prisma.holidayGreeting.create({
-      data: { ...input, date: dayDate(date), holiday_key: customHolidayKey(input.name), year: Number(date.slice(0, 4)), updated_by_email: auth.access.email },
+      data: { ...input, ...picture, date: dayDate(date), holiday_key: customHolidayKey(input.name), year: Number(date.slice(0, 4)), updated_by_email: auth.access.email },
     })
     await auditFromOpsUser(auth.access, {
       action: "create",

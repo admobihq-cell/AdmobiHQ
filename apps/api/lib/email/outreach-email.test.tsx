@@ -4,6 +4,7 @@ import { BOOKING_MAIL, getSupportEmail } from "@/lib/email/config"
 import { renderTemplate } from "@/lib/email/render-template"
 import { sendEmail, sendEmailBatch } from "@/lib/email/send-email"
 import { MoneyUpdate } from "@/lib/email/templates/MoneyUpdate"
+import { HolidayGreeting } from "@/lib/email/templates/HolidayGreeting"
 import { OutreachMessage } from "@/lib/email/templates/OutreachMessage"
 
 describe("OutreachMessage", () => {
@@ -18,6 +19,19 @@ describe("OutreachMessage", () => {
     expect(html).toContain("The Admobi team")
     expect(html).toContain("owner or admin of Sunrise Foods")
     expect(html).toMatch(/href="https:\/\/app\.admobihq\.com\/unsubscribe\/abc"[^>]*>Turn off these emails</)
+  })
+})
+
+describe("a picture in a message", () => {
+  const image = { url: "https://store.example.com/flag.png", alt: "The Kenyan flag" }
+  it.each([
+    ["OutreachMessage", OutreachMessage, { orgName: "Sunrise Foods", body: "Hi Ann", unsubscribeUrl: "https://app.admobihq.com/unsubscribe/abc" }],
+    ["HolidayGreeting", HolidayGreeting, { title: "Happy Jamhuri Day", body: "Hi Ann" }],
+  ])("%s shows it with its description, and has none without", async (_name, template, props) => {
+    const html = await renderTemplate(template as never, { ...props, image } as never)
+    expect(html).toMatch(/<img[^>]*alt="The Kenyan flag"[^>]*src="https:\/\/store\.example\.com\/flag\.png"/)
+    expect(html).toContain("Hi Ann")
+    expect(await renderTemplate(template as never, props as never)).not.toContain("flag.png")
   })
 })
 

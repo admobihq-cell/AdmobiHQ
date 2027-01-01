@@ -1,35 +1,13 @@
-import { put } from "@vercel/blob"
 import { NextResponse } from "next/server"
 
 import { jsonError, requireOpsPermissionAccess } from "@/lib/api-utils"
+import { BEFORE_LIBRARY, storePicture } from "@/lib/ops-media/pictures"
 
-const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"])
-const MAX_BYTES = 5 * 1024 * 1024
-
+/** For phone apps installed before the picture library (POST /v1/ops/media). Its pictures have no description and aren't listed. */
 export async function POST(req: Request) {
   const auth = await requireOpsPermissionAccess("announcements")
   if (auth.error) return auth.error
 
-  const form = await req.formData().catch(() => null)
-  const file = form?.get("file")
-
-  if (!(file instanceof File)) {
-    return jsonError("Missing file", 400)
-  }
-  if (!ALLOWED_TYPES.has(file.type)) {
-    return jsonError("Image must be JPEG, PNG, or WebP", 400)
-  }
-  if (file.size > MAX_BYTES) {
-    return jsonError("Image must be under 5MB", 400)
-  }
-
-  const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg"
-  const key = `announcements/${Date.now()}-${crypto.randomUUID()}.${extension}`
-
-  const blob = await put(key, file, {
-    access: "public",
-    contentType: file.type,
-  })
-
-  return NextResponse.json({ url: blob.url }, { status: 201 })
+  const stored = await storePicture(await req.formData().catch(() => null), BEFORE_LIBRARY)
+  return "error" in stored ? jsonError(stored.error, 400) : NextResponse.json({ url: stored.url }, { status: 201 })
 }

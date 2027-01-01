@@ -5,6 +5,7 @@ import { broadcastCreateSchema } from "@workspace/ops-contracts"
 import { auditFromOpsUser, recordAuditEvent } from "@/lib/audit"
 import { jsonError, parseJsonBody, timingSafeEqual } from "@/lib/api-utils"
 import { requireOpsPermission } from "@/lib/auth"
+import { NOT_OUR_PICTURE, pictureForMessage } from "@/lib/ops-media/pictures"
 import { broadcastAnnouncement } from "@/lib/push/broadcast-announcement"
 
 export const maxDuration = 60
@@ -46,8 +47,11 @@ export async function POST(req: Request) {
   }
 
   try {
+    const picture = await pictureForMessage(parsed.data.image_url)
+    if (!picture) return jsonError(NOT_OUR_PICTURE, 400)
+
     const broadcast = await broadcastAnnouncement(
-      parsed.data,
+      { ...parsed.data, ...picture },
       access ? { clerkUserId: access.userId, email: access.email } : SYSTEM_SENDER,
     )
 
