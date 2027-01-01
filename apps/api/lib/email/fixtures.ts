@@ -19,6 +19,7 @@ import { DriverApplicationSubmitted } from "@/lib/email/templates/DriverApplicat
 import { DriverConfirmation } from "@/lib/email/templates/DriverConfirmation"
 import { FleetPartnerConfirmation } from "@/lib/email/templates/FleetPartnerConfirmation"
 import { MediaKitDelivery } from "@/lib/email/templates/MediaKitDelivery"
+import { HolidayGreeting } from "@/lib/email/templates/HolidayGreeting"
 import { OrgDeleted } from "@/lib/email/templates/OrgDeleted"
 import { MoneyUpdate } from "@/lib/email/templates/MoneyUpdate"
 import { OutreachMessage } from "@/lib/email/templates/OutreachMessage"
@@ -110,6 +111,7 @@ add("OutreachMessage", OutreachMessage, { orgName: "Sunrise Foods", body: "Hi An
 // New lifecycle emails
 add("AdvertiserWelcome", AdvertiserWelcome, { name: "Amina" }, { worst: { name: UNBROKEN } })
 add("DriverWelcome", DriverWelcome, { name: "Joseph" }, { worst: { name: UNBROKEN } })
+add("HolidayGreeting", HolidayGreeting, { title: "Happy Jamhuri Day", body: "Hi Amina,\n\nToday Kenya celebrates becoming a republic. We wish you a happy Jamhuri Day.\n\nThe Admobi team" }, { worst: { title: UNBROKEN, body: `${UNBROKEN}\n\n${LONG}` } })
 add("CampaignLive", CampaignLive, { name: "Amina", campaignName: "Safaricom Festive Push", campaignId: 42, startsToday: true, areas: "CBD, Westlands", dates: "8 – 21 Dec", days: 14, playsBooked: 12600 }, { worst: { campaignName: UNBROKEN, areas: UNBROKEN, days: 365, playsBooked: 1184200000 } })
 add("CampaignLive.booking", CampaignLive, { name: "Amina", campaignName: "Kilimani Launch Week", campaignId: 42, startsToday: false, areas: "Kilimani", dates: "8 – 14 Dec", days: 7, playsBooked: null, url: "https://app.admobihq.com/booking/abc", booking: { id: 42, name: "Kilimani Launch Week" } }, { keep: ["url"], worst: { campaignName: UNBROKEN } })
 add("CampaignWrapUp", CampaignWrapUp, { name: "Amina", campaignName: "Safaricom Festive Push", campaignId: 42, areas: "CBD, Westlands", dates: "8 – 21 Dec", playsBooked: 12600, playsDelivered: null, spent: "KES 84,000", artwork: "Festive hero.png", attached: true }, { worst: { campaignName: UNBROKEN, areas: UNBROKEN, artwork: `${UNBROKEN} ${LONG}`, playsBooked: 1184200000 } })

@@ -13,7 +13,7 @@ export async function POST(req: Request) {
   if ("error" in parsed) return parsed.error
 
   try {
-    return NextResponse.json(await previewOrgBroadcast(parsed.data.org_ids, parsed.data.member_scope))
+    return NextResponse.json(await previewOrgBroadcast(parsed.data.org_ids, parsed.data.member_scope, parsed.data.channels))
   } catch (error) {
     console.error("[notifications/broadcast-orgs/preview]", error)
     return jsonError("Failed to count recipients", 500)
