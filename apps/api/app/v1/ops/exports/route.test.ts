@@ -117,6 +117,16 @@ describe.skipIf(!testDatabaseUrl())("POST /v1/ops/exports", () => {
     expect((await ask("users", { type: "drivers" })).status).toBe(403)
   })
 
+  it("refuses every list to someone without its permission", async () => {
+    permissions = []
+    const { OPS_LIST_KEYS } = await import("@workspace/ops-contracts")
+    for (const list of OPS_LIST_KEYS) {
+      const res = await ask(list, list === "users" ? { type: "drivers" } : {})
+      expect([list, res.status]).toEqual([list, 403])
+    }
+    expect(await audits()).toHaveLength(0)
+  })
+
   it("is limited per person, and more tightly for people from the sign-in service", async () => {
     isAdmin = true
     limit.mockResolvedValue(new Response(null, { status: 429 }))
@@ -184,6 +194,33 @@ describe.skipIf(!testDatabaseUrl())("POST /v1/ops/exports", () => {
     people.getUserList.mockClear().mockResolvedValue({ data: [], totalCount: 10_001 })
     expect((await ask("users", { type: "drivers" })).status).toBe(413)
     expect(people.getUserList).toHaveBeenCalledTimes(1)
+  })
+
+  it("reads people again when the number changes halfway, then gives up and says so", async () => {
+    isAdmin = true
+    const data = (offset: number, limit: number, total: number) =>
+      Array.from({ length: total }, (_, i) => ({ id: `u${i}`, fullName: `User ${i}`, createdAt: i })).slice(offset, offset + limit)
+    let calls = 0
+    // Someone is deleted after the first page, so the second page starts one person late.
+    people.getUserList.mockClear().mockImplementation(async ({ offset, limit }: { offset: number; limit: number }) => {
+      const total = ++calls === 1 ? 701 : 700
+      return { data: data(offset, limit, total), totalCount: total }
+    })
+    const res = await ask("users", { type: "drivers" })
+    expect(res.status).toBe(200)
+    expect((await res.text()).trim().split("\n")).toHaveLength(701)
+    expect(people.getUserList).toHaveBeenCalledTimes(4)
+
+    calls = 0
+    people.getUserList.mockImplementation(async ({ offset, limit }: { offset: number; limit: number }) => {
+      const total = 700 - ++calls
+      return { data: data(offset, limit, total), totalCount: total }
+    })
+    await prisma.auditEvent.deleteMany({ where: { actor_user_id: "ops_export" } })
+    const refused = await ask("users", { type: "drivers" })
+    expect(refused.status).toBe(409)
+    expect(((await refused.json()) as { error: string }).error).toMatch(/changed while/)
+    expect(await audits()).toHaveLength(0)
   })
 
   it("can export every list", async () => {

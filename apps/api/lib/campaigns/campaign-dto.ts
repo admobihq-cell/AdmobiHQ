@@ -148,6 +148,7 @@ export function toCampaignListItemDto(
     created_at: campaign.created_at.toISOString(),
     funded_at: campaign.funded_at?.toISOString() ?? null,
     continues_campaign_id: campaign.continues_campaign_id,
+    adds_budget: campaign.continues_campaign_id !== null && campaign.continues_mode === "add_budget",
     ...(campaign.creativeChanges ? { artwork_change: (campaign.creativeChanges[0]?.status as OpenCreativeChangeStatus | undefined) ?? null } : {}),
   }
 }

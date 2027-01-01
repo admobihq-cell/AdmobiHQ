@@ -3,8 +3,10 @@ import type { Prisma, SavedView } from "@prisma/client"
 
 import {
   MAX_SAVED_VIEWS_PER_PAGE,
+  NO_DEFAULT_VIEW,
   OPS_LISTS,
   OPS_LIST_KEYS,
+  mayHaveDefaultView,
   parseId,
   readListFilters,
   unknownViewFilters,
@@ -42,7 +44,7 @@ const toDto = (row: SavedView): SavedViewDto => ({
   page: row.page,
   name: row.name,
   query: storedQuery(row.query),
-  isDefault: row.is_default,
+  isDefault: row.is_default && mayHaveDefaultView(row.page),
   updatedAt: row.updated_at.toISOString(),
 })
 
@@ -69,7 +71,14 @@ const nameTaken = (tx: Tx, owner: Owner, page: string, name: string, exceptId?: 
     where: { ...owner, page, name: { equals: name.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" }, id: { not: exceptId } },
     select: { id: true },
   })
-const refuseName = () => jsonError("You already have a view with that name here. Choose another.", 409)
+const refuseName = (page: string) =>
+  jsonError(
+    // Both lists of people keep their views under one key.
+    page === "users"
+      ? "You already have a view with that name for drivers or customers. Drivers and customers share their view names, so choose another."
+      : "You already have a view with that name here. Choose another.",
+    409,
+  )
 
 const clearDefault = (tx: Tx, owner: Owner, page: string) =>
   tx.savedView.updateMany({ where: { ...owner, page, is_default: true }, data: { is_default: false } })
@@ -89,7 +98,7 @@ export async function createSavedView(
     if ((await tx.savedView.count({ where: { ...owner, page: input.page } })) >= MAX_SAVED_VIEWS_PER_PAGE) {
       return jsonError(`You can keep ${MAX_SAVED_VIEWS_PER_PAGE} views here. Delete one first.`, 409)
     }
-    if (await nameTaken(tx, owner, input.page, input.name)) return refuseName()
+    if (await nameTaken(tx, owner, input.page, input.name)) return refuseName(input.page)
     if (input.isDefault) await clearDefault(tx, owner, input.page)
     const row = await tx.savedView.create({
       data: { ...owner, page: input.page, name: input.name, query: input.query, is_default: input.isDefault },
@@ -119,7 +128,8 @@ export async function updateSavedView(
     if (!mayOpen(view.page)) return jsonError("You don't have access to this list any more", 403)
     const bad = input.query ? badFilters(owner, view.page, input.query) : []
     if (bad.length) return refuseFilters(bad)
-    if (input.name && (await nameTaken(tx, owner, view.page, input.name, id))) return refuseName()
+    if (input.name && (await nameTaken(tx, owner, view.page, input.name, id))) return refuseName(view.page)
+    if (input.isDefault && !mayHaveDefaultView(view.page)) return jsonError(NO_DEFAULT_VIEW, 400)
     if (input.isDefault) await clearDefault(tx, owner, view.page)
     const row = await tx.savedView.update({
       where: { id },

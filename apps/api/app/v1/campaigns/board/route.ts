@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server"
 
-import { campaignStage, groupByStage, type CampaignBoardDto } from "@workspace/ops-contracts"
+import { campaignStage, groupByStage, type CampaignBoardDto, type CampaignBoardItemDto } from "@workspace/ops-contracts"
 
 import { requireOpsPermissionAccess } from "@/lib/api-utils"
 import { toCampaignBoardItemDto } from "@/lib/campaigns/campaign-dto"
 import { prisma } from "@/lib/prisma"
+import { CAMPAIGN_LIST_INCLUDE } from "@/lib/queries/campaigns"
+import { inOrder } from "@/lib/queries/list-filters"
 
 const PER_COLUMN = 50
 
@@ -18,11 +20,13 @@ export async function GET() {
   const rows = await prisma.campaign.findMany({
     // Not DEFAULT_LIST_STATUSES: a status added later must still reach the board (as Closed), not vanish.
     where: { status: { not: "draft" } },
-    orderBy: { created_at: "desc" },
-    include: { _count: { select: { creatives: true } }, org: { select: { name: true, deleted_at: true } } },
+    orderBy: inOrder(),
+    include: CAMPAIGN_LIST_INCLUDE,
   })
 
-  const items = rows.map((row) => toCampaignBoardItemDto(row))
+  // Budget waiting to be added to a campaign goes on top of its column; the rest keep their order.
+  const first = (item: CampaignBoardItemDto) => Number(item.status === "submitted" && item.adds_budget === true)
+  const items = rows.map((row) => toCampaignBoardItemDto(row)).sort((a, b) => first(b) - first(a))
   const columns = groupByStage(items, (i) => campaignStage(i.status, i.flight_phase), PER_COLUMN).filter(
     (column) => column.stage !== "draft",
   )

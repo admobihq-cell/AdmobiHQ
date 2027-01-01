@@ -19,7 +19,7 @@ import { latin1 } from "@/lib/pdf/latin1"
 import { renderPdf } from "@/lib/pdf/render-pdf"
 import { EntityExportPdf } from "@/lib/pdf/templates/entity-export-pdf"
 import { prisma } from "@/lib/prisma"
-import { exportRows } from "@/lib/queries/export-rows"
+import { ListChangedError, exportRows } from "@/lib/queries/export-rows"
 import { checkRateLimit } from "@/lib/rate-limit"
 
 export const maxDuration = 300
@@ -139,6 +139,9 @@ export async function POST(req: Request) {
 
     return new NextResponse(inPieces(bytes), { headers: { "Content-Type": CONTENT_TYPE[format], "Cache-Control": "no-store" } })
   } catch (error) {
+    if (error instanceof ListChangedError) {
+      return jsonError("The list changed while we were reading it, so someone could be missing. Nothing was exported. Try again.", 409)
+    }
     console.error(`[ops /v1/ops/exports POST] ${list}:`, error)
     return jsonError("We couldn't make this file. Nothing was exported. Try again.", 503)
   }

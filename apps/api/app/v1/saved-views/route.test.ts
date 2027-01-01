@@ -114,6 +114,26 @@ describe.skipIf(!testDatabaseUrl())("saved views", () => {
     expect((await views()).filter((v) => v.isDefault)).toHaveLength(0)
   })
 
+  it("has no default on the SOS list, so a plain link always shows every report", async () => {
+    me.permissions = ["safety"]
+    const sos = { page: "safety", name: "Mine", query: { status: "resolved" } }
+    expect((await list.POST(send("POST", { ...sos, isDefault: true }))).status).toBe(400)
+    const view = await create(sos)
+    expect((await one.PATCH(send("PATCH", { isDefault: true }), params(view.id))).status).toBe(400)
+    // One made a default before this rule.
+    await prisma.savedView.update({ where: { id: view.id }, data: { is_default: true } })
+    expect((await views("safety"))[0]!.isDefault).toBe(false)
+    expect((await one.PATCH(send("PATCH", { name: "Done" }), params(view.id))).status).toBe(200)
+  })
+
+  it("says that a name can be taken by the other users list", async () => {
+    me.role = "admin"
+    await create({ page: "users", name: "Ann", query: { type: "drivers", search: "ann" } })
+    const res = await list.POST(send("POST", { page: "users", name: "Ann", query: { type: "customers", search: "ann" } }))
+    expect(res.status).toBe(409)
+    expect(((await res.json()) as { error: string }).error).toMatch(/drivers and customers/i)
+  })
+
   it("stops at 30 a list, even when several are saved at once", async () => {
     await prisma.savedView.createMany({
       data: Array.from({ length: 29 }, (_, i) => ({ audience: "ops", clerk_user_id: "view_a", page: "campaigns", name: `View ${i}`, query: {} })),
