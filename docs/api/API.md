@@ -22,7 +22,7 @@ The page at `/` (`apps/api/app/page.tsx`) lists every route, grouped by who may 
 
 ## Route map
 
-110 route handlers under `/v1` (the landing page at `/` has the full, generated list). Grouped by auth, not every `[id]`/`bulk` variant:
+Every handler under `/v1` is on the landing page at `/`, which is generated. Grouped by auth, not every `[id]`/`bulk` variant:
 
 | Path | Auth | Purpose |
 |------|------|---------|
@@ -37,7 +37,9 @@ The page at `/` (`apps/api/app/page.tsx`) lists every route, grouped by who may 
 | `POST /v1/public/support`, `/v1/public/support/[id]/messages` | Per-case token or account token (see below) | Customer/driver support cases |
 | `/v1/leads`, `/v1/fleet`, `/v1/drivers`, `/v1/waitlist`, `/v1/media-kit` | Ops Clerk JWT | Ops admin CRUD (+ `[id]`, `bulk`). A `PATCH` changes only the fields it is sent; `null` empties an optional one. Adding a waitlist email that is already there is a `409`; adding a deleted one brings it back |
 | `/v1/driver-applications` (+ `bulk-review`) | Ops Clerk JWT | Onboarding review (documents via driver instance). List takes `status` and `search` (name, phone, city). `POST …/bulk-review` works like the campaigns one: `{ ids (1–100), decision: "approved" \| "rejected", reason? }`, only `submitted` rows change, returns `{ updated, skipped }` |
-| `GET /v1/stats`, `GET /v1/audit`, `GET /v1/me` | Ops Clerk JWT | Dashboard stats, activity trail, current user |
+| `GET /v1/stats`, `GET /v1/audit`, `GET /v1/me` | Ops Clerk JWT | Dashboard stats, activity trail, current user. An unknown filter value on `/v1/audit` is a `400` |
+| `GET/POST /v1/saved-views`, `PATCH/DELETE /v1/saved-views/[id]` | Ops Clerk JWT + that list's permission | Your own saved filters for one ops list (`?page=campaigns`). `POST { page, name, query, isDefault }`: only filters that list has (`400`), at most 30 per list. SOS can't have a default view |
+| `POST /v1/ops/exports` | Ops Clerk JWT + that list's permission (`users`: admin) | Every row that matches, as a file: `{ list, filters, format: "csv" \| "xlsx" \| "pdf" }`. Up to 10,000 rows, or 500 for PDF; more is a `413`. 20 per 10 minutes, 5 for users. Writes an audit event |
 | `GET/PATCH /v1/flags` | Ops Clerk JWT | Platform flags (write); public read is `/v1/public/config` |
 | `GET/PATCH /v1/ops/alerts`, `POST /v1/ops/alerts/test` | Ops Clerk JWT | Your own alert settings: `PATCH { type, channel: "push" \| "email", enabled }`. Only types your role covers (`403` otherwise); SOS on phones can't be turned off (`400`). The test goes to the caller only |
 | `GET/PATCH /v1/ops/company`, `POST /v1/ops/company/sample` | Ops Clerk JWT, **admin role** | Admobi's own details on invoices, quotes and other PDFs. `PATCH { details, confirmPayment? }` changes only the fields sent; new bank or paybill details without `confirmPayment: true` are a `409`, and once saved every admin and `ADMIN_EMAIL` are emailed. The sample is a PDF from unsaved details |
@@ -62,11 +64,15 @@ The page at `/` (`apps/api/app/page.tsx`) lists every route, grouped by who may 
 | `POST /v1/ops/holidays/[id]/confirm` · `/skip` | Ops Clerk JWT (`announcements`) | Confirm `{ date }` (at most 3 days from the expected date; today starts sending at once, after the answer, or with the 08:00 run when it is earlier), or skip this year |
 | `GET /v1/ops/holidays/[id]/preview` | Ops Clerk JWT (`announcements`) | `{ people, email_html, emails_held }` for the saved greeting; sends nothing. `emails_held` means `UNSUBSCRIBE_SECRET` is missing |
 | `/v1/customer/announcements`, `/v1/customer/mobile-announcements` | Customer Clerk JWT | Advertiser announcement inboxes. `PATCH …/read` marks all read; `PATCH …/[id]` `{ read }` flips one |
-| `/v1/customer/notifications`, `/v1/customer/notifications/read`, `/v1/customer/notifications/[id]` | Customer Clerk JWT | Campaign lifecycle inbox (merged client-side with announcements) |
+| `GET/PATCH /v1/customer/notification-preferences`, `/v1/driver/notification-preferences` | Customer / driver Clerk JWT | Your own optional messages. `PATCH { type, channel: "push" \| "email", enabled }`; always-on messages have no switch (`400`). The inbox keeps every message |
+| `GET /v1/public/unsubscribe/[token]` | The signed link; rate limited per link | `{ type, label, subscribed }`. Changes nothing, because email scanners open links. Browsers are sent to the page on the advertiser site |
+| `POST /v1/public/unsubscribe/[token]` | The signed link; rate limited per link | Turns that email off. Takes the mail app's one-click form. Saves nothing once the account is deleted |
+| `GET/POST /v1/customer/saved-views`, `PATCH/DELETE /v1/customer/saved-views/[id]` | Customer Clerk JWT | Your own saved filters for the Reports page (`?page=reports`) |
+| `/v1/customer/notifications`, `/v1/customer/notifications/read`, `/v1/customer/notifications/[id]` | Customer Clerk JWT | Campaign lifecycle inbox (merged client-side with announcements). A holiday greeting has `image_url` and `image_alt`; `/v1/driver/notifications` too |
 | `/v1/customer/campaigns` (+ `[id]`, `submit`, `creatives`, creative `file`, `creative-changes`, `duplicate`) | Customer Clerk JWT | Advertiser campaign CRUD, submit-for-review, creative upload/proxy, new artwork for an approved campaign, copies |
 | `/v1/customer/media` (+ `uploads`, `[id]`, `[id]/file`, `[id]/star`, `folders`, `folders/[id]`) | Customer Clerk JWT + `media:read` / `media:write` | Org Media Manager — list, upload, rename, move, delete, star, folders, file proxy |
 | `/v1/customer/org` (+ `members`, `roles`, `invitations`, `activity`, …) | Customer Clerk JWT | Advertiser org, team, roles, invites, activity |
-| `/v1/campaigns` (+ `[id]`, `review`, creative `file`, `creative-changes`) | Ops Clerk JWT + `campaigns` permission | Ops campaign list, detail, review decisions, creative proxy, review of new artwork |
+| `/v1/campaigns` (+ `[id]`, `review`, creative `file`, `creative-changes`) | Ops Clerk JWT + `campaigns` permission | Ops campaign list, detail, review decisions, creative proxy, review of new artwork. The list also filters by `market`, `period` (`7d`, `30d`, `this_month`) and `artworkChange` (`pending`, `approved`) |
 | `/v1/advertiser-orgs` (+ `[id]`) | Ops Clerk JWT + `campaigns` permission | Ops advertiser org directory + detail (members, campaigns, activity) |
 | `/v1/ops/bookings` (+ `customers`, `[id]`, `link`, `cancel`, `submit`, `payments`, `uploads`, `creatives`) | Ops Clerk JWT + `campaigns` permission (`payments`: `finances`) | Campaigns ops book for people without an account |
 | `/v1/public/bookings/[token]` (+ `checkout`, `payments/[reference]`, `uploads`, `creatives`, `submit`, `account`) | The link's token; rate limited | The customer's booking page: pay, add artwork, send for review, ask for an account |
@@ -98,10 +104,12 @@ Drivers file under `/v1/driver/sos/*`; ops reviews under `/v1/safety-incidents/*
 | `/v1/driver/sos/[id]/messages` | `POST` | Driver reply. `internal_note` is hardcoded `false` regardless of the body. |
 | `/v1/driver/sos/[id]/photos` | `POST` | Multipart, one file per call. Max 4 per incident, 8MB, JPEG/PNG/WebP. Vercel itself refuses a body over 4.5 MB, so the web app shrinks bigger photos first (`shrinkImage` in `packages/ui`); any new upload through the API must do the same. |
 | `/v1/driver/sos/[id]/location` | `POST` | Re-ping. **204 with no write** if the incident is terminal or older than 6h — checked before body parsing. Writes no audit event. |
+| `/v1/safety-incidents` | `POST` | Logs an SOS for a driver who phoned: `{ client_request_id, type, driver_profile_id? \| driver_name? \| driver_phone?, reported_place?, description?, confirmed? }`. `201`, or `200` with the same report when a request is repeated. `404` unknown driver. `409 { open_incident_id }` when they already have an open report; send `confirmed: true` to log another. 20 per 5 minutes per person |
+| `/v1/safety-incidents/drivers` | `GET` | `?q=` name or number, at least 2 characters → up to 10 `{ driver_profile_id, name, phone, open_incident_id }` |
 | `/v1/safety-incidents` | `GET` | Paginated queue; filters `status`, `type`, `severity`. Drops `driver_clerk_user_id` from the response. |
 | `/v1/safety-incidents/[id]` | `GET` | Detail **including** internal notes. |
-| `/v1/safety-incidents/[id]` | `PATCH` | Status / severity / resolution. Stamps `acknowledged_at` on the first non-`new` status only. Resolving without a note is a 400; ops cancelling is a 400. Changing the status of a cancelled or resolved report is a 409: it stays closed. |
-| `/v1/safety-incidents/[id]/messages` | `POST` | Ops reply; the only side that may set `internal_note`. |
+| `/v1/safety-incidents/[id]` | `PATCH` | Status / severity / resolution. Stamps `acknowledged_at` on the first non-`new` status only. Resolving without a note is a 400; so are ops cancelling and going back to `new`. Changing the status of a cancelled or resolved report is a 409: it stays closed. |
+| `/v1/safety-incidents/[id]/messages` | `POST` | Ops reply; the only side that may set `internal_note`. A reply to the driver also acknowledges the report. `400` when the caller has no account: only a team note can be saved. |
 | `/v1/safety-incidents/[id]/photos/[photoId]/file` | `GET` | Streams bytes. Matched on both ids so a photo from another incident is a 404. |
 
 Photo bytes are private Cloudinary assets (`type: "authenticated"`) served only through the `…/file` proxy — the `cloudinary_public_id` never leaves the API. Full design: `docs/shared/SAFETY-SOS.md`.
@@ -280,7 +288,7 @@ The Media Library's product name. Files are owned by the advertiser org, not by 
   - Every customer notification insert (the three helpers in `lib/advertiser/advertiser-notify.ts` and `lib/payments/money-notify.ts`) publishes `notification` to each recipient's user channel.
   - `notifyPaymentReceived` publishes `payment` to the org and to ops, without an `id`. A payment on an invoice (`notifyDocumentPaid`) publishes `payment` with the invoice's `id`, and `billing-document`; the ops toast then opens that invoice.
   - Sending a billing document, or recording a payment on one, writes a `billing_document_sent` / `billing_document_payment` inbox row for billing readers and publishes `billing-document` to the org.
-  - Campaign submit publishes `review-queue`; public support create publishes `support` (`type: "reply"` for a customer's reply); driver SOS publishes `sos` (before the emails), with no `type` for a new report (the emergency toast) and `reply`, `photo`, `cancelled` or `updated` for news on one already open; driver profile submit publishes `application`. All of these go to `ops`.
+  - Campaign submit publishes `review-queue`; public support create publishes `support` (`type: "reply"` for a customer's reply); driver SOS publishes `sos` (alongside the emails, after the response), with no `type` for a new report (the emergency toast) and `reply`, `photo`, `cancelled` or `updated` for news on one already open; driver profile submit publishes `application`. All of these go to `ops`.
   - A campaign review decision (single or bulk) publishes `campaign` to ops, so other ops screens follow it. No toast.
   - An advertiser withdrawal publishes `campaign` with `type: "withdrawn"` to ops (toasts). Edits publish nothing: a campaign under review is frozen, and resubmitting publishes `review-queue`.
   - A driver application review publishes `application` with `type: "reviewed"` to ops (no toast).

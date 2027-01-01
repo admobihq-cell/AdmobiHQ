@@ -12,6 +12,9 @@ const { prisma, destroyConfirmed } = vi.hoisted(() => ({
     auditEvent: { updateMany: vi.fn() },
     supportCase: { deleteMany: vi.fn() },
     advertiserOrg: { findMany: vi.fn(async () => []) },
+    notificationPreference: { deleteMany: vi.fn() },
+    accountNote: { deleteMany: vi.fn() },
+    accountRestriction: { count: vi.fn(async () => 0), deleteMany: vi.fn(), updateMany: vi.fn() },
     $executeRaw: vi.fn(),
     $transaction: vi.fn(async (ops: unknown[]) => ops),
   },
@@ -43,6 +46,7 @@ describe("runPrivacyRetention", () => {
       abandonedApplications: { profiles: 1, documents: 3 },
       closedIncidents: { incidents: 1, photos: 1 },
       unpaidBookings: { organizations: 0 },
+      liftedBans: { bans: 0 },
     })
     expect(destroyConfirmed).not.toHaveBeenCalled()
     expect(prisma.driverDocument.deleteMany).not.toHaveBeenCalled()

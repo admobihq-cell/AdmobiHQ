@@ -116,6 +116,8 @@ every 60s when quiet.
 
 The driver's name, **Call driver** and **Open map** are first. Updates are marked **To the driver** or **Team only** before they are sent.
 
+**Log an SOS**, on the Respond tab and All incidents, is for a driver who phones in. Unanswered reports alert everyone again after 3 minutes and every admin after 10. A reply to the driver counts as acknowledging.
+
 Actions: Acknowledge / In progress / Resolve (resolution note **required** —
 the API returns 400 without one). Only the driver can cancel. Photos the
 driver attached show as a strip of thumbnails on the detail screen (tap for full

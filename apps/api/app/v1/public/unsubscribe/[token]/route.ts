@@ -3,9 +3,12 @@ import { NextResponse } from "next/server"
 import { OPTIONAL_NOTIFICATIONS, type UnsubscribeDto } from "@workspace/ops-contracts"
 
 import { jsonError } from "@/lib/api-utils"
+import { customerClerkClient } from "@/lib/customer/customer-clerk"
+import { driverClerkClient } from "@/lib/driver/driver-clerk"
 import { savePreference } from "@/lib/notifications/preferences"
 import { readUnsubscribeToken, unsubscribePageUrl, type UnsubscribeChoice } from "@/lib/notifications/unsubscribe"
 import { optedIn } from "@/lib/notifications/wants"
+import { prisma } from "@/lib/prisma"
 import { checkRateLimit } from "@/lib/rate-limit"
 
 type Params = { params: Promise<{ token: string }> }
@@ -21,6 +24,16 @@ async function openLink(req: Request, params: Params["params"]) {
   return limited ? { error: limited } : { choice }
 }
 
+/** Links never expire, so one can outlive its account. Only a clear "no such person" counts: a failed lookup doesn't. */
+async function accountDeleted({ audience, clerkUserId }: UnsubscribeChoice): Promise<boolean> {
+  try {
+    await (audience === "driver" ? driverClerkClient : customerClerkClient).users.getUser(clerkUserId)
+    return false
+  } catch (error) {
+    return (error as { status?: number }).status === 404
+  }
+}
+
 /** Says which email, never whose. */
 const reply = ({ type }: UnsubscribeChoice, subscribed: boolean) =>
   NextResponse.json({ type, label: OPTIONAL_NOTIFICATIONS[type].label, subscribed } satisfies UnsubscribeDto, { headers: NO_STORE })
@@ -33,13 +46,17 @@ export async function GET(req: Request, { params }: Params) {
     return NextResponse.redirect(unsubscribePageUrl((await params).token), { status: 302, headers: NO_STORE })
   }
   const { audience, clerkUserId, type } = choice
-  return reply(choice, (await optedIn(audience, [clerkUserId], type, "email")).has(clerkUserId))
+  return reply(choice, (await optedIn(audience, [clerkUserId], type, "email")).has(clerkUserId) && !(await accountDeleted(choice)))
 }
 
 /** The page's button, and the mail app's own, which posts a form we have no use for. Turning it back on happens in settings. */
 export async function POST(req: Request, { params }: Params) {
   const { choice, error } = await openLink(req, params)
   if (error) return error
-  await savePreference(choice.audience, choice.clerkUserId, { type: choice.type, channel: "email", enabled: false })
+  const { audience, clerkUserId, type } = choice
+  // Saved first, so a slow sign-in service can't lose it.
+  await savePreference(audience, clerkUserId, { type, channel: "email", enabled: false })
+  // Nobody is left to write to, so keep nothing about them.
+  if (await accountDeleted(choice)) await prisma.notificationPreference.deleteMany({ where: { audience, clerk_user_id: clerkUserId } })
   return reply(choice, false)
 }

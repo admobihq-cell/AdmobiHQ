@@ -38,6 +38,14 @@ Tables (see Prisma schema):
 | `campaign_daily_stats`, `campaign_creative_daily_stats`, `campaign_reach_stats` | `CampaignDailyStat`, `CampaignCreativeDailyStat`, `CampaignReachStat` | Delivery aggregates for Reports and dashboards — see [Delivery stats and the ledger](#delivery-stats-and-the-ledger) |
 | `payouts` | `Payout` | Driver payouts against CRM `Driver` rows |
 | `invoices` | `Invoice` | Issued invoices with an immutable line snapshot |
+| `campaign_creative_changes` | `CampaignCreativeChange` | New artwork for an approved campaign: `pending` → `approved` → `loaded`, or `rejected` / `cancelled`. `campaign_creatives` changes only at `loaded`. One open change per campaign |
+| `notification_sends` | `NotificationSend` | Which message went to whom, once per person and channel. Claimed before sending — see [EMAIL.md](./EMAIL.md) |
+| `notification_preferences` | `NotificationPreference` | Optional messages someone turned off or back on. No row means on |
+| `campaign_feedback` | `CampaignFeedback` | One feedback request and its answer, 1 to 5 |
+| `report_share_links` | `ReportShareLink` | Read-only report links. Only the token's SHA-256 is kept |
+| `org_report_recipients` | `OrgReportRecipient` | Who gets the monthly and campaign reports. `advertiser_orgs.report_recipients_set_at` tells "nobody" from "never chosen" |
+| `saved_views` | `SavedView` | A person's saved filters for one list, ops or advertiser. Never the results |
+| `account_restrictions`, `account_notes` | `AccountRestriction`, `AccountNote` | Bans, suspensions and payout holds; staff notes and warnings. What survives account deletion is in [DATA-PROTECTION.md](./DATA-PROTECTION.md#what-deletion-leaves-behind) |
 
 Apply campaigns tables with `npm run db:campaigns -w web` (prod: `npm run db:campaigns:prod -w web`) — additive SQL only; **never** `db push` / `migrate` on the shared Neon DB.
 

@@ -1,6 +1,7 @@
 import { FORMER_LABEL, RETENTION } from "@workspace/ops-contracts"
 
 import { retireOrgRows } from "@/lib/advertiser/advertiser-org"
+import { erasePersonRows } from "@/lib/privacy/person-rows"
 import { prisma } from "@/lib/prisma"
 import { destroyPrivateAssetConfirmed, type PrivateResourceType } from "@/lib/storage/private-media"
 
@@ -91,6 +92,7 @@ export async function deleteDriverPersonalData(clerkUserId: string): Promise<Dri
       : []),
     prisma.driverNotification.deleteMany({ where: { clerk_user_id: clerkUserId } }),
     prisma.driverPushToken.deleteMany({ where: { clerk_user_id: clerkUserId } }),
+    ...erasePersonRows("driver", clerkUserId),
     // What happened stays in the activity log; who they were does not.
     prisma.auditEvent.updateMany({
       where: { actor_type: "driver_user", actor_user_id: clerkUserId },
@@ -117,11 +119,15 @@ function monthsAgo(months: number, now: Date): Date {
   return d
 }
 
+/** Someone who phoned and has no account. Deleting an account renames everyone else, and never reaches them. */
+const NAMED_CALLER = { driver_clerk_user_id: null, driver_name: { not: null } }
+
 export type RetentionReport = {
   enforced: boolean
   abandonedApplications: { profiles: number; documents: number }
   closedIncidents: { incidents: number; photos: number }
   unpaidBookings: { organizations: number }
+  liftedBans: { bans: number }
 }
 
 /** Organizations ops made for a caller who never paid or signed up, with nothing done to them for 90 days. */
@@ -185,7 +191,7 @@ export async function runPrivacyRetention({ enforce, now = new Date() }: { enfor
     select: { id: true, _count: { select: { documents: true } } },
   })
 
-  // 2. Safety incidents closed long enough ago: photos, GPS and contact snapshot go.
+  // 2. Safety incidents closed long enough ago: photos, location and contact snapshot go.
   const closedBefore = monthsAgo(RETENTION.closedSafetyIncidentMonths, now)
   const oldIncidents = await prisma.safetyIncident.findMany({
     where: {
@@ -196,6 +202,8 @@ export async function runPrivacyRetention({ enforce, now = new Date() }: { enfor
         { reported_lat: { not: null } },
         { last_lat: { not: null } },
         { driver_phone: { not: null } },
+        { reported_place: { not: null } },
+        NAMED_CALLER,
       ],
     },
     select: { id: true, photos: { select: { id: true, cloudinary_public_id: true } } },
@@ -203,6 +211,9 @@ export async function runPrivacyRetention({ enforce, now = new Date() }: { enfor
 
   // 3. Bookings ops made for someone who never paid.
   const staleOrgs = await staleBookingOrgs(now)
+
+  // 4. The email and phone hashes are there to spot a banned person coming back. A lifted ban has no use for them.
+  const liftedBans = { lifted_at: { not: null }, OR: [{ email_hash: { not: null } }, { phone_hash: { not: null } }] }
 
   const report: RetentionReport = {
     enforced: enforce,
@@ -215,6 +226,7 @@ export async function runPrivacyRetention({ enforce, now = new Date() }: { enfor
       photos: oldIncidents.reduce((n, i) => n + i.photos.length, 0),
     },
     unpaidBookings: { organizations: staleOrgs.length },
+    liftedBans: { bans: await prisma.accountRestriction.count({ where: liftedBans }) },
   }
   if (!enforce) return report
 
@@ -242,8 +254,11 @@ export async function runPrivacyRetention({ enforce, now = new Date() }: { enfor
         last_lng: null,
         last_location_at: null,
         driver_phone: null,
+        reported_place: null,
       },
     }),
+    prisma.safetyIncident.updateMany({ where: { id: { in: incidentIds }, ...NAMED_CALLER }, data: { driver_name: null } }),
+    prisma.accountRestriction.updateMany({ where: liftedBans, data: { email_hash: null, phone_hash: null } }),
   ])
 
   for (const org of staleOrgs) await purgeBookingOrg(org)

@@ -88,6 +88,11 @@ and offers **Retry**: it never reads as "none waiting". It polls every 15s while
 | Resolve | Status → `resolved`; **resolution note required** | **Yes** — note is shown to them |
 | Cancel | Not available to ops — only the driver can cancel | — |
 
+**Log an SOS** is for a driver who phones in: find them, or type a name or number.
+The report starts as new and alerts everyone, like one from the app. If nobody
+answers, all ops staff are alerted again after 3 minutes and every admin after 10,
+whatever their alert settings say. A reply to the driver counts as acknowledging.
+
 Detail view: driver card with `tel:` and WhatsApp links, coordinates plus a
 Google Maps link, the photo gallery (served through the authenticated proxy),
 and a thread supporting **internal notes** the driver never sees. Full design:

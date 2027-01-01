@@ -6,17 +6,22 @@ import {
   LAWFUL_BASIS_LABELS,
   ODPC,
   PRIVACY_CONTACT_EMAIL,
+  OPTIONAL_NOTIFICATIONS,
   PRIVACY_POLICY_UPDATED,
+  RESTRICTION_LABELS,
   dataCategoriesFor,
   formatLabel,
   type CustomerExportSection,
   type DataSubject,
   type DriverExportSection,
+  type NotificationAudience,
+  type RestrictionKind,
 } from "@workspace/ops-contracts"
 
 import { advertiserActivityWhere, toAdvertiserActivityItems } from "@/lib/advertiser/advertiser-activity"
 import { customerBillingDocumentWhere } from "@/lib/billing/documents"
-import type { ExportField, ExportSection } from "@/lib/pdf/templates/personal-data-export-pdf"
+import { readPreferences } from "@/lib/notifications/preferences"
+import type { ExportBlock, ExportField, ExportSection } from "@/lib/pdf/templates/personal-data-export-pdf"
 import { prisma } from "@/lib/prisma"
 import { toPublicCase, toPublicMessage } from "@/lib/support/support"
 
@@ -27,7 +32,9 @@ import { toPublicCase, toPublicMessage } from "@/lib/support/support"
  * - support threads go through toPublicCase/toPublicMessage (no internal notes);
  * - activity goes through the advertiser activity allowlist, never raw audit rows;
  * - no ops staff email (reviewed_by_email, assigned_to_email, author_email...);
- * - no Cloudinary public id — documents are listed by type, filename and date.
+ * - no Cloudinary public id — documents are listed by type, filename and date;
+ * - a restriction or warning is listed in the words the person was sent, never with the private reason, and staff
+ *   notes and payout holds are left out.
  */
 
 /** Long histories are capped so one export stays a readable document. */
@@ -64,8 +71,26 @@ function capNote(count: number, cap: number): string | undefined {
 // Shared sections
 // ---------------------------------------------------------------------------
 
-export async function accountSection(clerk: ClerkClient, userId: string): Promise<ExportSection> {
-  const user = await clerk.users.getUser(userId)
+/** Bans and suspensions, as the person or organization was told about them. */
+async function restrictionRows(subject_type: NotificationAudience | "org", subject_id: string): Promise<string[][]> {
+  const rows = await prisma.accountRestriction.findMany({
+    where: { subject_type, subject_id, public_message: { not: null } },
+    orderBy: { created_at: "desc" },
+    select: { kind: true, public_message: true, created_at: true, ends_at: true, lifted_at: true },
+  })
+  return rows.map((r) => [RESTRICTION_LABELS[r.kind as RestrictionKind] ?? formatLabel(r.kind), date(r.created_at), date(r.lifted_at ?? r.ends_at), r.public_message ?? ""])
+}
+
+export async function accountSection(clerk: ClerkClient, userId: string, audience: NotificationAudience): Promise<ExportSection> {
+  const [user, restrictions, warnings] = await Promise.all([
+    clerk.users.getUser(userId),
+    restrictionRows(audience, userId),
+    prisma.accountNote.findMany({
+      where: { subject_type: audience, subject_id: userId, kind: "warning" },
+      orderBy: { created_at: "desc" },
+      select: { body: true, created_at: true },
+    }),
+  ])
   const sessions = await clerk.sessions.getSessionList({ userId, limit: 50 }).catch(() => null)
 
   const fields: ExportField[] = [
@@ -112,6 +137,20 @@ export async function accountSection(clerk: ClerkClient, userId: string): Promis
           const location = [activity?.city, activity?.country].filter(Boolean).join(", ")
           return [formatLabel(s.status), device, location, dateTime(new Date(s.lastActiveAt))]
         }),
+      },
+      {
+        kind: "table",
+        caption: "Restrictions on your account",
+        headers: ["What", "From", "Until", "Our message to you"],
+        rows: restrictions,
+        empty: "No bans or suspensions.",
+      },
+      {
+        kind: "table",
+        caption: "Warnings we sent you",
+        headers: ["Sent", "Message"],
+        rows: warnings.map((w) => [dateTime(w.created_at), w.body]),
+        empty: "None.",
       },
     ],
   }
@@ -193,6 +232,34 @@ function pushTokenRows(tokens: { platform: string | null; created_at: Date; upda
   return tokens.map((t) => [formatLabel(t.platform ?? "unknown"), date(t.created_at), date(t.updated_at)])
 }
 
+/** What they chose to get, and the emails and phone alerts we recorded. The inbox has its own table. */
+async function messageBlocks(audience: NotificationAudience, userId: string): Promise<ExportBlock[]> {
+  const where = { audience, clerk_user_id: userId, status: "sent", channel: { in: ["push", "email"] } }
+  const [{ preferences }, sends, total] = await Promise.all([
+    readPreferences(audience, userId),
+    prisma.notificationSend.findMany({ where, orderBy: { sent_at: "desc" }, take: ROW_CAP, select: { kind: true, channel: true, sent_at: true } }),
+    prisma.notificationSend.count({ where }),
+  ])
+  const on = (value: boolean | null) => (value === null ? "Not sent this way" : value ? "On" : "Off")
+  const note = capNote(total, ROW_CAP)
+  const about = (kind: string) => kind.charAt(0).toUpperCase() + formatLabel(kind.slice(1))
+  return [
+    {
+      kind: "table",
+      caption: "Your notification choices",
+      headers: ["Message", "Phone", "Email"],
+      rows: preferences.map((p) => [OPTIONAL_NOTIFICATIONS[p.type].label, on(p.push), on(p.email)]),
+    },
+    {
+      kind: "table",
+      caption: note ? `Emails and phone alerts we sent you (${note})` : "Emails and phone alerts we sent you",
+      headers: ["Sent", "About", "By"],
+      rows: sends.map((s) => [dateTime(s.sent_at), about(s.kind), s.channel === "push" ? "Phone" : "Email"]),
+      empty: "None recorded.",
+    },
+  ]
+}
+
 // ---------------------------------------------------------------------------
 // Advertiser
 // ---------------------------------------------------------------------------
@@ -212,12 +279,13 @@ export async function buildCustomerSection(
 ): Promise<ExportSection> {
   switch (section) {
     case "account":
-      return accountSection(ctx.clerk, ctx.userId)
+      return accountSection(ctx.clerk, ctx.userId, "customer")
 
     case "organization": {
-      const [org, member] = await Promise.all([
+      const [org, member, restrictions] = await Promise.all([
         prisma.advertiserOrg.findUnique({ where: { id: ctx.orgId } }),
         prisma.advertiserMember.findUnique({ where: { clerk_user_id: ctx.userId }, include: { role: true } }),
+        restrictionRows("org", String(ctx.orgId)),
       ])
       return {
         title: "Organization",
@@ -238,12 +306,19 @@ export async function buildCustomerSection(
               { label: "Member since", value: date(member?.created_at) },
             ],
           },
+          {
+            kind: "table",
+            caption: "Restrictions on the organization",
+            headers: ["What", "From", "Until", "Our message"],
+            rows: restrictions,
+            empty: "No suspensions.",
+          },
         ],
       }
     }
 
     case "team": {
-      const [invitations, adminRequests] = await Promise.all([
+      const [invitations, adminRequests, links, reports, views] = await Promise.all([
         prisma.advertiserInvitation.findMany({
           where: { org_id: ctx.orgId, invited_by_clerk_user_id: ctx.userId },
           orderBy: { created_at: "desc" },
@@ -254,6 +329,14 @@ export async function buildCustomerSection(
           orderBy: { created_at: "desc" },
           take: ROW_CAP,
         }),
+        prisma.reportShareLink.findMany({
+          where: { org_id: ctx.orgId, created_by: ctx.userId },
+          orderBy: { created_at: "desc" },
+          take: ROW_CAP,
+          select: { created_at: true, expires_at: true, revoked_at: true, campaign: { select: { name: true } } },
+        }),
+        prisma.orgReportRecipient.findMany({ where: { org_id: ctx.orgId, clerk_user_id: ctx.userId }, orderBy: { kind: "asc" } }),
+        prisma.savedView.findMany({ where: { audience: "customer", clerk_user_id: ctx.userId }, orderBy: [{ page: "asc" }, { name: "asc" }], take: ROW_CAP }),
       ])
       const roleIds = [...new Set(invitations.map((i) => i.role_id).filter((id): id is number => id != null))]
       const roles = await prisma.advertiserRole.findMany({ where: { id: { in: roleIds } }, select: { id: true, name: true } })
@@ -289,15 +372,42 @@ export async function buildCustomerSection(
             rows: adminRequests.map((r) => [date(r.created_at), r.reason, formatLabel(r.status), r.review_note ?? ""]),
             empty: "You haven't asked for admin access.",
           },
+          {
+            kind: "table",
+            caption: "Report links you made",
+            headers: ["Campaign", "Made", "Works until", "Cancelled"],
+            rows: links.map((l) => [l.campaign.name, date(l.created_at), date(l.expires_at), date(l.revoked_at)]),
+            empty: "You haven't made any.",
+          },
+          {
+            kind: "table",
+            caption: "Reports you were chosen to get by email",
+            headers: ["Report"],
+            rows: reports.map((r) => [r.kind === "monthly" ? "Monthly report" : "Campaign reports"]),
+            empty: "Nobody chose you by name. Owners and admins get them until someone chooses.",
+          },
+          {
+            kind: "table",
+            caption: "Your saved views",
+            headers: ["Page", "Name", "Filters"],
+            rows: views.map((v) => [formatLabel(v.page), v.name, Object.entries(v.query as Record<string, unknown>).map(([k, value]) => `${k}: ${String(value)}`).join(", ")]),
+            empty: "No saved views.",
+          },
         ],
       }
     }
 
     case "campaigns": {
       const where = { org_id: ctx.orgId }
-      const [campaigns, total] = await Promise.all([
+      const [campaigns, total, changes] = await Promise.all([
         prisma.campaign.findMany({ where, orderBy: { created_at: "desc" }, take: ROW_CAP }),
         prisma.campaign.count({ where }),
+        prisma.campaignCreativeChange.findMany({
+          where: { requested_by: ctx.userId, campaign: where },
+          orderBy: { created_at: "desc" },
+          take: ROW_CAP,
+          select: { new_name: true, status: true, review_reason: true, created_at: true, campaign: { select: { name: true } } },
+        }),
       ])
       return {
         title: "Campaigns",
@@ -316,13 +426,25 @@ export async function buildCustomerSection(
             ]),
             empty: "No campaigns yet.",
           },
+          {
+            kind: "table",
+            caption: "New artwork you sent for running campaigns",
+            headers: ["Campaign", "File", "Sent", "Outcome", "Our reply"],
+            rows: changes.map((c) => [c.campaign.name, c.new_name, date(c.created_at), formatLabel(c.status), c.review_reason ?? ""]),
+            empty: "You haven't sent any.",
+          },
         ],
       }
     }
 
     case "billing": {
       const [payments, documents, transactions, txTotal] = await Promise.all([
-        prisma.payment.findMany({ where: { org_id: ctx.orgId }, orderBy: { created_at: "desc" }, take: ROW_CAP }),
+        prisma.payment.findMany({
+          where: { org_id: ctx.orgId },
+          orderBy: { created_at: "desc" },
+          take: ROW_CAP,
+          include: { billingDocument: { select: { number: true } } },
+        }),
         prisma.billingDocument.findMany({
           where: customerBillingDocumentWhere(ctx.orgId),
           orderBy: { issue_date: "desc" },
@@ -338,15 +460,22 @@ export async function buildCustomerSection(
           {
             kind: "table",
             caption: "Payments",
-            headers: ["Reference", "Amount", "Status", "Method", "Paid"],
-            rows: payments.map((p) => [p.reference, kes(p.amount_kes), formatLabel(p.status), formatLabel(p.channel ?? ""), dateTime(p.paid_at)]),
+            headers: ["Reference", "Invoice", "Amount", "Status", "Method", "Paid"],
+            rows: payments.map((p) => [
+              p.reference,
+              p.billingDocument?.number ?? "",
+              kes(p.amount_kes),
+              formatLabel(p.status),
+              formatLabel(p.channel ?? ""),
+              dateTime(p.paid_at),
+            ]),
             empty: "No payments.",
           },
           {
             kind: "table",
             caption: "Quotes and invoices",
-            headers: ["Number", "Type", "Issued", "Total", "Status"],
-            rows: documents.map((d) => [d.number, formatLabel(d.kind), date(d.issue_date), kes(d.total_kes), formatLabel(d.status)]),
+            headers: ["Number", "Type", "Issued", "Total", "Status", "Reason for declining"],
+            rows: documents.map((d) => [d.number, formatLabel(d.kind), date(d.issue_date), kes(d.total_kes), formatLabel(d.status), d.decline_reason ?? ""]),
             empty: "No quotes or invoices.",
           },
           {
@@ -383,14 +512,37 @@ export async function buildCustomerSection(
       }
     }
 
-    case "support":
-      return supportSection({ customer: { clerk_user_id: ctx.userId } })
+    case "support": {
+      const [section, answers] = await Promise.all([
+        supportSection({ customer: { clerk_user_id: ctx.userId } }),
+        prisma.campaignFeedback.findMany({
+          where: { recipient_key: ctx.userId, submitted_at: { not: null } },
+          orderBy: { submitted_at: "desc" },
+          take: ROW_CAP,
+          select: { score: true, comment: true, submitted_at: true, campaign: { select: { name: true } } },
+        }),
+      ])
+      return {
+        ...section,
+        blocks: [
+          ...section.blocks,
+          {
+            kind: "table",
+            caption: "Campaign feedback you gave",
+            headers: ["Campaign", "Given", "Score", "Comment"],
+            rows: answers.map((a) => [a.campaign.name, date(a.submitted_at), `${a.score} of 5`, a.comment ?? ""]),
+            empty: "You haven't given any.",
+          },
+        ],
+      }
+    }
 
     case "notifications": {
-      const [notifications, announcements, tokens] = await Promise.all([
+      const [notifications, announcements, tokens, messages] = await Promise.all([
         prisma.customerNotification.findMany({ where: { clerk_user_id: ctx.userId }, orderBy: { created_at: "desc" }, take: ROW_CAP }),
         prisma.announcementDelivery.findMany({ where: { clerk_user_id: ctx.userId }, orderBy: { created_at: "desc" }, take: ROW_CAP }),
         prisma.customerPushToken.findMany({ where: { clerk_user_id: ctx.userId } }),
+        messageBlocks("customer", ctx.userId),
       ])
       return {
         title: "Notifications and devices",
@@ -416,6 +568,7 @@ export async function buildCustomerSection(
             rows: announcements.map((a) => [dateTime(a.created_at), a.title, a.read_at ? "Yes" : "No"]),
             empty: "No announcements.",
           },
+          ...messages,
         ],
       }
     }
@@ -442,7 +595,7 @@ export async function buildDriverSection(
 ): Promise<ExportSection> {
   switch (section) {
     case "account":
-      return accountSection(ctx.clerk, ctx.userId)
+      return accountSection(ctx.clerk, ctx.userId, "driver")
 
     case "application": {
       const profile = await prisma.driverProfile.findUnique({ where: { clerk_user_id: ctx.userId } })
@@ -554,6 +707,7 @@ export async function buildDriverSection(
                   { label: `Incident #${i.id}`, value: `${formatLabel(i.type)} · ${formatLabel(i.status)}` },
                   { label: "Raised", value: dateTime(i.created_at) },
                   { label: "Location when raised", value: coords(i.reported_lat, i.reported_lng) },
+                  { label: "Place you gave by phone", value: i.reported_place ?? "" },
                   { label: "Last location", value: coords(i.last_lat, i.last_lng) },
                   { label: "Description", value: i.description ?? "" },
                   { label: "Photos", value: String(i._count.photos) },
@@ -579,10 +733,11 @@ export async function buildDriverSection(
       return supportSection({ driver_clerk_user_id: ctx.userId })
 
     case "notifications": {
-      const [notifications, announcements, tokens] = await Promise.all([
+      const [notifications, announcements, tokens, messages] = await Promise.all([
         prisma.driverNotification.findMany({ where: { clerk_user_id: ctx.userId }, orderBy: { created_at: "desc" }, take: ROW_CAP }),
         prisma.announcementDelivery.findMany({ where: { clerk_user_id: ctx.userId }, orderBy: { created_at: "desc" }, take: ROW_CAP }),
         prisma.driverPushToken.findMany({ where: { clerk_user_id: ctx.userId } }),
+        messageBlocks("driver", ctx.userId),
       ])
       return {
         title: "Notifications and devices",
@@ -608,6 +763,7 @@ export async function buildDriverSection(
             rows: announcements.map((a) => [dateTime(a.created_at), a.title, a.read_at ? "Yes" : "No"]),
             empty: "No announcements.",
           },
+          ...messages,
         ],
       }
     }

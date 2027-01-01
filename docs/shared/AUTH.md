@@ -350,6 +350,8 @@ falls back to the campaign's free-text `contact_email` only if the campaign has 
 
 **After leaving:** a removed membership blocks nothing. The person can be invited back (the row is reactivated) or join another org. A pending admin request from someone who has left can be denied, not approved. Only an owner can remove another owner. A sole owner can delete their account when the workspace is empty, and the workspace is retired with it; with anything in it they get `409`.
 
+**Team notices:** a role change or ownership transfer sends an inbox note, a phone alert and an email; ownership tells both people. A removed person gets an email only. Saving with no change, customising a starter role and leaving by yourself send nothing. Code: `apps/api/lib/notifications/account-notices.ts`.
+
 **Organizations ops makes for a customer** (Book for a customer) have no members and no owner, so nobody can sign in to them, staff included. The customer claims one with an ordinary invitation marked `makes_owner`, sent only to the email on the booking; accepting makes them the owner. It is refused if someone already joined. Someone who already has an organization with campaigns gets `409 { reason: "has_organization" }`, because two organizations can't be merged: they should ask us for help. The booking link itself is not a sign-in; it reaches one campaign only.
 
 **Ops invitations:** revoking one also removes the ops role set aside for that person, unless they have already joined, so the role can be deleted afterwards.

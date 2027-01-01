@@ -40,6 +40,8 @@ Written by unauthenticated marketing forms (`apps/api` public routes), read by o
 | `HolidayGreeting` | `holiday_greetings` | One holiday in one year: date, wording, picture, channels, audiences, and the broadcast it was sent as |
 | `OpsMediaAsset` | `ops_media_assets` | The ops team's own pictures for announcements and greetings (archived, never deleted). Messages copy its address and description |
 | `PushTicket` | `push_tickets` | One row per push message handed to Expo; a ticket only means Expo queued it — the delivery receipt (fetched later) proves FCM/APNs took it |
+| `NotificationSend` | `notification_sends` | One row per message, person and channel, claimed before sending so nothing goes twice. `status`: `claimed`, `sent`, `skipped`, `failed` |
+| `NotificationPreference` | `notification_preferences` | One optional message on one channel that a person turned off or back on. No row means on |
 
 ## Support
 
@@ -89,6 +91,15 @@ A tenancy layer over advertiser accounts. Every advertiser gets an `AdvertiserOr
 | `AdvertiserRole` | `advertiser_roles` | A permission set. `org_id = null` rows are shared starter roles (**Admin**, **Member**); a non-null `org_id` is a custom role belonging to one org |
 | `AdvertiserInvitation` | `advertiser_invitations` | A pending invite by email + role. `makes_owner` marks the one that hands an organization made by ops to its customer |
 | `AdvertiserAdminRequest` | `advertiser_admin_requests` | A member asking to be made an Admin, with their reason, for the owner (or an existing Admin) to review |
+| `OrgReportRecipient` | `org_report_recipients` | A member who gets the monthly or the campaign report |
+
+## Account controls and saved views
+
+| Model | Table | Purpose |
+|---|---|---|
+| `AccountRestriction` | `account_restrictions` | A ban, suspension or payout hold on an advertiser, driver or organization. A ban keeps hashes of the email and phone. Lifting one sets `lifted_at`; rows aren't removed while the account exists |
+| `AccountNote` | `account_notes` | A private staff note, or a warning that was sent to the person |
+| `SavedView` | `saved_views` | A person's named filters for one list (`audience` `ops` or `customer`) |
 
 **Owner vs Admin** — see [APP.md § Org permissions in the UI](../customer/APP.md#org-permissions-in-the-ui) for the full explanation. Short version: `AdvertiserMember.is_owner` is exactly one member per org (bypasses every permission check; the only one who can delete the org, edit roles, or transfer ownership). "Admin" is an ordinary row in `AdvertiserRole` (`role_id`) — any number of members can hold it.
 
@@ -116,6 +127,9 @@ The advertiser product surface — briefs, review, and creative assets.
 | `MediaFolder` | `media_folders` | An org-shared folder in the Media Manager. One level, names unique per org. Deleting one sets its files' `folder_id` to null |
 | `MediaAssetStar` | `media_asset_stars` | One person's star on a file, keyed by asset and Clerk user |
 | `CampaignCreative` | `campaign_creatives` | Attaches a `MediaAsset` to a campaign in a `slot`. Deleting a campaign removes these rows and keeps the files; a file can't be deleted while a row here points at it |
+| `CampaignCreativeChange` | `campaign_creative_changes` | New artwork for an approved campaign. The old file stays in `campaign_creatives` until ops marks the change `loaded`. At most one open change per campaign (a partial unique index written by hand in the migration) |
+| `CampaignFeedback` | `campaign_feedback` | A feedback request after a campaign, and its answer |
+| `ReportShareLink` | `report_share_links` | A 30-day read-only link to a campaign report. Only the token's SHA-256 is kept |
 | `CustomerNotification` | `customer_notifications` | Per-advertiser inbox row (campaign submitted/reviewed), field-for-field the same shape as `DriverNotification` plus `href` for deep-linking |
 
 Supplier/screen-API dispatch state is deliberately **not** in this schema yet — see the "Supplier / screen-API seam" note in [DATA-LAYER.md](./DATA-LAYER.md#supplier--screen-api-seam) before adding columns for it.

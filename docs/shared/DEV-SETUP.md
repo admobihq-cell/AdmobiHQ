@@ -158,6 +158,7 @@ Copy `.env.example` → `apps/web/.env.local` and fill from Infisical dashboard.
 | `BLOB_READ_WRITE_TOKEN` | Media uploads in `/admin` | Optional locally; needed for real uploads |
 | `resend_api_key`, `SENDER_EMAIL`, `ADMIN_EMAIL` | Form confirmation emails | Set on **api** app (not web) |
 | `API_CORS_ORIGINS` | Cross-origin API access | Set on **api** app |
+| `UNSUBSCRIBE_SECRET` | Links that turn off optional emails | Set on **api** app, any long random string. Without it those emails are held back |
 | `TEST_RECIPIENT_EMAIL` | Dev email redirect | Optional |
 | `API_KEY_PEXELS` | Stock image search in admin | Optional |
 | `PAYLOAD_DATABASE_URL` | Payload-only DB | Production split DB only |
@@ -400,6 +401,8 @@ Fills the dashboards (Overview, Finance & Billing, Reports, the ops dashboards) 
 | `npm run typecheck -w web` | Web only |
 | `npm run lint` | Before PR |
 | `npm run format -w web` | Optional formatting |
+
+**API tests can't reach live services.** `apps/api/vitest.config.ts` blanks the live keys (`lib/test-live-keys.ts`), and `vitest.setup.ts` refuses every connection except this computer and the test database. A test that needs a key sets a fake one and mocks the call. Add any new service key to the list. The database is not covered: set `DATABASE_URL` to a local one, because without it tests use the shared development database.
 
 ### AI SEO static files
 

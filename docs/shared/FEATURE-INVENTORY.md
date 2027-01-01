@@ -4,6 +4,24 @@ A reproducible, engineer-facing reference for everything the monorepo actually c
 
 Compiled by direct repository inspection on 2026-08-27; living-doc corrections 2026-08-29; LOC and surface counts re-derived 2026-08-30, and again on **2026-10-26** against `d56bb92b`, which is the commit all five Vercel projects were serving in production that day. The October pass covers campaigns end to end, advertiser organizations, driver SOS, generated documents, and the 2026-10-18 security hardening. It also corrects screens previously listed as real that render `placeholder-data` fixtures. All paths are relative to the repo root.
 
+**Added since that count (2027-01-02).** The page, route and line totals below don't include these:
+
+| Feature | Where | Switch |
+|---|---|---|
+| Campaign life messages, feedback requests, weekly summary, win-back | `lifecycle-daily` job — [EMAIL.md](./EMAIL.md) | `lifecycle_messages` |
+| Monthly and campaign reports by email, report recipients, share links | `reports-daily` job, customer web and phone | `campaign_reports` |
+| Pay an invoice online, answer a quote | Customer web and phone | `invoice_payments` |
+| New artwork on an approved campaign | Customer and ops, web and phone | `artwork_changes` |
+| Duplicate, extend, add budget | Customer web and phone | `campaign_copies` |
+| Holiday greetings | Ops Announcements, `holiday-greetings` job | `holiday_greetings` |
+| Notification choices and unsubscribe links | All customer and driver apps | None |
+| Welcome, team and payout notices | API | None |
+| Bans, suspensions, payout holds, notes and warnings | Ops web and phone — [SECURITY.md](./SECURITY.md) | None |
+| Filters in the address, saved views, export of every matching row | Ops web. Saved views for customer Reports exist in the API only | None |
+| Log an SOS for a caller, alert every admin when nobody answers | Ops web and phone — [SAFETY-SOS.md](./SAFETY-SOS.md) | None |
+
+Every switch starts off.
+
 ---
 
 ## 0. How to reproduce the LOC numbers
@@ -269,7 +287,7 @@ Paystack handles collections (hosted checkout, M-Pesa and cards), refunds to the
 
 ### Feature flags
 
-`PlatformFlag` model — public/unauthenticated to *read* (flags are visibility toggles, never secrets), Clerk ops JWT required to *write*. Currently one flag in production use: `deliveries`. Ops toggles it from `apps/ops/app/(dashboard)/settings/(prefs)/flags/page.tsx`. Every client fetches `/v1/public/config` with a 5-minute Next.js cache (`revalidate: 300`) and fails closed to an empty flag set on any error ("flags are additive UI, never load-bearing" — `apps/driver-web/lib/flags.ts`). The API also keeps an in-memory 5-minute cache and sets `s-maxage=300`, so CDN/edge can serve repeats without waking Neon. This is the mechanism behind the ~5-minute, no-redeploy propagation documented in DEPLOYMENT.md.
+`PlatformFlag` model — public/unauthenticated to *read* (flags are visibility toggles, never secrets), Clerk ops JWT required to *write*. The list is `PLATFORM_FLAG_KEYS` in `packages/ops-contracts/src/enums.ts`: `deliveries` and six for the features added in January 2027. Ops toggles it from `apps/ops/app/(dashboard)/settings/(prefs)/flags/page.tsx`. Every client fetches `/v1/public/config` with a 5-minute Next.js cache (`revalidate: 300`) and fails closed to an empty flag set on any error ("flags are additive UI, never load-bearing" — `apps/driver-web/lib/flags.ts`). The API also keeps an in-memory 5-minute cache and sets `s-maxage=300`, so CDN/edge can serve repeats without waking Neon. This is the mechanism behind the ~5-minute, no-redeploy propagation documented in DEPLOYMENT.md.
 
 ### Support case identity system
 

@@ -4,6 +4,8 @@ import { mergeConfig } from "vitest/config"
 
 import shared from "@workspace/vitest-config/node"
 
+import { LIVE_SERVICE_KEYS } from "./lib/test-live-keys"
+
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 
 export default mergeConfig(shared, {
@@ -24,6 +26,9 @@ export default mergeConfig(shared, {
     },
   },
   test: {
+    // No test may reach a real service: live keys are blank, and the setup file refuses other machines.
+    env: Object.fromEntries(LIVE_SERVICE_KEYS.map((name) => [name, ""])),
+    setupFiles: ["./vitest.setup.ts"],
     include: [
       "lib/**/*.{test,spec}.{ts,tsx}",
       "app/**/*.{test,spec}.{ts,tsx}",

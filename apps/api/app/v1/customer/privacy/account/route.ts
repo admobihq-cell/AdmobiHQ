@@ -6,6 +6,7 @@ import { jsonError, requireCustomerIdentityAccess } from "@/lib/api-utils"
 import { invalidateAdvertiserAccessCache } from "@/lib/customer/customer-auth"
 import { customerClerkClient } from "@/lib/customer/customer-clerk"
 import { notifyPrivacyActivity } from "@/lib/privacy/notify"
+import { erasePersonRows } from "@/lib/privacy/person-rows"
 import { requireRecentVerification } from "@/lib/privacy/recent-verification"
 import { prisma } from "@/lib/prisma"
 import { checkRateLimit } from "@/lib/rate-limit"
@@ -66,6 +67,7 @@ export async function DELETE(req: Request) {
     prisma.announcementDelivery.deleteMany({ where: { clerk_user_id: userId } }),
     prisma.mediaAssetStar.deleteMany({ where: { clerk_user_id: userId } }),
     prisma.advertiserAdminRequest.deleteMany({ where: { clerk_user_id: userId } }),
+    ...erasePersonRows("customer", userId),
     // The support side-table's link to this login. Cases stay with the org.
     prisma.customer.updateMany({ where: { clerk_user_id: userId }, data: { clerk_user_id: null, name: null, phone: null } }),
   ])

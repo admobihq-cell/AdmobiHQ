@@ -25,7 +25,9 @@ Settings → **Your data** (`/settings/data`) in customer-web, driver-web and th
 
 - `sections` is checked against the allowlists `CUSTOMER_EXPORT_SECTIONS` / `DRIVER_EXPORT_SECTIONS`. Unknown names are dropped; an empty list means everything.
 - Org-level advertiser sections need the same permission as the screen that shows the same data: `campaigns` → `reports:read`, `billing` → `billing:read`, `activity` → `activity:read`. A section the caller lacks permission for is silently left out, and the UI disables its toggle.
-- "Team" means **invitations the caller sent** and **their own admin requests**, not the whole roster.
+- "Team" means **what the caller did**: invitations they sent, their own admin requests, report links they made, whether they are on a report list, and their saved views. Not the whole roster.
+- **Bans, suspensions and warnings** are in "Account", with the message that was written for the person. An organization's suspension is in "Organization".
+- **Billing** lists each payment with the invoice it paid, and the reason a quote was declined. "Support" has the caller's campaign feedback, and "Notifications" has their choices and the emails and phone alerts on record.
 - Limited to 5 per 10 minutes per user. The response is sent with `Cache-Control: private, no-store`.
 
 **Leak rules** (enforced in `data-export.ts`; keep them when adding a section):
@@ -33,6 +35,8 @@ Settings → **Your data** (`/settings/data`) in customer-web, driver-web and th
 - Support threads go through `toPublicCase`/`toPublicMessage` and filter `internal_note: false`. SOS threads filter `internal_note` too.
 - Activity goes through `advertiserActivityWhere` + `toAdvertiserActivityItems`, never raw `audit_events`.
 - Never include an ops staff email (`reviewed_by_email`, `assigned_to_email`, `author_email`, `initiated_by_email`, …).
+- **What staff wrote privately stays out:** the private reason for a restriction, account notes and support or SOS team notes. What was sent to the person goes in, including warnings.
+- **A payout hold is left out**, because telling someone about it could spoil a fraud check. If a driver asks for everything we hold, answer that part by hand.
 - Never include a `cloudinary_public_id`. Documents are listed by type, filename and date.
 - The template runs every string through `latin1()`. The PDF font throws on anything outside Latin-1.
 
@@ -78,15 +82,38 @@ History is never deleted with its owner, so every screen labels who it *was* ins
 
 A Clerk lookup that *fails* stays blank; only a successful lookup that comes back without the user counts as "former".
 
+### What deletion leaves behind
+
+Both deletion routes share `erasePersonRows` (`lib/privacy/person-rows.ts`), which runs in the same transaction as the rest.
+
+| Data | On deletion | Why |
+|---|---|---|
+| Notification choices, saved views, place on a report list | Deleted | Only useful to that person |
+| Messages sent (`notification_sends`) | Kept without the person: id and error text removed | The daily jobs read these rows to know what the rest of the team already got |
+| Campaign feedback | Unanswered requests deleted. Answers kept without the person | The answer is about the campaign |
+| Account notes and warnings | Deleted | About that person only |
+| A ban that still stands | **Kept whole**, with the private reason and the SHA-256 of the email and phone | Evidence, and otherwise deleting the account would be a way round the ban. We can recognise the same email or phone, but not read it back |
+| A suspension or payout hold that wasn't lifted | Kept with the reason replaced by "They deleted their account." | Nobody is let back in if the sign-in account can't be deleted in the last step |
+| Lifted bans, suspensions and holds | Deleted | Over |
+| Activity lines that name the person ("Banned: driver Jane Doe") | Kept, the name becomes "(deleted account)" | What staff did must stay on record |
+| Report links, artwork changes, campaigns | Kept with an opaque Clerk id, shown as "Former team member" | They belong to the organization. Report links stop working when the organization is deleted |
+| Which invoice a payment paid, who answered a quote | Kept | Tax record, 5 years |
+| Notes and suspensions of an **organization** | Kept with the organization's record | Not about one person |
+
+- **Unsubscribe links do nothing after deletion.** The link still opens, says the emails are off, and saves no row for the old id.
+- **Staff records.** Who added a holiday greeting, uploaded an ops picture, wrote a note, logged an SOS or lifted a ban is kept as a staff email or name. It is never in a customer's or driver's export.
+- **Still holds an email:** activity lines an advertiser caused keep their `actor_email` after deletion. Drivers' are cleared.
+
 **Never deleted on request:** payments, wallet transactions, invoices/quotes, refunds and payouts. The Tax Procedures Act 2015 s.23 requires keeping them for 5 years (`RETENTION.financialRecordYears`).
 
 ## Retention cron
 
-`GET/POST /v1/cron/privacy-retention`, weekly (Sunday 01:00 UTC, `apps/api/vercel.json`), with `CRON_SECRET` or an ops admin JWT. It does three things:
+`GET/POST /v1/cron/privacy-retention`, weekly (Sunday 01:00 UTC, `apps/api/vercel.json`), with `CRON_SECRET` or an ops admin JWT. It does four things:
 
 1. **Abandoned driver applications.** Profiles in `draft`/`changes_requested`/`rejected` untouched for `RETENTION.abandonedDriverApplicationMonths` (12) → documents destroyed in Cloudinary and their rows deleted.
-2. **Closed safety incidents.** `resolved`/`cancelled` incidents last updated more than `RETENTION.closedSafetyIncidentMonths` (36) months ago → photos destroyed, and GPS coordinates and `driver_phone` cleared.
+2. **Closed safety incidents.** `resolved`/`cancelled` incidents last updated more than `RETENTION.closedSafetyIncidentMonths` (36) months ago → photos destroyed, and GPS coordinates, `driver_phone` and the place given by phone cleared. The name goes too if the caller had no account. What was written in the report and its thread stays.
 3. **Unpaid ops bookings.** An organization ops made for a caller who never paid or claimed it, untouched for `RETENTION.unpaidBookingDays` (90) days → files destroyed, booking links deleted, contact details cleared and the organization retired. The emptied rows stay, because old payment attempts point at them.
+4. **Lifted bans.** The email and phone hashes are cleared. They exist only to enforce a ban.
 
 Erasure uses `destroyPrivateAssetConfirmed`, not the best-effort `destroyPrivateAsset`. A row is only deleted once Cloudinary reports its file `ok`/`not found`, and a file that fails is retried on the next run.
 
@@ -127,7 +154,7 @@ A data protection impact assessment is required (DPA s.31) because we process id
 
 ## Open items for the owner
 
-- **Turn on the retention cron.** Until `PRIVACY_RETENTION_ENFORCE=true` is set on the API project, the 12- and 36-month deletions the policy promises only report counts. Check the first runs' logs, then turn it on.
+- **Turn on the retention cron.** Until `PRIVACY_RETENTION_ENFORCE=true` is set on the API project, the 12- and 36-month deletions and the clearing of lifted bans' hashes, which the policy promises, only report counts. Check the first runs' logs, then turn it on.
 - **ODPC registration** as data controller (and processor, if applicable). When registered, add the registration number to the privacy page's "Who we are".
 - **DPO / privacy contact.** The policy uses `PRIVACY_CONTACT_EMAIL` (`victor@admobihq.com`). Switch it to a role address such as privacy@ if you create one.
 - **Legal entity name.** The policy says "Admobi Media", taken from `ADMOBI_COMPANY`. Use the registered company name.
@@ -135,4 +162,3 @@ A data protection impact assessment is required (DPA s.31) because we process id
 - **n8n** shares the Neon database and reads leads. If it sends data to any other service, add that service to `DATA_PROCESSORS`.
 - **Website enquiries retention** says "until the enquiry is closed". No cron enforces it, so close or delete stale leads in ops periodically.
 - **Apply the org-retirement migration** (`20261217000000_advertiser_org_tombstone`, one nullable column) to prod before deploying **any** app built from this schema (api, ops, web): ops raw SQL and every Prisma query without a `select` read `deleted_at`, so they fail without it. Dev already has it (applied 2026-12-17).
-- **Mobile apps** (customer-mobile, driver-mobile) don't yet have in-app export or deletion. Apple requires in-app account deletion. Both routes above are ready for the apps to call.
