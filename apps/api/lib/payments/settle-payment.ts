@@ -3,6 +3,7 @@ import type { Campaign, Prisma } from "@prisma/client"
 import { dueNowKes, nairobiDay } from "@workspace/ops-contracts"
 
 import { loadCompany, sellerOf } from "@/lib/billing/company"
+import { recordOnlineMoney, type DocumentStanding } from "@/lib/billing/documents"
 import { EDITABLE_STATUSES, isReadyToSubmit, missingCampaignFields } from "@/lib/campaigns/campaign-store"
 import {
   announceCampaignSubmitted,
@@ -15,6 +16,7 @@ import { availableKes, flightEnded, lockOrg, unspentBudgetKes } from "@/lib/paym
 import { bookSlots, lockCampaign, type SlotRefusal } from "@/lib/slots/slot-store"
 import {
   alertOpsFinance,
+  notifyDocumentPaid,
   notifyPaymentFailed,
   notifyPaymentMismatch,
   notifyPaymentNotApplied,
@@ -93,11 +95,14 @@ function redact(tx: PaystackTx): Prisma.InputJsonValue {
 }
 
 type Outcome =
+  /** Paid an invoice ops sent. */
+  | { result: "settled"; changed: true; document: DocumentStanding; paidAt: Date }
   | { result: Exclude<SettleResult, "settled" | "failed" | "abandoned" | "amount_mismatch">; changed: false }
   | { result: "failed" | "abandoned" | "amount_mismatch"; changed: boolean }
   | {
       result: "settled"
       changed: true
+      document?: undefined
       invoiceNumber: string
       submitted: SubmittedCampaign | null
       /** An ops booking that is paid for and now waits for its artwork. */
@@ -169,6 +174,31 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
       }
 
       const paidAt = ps.paid_at ? new Date(ps.paid_at) : new Date()
+      const success = {
+        status: "success",
+        channel: ps.channel,
+        provider_fee_kes: ps.fees != null ? fromSubunit(ps.fees) : null,
+        paid_at: paidAt,
+        provider_tx_id: BigInt(ps.id),
+        raw_event: redact(ps),
+        failure_reason: null,
+      }
+
+      // An invoice ops sent: the money goes on that document and nowhere else. No top-up, no receipt number, no
+      // campaign. It is recorded in full even if the invoice was voided or paid another way meanwhile.
+      if (payment.billing_document_id !== null) {
+        const document = await recordOnlineMoney(tx, payment.billing_document_id, {
+          paymentId: payment.id,
+          amountKes,
+          channel: ps.channel,
+          reference,
+          at: paidAt,
+          note: ps.channel === "card" ? "Paid online by card" : "Paid online",
+        })
+        await tx.payment.update({ where: { reference }, data: success })
+        return { result: "settled", changed: true, document, paidAt }
+      }
+
       const campaign = payment.campaign_id
         ? await tx.campaign.findUnique({
             where: { id: payment.campaign_id },
@@ -218,16 +248,7 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
 
       await tx.payment.update({
         where: { reference },
-        data: {
-          status: "success",
-          channel: ps.channel,
-          provider_fee_kes: ps.fees != null ? fromSubunit(ps.fees) : null,
-          paid_at: paidAt,
-          provider_tx_id: BigInt(ps.id),
-          raw_event: redact(ps),
-          wallet_transaction_id: ledger.id,
-          failure_reason: null,
-        },
+        data: { ...success, wallet_transaction_id: ledger.id },
       })
 
       let submitted: SubmittedCampaign | null = null
@@ -273,7 +294,16 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
 
   if (outcome.changed) {
     const amountKes = Number(payment.amount_kes)
-    if (outcome.result === "settled") {
+    if (outcome.result === "settled" && outcome.document) {
+      await notifyDocumentPaid({
+        orgId: payment.org_id,
+        payerUserId: payment.created_by,
+        amountKes,
+        channel: ps.channel,
+        paidAt: outcome.paidAt,
+        document: outcome.document,
+      })
+    } else if (outcome.result === "settled") {
       const org = await prisma.advertiserOrg.findUnique({ where: { id: payment.org_id }, select: { name: true, deleted_at: true } })
       if (org?.deleted_at) {
         await alertOpsFinance({
@@ -309,6 +339,12 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
         campaign: payment.campaign_id
           ? await prisma.campaign
               .findUnique({ where: { id: payment.campaign_id }, select: { id: true, name: true } })
+              .catch(() => null)
+          : null,
+        documentNumber: payment.billing_document_id
+          ? await prisma.billingDocument
+              .findUnique({ where: { id: payment.billing_document_id }, select: { number: true } })
+              .then((doc) => doc?.number ?? null)
               .catch(() => null)
           : null,
       })

@@ -1,3 +1,4 @@
+import { recordOnlineMoney, standingText, type DocumentStanding } from "@/lib/billing/documents"
 import { availableKes, lockOrg } from "@/lib/payments/funding"
 import { alertOpsFinance } from "@/lib/payments/money-notify"
 import { fromSubunit, paystackGet, paystackPage } from "@/lib/payments/paystack"
@@ -23,6 +24,7 @@ const disputeReference = (paymentReference: string, disputeId: number) => `${dis
  * advertiser can't spend or refund money the bank may take back. It goes back on only if
  * Paystack resolves the dispute in our favour (`declined`); any other outcome keeps it off. A dispute
  * accepted for less than was taken gives the difference back, and one the bank reopens is taken again.
+ * A dispute on a payment for an invoice works the same way on that invoice, and never touches the balance.
  * Idempotent: each run writes only what is missing between the ledger and what the dispute says now.
  */
 export async function handleDisputeEvent(event: string, data: Record<string, unknown>): Promise<void> {
@@ -77,12 +79,21 @@ async function applyDispute(dispute: PaystackDispute): Promise<boolean> {
   const accepted = dispute.status === "resolved" && dispute.resolution !== "declined"
   const weWon = dispute.status === "resolved" && dispute.resolution === "declined"
 
+  const documentId = payment.billing_document_id
   const outcome = await prisma.$transaction(async (tx) => {
     await lockOrg(tx, payment.org_id)
-    const rows = await tx.walletTransaction.findMany({
-      where: { OR: [{ reference }, { reference: { startsWith: `${reference}-` } }] },
-      select: { reference: true, amount_kes: true },
-    })
+    const rows =
+      documentId === null
+        ? await tx.walletTransaction.findMany({
+            where: { OR: [{ reference }, { reference: { startsWith: `${reference}-` } }] },
+            select: { reference: true, amount_kes: true },
+          })
+        : (
+            await tx.billingDocumentPayment.findMany({
+              where: { OR: [{ provider_ref: reference }, { provider_ref: { startsWith: `${reference}-` } }] },
+              select: { provider_ref: true, amount_kes: true },
+            })
+          ).map((row) => ({ reference: row.provider_ref, amount_kes: row.amount_kes }))
     const existing = rows.find((row) => row.reference === reference)
     // The payer can't get back more than they paid, so what was already refunded isn't at stake again.
     // An accepted chargeback is paid back as a Paystack refund: if that was imported first, it is this money.
@@ -101,7 +112,7 @@ async function applyDispute(dispute: PaystackDispute): Promise<boolean> {
     // A dispute first seen after we won it still gets both rows, so the ledger shows what happened.
     const opening = !existing && debitKes > 0
     const changeKes = Math.round((owedKes - (opening ? debitKes : takenKes)) * 100) / 100
-    if (!opening && changeKes === 0) return { amountKes: 0, debited: false, reversed: false, won: weWon, availableAfter: 0 }
+    if (!opening && changeKes === 0) return { amountKes: 0, debited: false, reversed: false, won: weWon, availableAfter: 0, document: null }
     const row = (rowReference: string, amountKes: number, description: string) => ({
       org_id: payment.org_id,
       kind: "adjustment",
@@ -127,27 +138,44 @@ async function applyDispute(dispute: PaystackDispute): Promise<boolean> {
         ),
       )
     }
-    await tx.walletTransaction.createMany({ data })
+    let document: DocumentStanding | null = null
+    if (documentId === null) await tx.walletTransaction.createMany({ data })
+    else {
+      for (const entry of data) {
+        document = await recordOnlineMoney(tx, documentId, {
+          providerRef: entry.reference,
+          amountKes: entry.amount_kes,
+          channel: payment.channel,
+          reference: payment.reference,
+          at: entry.occurred_at,
+          note: entry.description,
+        })
+      }
+    }
     return {
       amountKes: opening ? debitKes : Math.abs(changeKes),
       debited: opening || changeKes > 0,
       reversed: changeKes < 0,
       won: weWon,
-      availableAfter: await availableKes(tx, payment.org_id),
+      availableAfter: documentId === null ? await availableKes(tx, payment.org_id) : 0,
+      document,
     }
   })
+  const { document } = outcome
 
   if (outcome.debited) {
     await alertOpsFinance({
       title: `Chargeback opened: ${outcome.amountKes} KES on ${payment.reference} (org #${payment.org_id})`,
-      body: `Paystack dispute ${disputeId}. ${outcome.amountKes} KES was taken off the org's balance until it is resolved; available is now ${outcome.availableAfter} KES.${outcome.availableAfter < 0 ? " That is below zero: the money was already held for or spent on campaigns." : ""} Answer the dispute in the Paystack dashboard before its due date.`,
+      body: document
+        ? `Paystack dispute ${disputeId}. ${outcome.amountKes} KES was taken off what ${document.number} has received until it is resolved. ${standingText(document)} Answer the dispute in the Paystack dashboard before its due date.`
+        : `Paystack dispute ${disputeId}. ${outcome.amountKes} KES was taken off the org's balance until it is resolved; available is now ${outcome.availableAfter} KES.${outcome.availableAfter < 0 ? " That is below zero: the money was already held for or spent on campaigns." : ""} Answer the dispute in the Paystack dashboard before its due date.`,
       email: true,
     })
   }
   if (outcome.reversed) {
     await alertOpsFinance({
-      title: `Chargeback ${outcome.won ? "won" : "settled for less"}: ${outcome.amountKes} KES back on org #${payment.org_id}`,
-      body: `Paystack dispute ${disputeId} on ${payment.reference} was ${outcome.won ? "resolved in our favour" : "accepted for less than was taken"}, so the amount is back in the org's balance.`,
+      title: `Chargeback ${outcome.won ? "won" : "settled for less"}: ${outcome.amountKes} KES back on ${document ? document.number : `org #${payment.org_id}`}`,
+      body: `Paystack dispute ${disputeId} on ${payment.reference} was ${outcome.won ? "resolved in our favour" : "accepted for less than was taken"}, so the amount is back ${document ? `on the invoice. ${standingText(document)}` : "in the org's balance."}`,
       email: true,
     })
   }

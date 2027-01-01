@@ -9,6 +9,7 @@ import {
   nairobiDay,
   type BillingStatusAction,
   type CustomerBillingDocumentDto,
+  type DocumentDecisionInput,
   type RecordBillingPaymentInput,
   type BillingCustomer,
   type BillingDocumentDto,
@@ -137,9 +138,13 @@ export function toBillingDocumentDto(
     campaignName: row.campaign?.name ?? null,
     paidKes,
     balanceKes: round2(Math.max(totalKes - paidKes, 0)),
+    overpaidKes: round2(Math.max(paidKes - totalKes, 0)),
     paymentState: billingPaymentState({ kind: input.kind, status, totalKes, paidKes, dueDate: input.dueDate }, today),
     sentAt: row.sent_at?.toISOString() ?? null,
     voidedAt: row.voided_at?.toISOString() ?? null,
+    decidedAt: row.decided_at?.toISOString() ?? null,
+    decidedBy: row.decided_by,
+    declineReason: row.decline_reason,
     sourceQuoteId: row.source_quote_id,
     convertedInvoiceId,
     payments: row.payments.map((p) => ({
@@ -150,6 +155,7 @@ export function toBillingDocumentDto(
       paidOn: day(p.paid_on),
       note: p.note ?? "",
       createdAt: p.created_at.toISOString(),
+      online: p.payment_id !== null || p.provider_ref !== null,
     })),
     seller: savedSeller(row.seller),
     createdAt: row.created_at.toISOString(),
@@ -222,7 +228,8 @@ const CONFLICT: Record<BillingStatusAction, string> = {
   void: "This document is already void",
 }
 
-export async function changeBillingStatus(id: number, action: BillingStatusAction): Promise<ActionResult> {
+/** `decidedBy`: the staff email, when ops records a customer's answer to a quote. Ops may do that after it expired. */
+export async function changeBillingStatus(id: number, action: BillingStatusAction, decidedBy?: string): Promise<ActionResult> {
   const doc = await prisma.billingDocument.findUnique({
     where: { id },
     select: { kind: true, status: true, org_id: true, customer: true },
@@ -255,6 +262,10 @@ export async function changeBillingStatus(id: number, action: BillingStatusActio
     }
   }
   if (action === "void") data.voided_at = new Date()
+  if (action === "accept" || action === "decline") {
+    data.decided_at = new Date()
+    data.decided_by = decidedBy ?? null
+  }
 
   // The status guard in `where` makes two racing clicks safe: only one updates.
   const updated = await prisma.billingDocument.updateMany({ where: { id, status: doc.status }, data })
@@ -284,6 +295,9 @@ export async function convertQuoteToInvoice(id: number, createdBy: string): Prom
   }
   try {
     const newId = await prisma.$transaction(async (tx) => {
+      // Same lock as answerQuote: the customer may have declined it since it was read.
+      const [now] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM billing_documents WHERE id = ${id} FOR UPDATE`
+      if (now?.status !== "sent" && now?.status !== "accepted") return null
       const number = await nextBillingNumber(tx, "invoice", input.issueDate)
       const row = await tx.billingDocument.create({
         data: { ...toColumns(input, quote.customer), kind: "invoice", number, source_quote_id: id, created_by: createdBy },
@@ -291,6 +305,7 @@ export async function convertQuoteToInvoice(id: number, createdBy: string): Prom
       })
       return row.id
     }, TX_OPTIONS)
+    if (newId === null) return { conflict: "Only a sent or accepted quote can be converted" }
     return (await getBillingDocument(newId))!
   } catch (error: unknown) {
     // Two racing converts: the unique source_quote_id lets only one through.
@@ -343,6 +358,55 @@ export async function recordBillingPayment(
   return (await getBillingDocument(id))!
 }
 
+/* ---- Money that came or went through Paystack. ---- */
+
+/** What a document has received against its total. */
+export type DocumentStanding = { id: number; number: string; status: BillingDocumentStatus; balanceKes: number; overpaidKes: number }
+
+/** "INV/2026/0001 is now fully paid.", for ops alerts. */
+export function standingText(doc: DocumentStanding): string {
+  if (doc.status === "void") return `${doc.number} is void.`
+  if (doc.overpaidKes > 0) return `${doc.number} is now overpaid by ${formatKes(doc.overpaidKes)}.`
+  return doc.balanceKes > 0 ? `${doc.number} now has ${formatKes(doc.balanceKes)} owed.` : `${doc.number} is now fully paid.`
+}
+
+/**
+ * Writes Paystack money on a document: a payment (`paymentId`), or a refund, dispute or their reversal (`providerRef`),
+ * negative when it leaves. Unlike recordBillingPayment it never refuses, because the money has already moved: a void
+ * or paid document still gets it in full. Either key is unique, so the same money can't be written twice.
+ */
+export async function recordOnlineMoney(
+  tx: Prisma.TransactionClient,
+  documentId: number,
+  entry: { amountKes: number; channel: string | null; reference: string; at: Date; note: string } & ({ paymentId: number } | { providerRef: string }),
+): Promise<DocumentStanding> {
+  const [doc] = await tx.$queryRaw<{ number: string; status: string; total_kes: Prisma.Decimal }[]>`
+    SELECT number, status, total_kes FROM billing_documents WHERE id = ${documentId} FOR UPDATE`
+  await tx.billingDocumentPayment.create({
+    data: {
+      document_id: documentId,
+      amount_kes: entry.amountKes,
+      // No "card" method: phones already out there have no label for it. The note says it.
+      method: (entry.channel === "mobile_money" ? "mpesa" : "other") satisfies BillingPaymentMethod,
+      reference: entry.reference,
+      paid_on: toDate(nairobiDay(entry.at)),
+      note: entry.note,
+      payment_id: "paymentId" in entry ? entry.paymentId : null,
+      provider_ref: "providerRef" in entry ? entry.providerRef : null,
+      created_by: "paystack",
+    },
+  })
+  const paid = await tx.billingDocumentPayment.aggregate({ where: { document_id: documentId }, _sum: { amount_kes: true } })
+  const balance = round2(num(doc!.total_kes) - num(paid._sum.amount_kes ?? 0))
+  return {
+    id: documentId,
+    number: doc!.number,
+    status: doc!.status as BillingDocumentStatus,
+    balanceKes: Math.max(balance, 0),
+    overpaidKes: Math.max(-balance, 0),
+  }
+}
+
 /* ---- Advertiser side: only the caller's org, never drafts (org_id = null never matches) ---- */
 
 export const customerBillingDocumentWhere = (orgId: number) => ({
@@ -352,6 +416,24 @@ export const customerBillingDocumentWhere = (orgId: number) => ({
   sent_at: { not: null },
 })
 
+/** Picked field by field: the full document has staff details. */
+const toCustomerDocument = (doc: BillingDocumentDto): CustomerBillingDocumentDto => ({
+  id: doc.id,
+  kind: doc.kind,
+  number: doc.number,
+  status: doc.status,
+  campaignName: doc.campaignName,
+  issueDate: doc.issueDate,
+  dueDate: doc.dueDate,
+  totalKes: doc.totalKes,
+  paidKes: doc.paidKes,
+  balanceKes: doc.balanceKes,
+  overpaidKes: doc.overpaidKes,
+  paymentState: doc.paymentState,
+  decidedAt: doc.decidedAt,
+  declineReason: doc.declineReason,
+})
+
 export async function listCustomerBillingDocuments(orgId: number): Promise<CustomerBillingDocumentDto[]> {
   const rows = await prisma.billingDocument.findMany({
     where: customerBillingDocumentWhere(orgId),
@@ -359,28 +441,52 @@ export async function listCustomerBillingDocuments(orgId: number): Promise<Custo
     orderBy: [{ issue_date: "desc" }, { id: "desc" }],
     take: 500,
   })
-  return rows.map((row) => {
-    const doc = toBillingDocumentDto(row, null)
-    return {
-      id: doc.id,
-      kind: doc.kind,
-      number: doc.number,
-      status: doc.status,
-      campaignName: doc.campaignName,
-      issueDate: doc.issueDate,
-      dueDate: doc.dueDate,
-      totalKes: doc.totalKes,
-      paidKes: doc.paidKes,
-      balanceKes: doc.balanceKes,
-      paymentState: doc.paymentState,
-    }
-  })
+  return rows.map((row) => toCustomerDocument(toBillingDocumentDto(row, null)))
 }
 
-/** Null for another org's document, a draft, or an unknown id — the route answers 404 for all three. */
+/**
+ * Null for another org's document, a draft, or an unknown id — the route answers 404 for all three.
+ * This is the full document, staff details included: never send it to a customer.
+ */
 export async function getCustomerBillingDocument(orgId: number, id: number): Promise<BillingDocumentDto | null> {
   const row = await prisma.billingDocument.findFirst({ where: { id, ...customerBillingDocumentWhere(orgId) }, include: DOCUMENT_INCLUDE })
   return row ? toBillingDocumentDto(row, null) : null
+}
+
+/** The customer's own answer to a quote. Ops still turns an accepted one into an invoice. */
+export async function answerQuote(
+  orgId: number,
+  id: number,
+  userId: string,
+  input: DocumentDecisionInput,
+): Promise<CustomerBillingDocumentDto | "not_found" | { conflict: string }> {
+  const outcome = await prisma.$transaction(async (tx) => {
+    // One answer at a time, and never while ops is making the invoice from it.
+    await tx.$queryRaw`SELECT id FROM billing_documents WHERE id = ${id} AND org_id = ${orgId} FOR UPDATE`
+    const quote = await tx.billingDocument.findFirst({
+      where: { id, ...customerBillingDocumentWhere(orgId) },
+      select: { kind: true, status: true, due_date: true },
+    })
+    if (!quote) return "not_found" as const
+    if (quote.kind !== "quote") return { conflict: "Only a quote can be accepted or declined" }
+    if (quote.status !== "sent") return { conflict: quote.status === "void" ? "This quote was cancelled" : "This quote has already been answered" }
+    if (await tx.billingDocument.count({ where: { source_quote_id: id } })) return { conflict: "We've already made an invoice from this quote" }
+    if (day(quote.due_date) < nairobiDay(new Date())) return { conflict: "This quote has expired. Ask us for a new one." }
+    // ops's own status change doesn't take the lock first, so the status is checked again here.
+    const { count } = await tx.billingDocument.updateMany({
+      where: { id, org_id: orgId, status: "sent" },
+      data: {
+        status: input.decision,
+        decided_at: new Date(),
+        decided_by: userId,
+        decline_reason: input.decision === "declined" ? input.reason || null : null,
+      },
+    })
+    return count ? ("ok" as const) : { conflict: "This quote has already been answered" }
+  }, TX_OPTIONS)
+  if (outcome !== "ok") return outcome
+  const doc = await getCustomerBillingDocument(orgId, id)
+  return doc ? toCustomerDocument(doc) : "not_found"
 }
 
 export async function listBillingDocuments(

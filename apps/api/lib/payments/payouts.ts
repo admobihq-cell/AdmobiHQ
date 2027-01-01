@@ -288,6 +288,8 @@ async function notifyDriver(reference: string, stage: "settled" | "failed") {
     driverClerkUserId: profile.clerk_user_id,
     amountKes: Number(payout.amount_kes),
     method: profile.payout_method === "bank" ? "bank" : "mpesa",
+    reference,
+    periodMonth: payout.period_month,
     stage,
   })
   if (stage === "failed") {

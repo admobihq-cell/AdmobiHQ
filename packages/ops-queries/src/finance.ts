@@ -43,6 +43,17 @@ import { queryIntegrations } from "./integrations"
 
 const DAY = `(t.occurred_at AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Nairobi')::date`
 const IN_RANGE = `${DAY} BETWEEN $1::date AND $2::date`
+/**
+ * Money in and out: the wallet ledger, plus invoices paid and refunded through Paystack, which never touch it.
+ * Those count as money in and out only. They aren't revenue, so their Paystack fees stay out of the margin too and are a figure of their own (invoiceFees).
+ * `paid_on` is already a Nairobi day. Disputes are left out, like the ledger's adjustments.
+ */
+const MONEY = `(
+  SELECT ${DAY} AS day, t.kind, t.spend_category, t.amount_kes FROM wallet_transactions t WHERE t.org_id IS NOT NULL
+  UNION ALL
+  SELECT d.paid_on, CASE WHEN d.payment_id IS NULL THEN 'cash_refund' ELSE 'top_up' END, NULL, d.amount_kes
+  FROM billing_document_payments d WHERE d.payment_id IS NOT NULL OR d.provider_ref LIKE 'ps-refund-%'
+) t`
 const roundKes = (value: number) => Math.round(value * 100) / 100
 const DAY_MS = 86_400_000
 
@@ -62,7 +73,7 @@ async function periodTotals(db: Db, start: string, end: string): Promise<PeriodT
     `SELECT
        (-COALESCE(SUM(t.amount_kes) FILTER (WHERE t.kind IN ('spend', 'refund') AND t.spend_category IS DISTINCT FROM 'tax'), 0))::float8 AS revenue,
        COALESCE(SUM(t.amount_kes) FILTER (WHERE t.kind = 'top_up'), 0)::float8 AS money_in
-     FROM wallet_transactions t WHERE t.org_id IS NOT NULL AND ${IN_RANGE}`,
+     FROM ${MONEY} WHERE t.day BETWEEN $1::date AND $2::date`,
     [start, end]
   )
   return { revenue: roundKes(num(row?.revenue)), moneyIn: roundKes(num(row?.money_in)) }
@@ -80,16 +91,27 @@ async function settledPayouts(db: Db, start: string, end: string): Promise<numbe
   return roundKes(num(row?.total))
 }
 
-/** Paystack fees absorbed in the period: collection fees on payments plus transfer fees on payouts. */
+/** Paystack fees absorbed in the period: collection fees on payments into the wallet plus transfer fees on payouts. */
 async function providerFees(db: Db, start: string, end: string): Promise<number> {
   const rows = rowsOf(db)
   const [row] = await rows<{ total: number }>(
     `SELECT (
        COALESCE((SELECT SUM(provider_fee_kes) FROM payments
-                 WHERE status = 'success' AND (paid_at AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Nairobi')::date BETWEEN $1::date AND $2::date), 0)
+                 WHERE status = 'success' AND billing_document_id IS NULL AND (paid_at AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Nairobi')::date BETWEEN $1::date AND $2::date), 0)
      + COALESCE((SELECT SUM(fee_kes) FROM payouts
                  WHERE status = 'settled' AND (paid_at AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Nairobi')::date BETWEEN $1::date AND $2::date), 0)
      )::float8 AS total`,
+    [start, end]
+  )
+  return roundKes(num(row?.total))
+}
+
+/** Paystack's fees on invoices paid online in the period. Kept apart from providerFees, so they are never in the margin. */
+async function invoiceFees(db: Db, start: string, end: string): Promise<number> {
+  const [row] = await rowsOf(db)<{ total: number }>(
+    `SELECT COALESCE(SUM(provider_fee_kes), 0)::float8 AS total FROM payments
+     WHERE status = 'success' AND billing_document_id IS NOT NULL
+       AND (paid_at AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Nairobi')::date BETWEEN $1::date AND $2::date`,
     [start, end]
   )
   return roundKes(num(row?.total))
@@ -116,7 +138,7 @@ export async function toolMonthlyKes(db: Db): Promise<ToolCostsDto> {
 export async function queryFinanceOverview(db: Db, range: DateRangeKey): Promise<FinanceOverviewDto> {
   const rows = rowsOf(db)
   const w = windows(range)
-  const [cur, prev, payouts, held, byMonth, byCategory, byMarket, tools, first, fees, byDay] = await Promise.all([
+  const [cur, prev, payouts, held, byMonth, byCategory, byMarket, tools, first, fees, onInvoices, byDay] = await Promise.all([
     periodTotals(db, w.start, w.end),
     w.previous ? periodTotals(db, w.previous.start, w.previous.end) : Promise.resolve(null),
     settledPayouts(db, w.start, w.end),
@@ -125,10 +147,10 @@ export async function queryFinanceOverview(db: Db, range: DateRangeKey): Promise
       []
     ),
     rows<{ period: string; in_kes: number; out_kes: number }>(
-      `SELECT to_char(${DAY}, 'YYYY-MM') AS period,
+      `SELECT to_char(t.day, 'YYYY-MM') AS period,
          COALESCE(SUM(t.amount_kes) FILTER (WHERE t.kind = 'top_up'), 0)::float8 AS in_kes,
          (-COALESCE(SUM(t.amount_kes) FILTER (WHERE t.kind IN ('spend', 'refund', 'cash_refund')), 0))::float8 AS out_kes
-       FROM wallet_transactions t WHERE t.org_id IS NOT NULL AND ${IN_RANGE} GROUP BY 1 ORDER BY 1`,
+       FROM ${MONEY} WHERE t.day BETWEEN $1::date AND $2::date GROUP BY 1 ORDER BY 1`,
       [w.start, w.end]
     ),
     rows<{ category: string | null; value: number }>(
@@ -149,11 +171,12 @@ export async function queryFinanceOverview(db: Db, range: DateRangeKey): Promise
     // The first ledger day, so an "all time" margin scales tool costs over the months that had a ledger.
     rows<{ first: string | null }>(`SELECT MIN(${DAY})::text AS first FROM wallet_transactions t WHERE t.org_id IS NOT NULL`, []),
     providerFees(db, w.start, w.end),
+    invoiceFees(db, w.start, w.end),
     rows<{ day: string; revenue: number; money_in: number }>(
-      `SELECT ${DAY}::text AS day,
+      `SELECT t.day::text AS day,
          (-COALESCE(SUM(t.amount_kes) FILTER (WHERE t.kind IN ('spend', 'refund') AND t.spend_category IS DISTINCT FROM 'tax'), 0))::float8 AS revenue,
          COALESCE(SUM(t.amount_kes) FILTER (WHERE t.kind = 'top_up'), 0)::float8 AS money_in
-       FROM wallet_transactions t WHERE t.org_id IS NOT NULL AND ${IN_RANGE} GROUP BY 1 ORDER BY 1`,
+       FROM ${MONEY} WHERE t.day BETWEEN $1::date AND $2::date GROUP BY 1 ORDER BY 1`,
       [w.start, w.end]
     ),
   ])
@@ -170,6 +193,7 @@ export async function queryFinanceOverview(db: Db, range: DateRangeKey): Promise
     payoutsKes: payouts,
     toolCostsKes,
     feesKes: fees,
+    invoiceFeesKes: onInvoices,
     netMarginKes: netMargin({ revenueKes: cur.revenue, payoutsKes: payouts, toolsMonthlyKes: tools.monthlyKes, rangeDays, feesKes: fees }),
     fundsHeldKes: roundKes(num(held[0]?.held)),
     hasLedgerRows: num(held[0]?.n) > 0,
@@ -472,16 +496,16 @@ export async function queryRecordOptions(db: Db): Promise<RecordOptionsDto> {
 
 /** Tagged so recording a transaction can expire every finance read at once (see finances/actions.ts). */
 
-/** Settled payments nobody in ops has opened the ledger for yet: the Finances nav badge. */
+/** Settled payments nobody in ops has opened the ledger for yet: the Finances nav badge. Not invoice payments, which the ledger doesn't list. */
 export async function countUnseenPayments(db: Db): Promise<number> {
   const rows = rowsOf(db)
   return num(
-    (await rows<{ n: number }>(`SELECT COUNT(*)::int AS n FROM payments WHERE status = 'success' AND ops_seen_at IS NULL`, []))[0]?.n
+    (await rows<{ n: number }>(`SELECT COUNT(*)::int AS n FROM payments WHERE status = 'success' AND billing_document_id IS NULL AND ops_seen_at IS NULL`, []))[0]?.n
   )
 }
 
 /** Stamps every unseen settled payment as seen; returns how many it stamped. */
 export async function markPaymentsSeen(db: Db): Promise<number> {
-  const res = await db.query(`UPDATE payments SET ops_seen_at = now() WHERE status = 'success' AND ops_seen_at IS NULL`)
+  const res = await db.query(`UPDATE payments SET ops_seen_at = now() WHERE status = 'success' AND billing_document_id IS NULL AND ops_seen_at IS NULL`)
   return res.rowCount ?? 0
 }

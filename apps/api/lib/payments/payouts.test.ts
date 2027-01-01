@@ -227,7 +227,7 @@ describe.skipIf(!databaseUrl)("driver payouts", { timeout: 60_000 }, () => {
     expect(after.status).toBe("settled")
     expect(Number(after.fee_kes)).toBe(20)
     expect(notify.notifyPayoutUpdate).toHaveBeenCalledTimes(1)
-    expect(notify.notifyPayoutUpdate).toHaveBeenCalledWith(expect.objectContaining({ stage: "settled", driverClerkUserId: driverUserId }))
+    expect(notify.notifyPayoutUpdate).toHaveBeenCalledWith(expect.objectContaining({ stage: "settled", driverClerkUserId: driverUserId, reference: expect.stringMatching(/^adm-payout-/), periodMonth: expect.any(Date) }))
   })
 
   it("a retry after failure reuses the same reference", async () => {

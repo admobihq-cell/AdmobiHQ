@@ -38,6 +38,9 @@ vi.mock("@/lib/prisma", () => ({
   },
 }))
 
+const sendNotices = vi.fn()
+vi.mock("@/lib/notifications/send-once", () => ({ sendNotices: (...a: unknown[]) => sendNotices(...a) }))
+
 const customerNotificationFindFirst = vi.fn(async (..._a: unknown[]): Promise<unknown> => null)
 const m = () => import("./money-notify")
 
@@ -175,10 +178,73 @@ describe("alertOpsFinance", () => {
   })
 })
 
+describe("billing document payments", () => {
+  const paid = { orgId: 1, payerUserId: "user_a", amountKes: 1000, channel: "card", paidAt: new Date("2027-01-02") }
+  const invoice = { id: 5, number: "INV/2027/0005", status: "sent" as const, overpaidKes: 0 }
+
+  it("sends a receipt and an inbox notice about the invoice, never the balance", async () => {
+    const { notifyDocumentPaid } = await m()
+    await notifyDocumentPaid({ ...paid, document: invoice })
+    expect(sendEmail.mock.calls[0]![1]).toBe("Receipt: KES 1,000 for invoice INV/2027/0005")
+    const notice = notifyCustomerUsers.mock.calls[0]![1]
+    expect(notice).toMatchObject({ type: "payment_received", body: "KES 1,000 paid on invoice INV/2027/0005.", href: "/billing?tab=invoices" })
+    expect(notifyOpsStaffAlert).toHaveBeenCalledWith(expect.objectContaining({ title: "Payment received: KES 1,000 from Acme" }))
+  })
+
+  it("asks ops to look when the invoice was void or is now overpaid, even if the receipt fails", async () => {
+    sendEmail.mockRejectedValueOnce(new Error("resend down"))
+    const err = vi.spyOn(console, "error").mockImplementation(() => {})
+    const { notifyDocumentPaid } = await m()
+    await notifyDocumentPaid({ ...paid, document: { ...invoice, status: "void" as const } })
+    await notifyDocumentPaid({ ...paid, document: { ...invoice, overpaidKes: 400 } })
+    const alerts = notifyOpsStaffAlert.mock.calls.map((c) => c[0])
+    expect(alerts[0].title).toBe("Check this payment: KES 1,000 on INV/2027/0005, which is void")
+    expect(alerts[1].title).toBe("Check this payment: INV/2027/0005 is overpaid by KES 400")
+    expect(alerts[0].body).toContain("Paystack dashboard")
+    expect(notifyCustomerUsers).toHaveBeenCalledTimes(2)
+    err.mockRestore()
+  })
+
+  it("a failed invoice payment isn't called a top-up", async () => {
+    const { notifyPaymentFailed } = await m()
+    await notifyPaymentFailed({ orgId: 1, payerUserId: "user_a", campaign: null, documentNumber: "INV/2027/0005" })
+    expect(customerNotificationCreateMany.mock.calls[0]![0].data[0]).toMatchObject({
+      body: "Nothing was charged for invoice INV/2027/0005. You can try again.",
+      href: "/billing?tab=invoices",
+    })
+  })
+
+  it("tells ops how a quote was answered", async () => {
+    const { notifyQuoteAnswered } = await m()
+    await notifyQuoteAnswered({ orgId: 1, document: { id: 6, number: "QT/2027/0006" }, decision: "declined", reason: "Too dear" })
+    expect(notifyOpsStaffAlert).toHaveBeenCalledWith(expect.objectContaining({ title: "Quote QT/2027/0006 declined by Acme", body: expect.stringContaining("Too dear") }))
+  })
+})
+
 describe("driver notices", () => {
+  const payout = { driverClerkUserId: "drv", amountKes: 3000, method: "mpesa" as const, reference: "adm-payout-42-202611", periodMonth: new Date("2026-11-01T00:00:00Z") }
+
+  it("payout settled is emailed once per transfer, and a failed email changes nothing", async () => {
+    const { notifyPayoutUpdate } = await m()
+    await notifyPayoutUpdate({ ...payout, stage: "settled" })
+    const [[notice]] = sendNotices.mock.calls[0]! as [[Record<string, never> & { email: { build: (to: object) => Promise<{ subject: string }> } }]]
+    expect(notice).toMatchObject({ kind: "driver_payout", subject: "adm-payout-42-202611", audience: "driver", clerkUserId: "drv" })
+    expect(notice).not.toHaveProperty("inbox")
+    expect(notice).not.toHaveProperty("push")
+    expect((await notice.email.build({ firstName: "Joseph" })).subject).toBe("KES 3,000 has been paid for November 2026")
+
+    await notifyPayoutUpdate({ ...payout, stage: "failed" })
+    expect(sendNotices).toHaveBeenCalledTimes(1)
+
+    sendNotices.mockRejectedValueOnce(new Error("database down"))
+    const err = vi.spyOn(console, "error").mockImplementation(() => {})
+    await expect(notifyPayoutUpdate({ ...payout, stage: "settled" })).resolves.toBeUndefined()
+    err.mockRestore()
+  })
+
   it("payout settled writes an inbox row and a push", async () => {
     const { notifyPayoutUpdate } = await m()
-    await notifyPayoutUpdate({ driverClerkUserId: "drv", amountKes: 3000, method: "mpesa", stage: "settled" })
+    await notifyPayoutUpdate({ ...payout, stage: "settled" })
     expect(driverNotificationCreate).toHaveBeenCalledWith({
       data: { clerk_user_id: "drv", type: "payout_settled", title: "Payout sent", body: "KES 3,000 sent to your M-Pesa." },
     })

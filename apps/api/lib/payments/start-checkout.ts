@@ -33,6 +33,8 @@ export async function payerEmail(userId: string, orgId: number): Promise<string 
 export async function startCheckout(input: {
   orgId: number
   campaignId: number | null
+  /** An invoice ops sent. Its money never touches the balance or the campaign, so the payment carries no campaign. */
+  billingDocumentId?: number
   amountKes: number
   /** Null when paid from a booking link: there is no account. */
   userId: string | null
@@ -45,13 +47,20 @@ export async function startCheckout(input: {
   const callbackUrl = input.callbackUrl ?? process.env.PAYSTACK_CALLBACK_URL?.trim()
   if (!callbackUrl || !/^https?:\/\//.test(callbackUrl)) throw new CheckoutConfigError("PAYSTACK_CALLBACK_URL is not set")
 
-  const amountKes = Math.max(PAYSTACK_MIN_KES, Math.round(input.amountKes * 100) / 100)
+  const billingDocumentId = input.billingDocumentId ?? null
+  const campaignId = billingDocumentId === null ? input.campaignId : null
+  const dueKes = Math.round(input.amountKes * 100) / 100
+  // On an invoice the extra would be an overpayment, not credit.
+  if (billingDocumentId !== null && dueKes < PAYSTACK_MIN_KES) throw new RangeError("Too small to pay online")
+  const amountKes = Math.max(PAYSTACK_MIN_KES, dueKes)
 
   // Double click / second tab: hand back the checkout already open.
   const existing = await prisma.payment.findFirst({
     where: {
       org_id: input.orgId,
-      campaign_id: input.campaignId,
+      campaign_id: campaignId,
+      // Null matches only payments for no document: a top-up of the same amount must never reopen an invoice's page.
+      billing_document_id: billingDocumentId,
       amount_kes: amountKes,
       status: "initiated",
       created_at: { gte: new Date(Date.now() - REUSE_WINDOW_MS) },
@@ -67,7 +76,8 @@ export async function startCheckout(input: {
   const payment = await prisma.payment.create({
     data: {
       org_id: input.orgId,
-      campaign_id: input.campaignId,
+      campaign_id: campaignId,
+      billing_document_id: billingDocumentId,
       reference,
       amount_kes: amountKes,
       created_by: input.userId,
@@ -80,7 +90,12 @@ export async function startCheckout(input: {
       amountKes,
       reference,
       callbackUrl,
-      metadata: { payment_reference: reference, org_id: input.orgId, campaign_id: input.campaignId },
+      metadata: {
+        payment_reference: reference,
+        org_id: input.orgId,
+        campaign_id: campaignId,
+        ...(billingDocumentId === null ? {} : { billing_document_id: billingDocumentId }),
+      },
       channels: ["mobile_money", "card"],
     })
     // Kept until settlement overwrites raw_event with the verified transaction,
@@ -114,8 +129,12 @@ export async function refreshPayment(reference: string, orgId: number): Promise<
     payment = (await prisma.payment.findFirst({ where: { reference, org_id: orgId } })) ?? payment
   }
 
+  const document = payment.billing_document_id
+    ? await prisma.billingDocument.findUnique({ where: { id: payment.billing_document_id }, select: { number: true } })
+    : null
+  // An invoice payment has no receipt of its own.
   const invoice =
-    payment.status === "success" && payment.paid_at
+    payment.status === "success" && payment.paid_at && !payment.billing_document_id
       ? await prisma.invoice.findUnique({
           where: { number: invoiceNumber(payment.id, payment.paid_at) },
           select: { id: true, number: true },
@@ -135,5 +154,7 @@ export async function refreshPayment(reference: string, orgId: number): Promise<
     paidAt: payment.paid_at?.toISOString() ?? null,
     invoiceNumber: invoice?.number ?? null,
     campaignSubmitted: campaign ? campaign.funded_at !== null : null,
+    billingDocumentId: payment.billing_document_id,
+    documentNumber: document?.number ?? null,
   }
 }

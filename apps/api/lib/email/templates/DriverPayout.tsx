@@ -7,13 +7,12 @@ interface DriverPayoutProps {
   name: string
   /** Preformatted, e.g. "KES 4,200". */
   amount: string
-  /** The week or period it covers, e.g. "1–7 Dec". */
+  /** What it pays for, e.g. "November 2026". */
   period: string
   reference: string
 }
 
-/** Sent when a payout is marked paid; the weekly earnings summary is the same
- * template with `period` set to the week. */
+/** Sent once Paystack confirms a driver's transfer. */
 export const DriverPayout = ({ name, amount, period, reference }: DriverPayoutProps) => (
   <EmailLayout preview={`${amount} paid to you`}>
     <Hero headline={`${amount} has been paid`} status={{ tone: "success", label: "Paid" }} />

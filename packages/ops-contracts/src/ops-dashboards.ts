@@ -40,6 +40,8 @@ export type FinanceOverviewDto = {
   toolCostsKes: number
   /** Paystack fees Admobi absorbed in the period. */
   feesKes: number
+  /** Paystack fees on invoices paid online. On their own: not in `feesKes` or the net margin, as invoice income isn't revenue. */
+  invoiceFeesKes: number
   netMarginKes: number
   /** Money owed to advertisers, all-time. Not revenue. */
   fundsHeldKes: number

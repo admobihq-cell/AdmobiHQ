@@ -14,10 +14,13 @@ import { getDriverEmail } from "@/lib/driver/driver-clerk"
 import { BOOKING_MAIL } from "@/lib/email/config"
 import { renderTemplate } from "@/lib/email/render-template"
 import { sendAdminEmail, sendEmail } from "@/lib/email/send-email"
+import { DriverPayout } from "@/lib/email/templates/DriverPayout"
 import { MoneyUpdate } from "@/lib/email/templates/MoneyUpdate"
 import { PaymentReceipt, formatKes } from "@/lib/email/templates/PaymentReceipt"
 import { notifyDriver } from "@/lib/driver/notify-driver"
 import { bookingLinkFor } from "@/lib/bookings/booking-links"
+import type { DocumentStanding } from "@/lib/billing/documents"
+import { sendNotices } from "@/lib/notifications/send-once"
 import { prisma } from "@/lib/prisma"
 import { notifyOpsStaffAlert } from "@/lib/push/ops-alerts"
 import { liveChannel, publishLive } from "@/lib/realtime"
@@ -26,6 +29,7 @@ import { refusalMessage, type SlotRefusal } from "@/lib/slots/slot-store"
 type CampaignRef = { id: number; name: string }
 
 const BILLING_HREF = "/billing"
+const DOCUMENTS_HREF = "/billing?tab=invoices"
 const OPS_FINANCES_HREF = "/(ops)/finances"
 const DRIVER_EARNINGS_HREF = "/earnings"
 
@@ -175,6 +179,82 @@ export function notifyPaymentReceived(p: {
   return Promise.all([payer, ops, live]).then(() => undefined)
 }
 
+/** An invoice ops sent was paid online. None of it is balance, so nothing here may say so. */
+export function notifyDocumentPaid(p: {
+  orgId: number
+  payerUserId: string | null
+  amountKes: number
+  channel: string | null
+  paidAt: Date
+  document: Pick<DocumentStanding, "id" | "number" | "status" | "overpaidKes">
+}): Promise<void> {
+  const { number, status, overpaidKes } = p.document
+  const isVoid = status === "void"
+  const receipt = safely("notifyDocumentPaid:receipt", async () => {
+    const to = await receiptAddresses(p.orgId, p.payerUserId)
+    if (!to.length) return
+    const html = await renderTemplate(PaymentReceipt, {
+      amountKes: p.amountKes,
+      method: channelLabel(p.channel),
+      invoiceNumber: number,
+      campaignName: `Invoice ${number}`,
+      paidAt: p.paidAt,
+    })
+    await sendEmail(to, `Receipt: ${kes(p.amountKes)} for invoice ${number}`, html)
+  })
+  const inbox = safely("notifyDocumentPaid:inbox", () =>
+    noticeBillingReaders(p.orgId, {
+      type: "payment_received",
+      title: "Payment received",
+      body: `${kes(p.amountKes)} paid on invoice ${number}.${
+        isVoid
+          ? " The invoice was cancelled before your payment arrived, so our team will contact you."
+          : overpaidKes > 0
+            ? ` That is ${kes(overpaidKes)} more than was owed, so our team will contact you.`
+            : ""
+      }`,
+      href: DOCUMENTS_HREF,
+    }),
+  )
+  const ops = safely("notifyDocumentPaid:ops", async () => {
+    const org = await prisma.advertiserOrg.findUnique({ where: { id: p.orgId }, select: { name: true, deleted_at: true } })
+    const from = org ? orgDisplayName(org) : `org #${p.orgId}`
+    const problem = isVoid || overpaidKes > 0
+    await alertOpsFinance({
+      title: isVoid
+        ? `Check this payment: ${kes(p.amountKes)} on ${number}, which is void`
+        : overpaidKes > 0
+          ? `Check this payment: ${number} is overpaid by ${kes(overpaidKes)}`
+          : `Payment received: ${kes(p.amountKes)} from ${from}`,
+      body: `${channelLabel(p.channel)} payment from ${from} for invoice ${number}.${
+        problem ? " It is recorded on the invoice, not in their balance. To send money back, refund it in the Paystack dashboard; it then comes off the invoice by itself." : ""
+      }`,
+      email: true,
+    })
+  })
+  const channels = [liveChannel.org(p.orgId), liveChannel.ops]
+  const live = [publishLive(channels, { topic: "payment" }), publishLive(channels, { topic: "billing-document", id: p.document.id })]
+  return Promise.all([receipt, inbox, ops, ...live]).then(() => undefined)
+}
+
+/** The customer answered a quote: ops makes the invoice, or follows up. */
+export function notifyQuoteAnswered(p: {
+  orgId: number
+  document: { id: number; number: string }
+  decision: "accepted" | "declined"
+  reason: string | null
+}): Promise<void> {
+  return safely("notifyQuoteAnswered", async () => {
+    const org = await prisma.advertiserOrg.findUnique({ where: { id: p.orgId }, select: { name: true, deleted_at: true } })
+    await alertOpsFinance({
+      title: `Quote ${p.document.number} ${p.decision} by ${org ? orgDisplayName(org) : `org #${p.orgId}`}`,
+      body: p.decision === "accepted" ? "Convert it to an invoice in Finances." : p.reason ? `Their reason: ${p.reason}` : "They gave no reason.",
+      email: true,
+    })
+    await publishLive([liveChannel.org(p.orgId), liveChannel.ops], { topic: "billing-document", id: p.document.id })
+  })
+}
+
 /**
  * A quote or invoice ops sent, or a payment ops recorded against one. Billing readers get an inbox
  * row (which also publishes to their live stream) and the org's open Billing screens refresh.
@@ -239,10 +319,12 @@ export function notifyPaymentFailed(p: {
   /** They opened the payment page and left. */
   abandoned?: boolean
   campaign: CampaignRef | null
+  /** The invoice it was for, when it wasn't a campaign or top-up. */
+  documentNumber?: string | null
 }): Promise<void> {
   return safely("notifyPaymentFailed", async () => {
     const title = "Payment didn't go through"
-    const body = `Nothing was charged for ${p.campaign?.name ?? "your top-up"}. You can try again.`
+    const body = `Nothing was charged for ${p.documentNumber ? `invoice ${p.documentNumber}` : (p.campaign?.name ?? "your top-up")}. You can try again.`
     if (!p.payerUserId) {
       // Paid from a booking link. Closing the payment page isn't news worth an email.
       if (!p.abandoned) await emailOrgContact(p.orgId, { title, body }, p.campaign?.id)
@@ -252,7 +334,7 @@ export function notifyPaymentFailed(p: {
       type: "payment_failed",
       title,
       body,
-      href: p.campaign ? `/campaigns/${p.campaign.id}` : BILLING_HREF,
+      href: p.documentNumber ? DOCUMENTS_HREF : p.campaign ? `/campaigns/${p.campaign.id}` : BILLING_HREF,
     })
   })
 }
@@ -394,14 +476,18 @@ async function noticeDriver(clerkUserId: string, type: string, title: string, bo
   await notifyDriver(clerkUserId, { type, title, body, href: DRIVER_EARNINGS_HREF })
 }
 
-/** D1 | D2. */
-export function notifyPayoutUpdate(p: {
+/** D1, with an email | D2. */
+export async function notifyPayoutUpdate(p: {
   driverClerkUserId: string
   amountKes: number
   method: "mpesa" | "bank"
+  /** The transfer's reference. A payout that came back and was sent again has a new one. */
+  reference: string
+  /** First day of the month it pays for. */
+  periodMonth: Date
   stage: "settled" | "failed"
 }): Promise<void> {
-  return safely("notifyPayoutUpdate", () =>
+  await safely("notifyPayoutUpdate", () =>
     p.stage === "settled"
       ? noticeDriver(
           p.driverClerkUserId,
@@ -416,6 +502,29 @@ export function notifyPayoutUpdate(p: {
           "We're looking into it and will resend.",
         ),
   )
+  if (p.stage === "settled") await emailPayout(p)
+}
+
+/** Once per transfer, however often Paystack reports it. The inbox row and phone alert went out above. */
+function emailPayout(p: { driverClerkUserId: string; amountKes: number; reference: string; periodMonth: Date }): Promise<void> {
+  return safely("emailPayout", async () => {
+    const amount = kes(p.amountKes)
+    const period = p.periodMonth.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })
+    await sendNotices([
+      {
+        kind: "driver_payout",
+        subject: p.reference,
+        audience: "driver",
+        clerkUserId: p.driverClerkUserId,
+        email: {
+          build: async (to) => ({
+            subject: `${amount} has been paid for ${period}`,
+            html: await renderTemplate(DriverPayout, { name: to.firstName ?? "there", amount, period, reference: p.reference }),
+          }),
+        },
+      },
+    ])
+  })
 }
 
 /** D3: account-takeover guard — a changed number redirects money. */

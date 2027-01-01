@@ -23,7 +23,7 @@ export async function POST(req: Request, { params }: Params) {
   const parsed = await parseJsonBody(req, billingStatusActionSchema)
   if ("error" in parsed) return parsed.error
 
-  const result = await changeBillingStatus(id, parsed.data.action)
+  const result = await changeBillingStatus(id, parsed.data.action, auth.access.email)
   if (result === "not_found") return jsonError("Not found", 404)
   if ("conflict" in result) return jsonError(result.conflict, 409)
 
