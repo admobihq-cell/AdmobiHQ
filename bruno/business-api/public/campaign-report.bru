@@ -1,0 +1,15 @@
+meta {
+  name: Shared campaign report
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{API_URL}}/v1/public/campaign-reports/{{link_token}}
+  body: none
+  auth: none
+}
+
+docs {
+  The link is the credential: put its last part in `link_token`. Never shows money. 404 when unknown, expired or cancelled, and while the organization is suspended.
+}

@@ -1,0 +1,19 @@
+meta {
+  name: New artwork file
+  type: http
+  seq: 15
+}
+
+get {
+  url: {{API_URL}}/v1/campaigns/{{resource_id}}/creative-changes/{{child_id}}/file
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+docs {
+  Streams the file waiting on the change.
+}

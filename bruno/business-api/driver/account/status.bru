@@ -1,0 +1,19 @@
+meta {
+  name: Account status
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{API_URL}}/v1/driver/account-status
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{driver_jwt}}
+}
+
+docs {
+  A payout hold never shows here.
+}

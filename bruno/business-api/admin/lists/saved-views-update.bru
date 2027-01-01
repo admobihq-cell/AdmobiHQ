@@ -1,0 +1,25 @@
+meta {
+  name: Change a view
+  type: http
+  seq: 3
+}
+
+patch {
+  url: {{API_URL}}/v1/saved-views/{{child_id}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+body:json {
+  {
+    "name": "Karen"
+  }
+}
+
+docs {
+  Any of `name`, `query` and `isDefault`.
+}

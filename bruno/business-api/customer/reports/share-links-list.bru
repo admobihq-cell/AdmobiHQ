@@ -1,0 +1,19 @@
+meta {
+  name: List report links
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{API_URL}}/v1/customer/reports/campaigns/{{resource_id}}/share-links
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{customer_jwt}}
+}
+
+docs {
+  Never the address itself: only its hash is stored.
+}

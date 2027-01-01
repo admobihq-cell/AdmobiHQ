@@ -1,0 +1,26 @@
+meta {
+  name: Add note or send warning
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{API_URL}}/v1/advertiser-orgs/{{resource_id}}/notes
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+body:json {
+  {
+    "kind": "note",
+    "body": "Asked for a later invoice date."
+  }
+}
+
+docs {
+  Ops admin only. A `warning` goes to everyone who manages the organization.
+}

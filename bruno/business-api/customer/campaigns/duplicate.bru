@@ -1,0 +1,25 @@
+meta {
+  name: Duplicate, extend or add budget
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{API_URL}}/v1/customer/campaigns/{{resource_id}}/duplicate
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{customer_jwt}}
+}
+
+body:json {
+  {
+    "mode": "duplicate"
+  }
+}
+
+docs {
+  `mode`: duplicate | extend | add_budget. 201 for a new draft, 200 when that linked draft is already open.
+}

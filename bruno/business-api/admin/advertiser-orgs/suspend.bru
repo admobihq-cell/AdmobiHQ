@@ -1,0 +1,29 @@
+meta {
+  name: Suspend organization
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{API_URL}}/v1/advertiser-orgs/{{resource_id}}/restrictions
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+body:json {
+  {
+    "kind": "suspend",
+    "reason": "Private: for staff only",
+    "publicMessage": "Please contact us about your last payment.",
+    "confirm": "Type the name shown in ops",
+    "endsOn": null
+  }
+}
+
+docs {
+  Ops admin only. Stops new campaigns and payments. `endsOn` may be null for no end.
+}

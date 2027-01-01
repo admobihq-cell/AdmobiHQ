@@ -1,0 +1,15 @@
+meta {
+  name: Turn off an email
+  type: http
+  seq: 22
+}
+
+post {
+  url: {{API_URL}}/v1/public/unsubscribe/{{link_token}}
+  body: none
+  auth: none
+}
+
+docs {
+  The link is the credential: put its last part in `link_token`. Does nothing once the account is deleted.
+}

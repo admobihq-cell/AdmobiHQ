@@ -1,0 +1,25 @@
+meta {
+  name: Change a holiday greeting
+  type: http
+  seq: 3
+}
+
+patch {
+  url: {{API_URL}}/v1/ops/holidays/{{resource_id}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+body:json {
+  {
+    "enabled": false
+  }
+}
+
+docs {
+  Any of the fields of Add a holiday; name, date and repeats_yearly only for one the team added.
+}

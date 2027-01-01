@@ -1,0 +1,19 @@
+meta {
+  name: Get person
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{API_URL}}/v1/users/{{user_type}}/{{clerk_user_id}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+docs {
+  Ops admin only. `user_type` is customers or drivers. Details, restrictions, notes and history. Staff only: never show the reply to the person.
+}

@@ -80,6 +80,9 @@ Then try **Admin → leads → List leads** after `clerk_jwt` is set.
 | `child_id` | Second id in nested paths (creative, photo, document) |
 | `payment_reference` | Paystack reference from a top-up or checkout response |
 | `invitation_token` | Token from a customer org invitation link |
+| `link_token` | Last part of a shared report, feedback or unsubscribe link |
+| `user_type` | `customers` or `drivers`, for one person in ops |
+| `clerk_user_id` | That person's Clerk user id |
 | `period_month` | `YYYY-MM` for payouts and monthly statements |
 | `clerk_jwt` / `customer_jwt` / `driver_jwt` | Bearer tokens per Clerk instance (ops / customer / driver) |
 | `cron_secret` | Bearer token for cron routes |
@@ -100,6 +103,6 @@ Money paths (`admin/finance` refunds and disbursements, Paystack webhooks) move 
 
 ## Keeping it current
 
-Every route in `apps/api/app/v1` should have a request here. When you add or change a route, add or update its `.bru` file in the same change. As of 2026-11-10 it covers every route (`GET /v1/cron/finance-daily` is the same handler as the POST request).
+Every route in `apps/api/app/v1` should have a request here. When you add or change a route, add or update its `.bru` file in the same change. The cron routes answer GET the same as POST, so they have one request each. **Not complete (2027-01-02):** ops bookings, ops billing documents, organization outreach and templates, the ops picture library, alert settings, company details, search, the live streams and the privacy routes have no request yet.
 
 Canonical route map: `docs/api/API.md`.

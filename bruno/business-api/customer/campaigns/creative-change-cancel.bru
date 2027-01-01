@@ -1,0 +1,15 @@
+meta {
+  name: Cancel new artwork
+  type: http
+  seq: 23
+}
+
+delete {
+  url: {{API_URL}}/v1/customer/campaigns/{{resource_id}}/creative-changes/{{child_id}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{customer_jwt}}
+}

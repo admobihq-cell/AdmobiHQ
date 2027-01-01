@@ -1,0 +1,29 @@
+meta {
+  name: Ban or suspend
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{API_URL}}/v1/users/{{user_type}}/{{clerk_user_id}}/restrictions
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+body:json {
+  {
+    "kind": "suspend",
+    "reason": "Private: for staff only",
+    "publicMessage": "Your account is paused while we check a payment.",
+    "confirm": "Type the name shown in ops",
+    "endsOn": "2030-01-31"
+  }
+}
+
+docs {
+  Ops admin only. `kind`: ban (no endsOn) | suspend (endsOn needed) | payout_hold (drivers, only `reason`; needs the payouts permission instead). `confirm` must match the person's name or email.
+}

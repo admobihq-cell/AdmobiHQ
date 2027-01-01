@@ -1,0 +1,23 @@
+meta {
+  name: Change a notification choice
+  type: http
+  seq: 3
+}
+
+patch {
+  url: {{API_URL}}/v1/driver/notification-preferences
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{driver_jwt}}
+}
+
+body:json {
+  {
+    "type": "holiday_greetings",
+    "channel": "push",
+    "enabled": false
+  }
+}

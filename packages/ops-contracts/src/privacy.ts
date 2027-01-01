@@ -9,7 +9,7 @@
  * Written for the Kenya Data Protection Act, 2019.
  */
 
-export const PRIVACY_POLICY_UPDATED = "2026-12-17"
+export const PRIVACY_POLICY_UPDATED = "2027-01-02"
 
 export const PRIVACY_CONTACT_EMAIL = "victor@admobihq.com"
 
@@ -26,7 +26,7 @@ export const ODPC = {
 export const RETENTION = {
   /** Driver documents on an application left in draft, waiting for changes or rejected, untouched this long. */
   abandonedDriverApplicationMonths: 12,
-  /** Photos and GPS coordinates on a safety incident, counted from when it closed. */
+  /** Photos, GPS coordinates, the place given and the phone number on a safety incident, counted from when it closed. */
   closedSafetyIncidentMonths: 36,
   /** Name, phone, email and artwork on a booking ops made that was never paid for, untouched this long. */
   unpaidBookingDays: 90,
@@ -86,10 +86,10 @@ export const DATA_CATEGORIES: readonly DataCategory[] = [
     id: "campaigns",
     title: "Campaigns and creatives",
     subjects: ["advertiser"],
-    what: "Campaign names, goals, markets and routes, dates, budgets, the contact person for each campaign, the ads (creatives) you upload, your media library, and delivery results such as plays, hours on the road and estimated reach.",
+    what: "Campaign names, goals, markets and routes, dates, budgets, the contact person for each campaign, the ads (creatives) you upload, your media library, and delivery results such as plays, hours on the road and estimated reach. Also new artwork you send for a running campaign, links you make to share a report, who in your team gets reports by email, and the score and comment you give when a campaign ends.",
     why: "To review, schedule and run your campaigns, and to report back on how they performed.",
     basis: ["contract"],
-    retention: `For as long as the organization exists. Campaigns that were billed are kept with the billing records below. If we made a booking for you over the phone or by email and it was never paid for, your contact details and artwork on it are deleted after ${RETENTION.unpaidBookingDays} days without activity.`,
+    retention: `For as long as the organization exists. Campaigns that were billed are kept with the billing records below. If we made a booking for you over the phone or by email and it was never paid for, your contact details and artwork on it are deleted after ${RETENTION.unpaidBookingDays} days without activity. When you delete your account, the feedback you gave stays with the campaign without your name, and you are taken off the list of people who get reports.`,
   },
   {
     id: "billing",
@@ -131,10 +131,10 @@ export const DATA_CATEGORIES: readonly DataCategory[] = [
     id: "safety",
     title: "Safety incidents (SOS)",
     subjects: ["driver"],
-    what: "When you raise an SOS: the type of incident, your description, any photos you add, your GPS location when you raised it and updated locations while the incident is open, and the messages between you and our team. We do not track your location at any other time.",
+    what: "When you raise an SOS: the type of incident, your description, any photos you add, your GPS location when you raised it and updated locations while the incident is open, and the messages between you and our team. If you phone us instead, our team writes down your name, phone number, where you say you are and what happened. We do not track your location at any other time.",
     why: "To get help to you quickly and to support insurance or legal claims afterwards.",
     basis: ["vital_interest", "legitimate_interest"],
-    retention: `Photos, GPS locations and your phone number on the incident are deleted ${RETENTION.closedSafetyIncidentMonths} months after it is closed — even if you delete your account sooner, because they may be needed for insurance or legal claims. The written record of what happened is kept.`,
+    retention: `Photos, locations and your phone number on the incident, and your name if you phoned without having an account, are deleted ${RETENTION.closedSafetyIncidentMonths} months after it is closed — even if you delete your account sooner, because they may be needed for insurance or legal claims. The written record of what happened is kept.`,
   },
   {
     id: "support",
@@ -149,10 +149,19 @@ export const DATA_CATEGORIES: readonly DataCategory[] = [
     id: "notifications",
     title: "Notifications and devices",
     subjects: ["advertiser", "driver"],
-    what: "The messages we send you in the app, which announcements reached you, and a push-notification token for each phone you sign in on (an identifier from Apple or Google, not your phone number).",
+    what: "The messages we send you in the app, a record of the emails and phone alerts we sent you, which of them you turned off, which announcements reached you, the filters you save, and a push-notification token for each phone you sign in on (an identifier from Apple or Google, not your phone number).",
     why: "To tell you when something needs your attention, such as a campaign being approved.",
     basis: ["contract"],
-    retention: "Deleted when you delete your account. A phone's token is also removed once it stops working, for example after you uninstall the app.",
+    retention: "Deleted when you delete your account. We keep that a message about a campaign was sent, without who it was sent to. A phone's token is also removed once it stops working, for example after you uninstall the app.",
+  },
+  {
+    id: "account_controls",
+    title: "Restrictions and warnings",
+    subjects: ["advertiser", "driver"],
+    what: "If we ban or suspend an account or hold its payouts: when, why, and the message we sent. Warnings we sent you, and notes our team writes about an account. When we ban someone we also keep a scrambled copy (a hash) of their email address and phone number.",
+    why: "To keep the service safe and fair, to answer you if you think we got it wrong, and to notice when a banned person signs up again.",
+    basis: ["legitimate_interest"],
+    retention: "Notes, warnings and ended restrictions are deleted when you delete your account. A ban that still stands is kept, with its reason and the scrambled email and phone, or deleting the account would be a way round it. The scrambled copies are deleted once a ban is lifted.",
   },
   {
     id: "enquiries",
@@ -256,25 +265,25 @@ export type ExportSectionInfo = {
 }
 
 export const CUSTOMER_EXPORT_SECTION_INFO: Record<CustomerExportSection, ExportSectionInfo> = {
-  account: { label: "Profile and sign-in", description: "Name, email, sign-in methods and devices" },
+  account: { label: "Profile and sign-in", description: "Name, email, sign-in methods, devices, and any restrictions or warnings" },
   organization: { label: "Organization", description: "Company details and your role" },
-  team: { label: "Invitations and requests", description: "People you invited and admin requests you made" },
-  campaigns: { label: "Campaigns", description: "Every campaign, its dates, budget and status", permission: "reports:read" },
+  team: { label: "Invitations and requests", description: "People you invited, admin requests, report links and saved views" },
+  campaigns: { label: "Campaigns", description: "Every campaign, its dates, budget and status, and artwork you sent", permission: "reports:read" },
   billing: { label: "Billing", description: "Payments, invoices and wallet history", permission: "billing:read" },
   activity: { label: "Activity log", description: "Who did what in your account", permission: "activity:read" },
-  support: { label: "Support requests", description: "Your requests and the replies" },
-  notifications: { label: "Notifications and devices", description: "Messages we sent and phones with push enabled" },
+  support: { label: "Support requests", description: "Your requests and the replies, and campaign feedback" },
+  notifications: { label: "Notifications and devices", description: "Messages we sent, your choices, and phones with push enabled" },
   processing: { label: "How we process your data", description: "Why we hold it, how long, and who helps us" },
 }
 
 export const DRIVER_EXPORT_SECTION_INFO: Record<DriverExportSection, ExportSectionInfo> = {
-  account: { label: "Profile and sign-in", description: "Name, email, sign-in methods and devices" },
+  account: { label: "Profile and sign-in", description: "Name, email, sign-in methods, devices, and any restrictions or warnings" },
   application: { label: "Driver application", description: "Your details, ID number, KRA PIN and review status" },
   documents: { label: "Uploaded documents", description: "Which documents we hold (names and dates, not the files)" },
   payouts: { label: "Payouts", description: "Payout details and every payout we sent" },
   safety: { label: "Safety incidents", description: "SOS reports, locations and messages" },
   support: { label: "Support requests", description: "Your requests and the replies" },
-  notifications: { label: "Notifications and devices", description: "Messages we sent and phones with push enabled" },
+  notifications: { label: "Notifications and devices", description: "Messages we sent, your choices, and phones with push enabled" },
   processing: { label: "How we process your data", description: "Why we hold it, how long, and who helps us" },
 }
 

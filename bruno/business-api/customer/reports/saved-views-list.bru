@@ -1,0 +1,15 @@
+meta {
+  name: List saved views
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{API_URL}}/v1/customer/saved-views?page=reports
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{customer_jwt}}
+}

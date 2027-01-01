@@ -1,0 +1,15 @@
+meta {
+  name: Notification choices
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{API_URL}}/v1/customer/notification-preferences
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{customer_jwt}}
+}

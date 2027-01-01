@@ -1,0 +1,21 @@
+meta {
+  name: Change a view
+  type: http
+  seq: 13
+}
+
+patch {
+  url: {{API_URL}}/v1/customer/saved-views/{{child_id}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{customer_jwt}}
+}
+
+body:json {
+  {
+    "name": "Karen taxis"
+  }
+}

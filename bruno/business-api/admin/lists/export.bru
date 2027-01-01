@@ -1,0 +1,29 @@
+meta {
+  name: Export every matching row
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{API_URL}}/v1/ops/exports
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+body:json {
+  {
+    "list": "campaigns",
+    "filters": {
+      "status": "approved"
+    },
+    "format": "csv"
+  }
+}
+
+docs {
+  `format`: csv | xlsx (up to 10,000 rows) | pdf (up to 500); more is a 413. Unknown filters are a 400. `users` needs `filters.type`: drivers or customers. Writes an audit event.
+}

@@ -1,0 +1,19 @@
+meta {
+  name: Account status
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{API_URL}}/v1/customer/account-status
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{customer_jwt}}
+}
+
+docs {
+  `{ restriction: null }`, or the ban or suspension with the message meant for the person.
+}

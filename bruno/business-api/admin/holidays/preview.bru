@@ -1,0 +1,19 @@
+meta {
+  name: Preview
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{API_URL}}/v1/ops/holidays/{{resource_id}}/preview
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+docs {
+  Sends nothing.
+}

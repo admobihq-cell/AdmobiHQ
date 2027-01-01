@@ -1,0 +1,25 @@
+meta {
+  name: Review new artwork
+  type: http
+  seq: 14
+}
+
+patch {
+  url: {{API_URL}}/v1/campaigns/{{resource_id}}/creative-changes/{{child_id}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+body:json {
+  {
+    "action": "approve"
+  }
+}
+
+docs {
+  `action`: approve | reject (with `reason`, shown to the advertiser) | loaded. Use loaded only once the new file is on the screens.
+}

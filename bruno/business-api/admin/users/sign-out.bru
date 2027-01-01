@@ -1,0 +1,19 @@
+meta {
+  name: Sign out everywhere
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{API_URL}}/v1/users/{{user_type}}/{{clerk_user_id}}/sign-out
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+docs {
+  Ops admin only. Ends every session and forgets their phones. 409 while a driver has an open SOS.
+}

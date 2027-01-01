@@ -1,0 +1,25 @@
+meta {
+  name: Confirm a date
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{API_URL}}/v1/ops/holidays/{{resource_id}}/confirm
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+body:json {
+  {
+    "date": "2030-02-04"
+  }
+}
+
+docs {
+  CAREFUL: confirming today's date sends to everyone at once.
+}

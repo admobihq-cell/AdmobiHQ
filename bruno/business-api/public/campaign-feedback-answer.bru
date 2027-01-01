@@ -1,0 +1,22 @@
+meta {
+  name: Answer a feedback request
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{API_URL}}/v1/public/campaign-feedback/{{link_token}}
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "score": 5,
+    "comment": "Easy to book."
+  }
+}
+
+docs {
+  The link is the credential: put its last part in `link_token`. One answer per link, then 409. A score of 1 or 2 alerts ops.
+}

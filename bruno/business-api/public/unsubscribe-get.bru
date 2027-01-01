@@ -1,0 +1,15 @@
+meta {
+  name: Read an unsubscribe link
+  type: http
+  seq: 21
+}
+
+get {
+  url: {{API_URL}}/v1/public/unsubscribe/{{link_token}}
+  body: none
+  auth: none
+}
+
+docs {
+  The link is the credential: put its last part in `link_token`. Changes nothing.
+}

@@ -1,0 +1,25 @@
+meta {
+  name: Restore removed member
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{API_URL}}/v1/advertiser-orgs/{{resource_id}}/members/{{child_id}}/restore
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+body:json {
+  {
+    "roleId": 1
+  }
+}
+
+docs {
+  Ops admin only.
+}

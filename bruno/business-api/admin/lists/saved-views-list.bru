@@ -1,0 +1,19 @@
+meta {
+  name: List saved views
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{API_URL}}/v1/saved-views?page=campaigns
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+docs {
+  Your own only. Needs that list's permission.
+}

@@ -46,7 +46,7 @@ export const JOBS: Record<JobKey, Job> = {
   },
   booking_reminders: {
     label: "Booking reminders",
-    does: "Reminds customers to pay or send artwork.",
+    does: "Reminds customers to pay or send artwork, and closes artwork changes whose campaign has ended.",
     path: "/v1/cron/booking-reminders",
     schedules: ["0 6 * * *"],
     when: "Every day at 09:00",

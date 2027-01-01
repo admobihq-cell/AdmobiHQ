@@ -1,0 +1,19 @@
+meta {
+  name: Run automatic reports
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{API_URL}}/v1/cron/reports-daily
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{cron_secret}}
+}
+
+docs {
+  CAREFUL: emails real people outside local. Campaign and monthly reports. `{ off: true }` while the campaign_reports flag is off. Running it twice sends nothing twice. GET does the same.
+}

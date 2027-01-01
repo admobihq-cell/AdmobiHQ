@@ -1,0 +1,19 @@
+meta {
+  name: Pay an invoice
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{API_URL}}/v1/customer/finance/documents/{{resource_id}}/checkout
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{customer_jwt}}
+}
+
+docs {
+  Opens a Paystack page for what is still owed. No body: the amount is always ours.
+}

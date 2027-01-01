@@ -1,0 +1,26 @@
+meta {
+  name: Send new artwork
+  type: http
+  seq: 22
+}
+
+post {
+  url: {{API_URL}}/v1/customer/campaigns/{{resource_id}}/creative-changes
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{customer_jwt}}
+}
+
+body:json {
+  {
+    "creativeId": {{child_id}},
+    "mediaAssetId": 1
+  }
+}
+
+docs {
+  For an approved campaign that hasn't ended. The old artwork stays until ops marks the new one as loaded.
+}

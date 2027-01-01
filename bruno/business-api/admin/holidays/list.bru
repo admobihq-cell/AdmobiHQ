@@ -1,0 +1,19 @@
+meta {
+  name: List holiday greetings
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{API_URL}}/v1/ops/holidays
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+docs {
+  The coming 12 months and the last three days. Needs the announcements permission.
+}

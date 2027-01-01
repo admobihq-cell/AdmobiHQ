@@ -1,0 +1,15 @@
+meta {
+  name: Shared campaign report PDF
+  type: http
+  seq: 18
+}
+
+get {
+  url: {{API_URL}}/v1/public/campaign-reports/{{link_token}}/pdf
+  body: none
+  auth: none
+}
+
+docs {
+  The link is the credential: put its last part in `link_token`.
+}

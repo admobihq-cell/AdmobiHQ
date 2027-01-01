@@ -1,0 +1,27 @@
+meta {
+  name: Change a notification choice
+  type: http
+  seq: 3
+}
+
+patch {
+  url: {{API_URL}}/v1/customer/notification-preferences
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{customer_jwt}}
+}
+
+body:json {
+  {
+    "type": "product_news",
+    "channel": "email",
+    "enabled": false
+  }
+}
+
+docs {
+  One switch at a time. Always-on messages are a 400.
+}

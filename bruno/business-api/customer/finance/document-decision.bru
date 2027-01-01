@@ -1,0 +1,26 @@
+meta {
+  name: Answer a quote
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{API_URL}}/v1/customer/finance/documents/{{resource_id}}/decision
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{customer_jwt}}
+}
+
+body:json {
+  {
+    "decision": "declined",
+    "reason": "We'll start next quarter"
+  }
+}
+
+docs {
+  `decision`: accepted (no reason) | declined.
+}

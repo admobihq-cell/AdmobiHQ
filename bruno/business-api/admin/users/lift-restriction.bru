@@ -1,0 +1,25 @@
+meta {
+  name: Lift restriction
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{API_URL}}/v1/users/{{user_type}}/{{clerk_user_id}}/restrictions/{{child_id}}/lift
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+body:json {
+  {
+    "confirm": "Type the name shown in ops"
+  }
+}
+
+docs {
+  Ops admin only. A payout hold needs the payouts permission and no `confirm`.
+}

@@ -1,0 +1,31 @@
+meta {
+  name: Save a view
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{API_URL}}/v1/saved-views
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+body:json {
+  {
+    "page": "campaigns",
+    "name": "Karen, this month",
+    "query": {
+      "market": "Karen",
+      "period": "this_month"
+    },
+    "isDefault": false
+  }
+}
+
+docs {
+  `query` takes only the filters that list has. At most 30 per list. `safety` can't have a default.
+}

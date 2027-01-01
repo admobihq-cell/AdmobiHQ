@@ -1,0 +1,26 @@
+meta {
+  name: Save a view
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{API_URL}}/v1/customer/saved-views
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{customer_jwt}}
+}
+
+body:json {
+  {
+    "page": "reports",
+    "name": "Karen",
+    "query": {
+      "market": "Karen"
+    },
+    "isDefault": false
+  }
+}

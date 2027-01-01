@@ -1,0 +1,37 @@
+meta {
+  name: Add a holiday
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{API_URL}}/v1/ops/holidays
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+body:json {
+  {
+    "name": "Customer day",
+    "date": "2030-10-04",
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "audiences": [
+      "customer",
+      "driver"
+    ],
+    "title": "Happy customer day",
+    "body": "Hello {{first_name}}, thank you for being with Admobi.",
+    "repeats_yearly": false
+  }
+}
+
+docs {
+  On by default, so it is sent on its date. Send `enabled: false` to keep it off.
+}

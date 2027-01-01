@@ -1,0 +1,27 @@
+meta {
+  name: Move ownership
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{API_URL}}/v1/advertiser-orgs/{{resource_id}}/transfer-ownership
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+body:json {
+  {
+    "memberId": 1,
+    "reason": "The owner left the company",
+    "confirm": "Type the name shown in ops"
+  }
+}
+
+docs {
+  Ops admin only.
+}

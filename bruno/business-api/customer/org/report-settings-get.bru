@@ -1,0 +1,15 @@
+meta {
+  name: Who gets reports
+  type: http
+  seq: 23
+}
+
+get {
+  url: {{API_URL}}/v1/customer/org/report-settings
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{customer_jwt}}
+}

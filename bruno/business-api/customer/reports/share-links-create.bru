@@ -1,0 +1,19 @@
+meta {
+  name: Make a report link
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{API_URL}}/v1/customer/reports/campaigns/{{resource_id}}/share-links
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{customer_jwt}}
+}
+
+docs {
+  `url` is shown only this once. It works for 30 days and shows no money.
+}

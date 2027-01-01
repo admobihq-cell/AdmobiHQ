@@ -1,0 +1,28 @@
+meta {
+  name: Choose who gets reports
+  type: http
+  seq: 24
+}
+
+put {
+  url: {{API_URL}}/v1/customer/org/report-settings
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{customer_jwt}}
+}
+
+body:json {
+  {
+    "monthly": [
+      "{{clerk_user_id}}"
+    ],
+    "campaign": []
+  }
+}
+
+docs {
+  Needs org:manage. Active members only. An empty list means nobody gets that report.
+}

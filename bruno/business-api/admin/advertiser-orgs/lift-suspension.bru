@@ -1,0 +1,25 @@
+meta {
+  name: Lift suspension
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{API_URL}}/v1/advertiser-orgs/{{resource_id}}/restrictions/{{child_id}}/lift
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+body:json {
+  {
+    "confirm": "Type the name shown in ops"
+  }
+}
+
+docs {
+  Ops admin only.
+}

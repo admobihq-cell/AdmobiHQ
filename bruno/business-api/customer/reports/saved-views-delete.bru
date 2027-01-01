@@ -1,0 +1,15 @@
+meta {
+  name: Delete a view
+  type: http
+  seq: 14
+}
+
+delete {
+  url: {{API_URL}}/v1/customer/saved-views/{{child_id}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{customer_jwt}}
+}

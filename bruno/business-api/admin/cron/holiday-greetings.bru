@@ -1,0 +1,19 @@
+meta {
+  name: Run holiday greetings
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{API_URL}}/v1/cron/holiday-greetings
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{cron_secret}}
+}
+
+docs {
+  CAREFUL: emails real people outside local. Sends today's greetings. Answers `{ off: true }` while the holiday_greetings flag is off. Running it twice sends nothing twice. GET does the same.
+}

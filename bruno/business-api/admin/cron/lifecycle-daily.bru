@@ -1,0 +1,19 @@
+meta {
+  name: Run campaign messages
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{API_URL}}/v1/cron/lifecycle-daily
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{cron_secret}}
+}
+
+docs {
+  CAREFUL: emails real people outside local. Campaign messages, feedback requests, weekly summaries and win-back. `{ off: true }` while the lifecycle_messages flag is off. Running it twice sends nothing twice. GET does the same.
+}

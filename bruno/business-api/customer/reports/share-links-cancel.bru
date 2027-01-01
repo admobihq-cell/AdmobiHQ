@@ -1,0 +1,15 @@
+meta {
+  name: Cancel a report link
+  type: http
+  seq: 10
+}
+
+delete {
+  url: {{API_URL}}/v1/customer/reports/campaigns/{{resource_id}}/share-links/{{child_id}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{customer_jwt}}
+}
