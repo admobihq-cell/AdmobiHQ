@@ -4,8 +4,8 @@ import { paginatedResponse, paginationSchema } from "@workspace/ops-contracts"
 
 import { requireOpsPermissionAccess } from "@/lib/api-utils"
 import { toCampaignListItemDto } from "@/lib/campaigns/campaign-dto"
-import { DEFAULT_LIST_STATUSES } from "@/lib/campaigns/campaign-store"
 import { prisma } from "@/lib/prisma"
+import { campaignOrder, campaignWhere, cleanFilters } from "@/lib/queries/list-filters"
 
 export async function GET(req: Request) {
   const auth = await requireOpsPermissionAccess("campaigns")
@@ -16,27 +16,13 @@ export async function GET(req: Request) {
     page: searchParams.get("page") ?? 1,
     pageSize: searchParams.get("pageSize") ?? 20,
   })
-  const status = searchParams.get("status") ?? undefined
-  const search = searchParams.get("search")?.trim() || undefined
-
-  const where = {
-    ...(status ? { status } : { status: { in: DEFAULT_LIST_STATUSES } }),
-    ...(search
-      ? {
-          OR: [
-            { name: { contains: search, mode: "insensitive" as const } },
-            { contact_email: { contains: search, mode: "insensitive" as const } },
-            { market: { contains: search, mode: "insensitive" as const } },
-          ],
-        }
-      : {}),
-  }
+  const filters = cleanFilters("campaigns", Object.fromEntries(searchParams))
+  const where = campaignWhere(filters)
 
   const [rows, total] = await Promise.all([
     prisma.campaign.findMany({
       where,
-      // The review queue asks for the longest wait first.
-      orderBy: searchParams.get("sort") === "oldest" ? { submitted_at: "asc" } : { created_at: "desc" },
+      orderBy: campaignOrder(filters),
       skip: (page - 1) * pageSize,
       take: pageSize,
       include: { _count: { select: { creatives: true } }, org: { select: { name: true, deleted_at: true } } },
