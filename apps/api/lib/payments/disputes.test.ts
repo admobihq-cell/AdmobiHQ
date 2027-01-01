@@ -6,10 +6,14 @@ import { testDatabaseUrl } from "@/lib/test-database-url"
 
 let dispute: Record<string, unknown> = {}
 let disputeList: Record<string, unknown>[] = []
+let refundList: unknown[] = []
 vi.mock("@/lib/payments/paystack", async () => ({
   ...(await vi.importActual<typeof import("@/lib/payments/paystack")>("@/lib/payments/paystack")),
   paystackGet: vi.fn(async () => dispute),
-  paystackPage: vi.fn(async () => ({ data: disputeList, meta: {} })),
+  // Only the nightly list: a payment's own list is empty here, so the dispute a webhook names, or that we hold money for, is read by its id.
+  paystackPage: vi.fn(async (path: string) => ({ data: path.includes("transaction=") ? [] : disputeList, meta: {} })),
+  listRefunds: vi.fn(async () => refundList),
+  verifyTransaction: vi.fn(async () => ({ id: 1 })),
 }))
 const alertOpsFinance = vi.fn()
 vi.mock("@/lib/payments/money-notify", () => ({
@@ -18,7 +22,7 @@ vi.mock("@/lib/payments/money-notify", () => ({
 }))
 
 import { handleDisputeEvent, reconcileDisputes } from "./disputes"
-import { applyPaystackRefunds } from "./refunds"
+import { handleRefundEvent } from "./refunds"
 
 const databaseUrl = testDatabaseUrl()
 
@@ -44,7 +48,15 @@ describe.skipIf(!databaseUrl)("chargebacks", { timeout: 60_000 }, () => {
       },
     })
   })
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    refundList = []
+  })
+  /** Paystack now lists these refunds on the payment, and says so. */
+  const listRefunds = async (on: { reference: string }, items: unknown[]) => {
+    refundList = items
+    await handleRefundEvent("refund.x", { transaction_reference: on.reference })
+  }
   afterAll(async () => {
     await prisma.refund.deleteMany({ where: { org_id: orgId } })
     await prisma.auditEvent.deleteMany({ where: { org_id: orgId } })
@@ -64,7 +76,7 @@ describe.skipIf(!databaseUrl)("chargebacks", { timeout: 60_000 }, () => {
   })
 
   it("a refund Paystack makes to pay out the chargeback is not debited a second time", async () => {
-    await applyPaystackRefunds(payment, [
+    await listRefunds(payment, [
       { id: 9001, amount: 1500000, status: "processed", merchant_note: null, refunded_by: "" } as never,
     ])
     expect(await balance()).toBe(5000)
@@ -114,7 +126,7 @@ describe.skipIf(!databaseUrl)("chargebacks", { timeout: 60_000 }, () => {
 
     const accepted = await pay(1)
     let start = await balance()
-    await applyPaystackRefunds(accepted, [refund(uniq, 1000000)])
+    await listRefunds(accepted, [refund(uniq, 1000000)])
     dispute = { id: 601, status: "resolved", resolution: "merchant-accepted", refund_amount: 1000000, transaction: { reference: accepted.reference } }
     await handleDisputeEvent("charge.dispute.resolve", { id: 601 })
     expect(await balance()).toBe(start - 10000)
@@ -124,7 +136,7 @@ describe.skipIf(!databaseUrl)("chargebacks", { timeout: 60_000 }, () => {
     dispute = { id: 602, status: "resolved", resolution: "declined", refund_amount: 1000000, transaction: { reference: won.reference } }
     await handleDisputeEvent("charge.dispute.resolve", { id: 602 })
     expect(await balance()).toBe(start)
-    await applyPaystackRefunds(won, [refund(uniq + 1, 400000)])
+    await listRefunds(won, [refund(uniq + 1, 400000)])
     expect(await balance()).toBe(start - 4000)
   })
 
@@ -196,20 +208,20 @@ describe.skipIf(!databaseUrl)("chargebacks", { timeout: 60_000 }, () => {
     const reopened = await pay(22)
     await tell(703, reopened.row.reference, open)
     await tell(703, reopened.row.reference, won)
-    await applyPaystackRefunds(reopened.row, [refund(1, 1000)])
+    await listRefunds(reopened.row, [refund(1, 1000)])
     await tell(703, reopened.row.reference, open)
     expect(await reopened.left()).toBe(0)
 
     const failed = await pay(23)
-    await applyPaystackRefunds(failed.row, [refund(2, 400, "pending")])
+    await listRefunds(failed.row, [refund(2, 400, "pending")])
     await tell(704, failed.row.reference, open)
-    await applyPaystackRefunds(failed.row, [refund(2, 400, "failed")])
+    await listRefunds(failed.row, [refund(2, 400, "failed")])
     await tell(704, failed.row.reference, lost(1000))
     expect(await failed.left()).toBe(0)
 
     const separate = await pay(24)
     await tell(705, separate.row.reference, lost(300))
-    await applyPaystackRefunds(separate.row, [refund(3, 700)])
+    await listRefunds(separate.row, [refund(3, 700)])
     expect(await separate.left()).toBe(0)
 
     const part = await pay(27)
@@ -220,17 +232,17 @@ describe.skipIf(!databaseUrl)("chargebacks", { timeout: 60_000 }, () => {
     expect(await part.left()).toBe(700)
 
     const different = await pay(25)
-    await applyPaystackRefunds(different.row, [refund(4, 300)])
+    await listRefunds(different.row, [refund(4, 300)])
     await tell(706, different.row.reference, lost(400))
     expect(await different.left()).toBe(300)
 
     const partly = await pay(26)
     await tell(707, partly.row.reference, { ...open, refund_amount: 30000 })
-    await applyPaystackRefunds(partly.row, [refund(5, 1000, "pending")])
+    await listRefunds(partly.row, [refund(5, 1000, "pending")])
     await tell(707, partly.row.reference, won)
-    await applyPaystackRefunds(partly.row, [refund(5, 1000, "pending")])
+    await listRefunds(partly.row, [refund(5, 1000, "pending")])
     expect(await partly.left()).toBe(0)
-    await applyPaystackRefunds(partly.row, [refund(5, 1000, "failed")])
+    await listRefunds(partly.row, [refund(5, 1000, "failed")])
     expect(await partly.left()).toBe(1000)
   })
 

@@ -14,32 +14,47 @@ const STALE_MINUTES = 60
 const RECHECK_DAYS = 3
 /** ponytail: the newest 100 a night. If more than that close in a day, the oldest wait for their webhook alone. */
 const RECHECK_LIMIT = 100
+/** The job may run for 300 seconds (`maxDuration` on its route). The re-check starts no new payment after this. */
+const RECHECK_UNTIL_MS = 240_000
 
-/**
- * Payments still `initiated` after an hour get verified once more: settled, failed or abandoned. Ones closed
- * as failed or abandoned are asked about again for a few days, in case the payer went back and paid.
- */
+/** Payments still `initiated` after an hour get verified once more: settled, failed or abandoned. */
 export async function reconcileStalePayments(olderThanMinutes = STALE_MINUTES): Promise<Record<SettleResult, number>> {
-  const counts: Record<SettleResult, number> = {
-    settled: 0, already_settled: 0, pending: 0, in_progress: 0, failed: 0, abandoned: 0, reversed: 0, amount_mismatch: 0, unknown_reference: 0,
-  }
   const stale = await prisma.payment.findMany({
     where: { status: "initiated", created_at: { lt: new Date(Date.now() - olderThanMinutes * 60_000) } },
     select: { reference: true },
     take: 200,
   })
+  return settleAll(stale)
+}
+
+/**
+ * Payments closed as failed or abandoned are asked about again for a few days, in case the payer went back and paid.
+ * Newest first, until `stopAt`; what is left over waits for the next night or its webhook.
+ */
+export async function recheckClosedPayments(stopAt = Infinity): Promise<Record<SettleResult, number>> {
   const closed = await prisma.payment.findMany({
     where: { status: { in: ["failed", "abandoned"] }, created_at: { gte: new Date(Date.now() - RECHECK_DAYS * 86_400_000) } },
     orderBy: { created_at: "desc" },
     select: { reference: true },
     take: RECHECK_LIMIT,
   })
-  const wasClosed = new Set(closed.map((p) => p.reference))
-  for (const { reference } of [...stale, ...closed]) {
+  // A page that never opened can't have been paid.
+  return settleAll(closed, { stopAt, ignore: neverOpened })
+}
+
+async function settleAll(
+  payments: { reference: string }[],
+  { stopAt = Infinity, ignore = () => false }: { stopAt?: number; ignore?: (error: unknown) => boolean } = {},
+): Promise<Record<SettleResult, number>> {
+  const counts: Record<SettleResult, number> = {
+    settled: 0, already_settled: 0, pending: 0, in_progress: 0, failed: 0, abandoned: 0, reversed: 0, amount_mismatch: 0, unknown_reference: 0,
+  }
+  for (const { reference } of payments) {
+    if (Date.now() >= stopAt) break
     try {
       counts[await settlePayment(reference)] += 1
     } catch (error) {
-      if (wasClosed.has(reference) && neverOpened(error)) continue
+      if (ignore(error)) continue
       console.error(`[finance-daily] reconcile ${reference} failed:`, error)
       counts.pending += 1
     }
@@ -102,6 +117,7 @@ export async function sendFinanceDigest(): Promise<{ items: number }> {
 export async function runFinanceDaily(today: Date = new Date()) {
   // Steps that failed without stopping the rest; the job is then recorded as failed.
   const failedSteps: string[] = []
+  const startedAt = Date.now()
   const payments = await reconcileStalePayments()
   const spend = await writeDailySpend(today)
   const credit = await releaseCompletedCredit(today)
@@ -125,11 +141,17 @@ export async function runFinanceDaily(today: Date = new Date()) {
     return { applied: 0 }
   })
   const digest = await sendFinanceDigest()
-  // Last, as emails are the slowest and nothing waits for them.
+  // After the money, as emails are slow and nothing waits for them.
   const payoutEmails = await resendPayoutEmails().catch((error) => {
     console.error("[finance-daily] payout emails failed:", error)
     failedSteps.push("payout emails")
     return { checked: 0 }
   })
-  return { payments, spend, credit, transfers, refunds, unsentRefunds, disputes, digest, payoutEmails, failedSteps }
+  // Last: it can use all the time that is left. Refunds and disputes on a payment it settles are read the next night.
+  const closedPayments = await recheckClosedPayments(startedAt + RECHECK_UNTIL_MS).catch((error) => {
+    console.error("[finance-daily] re-check of closed payments failed:", error)
+    failedSteps.push("closed payments")
+    return null
+  })
+  return { payments, spend, credit, transfers, refunds, unsentRefunds, disputes, digest, payoutEmails, closedPayments, failedSteps }
 }

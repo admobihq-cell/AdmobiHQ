@@ -22,7 +22,7 @@ vi.mock("@/lib/api-utils", async () => {
 })
 vi.mock("@/lib/audit", () => ({ auditFromCustomerUser: vi.fn(async () => undefined) }))
 vi.mock("@/lib/customer/customer-clerk", () => ({ getCustomerEmail: vi.fn(async () => "payer@x.co") }))
-const paystack = { initialize: vi.fn(), verify: vi.fn(), createRefund: vi.fn(), listRefunds: vi.fn(), get: vi.fn() }
+const paystack = { initialize: vi.fn(), verify: vi.fn(), createRefund: vi.fn(), listRefunds: vi.fn(), get: vi.fn(), page: vi.fn() }
 vi.mock("@/lib/payments/paystack", async () => ({
   ...(await vi.importActual<typeof import("@/lib/payments/paystack")>("@/lib/payments/paystack")),
   initializeTransaction: (...a: unknown[]) => paystack.initialize(...a),
@@ -30,6 +30,7 @@ vi.mock("@/lib/payments/paystack", async () => ({
   createRefund: (...a: unknown[]) => paystack.createRefund(...a),
   listRefunds: (...a: unknown[]) => paystack.listRefunds(...a),
   paystackGet: (...a: unknown[]) => paystack.get(...a),
+  paystackPage: (...a: unknown[]) => paystack.page(...a),
 }))
 vi.mock("@/lib/payments/money-notify", () => ({
   notifyPaymentReceived: vi.fn(async () => undefined),
@@ -61,10 +62,10 @@ import { changeBillingStatus, convertQuoteToInvoice, createBillingDocument, getB
 import { opsDb } from "@/lib/ops-db"
 import { countUnseenPayments } from "@workspace/ops-queries"
 import { handleDisputeEvent } from "./disputes"
-import { reconcileStalePayments } from "./finance-daily"
+import { recheckClosedPayments, reconcileStalePayments, runFinanceDaily } from "./finance-daily"
 import * as notify from "./money-notify"
 import { PaystackError } from "./paystack"
-import { applyPaystackRefunds, handleRefundEvent, reconcileRefunds, refundCredit } from "./refunds"
+import { handleRefundEvent, reconcileRefunds, refundCredit } from "./refunds"
 import { settlePayment } from "./settle-payment"
 import { refreshPayment, startCheckout } from "./start-checkout"
 
@@ -128,6 +129,11 @@ describe.skipIf(!databaseUrl)("paying a billing document online", { timeout: 60_
   const dashboardRefund = (kes: number, over: object = {}) => ({
     id: ++seq, transaction: 1, amount: kes * 100, currency: "KES", status: "pending", merchant_note: null, refunded_by: "owner@x", ...over,
   })
+  /** Paystack now lists these refunds on the payment, and says so. */
+  const listRefunds = async (payment: { reference: string }, items: ReturnType<typeof dashboardRefund>[]) => {
+    paystack.listRefunds.mockResolvedValue(items)
+    await handleRefundEvent("refund.x", { transaction_reference: payment.reference })
+  }
   const doc = async (id: number) => (await getBillingDocument(id))!
   const expectNoWallet = async () => {
     expect(await prisma.walletTransaction.count({ where: { org_id: orgId } })).toBe(0)
@@ -158,6 +164,10 @@ describe.skipIf(!databaseUrl)("paying a billing document online", { timeout: 60_
     vi.clearAllMocks()
     paystack.initialize.mockImplementation(async () => ({ authorizationUrl: `https://checkout.paystack.com/${++seq}`, accessCode: "abc" }))
     paystack.verify.mockReset()
+    paystack.listRefunds.mockReset().mockResolvedValue([])
+    // A payment's list of disputes is empty: the one a webhook names, or that we hold money for, is read by its id.
+    paystack.get.mockReset()
+    paystack.page.mockReset().mockResolvedValue({ data: [], meta: {} })
     await clean()
     await setFlag(true)
   })
@@ -491,7 +501,7 @@ describe.skipIf(!databaseUrl)("paying a billing document online", { timeout: 60_
       await closed(b!, { status: "failed" })
       await closed(old!, { status: "failed", created_at: new Date(Date.now() - 30 * 86_400_000) })
       answers([a, b, old].map((ref) => paidTx(ref!, 1000)))
-      expect((await reconcileStalePayments()).settled).toBe(2)
+      expect((await recheckClosedPayments()).settled).toBe(2)
       expect((await doc(invoice.id)).paidKes).toBe(1000)
       expect(await prisma.walletTransaction.count({ where: { org_id: orgId, reference: b } })).toBe(1)
       expect(await prisma.payment.findUniqueOrThrow({ where: { reference: old } })).toMatchObject({ status: "failed" })
@@ -501,9 +511,22 @@ describe.skipIf(!databaseUrl)("paying a billing document online", { timeout: 60_
       const reference = `adm-pay-n${++seq}`
       await closed(reference, { status: "failed" })
       answers([paidTx(reference, 1000, { status: "abandoned" })])
-      await reconcileStalePayments()
+      await recheckClosedPayments()
       expect(notify.notifyPaymentFailed).not.toHaveBeenCalled()
       expect(await prisma.payment.findUniqueOrThrow({ where: { reference } })).toMatchObject({ status: "failed" })
+    })
+
+    it("asks about closed payments after every other step, and stops when its time is up", async () => {
+      const reference = `adm-pay-n${++seq}`
+      await closed(reference, { status: "failed" })
+      answers([paidTx(reference, 1000)])
+      expect((await recheckClosedPayments(Date.now() - 1)).settled).toBe(0)
+      expect(paystack.verify).not.toHaveBeenCalled()
+
+      await runFinanceDaily()
+      const asked = paystack.verify.mock.calls.findIndex((c) => c[0] === reference)
+      expect(paystack.verify.mock.invocationCallOrder[asked]).toBeGreaterThan(Math.max(...paystack.page.mock.invocationCallOrder))
+      expect(await prisma.payment.findUniqueOrThrow({ where: { reference } })).toMatchObject({ status: "success" })
     })
 
     it("picks up a refund whose webhook came before the payment settled", async () => {
@@ -529,8 +552,9 @@ describe.skipIf(!databaseUrl)("paying a billing document online", { timeout: 60_
         const reference = `adm-pay-n${++seq}`
         await closed(reference, { status, billing_document_id: forInvoice ? invoice.id : null })
         answers([paidTx(reference, 1000, { status: "reversed" })])
-        expect((await reconcileStalePayments()).reversed).toBe(1)
-        await reconcileStalePayments()
+        const check = status === "failed" ? recheckClosedPayments : reconcileStalePayments
+        expect((await check()).reversed).toBe(1)
+        await recheckClosedPayments()
         expect(await prisma.payment.findUniqueOrThrow({ where: { reference } })).toMatchObject({ status: "failed", failure_reason: expect.stringContaining("reversed") })
         const told = vi.mocked(notify.alertOpsFinance).mock.calls.map((c) => `${c[0].title} ${c[0].body}`)
         expect(told).toEqual([expect.stringContaining(reference)])
@@ -600,7 +624,7 @@ describe.skipIf(!databaseUrl)("paying a billing document online", { timeout: 60_
       await prisma.refund.create({
         data: { payment_id: payment.id, org_id: orgId, amount_kes: 400, status: "processing", reference: `ps-refund-${refund.id}`, provider_refund_id: String(refund.id), reason: tag, created_by_email: tag },
       })
-      await applyPaystackRefunds(payment, [refund])
+      await listRefunds(payment, [refund])
       expect((await prisma.refund.findFirstOrThrow({ where: { org_id: orgId } })).status).toBe("failed")
       expect((await doc(invoice.id)).paidKes).toBe(1000)
       await expectNoWallet()
@@ -624,9 +648,12 @@ describe.skipIf(!databaseUrl)("paying a billing document online", { timeout: 60_
       expect(await doc(invoice.id)).toMatchObject({ paidKes: 0, balanceKes: 1000, paymentState: "unpaid" })
       // The refund that pays out a chargeback is the same money.
       vi.spyOn(console, "warn").mockImplementation(() => {})
-      await applyPaystackRefunds(payment, [dashboardRefund(1000)])
+      const payout = dashboardRefund(1000)
+      await listRefunds(payment, [payout])
       expect((await doc(invoice.id)).paidKes).toBe(0)
 
+      // We win, and Paystack calls that refund off. Had it gone through, it would come off now.
+      paystack.listRefunds.mockResolvedValue([{ ...payout, status: "failed" }])
       await tell(payment.reference, { status: "resolved", resolution: "declined" })
       expect(await doc(invoice.id)).toMatchObject({ paidKes: 1000, paymentState: "paid" })
       await tell(payment.reference, { status: "awaiting-merchant-feedback" })
@@ -644,7 +671,7 @@ describe.skipIf(!databaseUrl)("paying a billing document online", { timeout: 60_
     it("doesn't take back what was already refunded", async () => {
       const invoice = await sent()
       const payment = await payOnline(invoice.id)
-      await applyPaystackRefunds(payment, [dashboardRefund(400, { status: "processed" })])
+      await listRefunds(payment, [dashboardRefund(400, { status: "processed" })])
       await tell(payment.reference, { status: "awaiting-merchant-feedback" })
       expect((await doc(invoice.id)).paidKes).toBe(0)
       await expectNoWallet()
@@ -655,14 +682,16 @@ describe.skipIf(!databaseUrl)("paying a billing document online", { timeout: 60_
     beforeEach(() => void vi.spyOn(console, "warn").mockImplementation(() => {}))
     const lost = (kes: number) => ({ status: "resolved", resolution: "merchant-accepted", refund_amount: kes * 100 })
     const open = { status: "awaiting-merchant-feedback" }
+    const disputes = new Map<string, object>()
     const tell = async (id: number, reference: string, over: object) => {
-      paystack.get.mockResolvedValue({ id, transaction: { reference, amount: 100000 }, ...over })
+      disputes.set(`/dispute/${id}`, { id, transaction: { reference, amount: 100000 }, ...over })
+      paystack.get.mockImplementation(async (path: string) => disputes.get(path))
       await handleDisputeEvent("charge.dispute.x", { id })
       await handleDisputeEvent("charge.dispute.x", { id })
     }
     const refunds = async (payment: Awaited<ReturnType<typeof payOnline>>, items: ReturnType<typeof dashboardRefund>[]) => {
-      await applyPaystackRefunds(payment, items)
-      await applyPaystackRefunds(payment, items)
+      await listRefunds(payment, items)
+      await listRefunds(payment, items)
     }
     const paidKes = async (id: number) => (await doc(id)).paidKes
     const alerts = (match: string) => vi.mocked(notify.alertOpsFinance).mock.calls.map((c) => `${c[0].title} ${c[0].body}`).filter((text) => text.includes(match))
@@ -734,7 +763,7 @@ describe.skipIf(!databaseUrl)("paying a billing document online", { timeout: 60_
       expect(alerts("Check this refund")).toHaveLength(0)
     })
 
-    it("only one refund can be the dispute's own; ops hears about it once", async () => {
+    it("only one refund can be the dispute's own, and that one needs no check", async () => {
       const { invoice, payment } = await start()
       await tell(++seq, payment.reference, lost(300))
       const payout = dashboardRefund(300, { status: "processed" })
@@ -742,8 +771,7 @@ describe.skipIf(!databaseUrl)("paying a billing document online", { timeout: 60_
       expect(await paidKes(invoice.id)).toBe(700)
       await refunds(payment, [dashboardRefund(300, { status: "processed" }), payout])
       expect(await paidKes(invoice.id)).toBe(400)
-      expect(alerts(`refund ${payout.id}`)).toHaveLength(1)
-      expect(alerts(`refund ${payout.id}`)[0]).toContain(invoice.number)
+      expect(alerts("Check this refund")).toHaveLength(0)
     })
 
     it("a refund partly covered by a dispute is completed when the dispute is won, and undone if it fails", async () => {
@@ -789,7 +817,7 @@ describe.skipIf(!databaseUrl)("paying a billing document online", { timeout: 60_
     const before = await queryFinanceOverview(opsDb(), "30d")
     const unseen = await countUnseenPayments(opsDb())
     const payment = await payOnline((await sent()).id)
-    await applyPaystackRefunds(payment, [dashboardRefund(400, { status: "processed" })])
+    await listRefunds(payment, [dashboardRefund(400, { status: "processed" })])
     const after = await queryFinanceOverview(opsDb(), "30d")
     const month = nairobiDay(new Date()).slice(0, 7)
     const flow = (o: typeof after) => o.moneyInOut.find((r) => r.period === month) ?? { inKes: 0, outKes: 0 }
@@ -810,12 +838,12 @@ describe.skipIf(!databaseUrl)("paying a billing document online", { timeout: 60_
   it("finance puts a failed refund's reversal in the month of the refund", async () => {
     const payment = await payOnline((await sent()).id)
     const refund = dashboardRefund(400)
-    await applyPaystackRefunds(payment, [refund])
+    await listRefunds(payment, [refund])
     await prisma.billingDocumentPayment.updateMany({ where: { provider_ref: `ps-refund-${refund.id}` }, data: { paid_on: new Date("2026-02-10") } })
     const out = async () => Object.fromEntries((await queryFinanceOverview(opsDb(), "all")).moneyInOut.map((r) => [r.period, r.outKes]))
     const month = nairobiDay(new Date()).slice(0, 7)
     const before = await out()
-    await applyPaystackRefunds(payment, [{ ...refund, status: "failed" }])
+    await listRefunds(payment, [{ ...refund, status: "failed" }])
     const after = await out()
     expect(before["2026-02"]! - (after["2026-02"] ?? 0)).toBeCloseTo(400)
     expect(after[month] ?? 0).toBeCloseTo(before[month] ?? 0)

@@ -8,6 +8,8 @@ import { testDatabaseUrl } from "@/lib/test-database-url"
 
 let denied: string[] = []
 let driverUserId = ""
+// The real one counts in Upstash, which is shared: a run would use up alerts that are limited to 5 an hour.
+vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: vi.fn(async () => null) }))
 vi.mock("@/lib/api-utils", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api-utils")>("@/lib/api-utils")
   return {
@@ -158,10 +160,10 @@ describe.skipIf(!databaseUrl)("driver payouts", { timeout: 60_000 }, () => {
     expect((await prisma.payout.findUniqueOrThrow({ where: { id: p.id } })).status).toBe("failed")
   })
 
-  it("the nightly job emails payouts settled in the last days again, and only those", async () => {
-    const ago = (days: number) => new Date(Date.now() - days * 86_400_000)
-    const recent = await payout({ status: "settled", reference: `adm-payout-${tag}-e1`, paid_at: ago(1) })
-    await payout({ status: "settled", reference: `adm-payout-${tag}-e2`, paid_at: ago(10) })
+  it("the nightly job emails a payout again only while Resend still remembers the first try", async () => {
+    const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000)
+    const recent = await payout({ status: "settled", reference: `adm-payout-${tag}-e1`, paid_at: ago(23.5) })
+    await payout({ status: "settled", reference: `adm-payout-${tag}-e2`, paid_at: ago(23.95) })
     await payout({ status: "reversed", reference: `adm-payout-${tag}-e3`, paid_at: ago(1) })
     await payout({ status: "settled", reference: `adm-payout-${tag}-e4`, paid_at: ago(1), provider: "manual" })
     await resendPayoutEmails()

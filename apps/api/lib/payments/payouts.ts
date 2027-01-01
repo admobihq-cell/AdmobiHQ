@@ -331,8 +331,14 @@ export async function handleTransferEvent(
   }
 }
 
-/** Nightly: a payout email that failed goes again. One that was sent, or has failed three times, does not. */
-export async function resendPayoutEmails(days = 3): Promise<{ checked: number }> {
+/**
+ * Resend keeps an idempotency key for 24 hours (resend.com/docs/dashboard/emails/idempotency-keys). Later than that, an
+ * email that did go out but was recorded as failed would go out twice. The first try comes after `paid_at`.
+ */
+const RESEND_KEY_MS = (24 * 60 - 10) * 60_000
+
+/** Nightly: a payout email that failed goes again, while it can't be sent twice. One that was sent, or has failed three times, does not. */
+export async function resendPayoutEmails(): Promise<{ checked: number }> {
   const payouts = await prisma.payout.findMany({
     where: {
       status: "settled",
@@ -340,13 +346,15 @@ export async function resendPayoutEmails(days = 3): Promise<{ checked: number }>
       is_demo: false,
       reference: { not: null },
       driverProfile: { isNot: null },
-      paid_at: { gte: new Date(Date.now() - days * 86_400_000) },
+      paid_at: { gt: new Date(Date.now() - RESEND_KEY_MS) },
     },
     include: { driverProfile: { select: { clerk_user_id: true } } },
-    orderBy: { paid_at: "desc" },
+    // The one that runs out of time first goes first.
+    orderBy: { paid_at: "asc" },
     take: 500,
   })
   for (const p of payouts) {
+    if (p.paid_at!.getTime() <= Date.now() - RESEND_KEY_MS) continue
     await emailPayout({ driverClerkUserId: p.driverProfile!.clerk_user_id, amountKes: Number(p.amount_kes), reference: p.reference!, periodMonth: p.period_month })
   }
   return { checked: payouts.length }

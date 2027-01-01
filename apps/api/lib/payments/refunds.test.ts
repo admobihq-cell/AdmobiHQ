@@ -21,6 +21,11 @@ vi.mock("@/lib/payments/paystack", async () => ({
   ...(await vi.importActual<typeof import("@/lib/payments/paystack")>("@/lib/payments/paystack")),
   createRefund: (...a: unknown[]) => createRefund(...a),
   listRefunds: (...a: unknown[]) => listRefunds(...a),
+  verifyTransaction: vi.fn(async () => ({ id: 1 })),
+  paystackPage: vi.fn(async () => ({ data: [], meta: {} })),
+  paystackGet: vi.fn(async (path: string) => {
+    throw new Error(`no fake for ${path}`)
+  }),
 }))
 const notifyRefundUpdate = vi.fn()
 vi.mock("@/lib/payments/money-notify", () => ({
@@ -93,6 +98,7 @@ describe.skipIf(!databaseUrl)("refundCredit", { timeout: 60_000 }, () => {
     opsAllowed = true
     vi.clearAllMocks()
     vi.spyOn(console, "error").mockImplementation(() => {})
+    listRefunds.mockResolvedValue([])
     createRefund.mockImplementation(async () => ({ id: 7000 + Math.floor(Math.random() * 1e6), status: "pending" }))
     await prisma.refund.deleteMany({ where: { org_id: orgId } })
     await prisma.payment.deleteMany({ where: { org_id: orgId } })

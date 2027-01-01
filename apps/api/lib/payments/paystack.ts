@@ -50,6 +50,13 @@ export function paystackSecretKey(): string | null {
 
 export type PaystackMeta = { total?: number; page?: number; pageCount?: number; perPage?: number }
 
+/**
+ * Reads, and opening a payment page, give up after this. Well under the two minutes a page being opened is kept for
+ * (`start-checkout.ts`), so one that opens late is never handed out. Refunds and transfers have no limit: cutting one
+ * off would leave nobody knowing if the money went.
+ */
+const TIMEOUT_MS = 30_000
+
 async function paystack<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
   return (await paystackEnvelope<T>(method, path, body)).data
 }
@@ -74,6 +81,7 @@ async function paystackEnvelope<T>(
     method,
     headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal: method === "GET" || path === "/transaction/initialize" ? AbortSignal.timeout(TIMEOUT_MS) : undefined,
   })
   const json = (await res.json().catch(() => null)) as { status?: boolean; message?: string; data?: T; meta?: PaystackMeta } | null
   if (!res.ok || !json || json.status === false) {
@@ -146,6 +154,9 @@ export type PaystackRefund = {
   status: string
   merchant_note: string | null
   refunded_by: string | null
+  /** The dispute it pays out. Missing or null proves nothing: it may just not be filled in. */
+  dispute?: number | null
+  created_at?: string
 }
 
 /** Refunds for one transaction, or every refund since `from` (ISO), newest first. */

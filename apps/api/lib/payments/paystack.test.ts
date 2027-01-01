@@ -10,6 +10,7 @@ import {
   initializeTransaction,
   toPaystackMpesaNumber,
   toSubunit,
+  verifyTransaction,
   verifyWebhookSignature,
 } from "@/lib/payments/paystack"
 
@@ -62,6 +63,28 @@ describe("toPaystackMpesaNumber", () => {
     for (const p of ["", "12345", "0812345678", "+255712345678", "07123456789"]) {
       expect(() => toPaystackMpesaNumber(p)).toThrow()
     }
+  })
+})
+
+describe("time limits", () => {
+  const limits = () => vi.spyOn(AbortSignal, "timeout")
+  afterEach(() => vi.restoreAllMocks())
+
+  it("gives up on opening a page well before the two minutes it is kept for, and on a read", async () => {
+    const limit = limits()
+    const fetchMock = mockFetch({ status: true, data: { authorization_url: "https://x", access_code: "a" } })
+    await initializeTransaction({ email: "a@b.co", amountKes: 1, reference: "r", callbackUrl: "u", metadata: {} })
+    await verifyTransaction("r")
+    expect(limit.mock.calls).toEqual([[30_000], [30_000]])
+    for (const call of fetchMock.mock.calls) expect((call[1] as RequestInit).signal).toBeInstanceOf(AbortSignal)
+  })
+
+  it("never cuts off a refund or a transfer: nobody would know if the money went", async () => {
+    const limit = limits()
+    const fetchMock = mockFetch({ status: true, data: { id: 1, status: "pending" } })
+    await createRefund({ transactionReference: "r", amountKes: 1, reference: "x", merchantNote: "n" })
+    expect(limit).not.toHaveBeenCalled()
+    expect((fetchMock.mock.calls[0]![1] as RequestInit).signal).toBeUndefined()
   })
 })
 
