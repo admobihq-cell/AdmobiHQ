@@ -1,7 +1,20 @@
 import { useRouter } from "expo-router"
 import { useRef, useState } from "react"
 import { View } from "react-native"
-import { Button, Card, Divided, InfoRow, Notice, Pill, Sheet, Text, type, useUi } from "@workspace/mobile-ui"
+import {
+  Button,
+  Card,
+  Divided,
+  InfoRow,
+  Notice,
+  Pill,
+  Sheet,
+  Text,
+  type,
+  useUi,
+  BlockableButton,
+  useBlockedReason,
+} from "@workspace/mobile-ui"
 import { customerDocumentActions, type CustomerBillingDocumentDto } from "@workspace/ops-contracts"
 import { billingDocumentStatus, customerDocumentNotes, documentProblem, exactKes, formatDate } from "@workspace/ops-contracts/billing-format"
 
@@ -44,6 +57,7 @@ export function DocumentSheet({
   const can = customerDocumentActions(doc)
   const canPay = can.pay && payOnline && canWrite
   const canAnswer = can.answer && canWrite
+  const blocked = useBlockedReason() !== null
   const step = canAnswer ? answering : null
   const status = billingDocumentStatus(doc)
   const done = () => setAnswering(null)
@@ -60,7 +74,7 @@ export function DocumentSheet({
       <>
         <Button
           label={step === "accepted" ? "Accept quote" : "Decline quote"}
-          disabled={actions.busy}
+          disabled={actions.busy || (step === "accepted" && blocked)}
           loading={actions.answering}
           onPress={() => {
             if (doubleTap()) return
@@ -73,14 +87,14 @@ export function DocumentSheet({
       <>
         <View style={{ flexDirection: "row", gap: 8 }}>
           <Button kind="secondary" label="Decline" style={{ flex: 1 }} disabled={actions.busy} onPress={() => openStep("declined")} />
-          <Button label="Accept" style={{ flex: 1 }} disabled={actions.busy} onPress={() => openStep("accepted")} />
+          <BlockableButton label="Accept" style={{ flex: 1 }} disabled={actions.busy} onPress={() => openStep("accepted")} />
         </View>
         {save}
       </>
     ) : (
       <>
         {canPay ? (
-          <Button
+          <BlockableButton
             label={`Pay ${exactKes(can.payKes)}`}
             accessibilityHint="Opens Paystack's secure page"
             disabled={actions.busy}

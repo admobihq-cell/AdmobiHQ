@@ -34,6 +34,8 @@ export function ReviewActions({
   approving,
   quickReasons,
   review,
+  noApproval,
+  unapproveWarning,
 }: {
   status: string
   name: string
@@ -44,6 +46,10 @@ export function ReviewActions({
   /** A short word for the chip, and the sentence it puts in the box. */
   quickReasons: { label: string; text: string }[]
   review: UseMutationResult<unknown, Error, ReviewInput>
+  /** Why approving is turned off. */
+  noApproval?: string
+  /** What to know before undoing an approval. */
+  unapproveWarning?: string
 }) {
   const ui = useUi()
   const [asking, setAsking] = useState<Asking | null>(null)
@@ -61,7 +67,7 @@ export function ReviewActions({
   const send = () => {
     if (!asking || busy) return
     const text = reason.trim()
-    if (asking !== "approve" && !text) return
+    if (asking === "approve" ? !!noApproval : !text) return
     review.mutate(
       asking === "approve" ? { decision: "approved" } : { decision: asking === "reject" ? "rejected" : "changes_requested", reason: text },
       { onSuccess: () => setAsking(null) },
@@ -74,7 +80,7 @@ export function ReviewActions({
         <>
           <Button label="Reject" kind="dangerSoft" onPress={() => ask("reject")} />
           <Button label="Request changes" kind="secondary" style={{ flex: 1 }} onPress={() => ask("changes")} />
-          <Button label="Approve" onPress={() => ask("approve")} />
+          <Button label="Approve" disabled={!!noApproval} accessibilityHint={noApproval} onPress={() => ask("approve")} />
         </>
       ) : (
         <Button label="Unapprove" kind="dangerSoft" style={{ flex: 1 }} onPress={() => ask("unapprove")} />
@@ -102,6 +108,7 @@ export function ReviewActions({
           <Text style={typeScale.body}>{approving}</Text>
         ) : (
           <>
+            {asking === "unapprove" && unapproveWarning ? <Notice tone="review" icon="alert-triangle" title={unapproveWarning} /> : null}
             <Notice tone="review" icon="info" title={`The ${reader} will see this reason word for word. Keep it clear and kind.`} />
             {asking === "changes" ? (
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>

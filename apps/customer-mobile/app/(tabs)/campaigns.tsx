@@ -3,7 +3,6 @@ import { useMemo, useRef, useState } from "react"
 import { useRouter } from "expo-router"
 import { Pressable, ScrollView, View } from "react-native"
 import {
-  Button,
   Card,
   Chip,
   EDGE,
@@ -19,11 +18,14 @@ import {
   toneColors,
   type,
   useUi,
+  BlockableButton,
+  useBlockedReason,
 } from "@workspace/mobile-ui"
 import type { CampaignDto, ReportCampaignRowDto } from "@workspace/ops-contracts"
 import { flightOf } from "@workspace/ops-contracts/campaign-flight"
 import { HEALTH_LABEL, HEALTH_TONE, percentOrDash } from "@workspace/ops-contracts/report-format"
 
+import { OrgNotice } from "@/components/account-gate"
 import { SkeletonCampaignCards } from "@/components/app/skeleton"
 import { budgetOf, campaignMoment, campaignPill, campaignPlace, plainKes, sentBack, uiTone } from "@/lib/campaign-view"
 import { useReportCampaigns } from "@/lib/use-analytics"
@@ -122,6 +124,7 @@ export default function CampaignsScreen() {
   const query = useCampaigns()
   const canReport = can("reports:read")
   const canCreate = can("campaigns:write")
+  const blocked = useBlockedReason() !== null
   const reportQuery = useReportCampaigns({ range: "all" }, {}, { enabled: canReport })
   const reports = useMemo(() => new Map((reportQuery.data?.items ?? []).map((r) => [r.id, r])), [reportQuery.data])
 
@@ -147,6 +150,7 @@ export default function CampaignsScreen() {
           </TabHeader>
         }
       >
+        <OrgNotice />
         {campaigns.length > 0 ? (
           <TourTarget id="campaigns-filters">
             <ScrollView
@@ -184,7 +188,7 @@ export default function CampaignsScreen() {
                   icon="volume-2"
                   title="No campaigns yet"
                   detail="Tell us what you're promoting, add your artwork and set a budget. Our team reviews it before it runs."
-                  action={canCreate ? { label: "New campaign", onPress: newCampaign } : undefined}
+                  action={canCreate && !blocked ? { label: "New campaign", onPress: newCampaign } : undefined}
                 />
               ) : (
                 <EmptyState icon="filter" title={`Nothing under ${filter}`} action={{ label: "Show all", onPress: () => setFilter("All") }} />
@@ -216,7 +220,7 @@ export default function CampaignsScreen() {
       </Screen>
 
       {canCreate && campaigns.length > 0 ? (
-        <Button
+        <BlockableButton
           label="New campaign"
           icon="plus"
           onPress={newCampaign}

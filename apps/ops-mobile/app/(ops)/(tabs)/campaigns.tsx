@@ -104,6 +104,7 @@ export default function CampaignsScreen() {
         <SelectionBar
           count={selection.ids.size}
           noun="campaigns"
+          suspended={source.items.filter((item) => item.org_suspended && selection.ids.has(item.id)).length}
           onClear={selection.clear}
           onApprove={() => client.campaigns.bulkReview({ ids: [...selection.ids], decision: "approved" })}
           onReject={(reason) => client.campaigns.bulkReview({ ids: [...selection.ids], decision: "rejected", reason })}

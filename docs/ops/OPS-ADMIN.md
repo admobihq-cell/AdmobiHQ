@@ -145,6 +145,20 @@ Sidebar **Advertiser orgs** (permission: `campaigns`) — directory of `Advertis
 
 A deleted org is **retired**, not removed: it stays in this directory as "Java House (former advertiser)" with its campaigns, payments and history, but no members. Campaigns detached before retirement existed (`org_id` null) show as "Former advertiser". People who left show as "(former team member)", deleted drivers as "(former driver)", and ops users no longer on the team as "(former staff)" — see docs/shared/DATA-PROTECTION.md.
 
+### Account controls (bans, suspensions, payout holds)
+
+Ops admins only, except a payout hold, which needs `payouts`. Someone who can't use a control doesn't see it. What each one blocks is in [SECURITY.md](../shared/SECURITY.md#bans-suspensions-and-payout-holds).
+
+- **Where.** Click a name in **Users** for that person's page (`/users/customers/[id]`, `/users/drivers/[id]`): details, controls, notes and warnings, and the staff history. An organization's page has the same for the organization, plus its removed members. A driver application links to the driver's page under **Account and access**. A payout hold can also be placed and released in **New payout run**, where a held driver can't be ticked or sent.
+- **Placing one.** The dialog says what happens and what keeps working, and asks for two texts: a **private reason**, for staff only, and the **message they will read**. Then type the name to confirm. A suspension of a person needs an end date; for an organization it's optional. A payout hold has only the private reason, and the driver isn't told.
+- **If the sign-in service is down**, the dialog says so and shows the user id to copy. Typing the id instead of the name lets a ban through without waiting.
+- **"Blocked, still signed in"** means the block is in place but their sessions couldn't be ended. Press **Try again**. They can't use the app meanwhile.
+- **If the answer is lost**, the dialog looks again before it says anything, so it never calls a saved ban a failure.
+- **The only owner.** When nobody else can run the person's organization, their page says so and links to **Move ownership** on the organization's page.
+- **A repeat sign-up** is a hint: a banned person had the same email or phone number. It isn't proof, and blocks nobody.
+- **Campaigns of a suspended organization** can't be approved, one by one or in bulk, and neither can new artwork: the button is off and says why. Rejecting and asking for changes still work. Before a running campaign is unapproved, ops is warned that it can't be approved again until the suspension is lifted.
+- **A payment for a suspended organization** that came from a booking link alerts finance by email, with who to contact and how. We don't tell the customer automatically that it is held.
+
 ### Announcements
 
 Compose supports merge tags `{{first_name}}` (Clerk) and `{{org_name}}` (active `AdvertiserOrg` membership). Org name is filled for customer recipients only; drivers and anonymous tokens get the tag stripped. **Personalise** buttons under the message insert a tag at the cursor of the last-focused field (title or message).

@@ -2,7 +2,7 @@ import { useUser } from "@clerk/expo"
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import { usePathname, useRouter, type Href } from "expo-router"
 import { useCallback, type ReactNode } from "react"
-import { TourProvider, useTourRecord } from "@workspace/mobile-ui"
+import { TourProvider, useTourRecord, useAccountRestriction } from "@workspace/mobile-ui"
 import { orgCan, type AdvertiserPermission } from "@workspace/ops-contracts"
 
 import { goToTab } from "@/lib/navigation"
@@ -18,6 +18,7 @@ const OUTSIDE = /^\/(sign-in|sign-up|invitations|legal)(\/|$)/
 export function AppTour({ children }: { children: ReactNode }) {
   const router = useRouter()
   const pathname = usePathname()
+  const restricted = useAccountRestriction() !== null
   const { user } = useUser()
   const { data: org } = useOrg({ enabled: !OUTSIDE.test(pathname) })
   const { due, markDone } = useTourRecord("customer-mobile", user, AsyncStorage)
@@ -43,7 +44,7 @@ export function AppTour({ children }: { children: ReactNode }) {
       open={open}
       // Only from Home, so it never pulls someone off a page a notification opened. It waits for the
       // organization because that decides which steps they get.
-      autoStart={due && !!org && pathname === "/"}
+      autoStart={due && !restricted && !!org && pathname === "/"}
       onAutoDone={markDone}
     >
       {children}

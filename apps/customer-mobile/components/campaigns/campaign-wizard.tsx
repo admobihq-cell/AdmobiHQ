@@ -21,6 +21,8 @@ import {
   radii,
   type,
   useUi,
+  BlockableButton,
+  useBlockedReason,
 } from "@workspace/mobile-ui"
 import {
   CAMPAIGN_FORMATS,
@@ -50,6 +52,7 @@ import {
 import { flightRange } from "@workspace/ops-contracts/campaign-flight"
 import { cleanKes, kesValue } from "@workspace/ops-contracts/wallet"
 
+import { OrgNotice } from "@/components/account-gate"
 import { BudgetResult } from "@/components/campaigns/budget-result"
 import { CreativePicker } from "@/components/campaigns/creative-picker"
 import { FlightPickerSheet } from "@/components/campaigns/flight-picker-sheet"
@@ -125,6 +128,7 @@ export function CampaignWizard({
   // filling in the whole wizard only to be refused at the last step.
   const { can } = useOrgPermissions()
   const canSubmit = can("campaigns:submit")
+  const blocked = useBlockedReason() !== null
   // Display only: the server decides, and its 402 carries the real figure.
   const finance = useFinanceSummary({ range: "30d" }, { enabled: can("billing:read") })
 
@@ -256,10 +260,10 @@ export function CampaignWizard({
   const draft = JSON.stringify([name, market, format, objectives, corridors, budget, startsOn, endsOn, slotSeconds, dayparts, bikes, bikeSides])
   const [firstDraft] = useState(draft)
   useEffect(() => {
-    if (!name.trim() && !idRef.current) return
+    if (blocked || (!name.trim() && !idRef.current)) return
     const timer = setTimeout(() => void saveRef.current(), AUTOSAVE_MS)
     return () => clearTimeout(timer)
-  }, [draft, name])
+  }, [draft, name, blocked])
 
   /** Runs one press at a time, with the button showing it. */
   async function pressing(action: () => Promise<void>) {
@@ -376,7 +380,7 @@ export function CampaignWizard({
   const ready = missing.length === 0 && budgetKes > 0 && days > 0 && !ended && !!market && !!name.trim()
 
   const draftButton = (
-    <Button kind="secondary" label="Save draft" disabled={busy} onPress={() => void saveAndClose()} />
+    <BlockableButton kind="secondary" label="Save draft" disabled={busy} onPress={() => void saveAndClose()} />
   )
 
   return (
@@ -414,7 +418,7 @@ export function CampaignWizard({
             <>
               {draftButton}
               {canSubmit ? (
-                <Button
+                <BlockableButton
                   label={due !== null && due > 0 ? "Pay and submit" : "Submit for review"}
                   loading={busy}
                   disabled={!ready}
@@ -426,7 +430,7 @@ export function CampaignWizard({
           ) : (
             <>
               {draftButton}
-              <Button
+              <BlockableButton
                 label={step === 1 && missing.length > 0 ? "Skip for now" : `Next · ${STEPS[step + 1]}`}
                 loading={busy}
                 onPress={() => void next()}
@@ -436,6 +440,7 @@ export function CampaignWizard({
           )
         }
       >
+        <OrgNotice />
         {problem ? <Notice title={problem} /> : null}
         {saveError ? <LoadError message={formatCampaignError(saveError)} /> : null}
         {submitError ? <LoadError message={formatCampaignError(submitError)} /> : null}
@@ -555,7 +560,7 @@ export function CampaignWizard({
             <Text style={type.heading} accessibilityRole="header">
               Add your artwork
             </Text>
-            <CreativePicker campaignId={campaign.id} format={format} creatives={creatives} disabled={!can("creatives:write")} />
+            <CreativePicker campaignId={campaign.id} format={format} creatives={creatives} disabled={blocked || !can("creatives:write")} />
             {missing.length > 0 ? (
               <Text style={{ ...type.meta, color: ui.muted }}>
                 Still needed before you can submit: {missingLabels}. You can carry on and add it later.
@@ -778,7 +783,7 @@ export function CampaignWizard({
         title={`Add ${formatKes(due ?? 0)} to send this`}
         footer={
           <>
-            <Button label={`Pay ${formatKes(due ?? 0)} and submit`} loading={pay.isPending} onPress={() => pay.mutate()} />
+            <BlockableButton label={`Pay ${formatKes(due ?? 0)} and submit`} loading={pay.isPending} onPress={() => pay.mutate()} />
             <Button kind="text" label="Not now" onPress={() => setPaying(false)} />
           </>
         }

@@ -8,6 +8,7 @@ import type {
   DriverProfileDto,
   DriverProfileUpdateInput,
 } from "@workspace/ops-contracts"
+import { noticeRefusal } from "@workspace/ops-contracts/account-gate"
 
 import { DESIGN_PREVIEW, PREVIEW_PROFILE, SKIP_SIGN_IN, previewPayouts } from "@/lib/design-preview"
 import { EXPO_PUBLIC_API_URL } from "@/lib/env"
@@ -24,6 +25,7 @@ export async function authedFetch(getToken: GetToken, path: string, init?: Reque
   const res = await fetch(`${API_URL}${path}`, { ...init, headers })
   if (!res.ok) {
     const body = await res.json().catch(() => null)
+    noticeRefusal(body)
     throw new Error(body?.error ?? `Request failed (${res.status})`)
   }
   return res

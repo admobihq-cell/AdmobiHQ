@@ -18,6 +18,8 @@ import {
   TourTarget,
   type,
   useUi,
+  BlockableButton,
+  useBlockedReason,
 } from "@workspace/mobile-ui"
 import {
   orgCan,
@@ -28,6 +30,7 @@ import {
   type AdvertiserRoleDto,
 } from "@workspace/ops-contracts"
 
+import { OrgNotice } from "@/components/account-gate"
 import { ADMIN_REQUESTS_KEY, AdminRequestsSection } from "@/components/settings/admin-requests-section"
 import { UserAvatar } from "@/components/settings/user-avatar"
 import { Field } from "@/components/ui/field"
@@ -151,6 +154,7 @@ function MemberSheet({
   const remove = useTeamChange(() => removeOrgMember(getToken, member.id), onClose)
   const busy = changeRole.isPending || makeOwner.isPending || remove.isPending
   const problem = changeRole.error ?? makeOwner.error ?? remove.error
+  const blocked = useBlockedReason() !== null
   const name = memberName(member)
 
   return (
@@ -159,7 +163,7 @@ function MemberSheet({
       onClose={onClose}
       title={name}
       footer={
-        <Button
+        <BlockableButton
           label="Save role"
           disabled={busy || roleId == null || roleId === member.roleId}
           loading={changeRole.isPending}
@@ -184,7 +188,7 @@ function MemberSheet({
               icon="award"
               title="Make owner"
               onPress={
-                busy
+                busy || blocked
                   ? undefined
                   : () =>
                       Alert.alert(
@@ -232,7 +236,7 @@ function InvitationSheet({ invite, onClose }: { invite: AdvertiserInvitationDto;
         {declined ? "They turned this down" : `The link works until ${dayMonth(invite.expiresAt)}`}
       </Text>
       {problem ? <LoadError message={problem.message} /> : null}
-      <Button
+      <BlockableButton
         label={declined ? "Ask again" : "Send it again"}
         disabled={invite.roleId == null || revoke.isPending}
         loading={resend.isPending}
@@ -261,7 +265,7 @@ function RenameSheet({ visible, onClose, org }: { visible: boolean; onClose: () 
       onClose={onClose}
       title="Company name"
       footer={
-        <Button
+        <BlockableButton
           label="Save"
           disabled={!name.trim() || name.trim() === org.name}
           loading={rename.isPending}
@@ -312,12 +316,13 @@ function Team({ org }: { org: AdvertiserOrgDto }) {
       footer={
         <>
           <TourTarget id="team-invite" style={{ flex: 1 }}>
-            <Button icon="plus" label="Invite someone" disabled={!grantable.length} onPress={() => setOpen("invite")} />
+            <BlockableButton icon="plus" label="Invite someone" disabled={!grantable.length} onPress={() => setOpen("invite")} />
           </TourTarget>
           <Button kind="secondary" label="Roles" onPress={() => router.push("/settings/team/roles")} />
         </>
       }
     >
+      <OrgNotice />
       <AdminRequestsSection canReview />
 
       {/* Without the roles nobody can be invited or moved, so say why the button is off. */}

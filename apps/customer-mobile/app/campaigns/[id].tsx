@@ -20,6 +20,8 @@ import {
   Text,
   type,
   useUi,
+  BlockableButton,
+  useBlockedReason,
 } from "@workspace/mobile-ui"
 import {
   canWithdrawCampaign,
@@ -36,6 +38,7 @@ import { flightLabel, flightOf, flightRange, shortDate, shortTimestamp } from "@
 import { linkedCampaignRows } from "@workspace/ops-contracts/campaign-change-format"
 import { HEALTH_LABEL, HEALTH_TONE, compactOrDash, percentOrDash } from "@workspace/ops-contracts/report-format"
 
+import { OrgNotice } from "@/components/account-gate"
 import { SkeletonCampaignDetail } from "@/components/app/skeleton"
 import { ApprovedArtwork, ClosedArtwork } from "@/components/campaigns/approved-artwork"
 import { CampaignCopy } from "@/components/campaigns/campaign-copy"
@@ -97,6 +100,7 @@ export default function CampaignDetailScreen() {
   const [menuOpen, setMenuOpen] = useState(false)
   const { can } = useOrgPermissions()
   const canReport = can("reports:read")
+  const blocked = useBlockedReason() !== null
   const replaceArtwork = usePlatformFlag("artwork_changes")
 
   const query = useCampaign(id)
@@ -215,7 +219,7 @@ export default function CampaignDetailScreen() {
         }
         footer={
           canEdit ? (
-            <Button
+            <BlockableButton
               label={sentBack(c) ? "Make the changes" : shortKes > 0 ? "Pay and submit" : "Continue"}
               onPress={edit}
               style={{ flex: 1 }}
@@ -228,6 +232,7 @@ export default function CampaignDetailScreen() {
           ) : undefined
         }
       >
+        <OrgNotice />
         <View style={{ gap: 8 }}>
           <Pill {...pill} />
           <Text style={{ ...type.title, fontSize: 30, lineHeight: 34 }} accessibilityRole="header">
@@ -368,7 +373,7 @@ export default function CampaignDetailScreen() {
                 campaignId={c.id}
                 format={c.format as CampaignFormat}
                 creatives={c.creatives}
-                disabled={!can("creatives:write")}
+                disabled={blocked || !can("creatives:write")}
               />
             </>
           ) : (
@@ -380,7 +385,7 @@ export default function CampaignDetailScreen() {
       <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={c.name}>
         <Card flush>
           <Divided>
-            {canEdit ? <Row icon="edit-2" title="Edit details" onPress={fromMenu(edit)} /> : null}
+            {canEdit ? <Row icon="edit-2" title="Edit details" onPress={blocked ? undefined : fromMenu(edit)} /> : null}
             {booked && canReport ? (
               <Row icon="bar-chart-2" title="Campaign report" onPress={fromMenu(() => router.push(`/reports/campaigns/${c.id}`))} />
             ) : null}
@@ -393,7 +398,7 @@ export default function CampaignDetailScreen() {
                 icon="trash-2"
                 tone="bad"
                 title="Delete draft"
-                onPress={fromMenu(confirmDelete)}
+                onPress={blocked ? undefined : fromMenu(confirmDelete)}
               />
             ) : null}
           </Divided>

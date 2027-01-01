@@ -363,12 +363,12 @@ codepoint rather than substituting one.
 
 ### Account controls
 
-`[type]` is `customers` or `drivers`, and `[id]` the Clerk user id. What a restriction blocks is in [SECURITY.md §3](../shared/SECURITY.md#bans-suspensions-and-payout-holds). `confirm` is the person's name or email, or the organization's name; capitals don't matter.
+`[type]` is `customers` or `drivers`, and `[id]` the Clerk user id. What a restriction blocks is in [SECURITY.md §3](../shared/SECURITY.md#bans-suspensions-and-payout-holds). `confirm` is the person's name or email, or the organization's name (`Organization #12` when it has none); capitals don't matter.
 
 | Method | Path | Auth | Notes |
 | --- | --- | --- | --- |
 | `GET` | `/v1/users/[type]/[id]` | Ops admin | `AccountPersonDto`: details, restrictions, notes, timeline, organization (`soleOwner` when nobody else could run it), the same email's other account, and `repeatSignup` when a banned person had the same email or phone. `404` unknown, `502` Clerk can't be reached |
-| `POST` | `/v1/users/[type]/[id]/restrictions` | Ops admin; `payouts` for a payout hold | `{ kind: "ban", reason, publicMessage, confirm }`, `{ kind: "suspend", …, endsOn }` or `{ kind: "payout_hold", reason }` (drivers). `201 { restriction, signedOut }`. `signedOut: false` means blocked but still signed in: use `sign-out` to try again. `400` wrong name or yourself, `409` already in place. `502` if Clerk can't be reached; a ban then goes through with the user id as `confirm` |
+| `POST` | `/v1/users/[type]/[id]/restrictions` | Ops admin; `payouts` for a payout hold | `{ kind: "ban", reason, publicMessage, confirm }`, `{ kind: "suspend", …, endsOn }` or `{ kind: "payout_hold", reason }` (drivers). `201 { restriction, signedOut }`. `signedOut: false` means blocked but still signed in: use `sign-out` to try again. `400` wrong name or yourself, `409` already in place. `502` with `code: "sign_in_service_down"` if Clerk can't be reached; a ban then goes through with the user id as `confirm` |
 | `POST` | `/v1/users/[type]/[id]/restrictions/[restrictionId]/lift` | As for placing it | `{ confirm }`, not needed for a payout hold. `409` if it has already ended |
 | `POST` | `/v1/users/[type]/[id]/sign-out` | Ops admin | Ends every session. `{ signedOut }`. `409` while a driver has an open SOS |
 | `POST` | `/v1/users/[type]/[id]/notes` | Ops admin | `{ kind: "note" \| "warning", body }`. A warning is also sent to the person by inbox, push and email. The same words again within two minutes return the first note and send nothing |

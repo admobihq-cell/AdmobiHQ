@@ -1,7 +1,7 @@
 import { useRef, useState } from "react"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { View } from "react-native"
-import { Button, Card, Divided, Notice, Row, Sheet, Text, type, useUi, type IconName } from "@workspace/mobile-ui"
+import { Button, Card, Divided, Notice, Row, Sheet, Text, type, useUi, type IconName, useBlockedReason } from "@workspace/mobile-ui"
 import {
   CAMPAIGN_COPY_LABELS,
   CAMPAIGN_COPY_MODES,
@@ -50,6 +50,7 @@ export function CampaignCopy({ campaign }: { campaign: CampaignDto }) {
   const { can, isLoading } = useOrgPermissions()
   const flag = useFlagState("campaign_copies")
   const copier = useCopyCampaign(campaign)
+  const blocked = useBlockedReason() !== null
   const [pressed, setPressed] = useState<CampaignCopyMode | null>(null)
   const [made, setMade] = useState<CampaignCopyDto | null>(null)
   const openedAt = useRef(0)
@@ -107,7 +108,7 @@ export function CampaignCopy({ campaign }: { campaign: CampaignDto }) {
                   title={CAMPAIGN_COPY_LABELS[m]}
                   detail={COPY_HINTS[m]}
                   onPress={
-                    copier.busy
+                    copier.busy || blocked
                       ? undefined
                       : () => {
                           openedAt.current = Date.now()

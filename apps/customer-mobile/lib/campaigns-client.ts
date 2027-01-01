@@ -12,6 +12,7 @@ import type {
   MediaUploadTicketDto,
   SlotAvailabilityDto,
 } from "@workspace/ops-contracts"
+import { noticeRefusal } from "@workspace/ops-contracts/account-gate"
 
 import { EXPO_PUBLIC_API_URL } from "@/lib/env"
 
@@ -56,6 +57,7 @@ export async function authedFetch(getToken: GetToken, path: string, init?: Reque
     const body = (await res.json().catch(() => null)) as
       | { error?: string; issues?: unknown }
       | null
+    noticeRefusal(body)
     const error = new Error(
       body?.error ?? `Request failed (${res.status})`,
     ) as CampaignApiError

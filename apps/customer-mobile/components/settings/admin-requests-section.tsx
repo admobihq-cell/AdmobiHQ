@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { View } from "react-native"
-import { Button, Card, LoadError, Notice, Text, type, useUi } from "@workspace/mobile-ui"
+import { Card, LoadError, Notice, Text, type, useUi, BlockableButton } from "@workspace/mobile-ui"
 import type { AdvertiserAdminRequestDto } from "@workspace/ops-contracts"
 
 import { Field } from "@/components/ui/field"
@@ -43,7 +43,7 @@ function Review({ request }: { request: AdvertiserAdminRequestDto }) {
       ) : null}
       {review.error ? <LoadError message={review.error.message} /> : null}
       <View style={{ flexDirection: "row", gap: 10 }}>
-        <Button
+        <BlockableButton
           size="medium"
           kind="secondary"
           label="Decline"
@@ -52,7 +52,7 @@ function Review({ request }: { request: AdvertiserAdminRequestDto }) {
           onPress={() => (declining ? review.mutate("deny") : setDeclining(true))}
           style={{ flex: 1 }}
         />
-        <Button
+        <BlockableButton
           size="medium"
           label={declining ? "Back" : "Make admin"}
           disabled={review.isPending}
@@ -97,7 +97,7 @@ function AskForAccess({ requests }: { requests: AdvertiserAdminRequestDto[] }) {
             placeholder="I need to submit campaigns while Jane is away."
             problem={ask.error?.message}
           />
-          <Button
+          <BlockableButton
             label="Ask for admin access"
             disabled={reason.trim().length < REASON_MIN}
             loading={ask.isPending}

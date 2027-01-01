@@ -1,6 +1,6 @@
 import { useRef, useState } from "react"
 import { Alert, Image, View } from "react-native"
-import { Button, Card, Icon, Notice, Pill, Sheet, Text, radii, type, useUi } from "@workspace/mobile-ui"
+import { Button, Card, Icon, Notice, Pill, Sheet, Text, radii, type, useUi, useBlockedReason } from "@workspace/mobile-ui"
 import {
   CREATIVE_FORMATS_LABEL,
   specsForFormat,
@@ -43,6 +43,7 @@ export function ApprovedArtwork({ campaign, replaceOn }: { campaign: CampaignDto
   const ui = useUi()
   const { can } = useOrgPermissions()
   const canWrite = can("creatives:write")
+  const blocked = useBlockedReason() !== null
   const change = useArtworkChange(campaign.id)
   const [replacing, setReplacing] = useState<CampaignCreativeDto | null>(null)
 
@@ -81,7 +82,7 @@ export function ApprovedArtwork({ campaign, replaceOn }: { campaign: CampaignDto
           replace={
             offered
               ? {
-                  disabled: !replaceable || change.busy,
+                  disabled: !replaceable || change.busy || blocked,
                   onReplace: (creative) => {
                     change.clear()
                     setNote(null)

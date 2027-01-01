@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useRouter } from "expo-router"
 import { useState } from "react"
-import { Button, Card, EmptyState, LoadError, Screen, SkeletonFields, Text, type, useUi } from "@workspace/mobile-ui"
+import { Card, EmptyState, LoadError, Screen, SkeletonFields, Text, type, useUi, BlockableButton } from "@workspace/mobile-ui"
 import { orgCan, type AdvertiserOrgDto } from "@workspace/ops-contracts"
 
 import { Field } from "@/components/ui/field"
@@ -32,7 +32,7 @@ function BillingForm({ org }: { org: AdvertiserOrgDto }) {
     <Screen
       footer={
         canWrite ? (
-          <Button label="Save" disabled={!changed} loading={save.isPending} onPress={() => save.mutate()} style={{ flex: 1 }} />
+          <BlockableButton label="Save" disabled={!changed} loading={save.isPending} onPress={() => save.mutate()} style={{ flex: 1 }} />
         ) : undefined
       }
     >

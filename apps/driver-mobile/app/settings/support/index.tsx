@@ -18,6 +18,7 @@ import {
   useUi,
 } from "@workspace/mobile-ui"
 
+import { SosWhileRestricted } from "@/components/account-gate"
 import { SupportStatusPill, shortWhen } from "@/components/support/support-ui"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
 import { listMySupportCases } from "@/lib/support"
@@ -47,6 +48,7 @@ export default function SupportScreen() {
         </TourTarget>
       }
     >
+      <SosWhileRestricted />
       <Text style={{ ...type.body, color: ui.muted }}>
         Ask the Admobi team anything about your payouts, screen or account. Replies show up here and in your updates.
       </Text>

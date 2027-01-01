@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Card, CardHeader, Divided, IconButton, InfoRow, Notice, Pill, Screen, Text, radii, type as typeScale, useUi, type Tone } from "@workspace/mobile-ui"
+import { Card, CardHeader, Divided, IconButton, InfoRow, Notice, Pill, Row, Screen, Text, radii, type as typeScale, useUi, type Tone } from "@workspace/mobile-ui"
 import { formatRelativeTime } from "@workspace/ops-contracts"
-import { useLocalSearchParams } from "expo-router"
+import { useLocalSearchParams, useRouter } from "expo-router"
 import { useState } from "react"
 import { Linking, Pressable, View } from "react-native"
 
@@ -12,7 +12,7 @@ import { SkeletonDetailRecord } from "@/components/app/skeleton"
 import { ReviewActions, canDecide, type ReviewInput } from "@/components/review/review-actions"
 import { ApiErrorBanner } from "@/components/ui/api-error-banner"
 import { formatOpsError } from "@/lib/format-error"
-import { API_URL, useOpsClient } from "@/lib/ops-client"
+import { API_URL, useCan, useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
 import { sentence } from "@/lib/sentence"
 
@@ -42,6 +42,8 @@ export default function DriverApplicationDetailScreen() {
   const { id: rawId } = useLocalSearchParams<{ id: string }>()
   const id = Number.parseInt(rawId ?? "", 10)
   const client = useOpsClient()
+  const router = useRouter()
+  const isAdmin = useCan()("admin")
   const queryClient = useQueryClient()
   const [open, setOpen] = useState<OpenPhoto | null>(null)
 
@@ -102,6 +104,13 @@ export default function DriverApplicationDetailScreen() {
         </View>
         {data.phone ? <IconButton icon="phone" label={`Call ${data.phone}`} onPress={() => void Linking.openURL(`tel:${data.phone}`)} /> : null}
       </View>
+
+      {/* Banning, suspending and holding payouts are on the person's page, for admins. */}
+      {isAdmin && data.clerk_user_id ? (
+        <Card flush>
+          <Row icon="shield" title="Account and access" detail="Ban, suspend, hold payouts, notes" onPress={() => router.push(`/(ops)/users/drivers/${data.clerk_user_id}` as never)} />
+        </Card>
+      ) : null}
 
       {data.rejection_reason ? <Notice tone="review" icon="message-square" title="Last note to the driver" detail={data.rejection_reason} /> : null}
 

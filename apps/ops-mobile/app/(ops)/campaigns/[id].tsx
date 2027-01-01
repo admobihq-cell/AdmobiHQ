@@ -24,6 +24,7 @@ import { SkeletonReview } from "@/components/app/skeleton"
 import { ArtworkChangeCard } from "@/components/review/artwork-change-card"
 import { ReviewActions, canDecide, type ReviewInput } from "@/components/review/review-actions"
 import { ApiErrorBanner } from "@/components/ui/api-error-banner"
+import { ORG_SUSPENDED_APPROVE, ORG_SUSPENDED_UNAPPROVE } from "@workspace/ops-contracts/account-control-ui"
 import { formatOpsError } from "@/lib/format-error"
 import { API_URL, useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
@@ -118,6 +119,8 @@ export default function CampaignDetailScreen() {
           approving={data.funded_at ? "The advertiser is told straight away." : "The advertiser is told straight away. They haven't paid for this campaign yet."}
           quickReasons={QUICK_REASONS}
           review={review}
+          noApproval={data.org_suspended ? ORG_SUSPENDED_APPROVE : undefined}
+          unapproveWarning={data.org_suspended ? ORG_SUSPENDED_UNAPPROVE : undefined}
         />
       ) : undefined}
     >
@@ -134,6 +137,9 @@ export default function CampaignDetailScreen() {
         </View>
       </View>
 
+      {data.org_suspended && canDecide(data.status) ? (
+        <Notice tone="review" icon="slash" title={data.status === "approved" ? ORG_SUSPENDED_UNAPPROVE : ORG_SUSPENDED_APPROVE} />
+      ) : null}
       {originalStopped ? <Notice tone="review" icon="alert-triangle" title={originalStopped.title} detail={originalStopped.detail} /> : null}
 
       <ArtworkChangeCard campaign={data} />

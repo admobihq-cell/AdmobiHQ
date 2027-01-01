@@ -19,10 +19,12 @@ import {
   radii,
   type,
   useUi,
+  useBlockedReason,
 } from "@workspace/mobile-ui"
 import { MEDIA_ASSET_NAME_MAX, MEDIA_FOLDER_NAME_MAX, formatBytes, type MediaAssetDto, type MediaFolderDto } from "@workspace/ops-contracts"
 import type { MediaFilter, MediaSort } from "@workspace/ops-contracts/customer-paths"
 
+import { OrgNotice } from "@/components/account-gate"
 import { SkeletonMediaGrid } from "@/components/app/skeleton"
 import { MediaImage } from "@/components/media/media-image"
 import { ChipRow } from "@/components/ui/chip-row"
@@ -204,7 +206,7 @@ export default function MediaScreen() {
   const router = useRouter()
   const { can, isLoading: orgLoading } = useOrgPermissions()
   const canRead = can("media:read")
-  const canWrite = can("media:write")
+  const canWrite = useBlockedReason() === null && can("media:write")
   const folderId = Number(useLocalSearchParams<{ folder?: string }>().folder) || null
   const [filter, setFilter] = useState<MediaFilter>("all")
   const [sort, setSort] = useState<MediaSort>("newest")
@@ -311,6 +313,7 @@ export default function MediaScreen() {
           </StackHeader>
         }
       >
+        <OrgNotice />
         {!orgLoading && !canRead ? (
           <Card>
             <EmptyState icon="lock" title="No library access" detail="Ask your account owner for media access." />

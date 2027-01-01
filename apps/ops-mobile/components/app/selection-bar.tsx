@@ -1,7 +1,7 @@
 import { useRef, useState } from "react"
 import { Button, EDGE, IconButton, Notice, Sheet, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
 import { View } from "react-native"
-import { bulkReviewSummary, createInFlightGuard, type BulkReviewResult } from "@workspace/ops-contracts"
+import { bulkReviewSummary, createInFlightGuard, suspendedNote, type BulkReviewResult } from "@workspace/ops-contracts"
 
 import { Field, Label } from "@/components/ui"
 import { formatOpsError } from "@/lib/format-error"
@@ -17,6 +17,7 @@ type Decision = "approve" | "reject"
 export function SelectionBar({
   count,
   noun,
+  suspended = 0,
   onApprove,
   onReject,
   onClear,
@@ -24,6 +25,8 @@ export function SelectionBar({
 }: {
   count: number
   noun: string
+  /** How many of them belong to a suspended organization, which can't be approved. */
+  suspended?: number
   onApprove: () => Promise<BulkReviewResult>
   onReject: (reason: string) => Promise<BulkReviewResult>
   onClear: () => void
@@ -63,8 +66,9 @@ export function SelectionBar({
     }
   }
 
+  const note = open === "approve" ? suspendedNote(count, suspended) : null
   const verb = open === "approve" ? "Approve" : "Reject"
-  const canSend = !busy && (open === "approve" || reason.trim().length > 0)
+  const canSend = !busy && (open === "approve" ? suspended < count : reason.trim().length > 0)
 
   return (
     <>
@@ -89,6 +93,7 @@ export function SelectionBar({
         <Text style={{ ...typeScale.body, color: ui.muted }}>
           Only items still in review change; anything already decided is skipped. Each one gets its usual email and notification.
         </Text>
+        {note ? <Notice tone="review" title={note} /> : null}
         {open === "reject" ? (
           <View>
             <Label>Reason (shown to each of them)</Label>

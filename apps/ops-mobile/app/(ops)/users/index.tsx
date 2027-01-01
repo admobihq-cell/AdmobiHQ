@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { Segmented, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
 import { formatDate, formatDateTime, type PlatformUserDto, type PlatformUserType, type TeamMemberDto } from "@workspace/ops-contracts"
+import { useRouter } from "expo-router"
 import { useState } from "react"
 
 import { ListExportButton } from "@/components/app/export-button"
@@ -8,12 +9,12 @@ import { FilterChips } from "@/components/app/filter-chips"
 import { ListRow } from "@/components/app/list-row"
 import { RecordList } from "@/components/app/record-list"
 import { SkeletonListRows } from "@/components/app/skeleton"
-import type { StatusChipVariant } from "@/components/app/status-chip"
 import { SearchBox } from "@/components/ui/search-box"
 import type { ExportColumn } from "@/lib/export-list"
 import { useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
 import { useSearch } from "@/lib/use-search"
+import { userStatus } from "@/lib/user-status"
 
 type Segment = PlatformUserType | "admins"
 
@@ -23,12 +24,6 @@ const ROLES = [
   { key: "admin", label: "Admins" },
   { key: "member", label: "Members" },
 ]
-
-const STATUS: Record<PlatformUserDto["status"], { label: string; variant: StatusChipVariant }> = {
-  active: { label: "Active", variant: "success" },
-  banned: { label: "Banned", variant: "attention" },
-  locked: { label: "Locked", variant: "muted" },
-}
 
 const STAFF_COLUMNS: ExportColumn<TeamMemberDto>[] = [
   { header: "Email", value: (m) => m.email },
@@ -42,7 +37,7 @@ const userColumns = (type: PlatformUserType): ExportColumn<PlatformUserDto>[] =>
   { header: "Email", value: (u) => u.email },
   { header: "Phone", value: (u) => u.phone },
   { header: "Joined", value: (u) => formatDateTime(u.createdAt) },
-  { header: "Status", value: (u) => u.status },
+  { header: "Status", value: (u) => userStatus(u).label },
 ]
 
 /**
@@ -54,6 +49,7 @@ export default function UsersScreen() {
   usePageHeader("Users")
   const ui = useUi()
   const client = useOpsClient()
+  const router = useRouter()
   const search = useSearch()
   const [segment, setSegment] = useState<Segment>("customers")
   const staff = segment === "admins"
@@ -140,8 +136,9 @@ export default function UsersScreen() {
             subtitle={[item.company, item.email, item.phone].filter(Boolean).join(" · ") || "No contact details"}
             meta={`Joined ${formatDate(item.createdAt)}`}
             initials={item.name || item.email || "?"}
-            statusLabel={STATUS[item.status].label}
-            statusVariant={STATUS[item.status].variant}
+            statusLabel={userStatus(item).label}
+            statusVariant={userStatus(item).variant}
+            onPress={() => router.push(`/(ops)/users/${segment}/${item.id}` as never)}
           />
         )
       }

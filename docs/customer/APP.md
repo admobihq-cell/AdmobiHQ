@@ -110,6 +110,17 @@ bearer token and handed to the browser as a blob, never linked to directly.
 - `GET /api/health` on this app for deploy smoke tests (separate from `api.admobihq.com/v1/health`)
 - Builds & APKs: [MOBILE-BUILDS.md](../shared/MOBILE-BUILDS.md)
 
+### When an account is restricted
+
+The app reads `GET /v1/customer/account-status` at sign-in and when the tab comes back, and again when any request answers `403` with `code: "account_restricted"`. The shared parts are `packages/ui/src/components/account-restriction.tsx` and `@workspace/ops-contracts/account-gate`; the open pages are listed in `components/shell/account-gate.tsx`.
+
+- **Banned or suspended person:** "Your account is restricted" replaces the page, with Admobi's message, the end date if there is one, and links to what still works: support, Finance & Billing (receipts, refunds), notifications, data export and account settings (leaving, deletion). Those pages open with a banner on top.
+- **Suspended organization:** everything can still be read, under a banner. Buttons that create, change, pay, upload or invite are off and give the reason. Leaving, withdrawing, declining, removing someone and cancelling an invitation still work.
+- **A `503` or a lost connection is not a restriction.** It never shows the screen, and never lifts one we already know about.
+- While restricted the app checks every minute. Once lifted, it opens and reloads by itself, without signing in again.
+
+A button for something a restricted organization can't do is a `BlockableButton`. A new fetch client must call `noticeRefusal(body)` when an answer isn't OK.
+
 ### Side sheets
 
 Detail sheets (invoice, transaction, campaign quick view, How we estimate) use `<SheetContent floating>` from `@workspace/ui`: inset from the viewport edges, with a fixed header and a scrolling body.

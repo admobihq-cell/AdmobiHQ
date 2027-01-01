@@ -27,6 +27,7 @@ import {
   type DataExportHistoryItem,
 } from "@workspace/ops-contracts"
 
+import { SosWhileRestricted } from "@/components/account-gate"
 import { IdentityCheckCancelled, useIdentityCheck } from "@/components/settings/identity-check"
 import { TypeDeleteSheet } from "@/components/settings/type-delete-sheet"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
@@ -91,6 +92,7 @@ export default function YourDataScreen() {
           />
         }
       >
+        <SosWhileRestricted />
         <Text style={{ ...type.body, color: ui.muted }}>
           Get a copy of the personal data we hold about you. We&apos;ll check it&apos;s you first.{" "}
           <Text accessibilityRole="link" style={{ ...type.body, fontWeight: "600" }} onPress={() => router.push("/legal/privacy")}>

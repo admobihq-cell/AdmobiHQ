@@ -27,12 +27,15 @@ import {
   radii,
   type,
   useUi,
+  useBlockedReason,
+  BlockableButton,
 } from "@workspace/mobile-ui"
 import { exportFileName, formatKes, type TransactionDto } from "@workspace/ops-contracts"
 import { fundingCopy } from "@workspace/ops-contracts/billing-format"
 import { shortDate } from "@workspace/ops-contracts/campaign-flight"
 import { cleanKes, moneyBreakdown, monthLabel } from "@workspace/ops-contracts/wallet"
 
+import { OrgNotice } from "@/components/account-gate"
 import { LightStatusBar } from "@/components/app/light-status-bar"
 import { usePeriod } from "@/components/reports/use-period"
 import { RefundSheet } from "@/components/wallet/refund-sheet"
@@ -73,6 +76,7 @@ export default function WalletScreen() {
   const { can, isLoading: orgLoading } = useOrgPermissions()
   const canRead = can("billing:read")
   const canWrite = can("billing:write")
+  const blocked = useBlockedReason() !== null
 
   const period = usePeriod("30d")
   const [topUp, setTopUp] = useState<string | null>(null)
@@ -90,14 +94,14 @@ export default function WalletScreen() {
   const { tab, topup, document } = params
   useEffect(() => {
     if (topup !== undefined) {
-      if (canWrite) setTopUp(cleanKes(topup, false))
+      if (canWrite && !blocked) setTopUp(cleanKes(topup, false))
       if (!orgLoading) router.setParams({ topup: undefined })
     }
     if (tab !== undefined) {
       router.setParams({ tab: undefined, document: undefined })
       if (["transactions", "invoices", "statements"].includes(tab)) router.push(`/wallet/${tab}${document ? `?document=${document}` : ""}` as Href)
     }
-  }, [topup, tab, document, canWrite, orgLoading, router])
+  }, [topup, tab, document, canWrite, blocked, orgLoading, router])
 
   if (!orgLoading && !canRead) {
     return (
@@ -145,7 +149,7 @@ export default function WalletScreen() {
           <View style={{ flexDirection: "row", gap: 10 }}>
             {canWrite ? (
               <TourTarget id="wallet-top-up" style={{ flex: 1 }}>
-                <Button kind="onMoney" icon="arrow-up" label="Top up" onPress={() => setTopUp("")} />
+                <BlockableButton kind="onMoney" icon="arrow-up" label="Top up" onPress={() => setTopUp("")} />
               </TourTarget>
             ) : null}
             <Button
@@ -159,6 +163,7 @@ export default function WalletScreen() {
         </MoneyBand>
 
         <View style={{ paddingHorizontal: EDGE, gap: GAP }}>
+          <OrgNotice />
           {wallet.error ? <LoadError message={formatCampaignError(wallet.error)} onRetry={refresh} /> : null}
           {download.error ? <LoadError message={formatCampaignError(download.error)} /> : null}
 
@@ -169,7 +174,7 @@ export default function WalletScreen() {
                 icon="credit-card"
                 title={funding.headline}
                 detail={funding.detail}
-                onPress={canWrite ? () => setTopUp("") : undefined}
+                onPress={canWrite && !blocked ? () => setTopUp("") : undefined}
               />
             ) : (
               <Card>
@@ -325,7 +330,7 @@ export default function WalletScreen() {
         </View>
       </Screen>
 
-      {topUp !== null ? <TopUpSheet key={topUp} visible onClose={() => setTopUp(null)} summary={f} initialAmount={topUp} /> : null}
+      {topUp !== null && !blocked ? <TopUpSheet key={topUp} visible onClose={() => setTopUp(null)} summary={f} initialAmount={topUp} /> : null}
       {refunding ? <RefundSheet visible onClose={() => setRefunding(false)} availableKes={Math.max(0, available ?? 0)} /> : null}
       {period.calendar}
       <TransactionSheet item={selected} onClose={() => setSelected(null)} />

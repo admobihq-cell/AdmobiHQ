@@ -11,6 +11,7 @@ import {
   SkeletonRows,
   StackHeader,
   type IconName,
+  useBlockedReason,
 } from "@workspace/mobile-ui"
 import { shouldSearch } from "@workspace/ops-contracts"
 
@@ -32,12 +33,13 @@ const ICONS: Record<string, IconName> = {
 export default function SearchScreen() {
   const router = useRouter()
   const { can } = useOrgPermissions()
+  const blocked = useBlockedReason() !== null
   const [text, setText] = useState("")
   const q = useDebounced(text.trim(), 250)
   const query = useSearch(q)
   const searching = shouldSearch(q)
   const places: { title: string; icon: IconName; href: Href; show: boolean }[] = [
-    { title: "New campaign", icon: "plus", href: "/campaigns/new", show: can("campaigns:write") },
+    { title: "New campaign", icon: "plus", href: "/campaigns/new", show: can("campaigns:write") && !blocked },
     { title: "Reports", icon: "bar-chart-2", href: "/reports", show: can("reports:read") },
     { title: "Media library", icon: "image", href: "/media", show: can("media:read") },
     { title: "Calendar", icon: "calendar", href: "/calendar", show: can("campaigns:read") },

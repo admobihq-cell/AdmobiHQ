@@ -1,3 +1,5 @@
+import { noticeRefusal } from "@workspace/ops-contracts/account-gate"
+
 import { EXPO_PUBLIC_API_URL } from "@/lib/env"
 
 const API_URL = EXPO_PUBLIC_API_URL ?? "http://localhost:3003"
@@ -32,6 +34,7 @@ async function send(path: string, init: RequestInit, retry: boolean): Promise<Re
   if (!res.ok) {
     // Screens show this message, so prefer the server's own explanation.
     const body = (await res.json().catch(() => null)) as { error?: unknown } | null
+    noticeRefusal(body)
     throw new Error(typeof body?.error === "string" ? body.error : "Something went wrong. Please try again.")
   }
   return res

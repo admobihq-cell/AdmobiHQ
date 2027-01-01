@@ -3,6 +3,7 @@ import { useRouter, useSegments } from "expo-router"
 import { useEffect } from "react"
 import Animated, { FadeIn } from "react-native-reanimated"
 
+import { AccountGate } from "@/components/account-gate"
 import { AuthHandoff } from "@/components/AuthHandoff"
 import { BrandedSplashScreen } from "@/components/BrandedSplashScreen"
 import { SKIP_SIGN_IN } from "@/lib/design-preview"
@@ -59,7 +60,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 
   return (
     <Animated.View entering={FadeIn.duration(240)} style={{ flex: 1, backgroundColor: colors.bg }}>
-      {children}
+      <AccountGate>{children}</AccountGate>
     </Animated.View>
   )
 }

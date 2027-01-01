@@ -134,6 +134,16 @@ useQuery({
 Bump `QUERY_CACHE_BUSTER` whenever a cached shape changes, so devices already
 holding a bad entry drop it on next launch.
 
+## When a driver's account is restricted
+
+Both apps read `GET /v1/driver/account-status`, and again when a request answers `403` with `code: "account_restricted"`. A banned or suspended driver sees "Your account is restricted" with Admobi's message and the end date if there is one. They can still open support, payouts, notifications and their data (download or delete). Once it is lifted the app opens by itself, without signing in again.
+
+- **SOS is always there.** The screen starts with an SOS button, `/sos` opens without any banner in the way, and the phone's Help and Your data screens carry an SOS row. None of it waits for the status.
+- **A `503` or a lost connection is not a restriction**, so it never closes the app.
+- **A payout hold isn't shown** to the driver.
+
+The open pages are listed in `apps/driver-web/components/shell/account-gate.tsx` and `apps/driver-mobile/components/account-gate.tsx`.
+
 ## Deliveries placeholders + the platform flag
 
 Deliveries ships as **placeholder screens behind one ops-controlled platform flag** — visible for demos, hidden otherwise, no redeploy. Distinct from a future per-driver `delivers` opt-in.

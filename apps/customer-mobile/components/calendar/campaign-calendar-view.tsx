@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import { useRouter } from "expo-router"
 import { Alert, View } from "react-native"
-import { Card, CardHeader, GAP, LoadError, Row, Text, TourTarget, type, useUi } from "@workspace/mobile-ui"
+import { Card, CardHeader, GAP, LoadError, Row, Text, TourTarget, type, useUi, useBlockedReason } from "@workspace/mobile-ui"
 import { formatKes, type CampaignDto } from "@workspace/ops-contracts"
 import { flightRange } from "@workspace/ops-contracts/campaign-flight"
 
@@ -36,7 +36,7 @@ export function CampaignCalendarView({ campaigns }: { campaigns: CampaignDto[] }
   const ui = useUi()
   const update = useUpdateCampaign()
   const { can } = useOrgPermissions()
-  const canPlan = can("campaigns:write")
+  const canPlan = useBlockedReason() === null && can("campaigns:write")
 
   /** Money already committed: approved campaigns whose flight hasn't finished.
    * Mirrors isActive() in apps/api/lib/campaigns/campaign-statement.ts and the same tile

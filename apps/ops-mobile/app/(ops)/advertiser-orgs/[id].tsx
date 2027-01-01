@@ -1,10 +1,14 @@
-import { useQuery } from "@tanstack/react-query"
-import { Card, CardHeader, Divided, LoadError, Row, Screen, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
-import { formatDate, formatDateTime } from "@workspace/ops-contracts"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { Button, Card, CardHeader, Divided, LoadError, Notice, Row, Screen, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { orgTarget } from "@workspace/ops-api-client"
+import { formatDate, formatDateTime, orgConfirmName } from "@workspace/ops-contracts"
 import { useLocalSearchParams, useRouter } from "expo-router"
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { View } from "react-native"
 
+import { AccountControls, StaffHistory, StaffNotes } from "@/components/access/account-controls"
+import { MoveOwnershipSheet } from "@/components/access/move-ownership-sheet"
+import { InvitationRow, RemovedMemberRow } from "@/components/access/org-people"
 import { CompanyTile, ListRow } from "@/components/app/list-row"
 import { SkeletonDetailRecord } from "@/components/app/skeleton"
 import { formatOpsError } from "@/lib/format-error"
@@ -17,12 +21,17 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`
 /** One advertiser account: its people, its campaigns and what's happened on it. */
 export default function AdvertiserOrgDetailScreen() {
   usePageHeader("Advertiser")
-  const id = Number(useLocalSearchParams<{ id: string }>().id)
+  const params = useLocalSearchParams<{ id: string; move?: string }>()
+  const id = Number(params.id)
+  // A person's page links here when they are the only owner.
+  const [moving, setMoving] = useState(params.move === "owner")
+  const [notice, setNotice] = useState<string | null>(null)
+  const queryClient = useQueryClient()
   const ui = useUi()
   const client = useOpsClient()
   const router = useRouter()
   const canOpenCampaigns = useCan()(["campaigns"])
-  const query = useQuery({ queryKey: ["advertiser-orgs", "detail", id], queryFn: () => client.advertiserOrgs.get(id), enabled: id > 0 })
+  const query = useQuery({ queryKey: ["advertiser-orgs", "detail", id], queryFn: () => client.advertiserOrgs.get(id), enabled: id > 0, gcTime: 0 })
   const org = query.data
 
   if (query.error && !org) {
@@ -34,19 +43,32 @@ export default function AdvertiserOrgDetailScreen() {
   }
   if (!org) return <SkeletonDetailRecord actions={0} sections={[2, 3, 3]} />
 
+  const name = orgConfirmName(org)
+  // The API sends these to admins only, so having them is the permission.
+  const { history, roles, removedMembers } = org
+  const target = orgTarget(client, id, name)
+  const refresh = () => Promise.all(["advertiser-orgs", "campaigns"].map((key) => queryClient.invalidateQueries({ queryKey: [key] })))
+
   return (
     <Screen refreshing={query.isRefetching} onRefresh={() => void query.refetch()}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         <CompanyTile name={org.name || "?"} size={48} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={typeScale.section} accessibilityRole="header">
-            {org.name || "Unnamed advertiser"}
+            {name}
           </Text>
           <Text style={{ ...typeScale.meta, color: ui.muted }}>
             {plural(org.memberCount, "member")} · {plural(org.campaignCount, "campaign")} · since {formatDate(org.createdAt)}
           </Text>
         </View>
       </View>
+
+      {notice ? (
+        <View accessibilityLiveRegion="polite">
+          <Notice tone="good" icon="check" title={notice} />
+        </View>
+      ) : null}
+      {history ? <AccountControls target={target} page={history} refresh={refresh} /> : null}
 
       <Section title="Campaigns" empty="No campaigns yet.">
         {org.campaigns.map((campaign) => (
@@ -66,18 +88,49 @@ export default function AdvertiserOrgDetailScreen() {
             title={member.name ?? member.email ?? "Unnamed member"}
             subtitle={member.name ? (member.email ?? undefined) : undefined}
             initials={member.name ?? member.email ?? "?"}
-            statusLabel={member.roleName ?? "Member"}
+            statusLabel={member.isOwner ? "Owner" : (member.roleName ?? "Member")}
+            onPress={history ? () => router.push(`/(ops)/users/customers/${member.clerkUserId}` as never) : undefined}
           />
         ))}
         {org.invitations.map((invite) => (
-          <ListRow key={`invite-${invite.id}`} title={invite.email} subtitle={`Invited, until ${formatDate(invite.expiresAt)}`} initials={invite.email} statusLabel={invite.roleName ?? "Member"} />
+          <InvitationRow key={`invite-${invite.id}`} orgId={id} invitation={invite} canResend={!!history} refresh={refresh} />
         ))}
       </Section>
+      {history ? <Button kind="secondary" size="medium" label="Move ownership" onPress={() => setMoving(true)} /> : null}
+      {removedMembers?.length && roles ? (
+        <Section title="Removed members" empty="">
+          {removedMembers.map((member) => (
+            <RemovedMemberRow
+              key={member.id}
+              orgId={id}
+              member={member}
+              roles={roles}
+              onRestored={(who) => {
+                setNotice(`${who} is back in the organization.`)
+                return refresh()
+              }}
+            />
+          ))}
+        </Section>
+      ) : null}
+      {history ? <StaffNotes target={target} page={history} refresh={refresh} /> : null}
+      {history ? <StaffHistory title="Staff history" page={history} /> : null}
       <Section title="Activity" empty="Nothing yet.">
         {org.activity.map((item) => (
           <Row key={item.id} icon="clock" title={item.label} detail={[`${item.actorLabel} · ${formatDateTime(item.createdAt)}`, item.detail].filter(Boolean).join("\n")} />
         ))}
       </Section>
+      {moving && history ? (
+        <MoveOwnershipSheet
+          org={org}
+          onClose={() => setMoving(false)}
+          onDone={(who) => {
+            setMoving(false)
+            setNotice(`${who} now owns this organization.`)
+            void refresh()
+          }}
+        />
+      ) : null}
     </Screen>
   )
 }

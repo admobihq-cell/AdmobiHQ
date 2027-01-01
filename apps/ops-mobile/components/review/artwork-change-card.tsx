@@ -17,6 +17,7 @@ import { Pressable, View } from "react-native"
 
 import { PhotoViewer, PrivateImage, type OpenPhoto } from "@/components/app/private-image"
 import { Field, Label } from "@/components/ui"
+import { ORG_SUSPENDED_APPROVE_ARTWORK } from "@workspace/ops-contracts/account-control-ui"
 import { formatOpsError } from "@/lib/format-error"
 import { API_URL, useOpsClient } from "@/lib/ops-client"
 
@@ -173,10 +174,11 @@ export function ArtworkChangeCard({ campaign }: { campaign: OpsCampaignDto }) {
         </View>
       ) : null}
 
+      {state.step === "review" && campaign.org_suspended ? <Notice tone="review" icon="slash" title={ORG_SUSPENDED_APPROVE_ARTWORK} /> : null}
       {state.step === "review" ? (
         <View style={{ flexDirection: "row", gap: 8 }}>
           <Button label="Reject" kind="dangerSoft" size="medium" disabled={busy} onPress={() => ask("reject")} />
-          <Button label="Approve" size="medium" style={{ flex: 1 }} disabled={busy} onPress={() => ask("approve")} />
+          <Button label="Approve" size="medium" style={{ flex: 1 }} disabled={busy || campaign.org_suspended} onPress={() => ask("approve")} />
         </View>
       ) : state.step === "load" ? (
         <Button label="Mark as loaded" size="medium" disabled={busy} onPress={() => ask("loaded")} />

@@ -1,7 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { Alert, Switch } from "react-native"
-import { Button, Card, Divided, LoadError, Row, Screen, Sheet, SkeletonRows, Text, TourTarget, type, useUi } from "@workspace/mobile-ui"
+import {
+  Button,
+  Card,
+  Divided,
+  LoadError,
+  Row,
+  Screen,
+  Sheet,
+  SkeletonRows,
+  Text,
+  TourTarget,
+  type,
+  useUi,
+  BlockableButton,
+  useBlockedReason,
+} from "@workspace/mobile-ui"
 import {
   ADVERTISER_PERMISSIONS,
   ADVERTISER_PERMISSION_LABELS,
@@ -143,6 +158,7 @@ export default function RolesScreen() {
   const ui = useUi()
   const getToken = useTokenGetter()
   const { isOwner } = useOrgPermissions()
+  const blocked = useBlockedReason() !== null
   const [open, setOpen] = useState<AdvertiserRoleDto | "new" | null>(null)
   const roles = useQuery({ queryKey: ROLES_KEY, queryFn: () => listOrgRoles(getToken), retry: false })
 
@@ -151,7 +167,7 @@ export default function RolesScreen() {
       refreshing={roles.isRefetching}
       onRefresh={() => void roles.refetch()}
       footer={
-        isOwner ? <Button icon="plus" label="New role" onPress={() => setOpen("new")} style={{ flex: 1 }} /> : undefined
+        isOwner ? <BlockableButton icon="plus" label="New role" onPress={() => setOpen("new")} style={{ flex: 1 }} /> : undefined
       }
     >
       <Text style={{ ...type.body, color: ui.muted }}>
@@ -187,7 +203,7 @@ export default function RolesScreen() {
         <RoleSheet
           key={open === "new" ? "new" : open.id}
           role={open === "new" ? null : open}
-          canEdit={isOwner}
+          canEdit={isOwner && !blocked}
           onClose={() => setOpen(null)}
         />
       ) : null}

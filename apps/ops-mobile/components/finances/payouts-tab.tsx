@@ -12,7 +12,7 @@ import { ApiErrorBanner } from "@/components/ui/api-error-banner"
 import { useChartPalette } from "@/lib/chart-palette"
 import { formatOpsError } from "@/lib/format-error"
 import { API_URL } from "@/lib/ops-client"
-import { useCanDisburse, useFinancePayouts } from "@/lib/use-finance"
+import { useCanDisburse, useFinancePayouts, usePayoutRun } from "@/lib/use-finance"
 
 const TONE: Record<string, Tone> = { settled: "good", pending: "review", processing: "review", failed: "bad", reversed: "bad" }
 
@@ -34,12 +34,16 @@ export function PayoutsTab() {
   const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set())
   const [sending, setSending] = useState<number[] | null>(null)
 
+  // Who is on hold. The API refuses them anyway, so an unread run only means finding out later.
+  const run = usePayoutRun(month)
+  const holdOf = (id: number) => run.data?.drivers.find((driver) => driver.payout?.id === id)?.hold ?? null
+
   const rows = (all ?? []).filter((row) => row.periodMonth.slice(0, 7) === month)
   // The list holds the latest payouts only; the monthly totals cover every one.
   const totals = payouts.data?.byMonth.find((item) => item.period.slice(0, 7) === month)
   const paidHere = rows.filter((row) => row.status === "settled").reduce((sum, row) => sum + row.amountKes, 0)
   const partial = totals !== undefined && totals.settledKes - paidHere > 1 && all !== undefined && all.at(-1)!.periodMonth.slice(0, 7) >= month
-  const sendable = rows.filter((row) => canSendPayout(row.status) && row.driverProfileId !== null && row.method !== null && row.provider === "paystack")
+  const sendable = rows.filter((row) => canSendPayout(row.status) && row.driverProfileId !== null && row.method !== null && row.provider === "paystack" && !holdOf(row.id))
   // What's ticked and can still go: a row sent from somewhere else drops out by itself.
   const chosen = sendable.filter((row) => ticked.has(row.id))
   const count = (status: string) => rows.filter((row) => row.status === status).length
@@ -100,6 +104,9 @@ export function PayoutsTab() {
                       </Text>
                       {canSendPayout(row.status) && row.detailsChangedAt ? (
                         <Text style={{ ...typeScale.meta, fontWeight: "600" }}>{payoutDetailsChangedLabel(row.detailsChangedAt)}</Text>
+                      ) : null}
+                      {canSendPayout(row.status) && holdOf(row.id) ? (
+                        <Text style={{ ...typeScale.meta, fontWeight: "600", color: ui.bad }}>{`Payouts on hold. ${holdOf(row.id)!.reason}`}</Text>
                       ) : null}
                       {failed && row.failureReason ? <Text style={{ ...typeScale.meta, fontWeight: "600", color: ui.bad }}>{`${status.label} · ${row.failureReason}`}</Text> : null}
                     </View>

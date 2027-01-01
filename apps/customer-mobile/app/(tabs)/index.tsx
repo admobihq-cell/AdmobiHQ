@@ -26,11 +26,14 @@ import {
   type,
   useUi,
   type IconName,
+  BlockableButton,
+  useBlockedReason,
 } from "@workspace/mobile-ui"
 import { formatCompact, formatKes, type CampaignDto } from "@workspace/ops-contracts"
 import { buildAttentionItems } from "@workspace/ops-contracts/attention"
 import { percentOrDash } from "@workspace/ops-contracts/report-format"
 
+import { OrgNotice } from "@/components/account-gate"
 import { LightStatusBar } from "@/components/app/light-status-bar"
 import { budgetOf, campaignMoment, campaignPill, plainKes, sentBack, uiTone } from "@/lib/campaign-view"
 import { formatRelativeTime } from "@/lib/notifications-data"
@@ -62,13 +65,18 @@ const homeRank = (c: CampaignDto) =>
 
 const CAMPAIGN_ICON: Record<string, IconName> = { live: "activity", submitted: "clock", scheduled: "calendar" }
 
-function BandAction({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+function BandAction({ icon, label, onPress, blockable = false }: { icon: IconName; label: string; onPress: () => void; /** Off while the account is restricted. */ blockable?: boolean }) {
   const ui = useUi()
+  const reason = useBlockedReason()
+  const off = blockable && reason !== null
   return (
     <Pressable
       onPress={onPress}
+      disabled={off}
       accessibilityRole="button"
-      style={({ pressed }) => ({ flex: 1, alignItems: "center", gap: 8, opacity: pressed ? 0.8 : 1 })}
+      accessibilityState={{ disabled: off }}
+      accessibilityHint={off ? (reason ?? undefined) : undefined}
+      style={({ pressed }) => ({ flex: 1, alignItems: "center", gap: 8, opacity: off ? 0.45 : pressed ? 0.8 : 1 })}
     >
       <View
         style={{
@@ -144,6 +152,7 @@ export default function HomeScreen() {
   const canBilling = can("billing:read")
   const canReports = can("reports:read")
   const canCreate = can("campaigns:write")
+  const blocked = useBlockedReason() !== null
 
   const campaignsQuery = useCampaigns()
   const inbox = useCustomerInbox()
@@ -244,7 +253,7 @@ export default function HomeScreen() {
           {finance.isError ? (
             <Button kind="onMoneySoft" size="medium" label="Try again" onPress={() => void finance.refetch()} />
           ) : firstVisit && can("billing:write") ? (
-            <Button kind="onMoney" size="medium" label="Top up wallet" onPress={() => go("/billing?topup=")} />
+            <BlockableButton kind="onMoney" size="medium" label="Top up wallet" onPress={() => go("/billing?topup=")} />
           ) : canBilling ? (
             <Button kind="onMoneySoft" size="medium" label="View wallet" onPress={() => go("/billing")} />
           ) : null}
@@ -252,10 +261,10 @@ export default function HomeScreen() {
 
         {firstVisit ? null : (
           <View style={{ flexDirection: "row", gap: 8 }}>
-            {can("billing:write") ? <BandAction icon="arrow-up" label="Top up" onPress={() => go("/billing?topup=")} /> : null}
+            {can("billing:write") ? <BandAction blockable icon="arrow-up" label="Top up" onPress={() => go("/billing?topup=")} /> : null}
             {canCreate ? (
               <TourTarget id="home-new-campaign" style={{ flex: 1, flexDirection: "row" }}>
-                <BandAction icon="plus" label="New campaign" onPress={() => go("/campaigns/new")} />
+                <BandAction blockable icon="plus" label="New campaign" onPress={() => go("/campaigns/new")} />
               </TourTarget>
             ) : null}
             <BandAction icon="calendar" label="Calendar" onPress={() => go("/calendar")} />
@@ -264,6 +273,7 @@ export default function HomeScreen() {
       </MoneyBand>
 
       <View style={{ paddingHorizontal: EDGE, gap: GAP }}>
+        <OrgNotice />
         {campaignsQuery.error ? (
           <LoadError message={formatCampaignError(campaignsQuery.error)} onRetry={() => void campaignsQuery.refetch()} />
         ) : null}
@@ -283,12 +293,12 @@ export default function HomeScreen() {
             icon={item.href === "/billing" ? "credit-card" : "alert-circle"}
             title={item.title}
             detail={item.meta}
-            onPress={() => go(item.href === "/billing" && can("billing:write") ? "/billing?topup=" : item.href)}
+            onPress={() => go(item.href === "/billing" && can("billing:write") && !blocked ? "/billing?topup=" : item.href)}
           />
         ))}
 
         {firstVisit ? (
-          <FirstVisit onStart={canCreate ? () => go("/campaigns/new") : undefined} />
+          <FirstVisit onStart={canCreate && !blocked ? () => go("/campaigns/new") : undefined} />
         ) : campaignsQuery.isError && !campaignsQuery.data ? null : (
           <TourTarget id="home-campaigns">
             <Card flush>

@@ -142,6 +142,10 @@ Capability comes from [lib/use-org.ts](../../apps/customer-mobile/lib/use-org.ts
 
 ---
 
+### When an account is restricted
+
+The same rules as the web: [APP.md § When an account is restricted](./APP.md#when-an-account-is-restricted). `components/account-gate.tsx` puts the restricted screen on top of the app, so it opens where it was once the restriction is lifted. A suspended organization's members see a notice on Home, Campaigns, Wallet, Media, Team and in a campaign, and the buttons they can't use are off. The shared parts are in `packages/mobile-ui/src/account-restriction.tsx`.
+
 ## Home tab
 
 `app/(tabs)/index.tsx`, top to bottom:

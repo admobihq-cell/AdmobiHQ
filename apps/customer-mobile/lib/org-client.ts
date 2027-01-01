@@ -11,6 +11,7 @@ import type {
   ReportSettingsDto,
   ReportSettingsInput,
 } from "@workspace/ops-contracts"
+import { noticeRefusal } from "@workspace/ops-contracts/account-gate"
 
 import { timeoutSignal } from "@/lib/campaigns-client"
 import { EXPO_PUBLIC_API_URL } from "@/lib/env"
@@ -68,6 +69,7 @@ async function authedFetch(getToken: GetToken, path: string, init?: RequestInit)
     } | null
     // Callers confirm identity first (`useIdentityCheck`); this is a check that ran out meanwhile.
     const needsVerification = body?.clerk_error?.reason === "reverification-error"
+    noticeRefusal(body)
     throw new OrgApiError(
       needsVerification
         ? "We couldn't confirm it's you. Try again and enter the new code."

@@ -8,6 +8,7 @@ import { View } from "react-native"
 
 import { SkeletonPayoutRun } from "@/components/app/skeleton"
 import { MonthStepper, monthName } from "@/components/finances/month-stepper"
+import { PayoutHold } from "@/components/finances/payout-hold"
 import { Field } from "@/components/ui"
 import { ApiErrorBanner } from "@/components/ui/api-error-banner"
 import { formatOpsError } from "@/lib/format-error"
@@ -119,6 +120,7 @@ export default function PayoutRunScreen() {
                     {editable(driver) && driver.detailsChangedAt ? (
                       <Text style={{ ...typeScale.meta, fontWeight: "600" }}>{payoutDetailsChangedLabel(driver.detailsChangedAt)}</Text>
                     ) : null}
+                    <PayoutHold driver={driver} month={month} canChange={canSend} disabled={save.isPending} />
                     {bad ? <Text style={{ ...typeScale.meta, color: ui.bad }}>Between 1 and 1,000,000</Text> : null}
                   </View>
                   {editable(driver) ? (
