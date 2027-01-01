@@ -3,7 +3,7 @@ import { useRef, useState, useSyncExternalStore } from "react"
 import { Share, View } from "react-native"
 import { Button, Card, Divided, LoadError, Notice, Pill, Sheet, SkeletonRows, Text, type, useUi } from "@workspace/mobile-ui"
 import { SECOND_PRESS_MS } from "@workspace/ops-contracts/campaign-change-format"
-import { CANCEL_QUESTION, COPY_NOW, SHARE_INTRO, shareLinkRows } from "@workspace/ops-contracts/report-sharing-ui"
+import { CANCEL_QUESTION, COPY_NOW, SHARE_INTRO, canShareReport, shareLinkRows } from "@workspace/ops-contracts/report-sharing-ui"
 
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
 import { uiTone } from "@/lib/campaign-view"
@@ -12,10 +12,10 @@ import { reportSharing } from "@/lib/report-share-client"
 import { useOrgPermissions } from "@/lib/use-org"
 
 /** Links that let someone without an account open this report. */
-export function ReportShare({ campaign }: { campaign: { id: number; name: string; status: string } }) {
+export function ReportShare({ campaign }: { campaign: { id: number; name: string; status: string; startsOn: string | null; endsOn: string | null } }) {
   const on = usePlatformFlag("campaign_reports")
   const { can } = useOrgPermissions()
-  if (!on || campaign.status !== "approved" || !can("reports:read")) return null
+  if (!on || !canShareReport(campaign) || !can("reports:read")) return null
   return <ShareLinks key={campaign.id} campaign={campaign} canChange={can("campaigns:write")} />
 }
 
@@ -27,7 +27,8 @@ function ShareLinks({ campaign, canChange }: { campaign: { id: number; name: str
   const [open, setOpen] = useState(false)
   /** The link they're asked about: it takes over the sheet, because two sheets can't be open at once on iOS. */
   const [asking, setAsking] = useState<number | null>(null)
-  const [note, setNote] = useState<string | null>(null)
+  /** About copying or sharing one link, so it goes away when there is another. */
+  const [told, setTold] = useState<{ id: number; text: string } | null>(null)
   const shownAt = useRef(0)
   const step = () => {
     shownAt.current = Date.now()
@@ -35,25 +36,25 @@ function ShareLinks({ campaign, canChange }: { campaign: { id: number; name: str
   // The second tap of a double tap lands on whatever has taken the first one's place.
   const tooSoon = () => Date.now() - shownAt.current < SECOND_PRESS_MS
   const rows = shareLinkRows(state.links)
-  const url = state.made?.url
+  const made = state.made
+  const url = made?.url
+  const note = told && told.id === made?.id ? told.text : null
 
   function close() {
     if (state.cancelling !== null) return
     setOpen(false)
     setAsking(null)
-    setNote(null)
+    setTold(null)
   }
 
   async function make() {
     if (tooSoon()) return
-    setNote(null)
     await store.make()
     step()
   }
 
   async function cancel() {
     if (asking === null || tooSoon()) return
-    setNote(null)
     await store.cancel(asking)
     setAsking(null)
     step()
@@ -98,12 +99,12 @@ function ShareLinks({ campaign, canChange }: { campaign: { id: number; name: str
         ) : (
           <>
             <Text style={{ ...type.body, color: ui.muted }}>{SHARE_INTRO}</Text>
-            {url ? (
+            {made ? (
               <Card>
                 <Text style={type.row}>Your link is ready</Text>
                 <Text style={{ ...type.meta, color: ui.muted }}>{COPY_NOW}</Text>
                 <Text selectable style={type.meta}>
-                  {url}
+                  {made.url}
                 </Text>
                 <View style={{ flexDirection: "row", gap: 8 }}>
                   <Button
@@ -111,9 +112,9 @@ function ShareLinks({ campaign, canChange }: { campaign: { id: number; name: str
                     icon="copy"
                     label={note === "Copied" ? "Copied" : "Copy link"}
                     onPress={() =>
-                      void Clipboard.setStringAsync(url).then(
-                        () => setNote("Copied"),
-                        () => setNote("We couldn't copy it. Hold the address to select it, or use Share."),
+                      void Clipboard.setStringAsync(made.url).then(
+                        () => setTold({ id: made.id, text: "Copied" }),
+                        () => setTold({ id: made.id, text: "We couldn't copy it. Hold the address to select it, or use Share." }),
                       )
                     }
                   />
@@ -123,7 +124,9 @@ function ShareLinks({ campaign, canChange }: { campaign: { id: number; name: str
                     icon="share-2"
                     label="Share"
                     onPress={() =>
-                      void Share.share({ message: url }).catch(() => setNote("We couldn't open sharing. Copy the link instead."))
+                      void Share.share({ message: made.url }).catch(() =>
+                        setTold({ id: made.id, text: "We couldn't open sharing. Copy the link instead." }),
+                      )
                     }
                   />
                 </View>

@@ -1,5 +1,5 @@
 import type { IconName } from "@workspace/mobile-ui"
-import type { CustomerNotificationDto } from "@workspace/ops-contracts"
+import { localPath, type CustomerNotificationDto } from "@workspace/ops-contracts"
 import { inboxKind } from "@workspace/ops-contracts/inbox-kinds"
 
 /** Which feed a row came from. The inbox merges two tables with different
@@ -105,7 +105,7 @@ export function customerNotificationToNotificationItem(
     title: dto.title,
     body: dto.body,
     imageUrl: null,
-    href: dto.href,
+    href: localPath(dto.href),
     createdAt: dto.created_at,
     read: Boolean(dto.read_at),
   }

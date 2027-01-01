@@ -1,5 +1,6 @@
 import * as Notifications from "expo-notifications"
 import { Platform } from "react-native"
+import { localPath } from "@workspace/ops-contracts"
 
 export const ANDROID_CHANNEL_ID = "default"
 export const BRAND_COLOR = "#0B6E4F"
@@ -38,9 +39,8 @@ export function configureNotificationHandler() {
 export type PushDeepLink = { href: string }
 
 export function readPushDeepLink(data: Record<string, unknown> | undefined): PushDeepLink | null {
-  if (!data || typeof data.href !== "string") return null
-  if (!data.href.startsWith("/") || data.href.startsWith("//")) return null
-  return { href: data.href }
+  const href = localPath(data?.href)
+  return href ? { href } : null
 }
 
 /** A tap that launches the app can be reported both as the last response and to the listener. */

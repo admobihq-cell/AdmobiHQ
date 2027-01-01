@@ -201,7 +201,7 @@ export default function CampaignReportScreen() {
           download.mutate({ path: reportPath(`campaigns/${id}/pdf`, range), filename: exportFileName("campaign report", c.name, "pdf") })
         }
       />
-      <ReportShare campaign={{ id, name: c.name, status: c.status }} />
+      <ReportShare campaign={{ id, name: c.name, status: c.status, startsOn: c.startsOn, endsOn: c.endsOn }} />
       {c.status === "approved" && c.startsOn && c.endsOn ? (
         <Button
           kind="secondary"

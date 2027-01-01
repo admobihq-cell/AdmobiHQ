@@ -15,9 +15,9 @@ Advertiser product at **`app.admobihq.com`**. Mobile twin: [APP-MOBILE.md](./APP
 
 ## Notification choices, report recipients and share links
 
-- **Settings → Notifications** has a phone and an email checkbox for each optional message (`NotificationChoices` in `packages/ui`, the same in driver-web). Each press saves one choice (`/v1/customer/notification-preferences`). If it isn't saved, the checkbox goes back and the page says so. A type whose feature switch is off isn't listed. Messages that are only emailed (weekly summary, reports, reminders) have no phone choice and no inbox message, and the page says so.
-- **Who gets the reports**, on the same page, needs `org:manage` and the `campaign_reports` switch. Until someone saves, the owner and admins get both reports.
-- **Share link** on an approved campaign's report (`report-share.tsx`, same switch). `reports:read` sees the links, `campaigns:write` makes and cancels them. The address is shown once and only kept on the page: the API stores a hash. If the connection drops while a link is being made, the list is read again before another can be made.
+- **Settings → Notifications** has a phone and an email checkbox for each optional message (`NotificationChoices` in `packages/ui`, the same in driver-web). Each press saves one choice (`/v1/customer/notification-preferences`). If it isn't saved, the checkbox goes back and the page names it. If the answer is lost, the choices are read again first. When that fails too, the page says we don't know and offers **Check again**. A type whose feature switch is off isn't listed. Messages that are only emailed (weekly summary, reports, reminders) have no phone choice and no inbox message, and the page says so.
+- **Who gets the reports**, on the same page, needs `org:manage` and the `campaign_reports` switch. Until someone saves, the owner and admins get both reports. A lost answer is handled the same way: the saved lists are read again and compared with what was picked (`saveRecipients` in `report-sharing-ui.ts`).
+- **Share link** on the report of an approved campaign with dates (`report-share.tsx`, same switch). `reports:read` sees the links, `campaigns:write` makes and cancels them. The address is shown once and only kept on the page: the API stores a hash. If the connection drops while a link is being made, the list is read again before another can be made.
 - **Inbox labels** come from `packages/ops-contracts/src/inbox-kinds.ts`, for all four apps. A new kind in `NOTIFICATION_SENDS` fails its test until it has a label there.
 
 ### Links that open without signing in
@@ -26,7 +26,8 @@ Advertiser product at **`app.admobihq.com`**. Mobile twin: [APP-MOBILE.md](./APP
 
 - Opening one never changes anything, because mail scanners open links too. Feedback and unsubscribe wait for a button.
 - Every dead link says the same thing. Too many requests, or no answer from the API, says something else and offers **Try again**.
-- The address is the secret: the pages send `no-referrer` and `noindex`, page analytics skip them, and Sentry doesn't start on them in the browser.
+- The address is the secret: the pages send `no-referrer` and `noindex`, page analytics skip them, and Sentry doesn't start on them in the browser. What the server, or a page before it, sends to Sentry has the token taken out ([SECURITY.md](../shared/SECURITY.md)).
+- The inbox, the bell and live alerts open these links with a full page load (`openLink` in `packages/ui`), so nothing that records the session follows. A message's link that isn't a path in the app is ignored (`localPath` in `packages/ops-contracts`, the check push taps use too).
 
 ## Current scope
 

@@ -11,6 +11,7 @@ import {
   memberName,
   nobodyGets,
   recipientChoices,
+  saveRecipients,
   toggleRecipient,
 } from "@workspace/ops-contracts/report-sharing-ui"
 
@@ -35,14 +36,15 @@ function Recipients() {
   const { data, isError, refetch } = useQuery({ queryKey: KEY, queryFn: () => getReportSettings(getToken), retry: false })
   const [draft, setDraft] = useState<ReportSettingsInput | null>(null)
   const save = useMutation({
-    mutationFn: (choices: ReportSettingsInput) => saveReportSettings(getToken, choices),
-    onSuccess: (saved) => {
-      queryClient.setQueryData(KEY, saved)
-      setDraft(null)
+    mutationFn: ({ choices, onlyCheck }: { choices: ReportSettingsInput; onlyCheck?: boolean }) =>
+      saveRecipients({ save: (c) => saveReportSettings(getToken, c), read: () => getReportSettings(getToken) }, choices, { onlyCheck }),
+    onSuccess: (result) => {
+      // Also after a refusal: someone on the list may have left the team meanwhile.
+      if (result.outcome !== "unknown" && result.settings) queryClient.setQueryData(KEY, result.settings)
+      if (result.outcome === "saved") setDraft(null)
     },
-    // Someone on the list may have left the team meanwhile.
-    onError: () => void refetch(),
   })
+  const result = save.data
   // Filtered again, because the team can change while this is open.
   const choices = data && recipientChoices({ ...data, ...draft })
 
@@ -101,9 +103,17 @@ function Recipients() {
               </Divided>
             </Card>
           ))}
-          {save.isError ? <Notice tone="bad" title="That wasn't saved" detail={save.error.message} /> : null}
-          {save.isSuccess && !draft ? <Notice tone="good" icon="check" title="Saved" /> : null}
-          {draft ? <Button label="Save who gets them" loading={save.isPending} onPress={() => save.mutate(choices)} /> : null}
+          <View accessibilityLiveRegion="assertive" style={{ gap: 8 }}>
+            {result?.outcome === "not_saved" ? <Notice tone="bad" title={result.message} /> : null}
+            {result?.outcome === "unknown" ? (
+              <>
+                <Notice tone="review" title={result.message} />
+                <Button kind="secondary" size="medium" label="Check again" onPress={() => save.mutate({ choices, onlyCheck: true })} />
+              </>
+            ) : null}
+            {result?.outcome === "saved" ? <Notice tone="good" icon="check" title="Saved" /> : null}
+          </View>
+          {draft ? <Button label="Save who gets them" loading={save.isPending} onPress={() => save.mutate({ choices })} /> : null}
         </>
       )}
     </View>
