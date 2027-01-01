@@ -49,7 +49,7 @@ Anything a job sends, and any notice that must not repeat, goes through `sendNot
 
 ### Unsubscribe links
 
-Every optional email gets a "Turn off these emails" line and `List-Unsubscribe` headers, added by `sendNotices`, so templates don't include one. The link is signed with `UNSUBSCRIBE_SECRET` (API only, any long random string) and never expires. Changing the secret breaks the links in emails already sent. While it is not set, an announcement that includes email is refused (409) before anything is sent or saved.
+Every optional email gets a "Turn off these emails" line and `List-Unsubscribe` headers. `sendNotices` adds both, so its templates don't include one. Organization outreach doesn't go through `sendNotices`: `OutreachMessage` takes the link as `unsubscribeUrl`. The link is signed with `UNSUBSCRIBE_SECRET` (API only, any long random string) and never expires. Changing the secret breaks the links in emails already sent. While it is not set, an announcement that includes email is refused (409) before anything is sent or saved.
 
 **Without the secret, optional emails are held back**, not recorded as sent. The job summary shows how many as `emailsHeldNoUnsubscribeSecret`, and they go out on the next run after it is set, if they are still due.
 
@@ -69,16 +69,37 @@ Current files: `hero-welcome.jpg` (used by `AdvertiserWelcome` and `DriverWelcom
 
 The images are only reachable once `apps/web` is deployed with these files, so deploy web before sending any photo email, or the hero shows as a broken image.
 
-## Unwired emails
+## Campaign life messages and reports
 
-These templates exist, are tested and preview correctly, but nothing sends them yet:
+Welcomes go once per person, after the request that creates their organization or driver profile. `DriverPayout` goes when a payout is paid. The rest go from two daily jobs, each behind a flag in ops → Platform flags. Both are off by default, and nothing goes out about a campaign that started before the day its flag was first switched on. Days are Nairobi days, and every message is once per person.
 
-| Email | Needs |
-|---|---|
-| `AdvertiserWelcome`, `DriverWelcome` | A send on account creation; there is no Clerk `user.created` handler in `apps/api`. |
-| `CampaignLive`, `CampaignWrapUp` | A status-change event; live and completed are phases computed from dates today. |
-| `DriverPayout` | A send when a payout is marked paid (`lib/payments/payouts.ts`). Also serves a weekly earnings summary with `period` set to the week. |
-| `FlightEndingSoon`, `CampaignFeedback`, `AdvertiserReengagement` | A scheduled job (see Vercel Schedules); `CampaignFeedback` also needs a feedback page for `feedbackUrl`. |
+`lifecycle_daily` (08:30 Nairobi, flag `lifecycle_messages`, `lib/campaigns/lifecycle-messages.ts`):
+
+| Message | When | Who |
+|---|---|---|
+| Campaign live (`CampaignLive`) | The first day, or up to 2 days after it. A campaign approved late counts from its approval | Members with `campaigns:read`; the booking's contact when they have no account |
+| Ending soon (`FlightEndingSoon`) | 1 to 3 days before the end, on flights of 7 days or more. Not while "live" is still due | Members with `campaigns:read` |
+| Finished, inbox and phone | 1 to 7 days after the end. The email is the campaign report, below | Members with `campaigns:read` |
+| Finished, email with a booking link (`CampaignWrapUp`) | 1 to 7 days after the end | The booking's contact when they have no account |
+| Feedback request (`CampaignFeedback`) | 3 to 7 days after the end. The link works for 30 days and takes one answer; a 1 or 2 alerts ops | Members with `campaigns:write` |
+| Weekly summary (`ReportSummary`) | Monday, or Tuesday if Monday was missed, if something ran and Sunday's spend is written | Members with `campaigns:read` who turned it on |
+| Win-back (`AdvertiserReengagement`) | 60 to 90 days after the last campaign, at most every 90 days, never with a campaign booked or in review | Members with `campaigns:write` |
+
+`reports_daily` (09:30 Nairobi, flag `campaign_reports`, `lib/reports/report-emails.ts`):
+
+| Report | When | Attached |
+|---|---|---|
+| Campaign report (`CampaignWrapUp`) | 1 to 7 days after the end, once the last day is charged | The report as a PDF |
+| Monthly report (`ReportSummary`) | The 1st to the 5th, once the finance job has run that month. Only if a campaign ran, money moved or there is a balance | The month's campaigns as a PDF, and the wallet statement for people with `billing:read` |
+
+- **Who gets reports:** the owner and admins, until someone with `org:manage` saves a list (`/v1/customer/org/report-settings`). Only active members, never an outside address.
+- **Money** is decided per person just before their email goes. Without `billing:read` there is none in the email or the PDF.
+- **Dates:** moving a campaign's dates makes its messages due again. Approving the same dates again doesn't.
+- **Linked campaigns:** ending soon and feedback wait for the last one in the group. Ones that end together get one message. Each still gets its own report.
+- **Plays delivered** reads "Delivery isn't measured yet" until there is real delivery data.
+- **Sample data:** seeded campaigns are skipped, and organizations with seeded ledger rows get no reports or weekly summary.
+- **Booking contacts:** if the contact's address belongs to a member of that organization, only the member is written to, and their choices apply. If Clerk can't say, they wait for the next run and the job is marked failed.
+- **No secret:** without `UNSUBSCRIBE_SECRET` no feedback requests go out, because their links are signed with it.
 
 ## Booking emails
 

@@ -3,40 +3,68 @@ import { Section, Text } from "react-email"
 
 import { CTAButton, DetailsCard, EmailLayout, emailStyles, Hero } from "@workspace/email"
 
-import { campaignUrl, newCampaignUrl } from "@/lib/email/templates/CampaignSubmitted"
+import { bookingQuestions, type BookingRef } from "@/lib/email/templates/BookingQuestions"
+import { campaignReportUrl, runAgainUrl } from "@/lib/email/templates/CampaignSubmitted"
 
 interface CampaignWrapUpProps {
   name: string
   campaignName: string
   campaignId: number
-  stats: { impressions: string; days: number; taxis: number; topArea: string }
+  areas: string
+  dates: string
+  /** Null when plays aren't booked for this format. */
+  playsBooked: number | null
+  /** Null until delivery is measured. */
+  playsDelivered: number | null
+  /** Only for someone who may see money. */
+  spent?: string
+  artwork?: string
+  /** The report is attached as a PDF. */
+  attached?: boolean
+  /** A booking link, for a customer with no account to sign in to. */
+  url?: string
+  booking?: BookingRef
 }
 
-export const CampaignWrapUp = ({ name, campaignName, campaignId, stats }: CampaignWrapUpProps) => (
-  <EmailLayout preview={`${campaignName} has finished — here's how it did`}>
-    <Hero headline="Your campaign is complete" status={{ tone: "success", label: "Completed" }} />
+const count = (n: number) => n.toLocaleString("en-KE")
 
-    <Section style={emailStyles.body}>
-      <Text style={emailStyles.paragraph}>Hi {name},</Text>
-      <Text style={emailStyles.paragraph}>
-        {campaignName} has finished its run. Here are the results.
-      </Text>
+export const CampaignWrapUp = (props: CampaignWrapUpProps) => {
+  const { name, campaignName, campaignId, areas, dates, playsBooked, playsDelivered, spent, artwork, attached, url, booking } = props
+  return (
+    <EmailLayout preview={`${campaignName} has finished`} questions={bookingQuestions(booking)}>
+      <Hero headline="Your campaign has finished" status={{ tone: "success", label: "Finished" }} />
 
-      <DetailsCard
-        rows={[
-          { label: "Impressions", value: stats.impressions },
-          { label: "Days on the road", value: String(stats.days) },
-          { label: "Taxis", value: String(stats.taxis) },
-          { label: "Top area", value: stats.topArea },
-        ]}
-      />
-    </Section>
+      <Section style={emailStyles.body}>
+        <Text style={emailStyles.paragraph}>Hi {name},</Text>
+        <Text style={emailStyles.paragraph}>
+          {campaignName} has finished its run. Thank you for advertising with us.
+          {attached ? " The full report is attached as a PDF." : ""}
+        </Text>
 
-    <Section style={emailStyles.cta}>
-      <CTAButton href={campaignUrl(campaignId)}>View full report</CTAButton>
-      <CTAButton href={newCampaignUrl()} variant="secondary">
-        Run it again
-      </CTAButton>
-    </Section>
-  </EmailLayout>
-)
+        <DetailsCard
+          rows={[
+            { label: "Dates", value: dates },
+            ...(areas ? [{ label: "Areas", value: areas }] : []),
+            ...(playsBooked === null ? [] : [{ label: "Plays booked", value: count(playsBooked) }]),
+            { label: "Plays delivered", value: playsDelivered === null ? "Delivery isn't measured yet" : count(playsDelivered) },
+            ...(spent ? [{ label: "Spent", value: spent }] : []),
+            ...(artwork ? [{ label: "Artwork", value: artwork }] : []),
+          ]}
+        />
+      </Section>
+
+      <Section style={emailStyles.cta}>
+        {url ? (
+          <CTAButton href={url}>View your booking</CTAButton>
+        ) : (
+          <>
+            <CTAButton href={campaignReportUrl(campaignId)}>View full report</CTAButton>
+            <CTAButton href={runAgainUrl(campaignId)} variant="secondary">
+              Run it again
+            </CTAButton>
+          </>
+        )}
+      </Section>
+    </EmailLayout>
+  )
+}

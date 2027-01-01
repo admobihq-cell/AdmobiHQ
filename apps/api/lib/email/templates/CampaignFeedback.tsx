@@ -16,7 +16,7 @@ export const CampaignFeedback = ({ name, campaignName, feedbackUrl }: CampaignFe
     <Section style={emailStyles.body}>
       <Text style={emailStyles.paragraph}>Hi {name},</Text>
       <Text style={emailStyles.paragraph}>
-        {campaignName} has wrapped up. Two minutes of your feedback helps us make the next one better.
+        {campaignName} has finished. Give it a score from 1 to 5, and tell us what we could do better. You don&apos;t need to sign in.
       </Text>
     </Section>
 

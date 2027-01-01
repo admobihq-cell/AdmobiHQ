@@ -10,41 +10,49 @@ import {
   PhotoHero,
 } from "@workspace/email"
 
+import { bookingQuestions, type BookingRef } from "@/lib/email/templates/BookingQuestions"
 import { campaignUrl } from "@/lib/email/templates/CampaignSubmitted"
 
 interface CampaignLiveProps {
   name: string
   campaignName: string
   campaignId: number
-  taxis: number
+  /** False when the message goes out a day or two after the first day. */
+  startsToday: boolean
+  areas: string
+  dates: string
   days: number
+  /** Null when plays aren't booked for this format. */
+  playsBooked: number | null
+  /** A booking link, for a customer with no account to sign in to. */
+  url?: string
+  booking?: BookingRef
 }
 
-export const CampaignLive = ({ name, campaignName, campaignId, taxis, days }: CampaignLiveProps) => (
-  <EmailLayout preview={`${campaignName} is live on Admobi`}>
-    <PhotoHero
-      src={`${EMAIL_IMAGE_BASE}/hero-live.jpg`}
-      alt="Nairobi skyline at dusk"
-      headline="Your campaign is live"
-    />
+export const CampaignLive = ({ name, campaignName, campaignId, startsToday, areas, dates, days, playsBooked, url, booking }: CampaignLiveProps) => {
+  const headline = startsToday ? "Your campaign starts today" : "Your campaign is live"
+  return (
+    <EmailLayout preview={`${headline}: ${campaignName}`} questions={bookingQuestions(booking)}>
+      <PhotoHero src={`${EMAIL_IMAGE_BASE}/hero-live.jpg`} alt="Nairobi skyline at dusk" headline={headline} />
 
-    <Section style={emailStyles.body}>
-      <Text style={emailStyles.paragraph}>Hi {name},</Text>
-      <Text style={emailStyles.paragraph}>
-        Your ads are on the road. You can follow delivery from the app as it happens.
-      </Text>
+      <Section style={emailStyles.body}>
+        <Text style={emailStyles.paragraph}>Hi {name},</Text>
+        <Text style={emailStyles.paragraph}>Here is what you booked.</Text>
 
-      <DetailsCard
-        rows={[
-          { label: "Campaign", value: campaignName },
-          { label: "Taxis", value: String(taxis) },
-          { label: "Days", value: String(days) },
-        ]}
-      />
-    </Section>
+        <DetailsCard
+          rows={[
+            { label: "Campaign", value: campaignName },
+            ...(areas ? [{ label: "Areas", value: areas }] : []),
+            { label: "Dates", value: dates },
+            { label: "Days", value: String(days) },
+            ...(playsBooked === null ? [] : [{ label: "Plays booked", value: playsBooked.toLocaleString("en-KE") }]),
+          ]}
+        />
+      </Section>
 
-    <Section style={emailStyles.cta}>
-      <CTAButton href={campaignUrl(campaignId)}>Track your campaign</CTAButton>
-    </Section>
-  </EmailLayout>
-)
+      <Section style={emailStyles.cta}>
+        <CTAButton href={url ?? campaignUrl(campaignId)}>View campaign</CTAButton>
+      </Section>
+    </EmailLayout>
+  )
+}

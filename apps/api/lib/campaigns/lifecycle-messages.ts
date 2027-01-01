@@ -1,0 +1,435 @@
+import { createHmac } from "node:crypto"
+import type { ReactElement } from "react"
+
+import { formatKes, nairobiDay, sumNullable, toDayIso } from "@workspace/ops-contracts"
+import { flightRange, shortDate } from "@workspace/ops-contracts/campaign-flight"
+
+import { periodTotals } from "@/lib/analytics/finance-queries"
+import { customerClerkClient } from "@/lib/customer/customer-clerk"
+import { BOOKING_MAIL, getSupportEmail } from "@/lib/email/config"
+import type { Notice, SendSummary } from "@/lib/notifications/send-once"
+import { optedIn } from "@/lib/notifications/wants"
+import { flagLaunchedAt } from "@/lib/platform-flags"
+import { prisma } from "@/lib/prisma"
+import { addDays, campaignsThatRan, dayDate, daysBetween, firstRunDay, NOT_SAMPLE, playsBookedBetween, sampleLedgerOrgs, spendWrittenBefore } from "@/lib/reports/period"
+import { activeMembers, memberCan, memberNow } from "@/lib/reports/recipients"
+import { SEND_FOR_MS, sendTwice } from "@/lib/reports/send-twice"
+import { hashAccessToken } from "@/lib/support/support-token"
+
+/** A missed run is made up for this many days; after that the message is stale. */
+const LIVE_FOR_DAYS = 2
+/** On a shorter flight this would arrive right after "live". */
+const ENDING_MIN_FLIGHT_DAYS = 7
+const ENDING_NOTICE_DAYS = 3
+const WRAP_UP_FOR_DAYS = 7
+const FEEDBACK_AFTER_DAYS = 3
+const FEEDBACK_LINK_DAYS = 30
+const WIN_BACK_AFTER_DAYS = 60
+const WIN_BACK_EVERY_DAYS = 90
+/** Clerk's cap per request. */
+const CLERK_BATCH = 100
+
+type Context = { now: Date; today: string; /** Campaigns that started before this day get nothing. */ launchDay: string; failedSteps: Set<string> }
+/** Reads only: each also runs just before sending, for the organizations of that group, to see what is still due. */
+type Planner = (ctx: Context, orgIds?: number[]) => Promise<Notice[]>
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function render(load: () => Promise<(props: any) => ReactElement>, props: Record<string, unknown>): Promise<string> {
+  const { renderTemplate } = await import("@/lib/email/render-template")
+  return renderTemplate(await load(), props)
+}
+
+/* ---- Live, ending soon, finished, feedback ---- */
+
+const SELECT = {
+  id: true, org_id: true, name: true, market: true, starts_on: true, ends_on: true, reviewed_at: true, plays_booked: true,
+  booked_by_ops_id: true, contact_email: true, contact_name: true, continues_campaign_id: true,
+} as const
+
+type Due = Awaited<ReturnType<typeof startedCampaigns>>[number]
+
+/** Approved campaigns that have begun and ended at most a week ago. */
+async function startedCampaigns({ today, launchDay }: Context, orgIds?: number[]) {
+  const rows = await prisma.campaign.findMany({
+    where: {
+      AND: NOT_SAMPLE,
+      status: "approved",
+      org_id: orgIds ? { in: orgIds } : { not: null },
+      org: { deleted_at: null },
+      starts_on: { gte: dayDate(launchDay), lte: dayDate(today) },
+      ends_on: { gte: dayDate(addDays(today, -WRAP_UP_FOR_DAYS)) },
+    },
+    orderBy: { id: "asc" },
+    select: SELECT,
+  })
+  return rows.flatMap((c) => {
+    const campaign = {
+      id: c.id,
+      orgId: c.org_id!,
+      name: c.name,
+      areas: c.market ?? "",
+      startsOn: toDayIso(c.starts_on!),
+      endsOn: toDayIso(c.ends_on!),
+      firstRun: firstRunDay(c),
+      playsBooked: c.plays_booked,
+      groupId: c.continues_campaign_id ?? c.id,
+      contact: c.booked_by_ops_id && c.contact_email?.trim() ? { email: c.contact_email.trim(), name: c.contact_name?.trim() || "there" } : null,
+    }
+    // One approved after its last day never ran.
+    return campaign.firstRun <= campaign.endsOn ? [campaign] : []
+  })
+}
+
+/** Approved late, "live" and "ending soon" are due together: only "live" goes. */
+const liveDue = (c: Due, today: string) => c.firstRun <= today && today <= c.endsOn && daysBetween(c.firstRun, today) <= LIVE_FOR_DAYS
+const endingDue = (c: Due, today: string) => {
+  const left = daysBetween(today, c.endsOn)
+  return left >= 1 && left <= ENDING_NOTICE_DAYS && daysBetween(c.startsOn, c.endsOn) + 1 >= ENDING_MIN_FLIGHT_DAYS && !liveDue(c, today)
+}
+const wrapUpDue = (c: Due, today: string) => c.endsOn < today
+const feedbackDue = (c: Due, today: string) => daysBetween(c.endsOn, today) >= FEEDBACK_AFTER_DAYS
+
+/** A linked campaign, approved and at any date. */
+async function groupEnds(campaigns: Due[]): Promise<Map<number, { id: number; endsOn: string }[]>> {
+  const ids = [...new Set(campaigns.map((c) => c.groupId))]
+  const rows = await prisma.campaign.findMany({
+    where: { status: "approved", ends_on: { not: null }, OR: [{ id: { in: ids } }, { continues_campaign_id: { in: ids } }] },
+    select: { id: true, continues_campaign_id: true, ends_on: true },
+  })
+  const groups = new Map<number, { id: number; endsOn: string }[]>()
+  for (const row of rows) {
+    const key = row.continues_campaign_id ?? row.id
+    groups.set(key, [...(groups.get(key) ?? []), { id: row.id, endsOn: toDayIso(row.ends_on!) }])
+  }
+  return groups
+}
+
+/** The customer ops booked for, when they have no account. Throws when Clerk can't say, so nobody is written to twice. */
+async function contactsWithoutAccount(campaigns: Due[]): Promise<Set<number>> {
+  const asked = campaigns.filter((c) => c.contact)
+  const emails = [...new Set(asked.map((c) => c.contact!.email.toLowerCase()))]
+  const usersByEmail = new Map<string, string[]>()
+  for (let i = 0; i < emails.length; i += CLERK_BATCH) {
+    const { data } = await customerClerkClient.users.getUserList({ emailAddress: emails.slice(i, i + CLERK_BATCH), limit: CLERK_BATCH })
+    for (const user of data) {
+      for (const { emailAddress } of user.emailAddresses) {
+        const email = emailAddress.toLowerCase()
+        usersByEmail.set(email, [...(usersByEmail.get(email) ?? []), user.id])
+      }
+    }
+  }
+  // Removed members count too: whoever removed them doesn't want them to hear more.
+  const members = await prisma.advertiserMember.findMany({
+    where: { clerk_user_id: { in: [...usersByEmail.values()].flat() } },
+    select: { clerk_user_id: true, org_id: true },
+  })
+  const isMember = new Set(members.map((m) => `${m.org_id}:${m.clerk_user_id}`))
+  return new Set(
+    asked.flatMap((c) => ((usersByEmail.get(c.contact!.email.toLowerCase()) ?? []).some((id) => isMember.has(`${c.orgId}:${id}`)) ? [] : c.id)),
+  )
+}
+
+/** The same link every time, so a retry doesn't break the one already sent. Null without the secret. */
+export function feedbackToken(campaignId: number, recipient: string): string | null {
+  const key = process.env.UNSUBSCRIBE_SECRET?.trim()
+  return key ? createHmac("sha256", key).update(`feedback:v1:${campaignId}:${recipient}`).digest("base64url") : null
+}
+
+const campaignNotices: Planner = async (ctx, orgIds) => {
+  const { today } = ctx
+  const campaigns = await startedCampaigns(ctx, orgIds)
+  if (campaigns.length === 0) return []
+  const [members, groups] = [await activeMembers(campaigns.map((c) => c.orgId)), await groupEnds(campaigns)]
+  const byId = new Map(campaigns.map((c) => [c.id, c]))
+  const due = (rule: (c: Due, today: string) => boolean, { last }: { last: boolean }) =>
+    campaigns.filter((c) => {
+      if (!rule(c, today)) return false
+      return !(groups.get(c.groupId) ?? []).some((other) => {
+        if (last && other.endsOn > c.endsOn) return true
+        const twin = byId.get(other.id)
+        // Linked campaigns that end together get one message, about the first of them.
+        return other.id < c.id && other.endsOn === c.endsOn && twin !== undefined && rule(twin, today)
+      })
+    })
+
+  const live = campaigns.filter((c) => liveDue(c, today))
+  const ending = due(endingDue, { last: true })
+  const finished = due(wrapUpDue, { last: false })
+  const feedback = due(feedbackDue, { last: true })
+
+  let noAccount = new Set<number>()
+  try {
+    noAccount = await contactsWithoutAccount([...live, ...finished])
+  } catch (error) {
+    console.error("[lifecycle] Couldn't check booking contacts; they wait for the next run:", error)
+    ctx.failedSteps.add("booking contacts")
+  }
+
+  const replyTo = getSupportEmail()
+  const notices: Notice[] = []
+  const toMembers = (c: Due, permission: "campaigns:read" | "campaigns:write", make: (clerkUserId: string, canReport: boolean) => Notice | null) => {
+    for (const member of members.get(c.orgId) ?? []) {
+      const notice = memberCan(member, permission) ? make(member.clerkUserId, memberCan(member, "reports:read")) : null
+      if (notice) notices.push(notice)
+    }
+  }
+  const shared = (c: Due) => ({ audience: "customer" as const, orgId: c.orgId, campaignId: c.id })
+  const contactNotice = (c: Due): Pick<Notice, "clerkUserId" | "emailTo" | "audience" | "orgId" | "campaignId"> => ({
+    ...shared(c),
+    clerkUserId: null,
+    emailTo: c.contact!.email,
+  })
+  const bookingLink = async (c: Due) => {
+    const url = await (await import("@/lib/bookings/booking-links")).bookingLinkFor(c.id)
+    if (!url) throw new Error("No booking link")
+    return { url, booking: { id: c.id, name: c.name } }
+  }
+
+  for (const c of live) {
+    const startsToday = c.firstRun === today
+    const title = startsToday ? "Your campaign starts today" : "Your campaign is live"
+    const note = { title, body: `${c.name} runs ${c.startsOn === c.endsOn ? "on " : ""}${flightRange(c.startsOn, c.endsOn)}${c.areas ? ` in ${c.areas}` : ""}.`, href: `/campaigns/${c.id}` }
+    const subject = `campaign:${c.id}:${c.startsOn}`
+    const html = async (name: string, more: object = {}) =>
+      render(async () => (await import("@/lib/email/templates/CampaignLive")).CampaignLive, {
+        name, campaignName: c.name, campaignId: c.id, startsToday, areas: c.areas, dates: flightRange(c.startsOn, c.endsOn),
+        days: daysBetween(c.startsOn, c.endsOn) + 1, playsBooked: c.playsBooked, ...more,
+      })
+    toMembers(c, "campaigns:read", (clerkUserId) => ({
+      ...shared(c), kind: "campaign_live", subject, clerkUserId, inbox: note, push: note,
+      email: { replyTo, build: async (to) => ({ subject: `${title}: ${c.name}`, html: await html(to.firstName || "there") }) },
+    }))
+    if (noAccount.has(c.id)) {
+      notices.push({
+        ...contactNotice(c), kind: "campaign_live", subject,
+        email: { ...BOOKING_MAIL, build: async () => ({ subject: `${title}: ${c.name}`, html: await html(c.contact!.name, await bookingLink(c)) }) },
+      })
+    }
+  }
+
+  for (const c of ending) {
+    const note = { title: "Your campaign ends soon", body: `${c.name} runs until ${shortDate(c.endsOn)}.`, href: `/campaigns/${c.id}` }
+    toMembers(c, "campaigns:read", (clerkUserId) => ({
+      ...shared(c), kind: "campaign_ending", subject: `campaign:${c.id}:${c.endsOn}`, clerkUserId, inbox: note, push: note,
+      email: {
+        replyTo,
+        build: async (to) => ({
+          subject: `${c.name} ends on ${shortDate(c.endsOn)}`,
+          html: await render(async () => (await import("@/lib/email/templates/FlightEndingSoon")).FlightEndingSoon, {
+            name: to.firstName || "there", campaignName: c.name, campaignId: c.id, endsOn: shortDate(c.endsOn),
+          }),
+        }),
+      },
+    }))
+  }
+
+  for (const c of finished) {
+    const subject = `campaign:${c.id}:${c.endsOn}`
+    // Members get the email from `reports_daily`, with the report attached.
+    toMembers(c, "campaigns:read", (clerkUserId, canReport) => {
+      const note = { title: "Your campaign has finished", body: `${c.name} has finished its run.`, href: canReport ? `/reports/campaigns/${c.id}` : `/campaigns/${c.id}` }
+      return { ...shared(c), kind: "campaign_wrap_up", subject, clerkUserId, inbox: note, push: note }
+    })
+    if (noAccount.has(c.id)) {
+      notices.push({
+        ...contactNotice(c), kind: "campaign_wrap_up", subject,
+        email: {
+          ...BOOKING_MAIL,
+          build: async () => {
+            const { flightAsRange, loadCampaignReport } = await import("@/lib/reports/campaign-report")
+            const report = await loadCampaignReport(
+              { orgId: c.orgId, canSeeMoney: false, range: flightAsRange(c.startsOn, c.endsOn), filters: { campaignId: c.id } },
+              { linked: false },
+            )
+            if (!report) throw new Error("No report")
+            return {
+              subject: `Your campaign has finished: ${c.name}`,
+              html: await render(async () => (await import("@/lib/email/templates/CampaignWrapUp")).CampaignWrapUp, {
+                name: c.contact!.name, campaignName: c.name, campaignId: c.id, areas: c.areas, dates: flightRange(c.startsOn, c.endsOn),
+                playsBooked: report.playsBooked, playsDelivered: report.playsDelivered, artwork: report.artwork.map((a) => a.name).join(", "), ...(await bookingLink(c)),
+              }),
+            }
+          },
+        },
+      })
+    }
+  }
+
+  for (const c of feedback) {
+    toMembers(c, "campaigns:write", (clerkUserId) => {
+      const token = feedbackToken(c.id, clerkUserId)
+      if (!token) return null
+      const note = { title: "How did it go?", body: `${c.name} has finished. Tell us how it went.`, href: `/feedback/${token}` }
+      return {
+        ...shared(c), kind: "campaign_feedback", subject: `campaign:${c.id}`, clerkUserId, inbox: note, push: note,
+        email: {
+          replyTo,
+          build: async (to) => {
+            const { appUrl } = await import("@/lib/reports/app-url")
+            return {
+              subject: `How did ${c.name} go?`,
+              html: await render(async () => (await import("@/lib/email/templates/CampaignFeedback")).CampaignFeedback, {
+                name: to.firstName || "there", campaignName: c.name, feedbackUrl: appUrl(`/feedback/${token}`),
+              }),
+            }
+          },
+        },
+      }
+    })
+  }
+  return notices
+}
+
+/* ---- Weekly summary ---- */
+
+/** Monday, or Tuesday if Monday was missed: last week, for people who asked for it. */
+const weeklyNotices: Planner = async ({ today, launchDay }, orgIds) => {
+  const weekday = new Date(today).getUTCDay()
+  if (weekday !== 1 && weekday !== 2) return []
+  const monday = addDays(today, 1 - weekday)
+  const [start, end] = [addDays(monday, -7), addDays(monday, -1)]
+  const ran = (await campaignsThatRan(orgIds ?? null, start, end)).filter((c) => c.startsOn >= launchDay)
+  if (ran.length === 0) return []
+  const ids = [...new Set(ran.map((c) => c.orgId))]
+  const sample = await sampleLedgerOrgs(ids)
+  const members = [...(await activeMembers(ids.filter((id) => !sample.has(id)))).values()].flat().filter((m) => memberCan(m, "campaigns:read"))
+  const wanting = await optedIn("customer", members.map((m) => m.clerkUserId), "weekly_summary", "email")
+  const readers = members.filter((m) => wanting.has(m.clerkUserId))
+  // Sunday's spend is written after midnight. Without it the total would be short.
+  if (readers.length === 0 || !(await spendWrittenBefore(monday))) return []
+
+  return readers.map(({ orgId, clerkUserId }): Notice => ({
+    kind: "weekly_summary", subject: `org:${orgId}:week:${start}`, audience: "customer", clerkUserId, orgId,
+    email: {
+      replyTo: getSupportEmail(),
+      build: async (to) => {
+        const { appUrl } = await import("@/lib/reports/app-url")
+        const mine = ran.filter((c) => c.orgId === orgId)
+        const plays = await playsBookedBetween(mine.map((c) => c.id), start, end)
+        const total = sumNullable(mine.map((c) => plays.get(c.id) ?? null))
+        const money = memberCan(await memberNow(orgId, clerkUserId), "billing:read") ? await periodTotals(orgId, start, end) : null
+        const title = `Your week: ${flightRange(start, end)}`
+        return {
+          subject: title,
+          html: await render(async () => (await import("@/lib/email/templates/ReportSummary")).ReportSummary, {
+            name: to.firstName || "there", title, intro: "Here is what you had running last week.",
+            rows: [
+              { label: "Campaigns that ran", value: String(mine.length) },
+              ...(total === null ? [] : [{ label: "Plays booked", value: total.toLocaleString("en-KE") }]),
+              ...(money ? [{ label: "Spent, all campaigns", value: formatKes(money.spent) }] : []),
+            ],
+            campaigns: mine.map((c) => {
+              const booked = plays.get(c.id)
+              return { label: c.name, value: `${flightRange(c.startsOn, c.endsOn)}${booked === undefined ? "" : `, ${booked.toLocaleString("en-KE")} plays booked last week`}` }
+            }),
+            cta: { label: "Open your campaigns", href: appUrl("/campaigns") },
+          }),
+        }
+      },
+    },
+  }))
+}
+
+/* ---- Win-back ---- */
+
+const winBackNotices: Planner = async ({ now, today, launchDay }, orgIds) => {
+  const newest = dayDate(addDays(today, -WIN_BACK_AFTER_DAYS))
+  const ended = await prisma.campaign.findMany({
+    where: {
+      AND: NOT_SAMPLE,
+      status: "approved",
+      org_id: orgIds ? { in: orgIds } : { not: null },
+      org: {
+        deleted_at: null,
+        // Nothing that ended later, is running, is booked, or waits for review.
+        campaigns: { none: { OR: [{ status: "approved", ends_on: { gt: newest } }, { status: { in: ["submitted", "changes_requested"] } }] } },
+      },
+      starts_on: { gte: dayDate(launchDay) },
+      ends_on: { gte: dayDate(addDays(today, -WIN_BACK_EVERY_DAYS)), lte: newest },
+    },
+    orderBy: [{ ends_on: "asc" }, { id: "asc" }],
+    select: { id: true, name: true, org_id: true, starts_on: true, ends_on: true, reviewed_at: true },
+  })
+  const last = new Map(ended.filter((c) => firstRunDay(c) <= toDayIso(c.ends_on!)).map((c) => [c.org_id!, c]))
+  const members = [...(await activeMembers([...last.keys()])).values()].flat().filter((m) => memberCan(m, "campaigns:write"))
+  const recent = await prisma.notificationSend.findMany({
+    where: {
+      kind: "reengagement", status: "sent", clerk_user_id: { in: members.map((m) => m.clerkUserId) },
+      sent_at: { gte: new Date(now.getTime() - WIN_BACK_EVERY_DAYS * 86_400_000) },
+    },
+    select: { clerk_user_id: true },
+  })
+  const hadOne = new Set(recent.map((row) => row.clerk_user_id))
+  return members.filter((m) => !hadOne.has(m.clerkUserId)).map(({ orgId, clerkUserId }): Notice => {
+    const campaign = last.get(orgId)!
+    return {
+      kind: "reengagement", subject: `org:${orgId}:after:${campaign.id}`, audience: "customer", clerkUserId, orgId,
+      email: {
+        // The email asks them to reply, and our sender address can't receive.
+        replyTo: getSupportEmail(),
+        build: async (to) => ({
+          subject: "Ready for your next campaign?",
+          html: await render(async () => (await import("@/lib/email/templates/AdvertiserReengagement")).AdvertiserReengagement, {
+            name: to.firstName || "there", lastCampaignName: campaign.name,
+          }),
+        }),
+      },
+    }
+  })
+}
+
+/* ---- The job ---- */
+
+const PLANNERS: { step: string; kinds: Notice["kind"][]; plan: Planner }[] = [
+  { step: "campaign messages", kinds: ["campaign_live", "campaign_ending", "campaign_wrap_up", "campaign_feedback"], plan: campaignNotices },
+  { step: "weekly summaries", kinds: ["weekly_summary"], plan: weeklyNotices },
+  { step: "win-back emails", kinds: ["reengagement"], plan: winBackNotices },
+]
+
+const sameMessage = (n: Notice) => `${n.kind}|${n.subject}|${n.clerkUserId ?? n.emailTo}`
+
+/** Daily at 08:30 Nairobi. Safe to run again or twice at once: `notification_sends` holds one row per message. */
+export async function runLifecycleDaily(now: Date = new Date()): Promise<Partial<SendSummary> & { off?: true; failedSteps?: string[] }> {
+  const stopAt = Date.now() + SEND_FOR_MS
+  const launchedAt = await flagLaunchedAt("lifecycle_messages")
+  if (!launchedAt) return { off: true }
+  const ctx: Context = { now, today: nairobiDay(now), launchDay: nairobiDay(launchedAt), failedSteps: new Set() }
+
+  const notices: Notice[] = []
+  for (const { step, plan } of PLANNERS) {
+    try {
+      notices.push(...(await plan(ctx)))
+    } catch (error) {
+      console.error(`[lifecycle] ${step} failed:`, error)
+      ctx.failedSteps.add(step)
+    }
+  }
+
+  // The links must work before anyone gets them.
+  await prisma.campaignFeedback.createMany({
+    data: notices.flatMap((n) =>
+      n.kind === "campaign_feedback"
+        ? {
+            campaign_id: n.campaignId!,
+            recipient_key: n.clerkUserId!,
+            token_hash: hashAccessToken(feedbackToken(n.campaignId!, n.clerkUserId!)!),
+            expires_at: new Date(now.getTime() + FEEDBACK_LINK_DAYS * 86_400_000),
+          }
+        : [],
+    ),
+    skipDuplicates: true,
+  })
+
+  const sent = await sendTwice(notices, {
+    stopAt,
+    recheck: async (chunk) => {
+      const orgIds = [...new Set(chunk.map((n) => n.orgId!))]
+      const still = new Set<string>()
+      for (const { kinds, plan } of PLANNERS) {
+        if (chunk.some((n) => kinds.includes(n.kind))) for (const n of await plan(ctx, orgIds)) still.add(sameMessage(n))
+      }
+      return chunk.filter((n) => still.has(sameMessage(n)))
+    },
+  })
+  return { ...sent, failedSteps: [...ctx.failedSteps] }
+}

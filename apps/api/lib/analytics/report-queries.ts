@@ -15,12 +15,15 @@ import {
   nairobiDay,
   rate,
   splitCampaignList,
+  sumNullable,
   type CampaignReportDto,
   type CreativeRotationRowDto,
   type DailyPoint,
   type Daypart,
   type HeatCell,
   type ImpressionRange,
+  type LinkedCampaignDto,
+  type LinkedTotalsDto,
   type NamedValue,
   type ReportAudienceDto,
   type ReportCampaignRowDto,
@@ -751,6 +754,56 @@ export async function getCampaignReport(scope: ReportScope): Promise<CampaignRep
     },
   }
 }
+
+/**
+ * The campaigns linked to this one (extensions and added budget), and totals over the whole group. Only for the
+ * signed-in report: a shared link shows one campaign. Reach is left out, as it can't be added up.
+ */
+export async function getLinkedCampaigns(
+  scope: ReportScope,
+  campaignId: number
+): Promise<{ linked: LinkedCampaignDto[]; linkedTotals: LinkedTotalsDto | null }> {
+  const none = { linked: [], linkedTotals: null }
+  const self = await prisma.campaign.findFirst({ where: { id: campaignId, org_id: scope.orgId }, select: { continues_campaign_id: true } })
+  if (!self) return none
+  const rootId = self.continues_campaign_id ?? campaignId
+  const group = await prisma.campaign.findMany({
+    where: {
+      org_id: scope.orgId,
+      OR: [{ id: campaignId }, { OR: [{ id: rootId }, { continues_campaign_id: rootId }], status: { notIn: ["draft", "cancelled", "rejected"] } }],
+    },
+    orderBy: [{ starts_on: "asc" }, { id: "asc" }],
+    select: { id: true, name: true, status: true, starts_on: true, ends_on: true, plays_booked: true, funded_at: true },
+  })
+  if (group.length < 2) return none
+
+  // Whole-flight spend, net of refunds, like `budget.spentKes`.
+  const spent = scope.canSeeMoney
+    ? new Map((await spendByCampaign({ ...scope, filters: {} }, null)).map((s) => [s.campaignId, s.spent]))
+    : null
+  const rows = group.map(
+    (c): LinkedCampaignDto => ({
+      id: c.id,
+      name: c.name,
+      status: c.status,
+      startsOn: dayOf(c.starts_on),
+      endsOn: dayOf(c.ends_on),
+      playsBooked: bookedPlays(c),
+      spentKes: spent && (spent.get(c.id) ?? 0),
+    })
+  )
+  return {
+    linked: rows.filter((r) => r.id !== campaignId),
+    linkedTotals: {
+      playsBooked: sumNullable(rows.map((r) => r.playsBooked)),
+      spentKes: spent && roundTo(sumBy(rows, (r) => r.spentKes ?? 0)),
+    },
+  }
+}
+
+/** Plays count as booked once the campaign is paid for or approved; before that the space is only held. */
+export const bookedPlays = (c: { status: string; funded_at: Date | null; plays_booked: number | null }): number | null =>
+  c.status === "approved" || c.funded_at ? c.plays_booked : null
 
 /**
  * Stats rows for a proof-of-play PDF. The caller has already checked the campaign belongs to

@@ -23,6 +23,7 @@ import { OrgDeleted } from "@/lib/email/templates/OrgDeleted"
 import { MoneyUpdate } from "@/lib/email/templates/MoneyUpdate"
 import { OutreachMessage } from "@/lib/email/templates/OutreachMessage"
 import { PaymentReceipt } from "@/lib/email/templates/PaymentReceipt"
+import { ReportSummary } from "@/lib/email/templates/ReportSummary"
 import { SafetyIncidentAlert } from "@/lib/email/templates/SafetyIncidentAlert"
 import { SupportCaseConfirmation } from "@/lib/email/templates/SupportCaseConfirmation"
 import { SupportCaseReply } from "@/lib/email/templates/SupportCaseReply"
@@ -109,8 +110,11 @@ add("OutreachMessage", OutreachMessage, { orgName: "Sunrise Foods", body: "Hi An
 // New lifecycle emails
 add("AdvertiserWelcome", AdvertiserWelcome, { name: "Amina" }, { worst: { name: UNBROKEN } })
 add("DriverWelcome", DriverWelcome, { name: "Joseph" }, { worst: { name: UNBROKEN } })
-add("CampaignLive", CampaignLive, { name: "Amina", campaignName: "Safaricom Festive Push", campaignId: 42, taxis: 12, days: 14 }, { worst: { campaignName: UNBROKEN, taxis: 1200, days: 365 } })
-add("CampaignWrapUp", CampaignWrapUp, { name: "Amina", campaignName: "Safaricom Festive Push", campaignId: 42, stats: { impressions: "184,200", days: 14, taxis: 12, topArea: "Westlands" } }, { worst: { campaignName: UNBROKEN, stats: { impressions: "1,184,200,000", days: 365, taxis: 1200, topArea: UNBROKEN } } })
+add("CampaignLive", CampaignLive, { name: "Amina", campaignName: "Safaricom Festive Push", campaignId: 42, startsToday: true, areas: "CBD, Westlands", dates: "8 – 21 Dec", days: 14, playsBooked: 12600 }, { worst: { campaignName: UNBROKEN, areas: UNBROKEN, days: 365, playsBooked: 1184200000 } })
+add("CampaignLive.booking", CampaignLive, { name: "Amina", campaignName: "Kilimani Launch Week", campaignId: 42, startsToday: false, areas: "Kilimani", dates: "8 – 14 Dec", days: 7, playsBooked: null, url: "https://app.admobihq.com/booking/abc", booking: { id: 42, name: "Kilimani Launch Week" } }, { keep: ["url"], worst: { campaignName: UNBROKEN } })
+add("CampaignWrapUp", CampaignWrapUp, { name: "Amina", campaignName: "Safaricom Festive Push", campaignId: 42, areas: "CBD, Westlands", dates: "8 – 21 Dec", playsBooked: 12600, playsDelivered: null, spent: "KES 84,000", artwork: "Festive hero.png", attached: true }, { worst: { campaignName: UNBROKEN, areas: UNBROKEN, artwork: `${UNBROKEN} ${LONG}`, playsBooked: 1184200000 } })
+add("CampaignWrapUp.booking", CampaignWrapUp, { name: "Amina", campaignName: "Kilimani Launch Week", campaignId: 42, areas: "Kilimani", dates: "8 – 14 Dec", playsBooked: 6300, playsDelivered: null, url: "https://app.admobihq.com/booking/abc", booking: { id: 42, name: "Kilimani Launch Week" } }, { keep: ["url"], worst: { campaignName: UNBROKEN } })
+add("ReportSummary.monthly", ReportSummary, { name: "Amina", title: "Your December 2026 report", intro: "Here is how December 2026 went for Sunrise Foods. The full report is attached.", rows: [{ label: "Top-ups", value: "KES 100,000" }, { label: "Closing balance", value: "KES 16,000" }, { label: "Campaigns that ran", value: "1" }], campaigns: [{ label: "Safaricom Festive Push", value: "8 – 21 Dec, 12,600 plays booked" }], note: "Delivery isn't measured yet.", cta: { label: "Open reports", href: "https://app.admobihq.com/reports" } }, { keep: ["cta"], worst: { title: UNBROKEN, intro: LONG, campaigns: Array.from({ length: 25 }, () => ({ label: UNBROKEN, value: UNBROKEN })) } })
 add("DriverPayout", DriverPayout, { name: "Joseph", amount: "KES 4,200", period: "1–7 Dec", reference: "PAY-77" }, { worst: { amount: "KES 12,345,678.90", reference: UNBROKEN } })
 add("FlightEndingSoon", FlightEndingSoon, { name: "Amina", campaignName: "Safaricom Festive Push", campaignId: 42, endsOn: "21 Dec 2026" }, { worst: { campaignName: UNBROKEN } })
 add("CampaignFeedback", CampaignFeedback, { name: "Amina", campaignName: "Safaricom Festive Push", feedbackUrl: "https://admobihq.com/feedback/abc" }, { keep: ["feedbackUrl"], worst: { campaignName: UNBROKEN } })

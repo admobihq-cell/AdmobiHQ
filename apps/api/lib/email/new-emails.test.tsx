@@ -28,30 +28,37 @@ describe("new lifecycle emails", () => {
     expect(html).toContain("https://admobihq.com/email/hero-welcome.jpg")
   })
 
-  it("CampaignLive shows taxis and days and links to the campaign", async () => {
+  it("CampaignLive shows what was booked, never taxis or views, and links to the campaign", async () => {
     const html = await render(
-      <CampaignLive name="Amina" campaignName="Festive Push" campaignId={42} taxis={12} days={14} />,
+      <CampaignLive name="Amina" campaignName="Festive Push" campaignId={42} startsToday areas="CBD, Westlands" dates="8 – 21 Dec" days={14} playsBooked={12600} />,
     )
-    expect(html).toContain("Your campaign is live")
+    expect(html).toContain("Your campaign starts today")
     expect(html).toContain("Festive Push")
-    expect(html).toContain(">12<")
+    expect(html).toContain(">12,600<")
+    expect(html).not.toMatch(/taxis|impressions/i)
     expect(html).toContain("/campaigns/42")
     expect(html).toContain("https://admobihq.com/email/hero-live.jpg")
   })
 
-  it("CampaignWrapUp lists the results and offers to run it again", async () => {
+  it("CampaignWrapUp lists what was booked, says delivery isn't measured, and offers to run it again", async () => {
     const html = await render(
       <CampaignWrapUp
         name="Amina"
         campaignName="Festive Push"
         campaignId={42}
-        stats={{ impressions: "184,200", days: 14, taxis: 12, topArea: "Westlands" }}
+        areas="Westlands"
+        dates="8 – 21 Dec"
+        playsBooked={12600}
+        playsDelivered={null}
       />,
     )
-    expect(html).toContain("184,200")
+    expect(html).toContain("12,600")
+    expect(html).toContain("measured yet")
+    expect(html).not.toContain("KES")
     expect(html).toContain("Westlands")
     expect(html).toContain("Run it again")
-    expect(html).toContain("/campaigns/new")
+    expect(html).toContain("/reports/campaigns/42")
+    expect(html).toContain("/campaigns/42?copy=duplicate")
   })
 
   it("DriverPayout names the stage in words and shows the amount and reference", async () => {

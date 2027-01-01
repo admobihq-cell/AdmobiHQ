@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 
-import { getCampaignReport } from "@/lib/analytics/report-queries"
+import { getCampaignReport, getLinkedCampaigns } from "@/lib/analytics/report-queries"
 import { reportRequest } from "@/lib/analytics/report-request"
 import { jsonError, parseId } from "@/lib/api-utils"
 
@@ -18,5 +18,6 @@ export async function GET(req: Request, { params }: Params) {
   if (request.error) return request.error
 
   const report = await getCampaignReport(request.scope)
-  return report ? NextResponse.json(report) : jsonError("Not found", 404)
+  if (!report) return jsonError("Not found", 404)
+  return NextResponse.json({ ...report, ...(await getLinkedCampaigns(request.scope, id)) })
 }

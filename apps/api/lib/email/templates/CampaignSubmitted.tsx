@@ -23,7 +23,16 @@ export function campaignUrl(campaignId: number): string {
   return `${base.replace(/\/$/, "")}/campaigns/${campaignId}`
 }
 
-/** Advertiser app URL for starting a new campaign ("Run it again"). */
+export function campaignReportUrl(campaignId: number): string {
+  return campaignUrl(campaignId).replace("/campaigns/", "/reports/campaigns/")
+}
+
+/** "Run it again": the campaign's own page, asked to open Duplicate. A page that doesn't know the question ignores it. */
+export function runAgainUrl(campaignId: number): string {
+  return `${campaignUrl(campaignId)}?copy=duplicate`
+}
+
+/** Advertiser app URL for starting a new campaign. */
 export function newCampaignUrl(): string {
   const base = process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://app.admobihq.com"
   return `${base.replace(/\/$/, "")}/campaigns/new`

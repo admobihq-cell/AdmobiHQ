@@ -50,7 +50,7 @@ const num = (value: unknown) => (value == null ? 0 : Number(value))
 type Totals = { spent: number; topUps: number }
 
 /** Spent is spend net of refunds, as a positive number. */
-async function periodTotals(orgId: number, start: string, end: string): Promise<Totals> {
+export async function periodTotals(orgId: number, start: string, end: string): Promise<Totals> {
   const [row] = await prisma.$queryRaw<{ spent: number | null; top_ups: number | null }[]>`
     SELECT
       (-COALESCE(SUM(amount_kes) FILTER (WHERE kind IN ('spend', 'refund')), 0))::float8 AS spent,
@@ -409,6 +409,18 @@ export async function listStatements(orgId: number): Promise<StatementRowDto[]> 
     FROM wallet_transactions WHERE org_id = ${orgId}
     GROUP BY 1, 2`
   return monthlyStatements(rows.map((r) => ({ month: r.month, kind: r.kind, amountKes: num(r.amount) })))
+}
+
+/**
+ * One month's statement. A month with no ledger rows carries the last closing balance, or is null before the first
+ * row. Nothing is stored, so a closed month changes if a late payment is dated in it.
+ */
+export async function statementForMonth(orgId: number, month: string): Promise<StatementRowDto | null> {
+  const last = (await listStatements(orgId)).filter((s) => s.month <= month).at(-1)
+  if (!last || last.month === month) return last ?? null
+  return {
+    month, opening: last.closing, topUpsKes: 0, spendKes: 0, refundsKes: 0, cashRefundsKes: 0, adjustmentsKes: 0, closing: last.closing,
+  }
 }
 
 /** First and last calendar day of a YYYY-MM month. */
