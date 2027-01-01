@@ -46,13 +46,14 @@ const IN_RANGE = `${DAY} BETWEEN $1::date AND $2::date`
 /**
  * Money in and out: the wallet ledger, plus invoices paid and refunded through Paystack, which never touch it.
  * Those count as money in and out only. They aren't revenue, so their Paystack fees stay out of the margin too and are a figure of their own (invoiceFees).
- * `paid_on` is already a Nairobi day. Disputes are left out, like the ledger's adjustments.
+ * `paid_on` is already a Nairobi day. A failed refund's reversal counts on the day of the refund, so the two cancel out. Disputes are left out, like the ledger's adjustments.
  */
 const MONEY = `(
   SELECT ${DAY} AS day, t.kind, t.spend_category, t.amount_kes FROM wallet_transactions t WHERE t.org_id IS NOT NULL
   UNION ALL
-  SELECT d.paid_on, CASE WHEN d.payment_id IS NULL THEN 'cash_refund' ELSE 'top_up' END, NULL, d.amount_kes
-  FROM billing_document_payments d WHERE d.payment_id IS NOT NULL OR d.provider_ref LIKE 'ps-refund-%'
+  SELECT COALESCE(r.paid_on, d.paid_on), CASE WHEN d.payment_id IS NULL THEN 'cash_refund' ELSE 'top_up' END, NULL, d.amount_kes
+  FROM billing_document_payments d LEFT JOIN billing_document_payments r ON d.provider_ref = r.provider_ref || '-reversal'
+  WHERE d.payment_id IS NOT NULL OR d.provider_ref LIKE 'ps-refund-%'
 ) t`
 const roundKes = (value: number) => Math.round(value * 100) / 100
 const DAY_MS = 86_400_000
@@ -138,7 +139,7 @@ export async function toolMonthlyKes(db: Db): Promise<ToolCostsDto> {
 export async function queryFinanceOverview(db: Db, range: DateRangeKey): Promise<FinanceOverviewDto> {
   const rows = rowsOf(db)
   const w = windows(range)
-  const [cur, prev, payouts, held, byMonth, byCategory, byMarket, tools, first, fees, onInvoices, byDay] = await Promise.all([
+  const [cur, prev, payouts, held, byMonth, byCategory, byMarket, tools, first, firstMoney, fees, onInvoices, byDay] = await Promise.all([
     periodTotals(db, w.start, w.end),
     w.previous ? periodTotals(db, w.previous.start, w.previous.end) : Promise.resolve(null),
     settledPayouts(db, w.start, w.end),
@@ -170,6 +171,8 @@ export async function queryFinanceOverview(db: Db, range: DateRangeKey): Promise
     toolMonthlyKes(db),
     // The first ledger day, so an "all time" margin scales tool costs over the months that had a ledger.
     rows<{ first: string | null }>(`SELECT MIN(${DAY})::text AS first FROM wallet_transactions t WHERE t.org_id IS NOT NULL`, []),
+    // The chart also has invoice money, which may be older.
+    rows<{ first: string | null }>(`SELECT MIN(t.day)::text AS first FROM ${MONEY}`, []),
     providerFees(db, w.start, w.end),
     invoiceFees(db, w.start, w.end),
     rows<{ day: string; revenue: number; money_in: number }>(
@@ -181,7 +184,9 @@ export async function queryFinanceOverview(db: Db, range: DateRangeKey): Promise
     ),
   ])
 
-  const startDay = w.start === "2020-01-01" ? (first[0]?.first ?? w.end) : w.start
+  const allTime = w.start === "2020-01-01"
+  const startDay = allTime ? (first[0]?.first ?? w.end) : w.start
+  const chartStart = allTime ? (firstMoney[0]?.first ?? w.end) : w.start
   const rangeDays = Math.max(1, Math.round((Date.parse(w.end) - Date.parse(startDay)) / DAY_MS) + 1)
   const toolCostsKes = roundKes((tools.monthlyKes * rangeDays) / 30)
 
@@ -206,7 +211,7 @@ export async function queryFinanceOverview(db: Db, range: DateRangeKey): Promise
     trend: (() => {
       const series = bucketSeries(
         byDay.map((r) => ({ day: r.day, revenue: roundKes(num(r.revenue)), moneyIn: roundKes(num(r.money_in)) })),
-        startDay,
+        chartStart,
         w.end,
         ["revenue", "moneyIn"]
       )

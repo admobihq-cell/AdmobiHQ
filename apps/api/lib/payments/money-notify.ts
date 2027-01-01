@@ -19,7 +19,7 @@ import { MoneyUpdate } from "@/lib/email/templates/MoneyUpdate"
 import { PaymentReceipt, formatKes } from "@/lib/email/templates/PaymentReceipt"
 import { notifyDriver } from "@/lib/driver/notify-driver"
 import { bookingLinkFor } from "@/lib/bookings/booking-links"
-import type { DocumentStanding } from "@/lib/billing/documents"
+import { standingText, type DocumentStanding } from "@/lib/billing/documents"
 import { sendNotices } from "@/lib/notifications/send-once"
 import { prisma } from "@/lib/prisma"
 import { notifyOpsStaffAlert } from "@/lib/push/ops-alerts"
@@ -410,28 +410,37 @@ export function notifyRefundUpdate(p: {
   stage: "sent" | "processed" | "delayed"
   /** Who paid the refunded payment, for the A8 email; billing_email always gets it too. */
   payerUserId?: string | null
+  /** The invoice it was paid on, as it stands now. None of that money is balance. */
+  document?: DocumentStanding | null
 }): Promise<void> {
+  const { document } = p
+  const amount = `${kes(p.amountKes)}${document ? ` for invoice ${document.number}` : ""}`
+  const href = document ? DOCUMENTS_HREF : BILLING_HREF
+  const standing = document && document.status !== "void" ? ` ${standingText(document)}` : ""
   return safely("notifyRefundUpdate", async () => {
     if (p.stage === "sent") {
       const title = "Refund on its way"
-      const body = `${kes(p.amountKes)} is going back to your ${REFUND_METHOD[p.method]}. It can take up to 10 business days.`
-      await noticeBillingReaders(p.orgId, { type: "refund_sent", title, body })
+      const body = `${amount} is going back to your ${REFUND_METHOD[p.method]}. It can take up to 10 business days.${standing}`
+      await noticeBillingReaders(p.orgId, { type: "refund_sent", title, body, href })
       const to = await receiptAddresses(p.orgId, p.payerUserId ?? null)
       if (to.length) await sendEmail(to, title, await renderTemplate(MoneyUpdate, { title, body }))
       return
     }
 
     const ids = await listOrgMemberIdsWithPermission(p.orgId, "billing:read")
+    const body =
+      p.stage === "processed"
+        ? `${amount} has been returned.`
+        : `We couldn't complete your ${kes(p.amountKes)} refund${document ? ` for invoice ${document.number}` : ""} yet. Our team will contact you.`
     if (!ids.length) {
-      const body = p.stage === "processed" ? `${kes(p.amountKes)} has been returned.` : `We couldn't complete your ${kes(p.amountKes)} refund yet. Our team will contact you.`
       await safely("notifyRefundUpdate:email", () => emailOrgContact(p.orgId, { title: p.stage === "processed" ? "Refund completed" : "Refund delayed", body }))
     }
     if (p.stage === "processed") {
       await inboxOnly(ids, p.orgId, {
         type: "refund_processed",
         title: "Refund completed",
-        body: `${kes(p.amountKes)} has been returned.`,
-        href: BILLING_HREF,
+        body,
+        href,
       })
       return
     }
@@ -439,13 +448,13 @@ export function notifyRefundUpdate(p: {
     await inboxOnly(ids, p.orgId, {
       type: "refund_delayed",
       title: "Refund delayed",
-      body: `We couldn't complete your ${kes(p.amountKes)} refund yet. Our team will contact you.`,
-      href: BILLING_HREF,
+      body,
+      href,
     })
     const org = await prisma.advertiserOrg.findUnique({ where: { id: p.orgId }, select: { name: true, deleted_at: true } })
     await alertOpsFinance({
-      title: `Refund needs attention: ${org ? orgDisplayName(org) : `org #${p.orgId}`}`,
-      body: `A ${kes(p.amountKes)} refund failed or needs attention in Paystack.`,
+      title: `Refund needs attention: ${org ? orgDisplayName(org) : `org #${p.orgId}`}${document ? `, ${document.number}` : ""}`,
+      body: `A ${kes(p.amountKes)} refund ${document ? `on invoice ${document.number} ` : ""}failed or needs attention in Paystack.${document ? ` ${standingText(document)}` : ""}`,
       email: true,
     })
   })
@@ -505,8 +514,8 @@ export async function notifyPayoutUpdate(p: {
   if (p.stage === "settled") await emailPayout(p)
 }
 
-/** Once per transfer, however often Paystack reports it. The inbox row and phone alert went out above. */
-function emailPayout(p: { driverClerkUserId: string; amountKes: number; reference: string; periodMonth: Date }): Promise<void> {
+/** Once per transfer, however often this is called; a failed one is tried again. The inbox row and phone alert are notifyPayoutUpdate's. */
+export function emailPayout(p: { driverClerkUserId: string; amountKes: number; reference: string; periodMonth: Date }): Promise<void> {
   return safely("emailPayout", async () => {
     const amount = kes(p.amountKes)
     const period = p.periodMonth.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })

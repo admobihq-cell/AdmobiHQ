@@ -2,7 +2,7 @@ import type { DriverProfile } from "@prisma/client"
 import { canSendPayout, estimateTransferFeeKes } from "@workspace/ops-contracts"
 
 import { assertNotPaused } from "@/lib/pauses"
-import { alertOpsFinance, notifyPayoutUpdate } from "@/lib/payments/money-notify"
+import { emailPayout, alertOpsFinance, notifyPayoutUpdate } from "@/lib/payments/money-notify"
 import {
   bulkTransfer,
   createTransferRecipient,
@@ -329,6 +329,27 @@ export async function handleTransferEvent(
     })
     if (count) await notifyDriver(reference, "failed")
   }
+}
+
+/** Nightly: a payout email that failed goes again. One that was sent, or has failed three times, does not. */
+export async function resendPayoutEmails(days = 3): Promise<{ checked: number }> {
+  const payouts = await prisma.payout.findMany({
+    where: {
+      status: "settled",
+      provider: "paystack",
+      is_demo: false,
+      reference: { not: null },
+      driverProfile: { isNot: null },
+      paid_at: { gte: new Date(Date.now() - days * 86_400_000) },
+    },
+    include: { driverProfile: { select: { clerk_user_id: true } } },
+    orderBy: { paid_at: "desc" },
+    take: 500,
+  })
+  for (const p of payouts) {
+    await emailPayout({ driverClerkUserId: p.driverProfile!.clerk_user_id, amountKes: Number(p.amount_kes), reference: p.reference!, periodMonth: p.period_month })
+  }
+  return { checked: payouts.length }
 }
 
 /** Final transfer statuses Paystack sends no webhook for: our approval URL was slow, or said no, or nobody finished it. */

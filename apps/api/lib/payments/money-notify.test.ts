@@ -165,6 +165,36 @@ describe("notifyRefundUpdate", () => {
   })
 })
 
+describe("a refund of an invoice payment", () => {
+  const document = { id: 5, number: "INV/2027/0005", status: "sent" as const, balanceKes: 400, overpaidKes: 0 }
+  const refund = { orgId: 1, amountKes: 400, method: "mpesa" as const }
+
+  it("names the invoice, says what is owed now, and links to the invoices", async () => {
+    const { notifyRefundUpdate } = await m()
+    await notifyRefundUpdate({ ...refund, stage: "sent", document })
+    expect(notifyCustomerUsers.mock.calls[0]![1]).toMatchObject({
+      href: "/billing?tab=invoices",
+      body: "KES 400 for invoice INV/2027/0005 is going back to your M-Pesa. It can take up to 10 business days. INV/2027/0005 now has KES 400 owed.",
+    })
+    await notifyRefundUpdate({ ...refund, stage: "processed", document })
+    expect(customerNotificationCreateMany.mock.calls[0]![0].data[0]).toMatchObject({
+      href: "/billing?tab=invoices", body: "KES 400 for invoice INV/2027/0005 has been returned.",
+    })
+  })
+
+  it("tells ops which invoice is overpaid when it fails", async () => {
+    const { notifyRefundUpdate } = await m()
+    await notifyRefundUpdate({ ...refund, stage: "delayed", document: { ...document, balanceKes: 0, overpaidKes: 400 } })
+    expect(customerNotificationCreateMany.mock.calls[0]![0].data[0]).toMatchObject({ href: "/billing?tab=invoices", body: expect.stringContaining("INV/2027/0005") })
+    expect(notifyOpsStaffAlert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Refund needs attention: Acme, INV/2027/0005",
+        body: "A KES 400 refund on invoice INV/2027/0005 failed or needs attention in Paystack. INV/2027/0005 is now overpaid by KES 400.",
+      }),
+    )
+  })
+})
+
 describe("alertOpsFinance", () => {
   it("pushes a finance alert to the finances screen; email only when asked", async () => {
     const { alertOpsFinance } = await m()

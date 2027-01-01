@@ -38,8 +38,9 @@ vi.mock("@/lib/payments/paystack", async () => ({
   verifyTransfer: (...a: unknown[]) => paystack.verifyTransfer(...a),
   listKesBanks: (...a: unknown[]) => paystack.listKesBanks(...a),
 }))
-const notify = { notifyPayoutUpdate: vi.fn(), alertOpsFinance: vi.fn(), notifyPayoutDetailsChanged: vi.fn() }
+const notify = { emailPayout: vi.fn(), notifyPayoutUpdate: vi.fn(), alertOpsFinance: vi.fn(), notifyPayoutDetailsChanged: vi.fn() }
 vi.mock("@/lib/payments/money-notify", () => ({
+  emailPayout: (...a: unknown[]) => notify.emailPayout(...a),
   notifyPayoutUpdate: (...a: unknown[]) => notify.notifyPayoutUpdate(...a),
   alertOpsFinance: (...a: unknown[]) => notify.alertOpsFinance(...a),
   notifyPayoutDetailsChanged: (...a: unknown[]) => notify.notifyPayoutDetailsChanged(...a),
@@ -67,6 +68,7 @@ import {
   estimateTransferFeeKes,
   handleTransferEvent,
   reconcileProcessingTransfers,
+  resendPayoutEmails,
   savePayoutRun,
   timing,
   transferReference,
@@ -154,6 +156,18 @@ describe.skipIf(!databaseUrl)("driver payouts", { timeout: 60_000 }, () => {
     paystack.verifyTransfer.mockImplementation(async (ref: string) => ({ status: ref === p.reference ? "rejected" : "pending", reason: null }))
     await reconcileProcessingTransfers()
     expect((await prisma.payout.findUniqueOrThrow({ where: { id: p.id } })).status).toBe("failed")
+  })
+
+  it("the nightly job emails payouts settled in the last days again, and only those", async () => {
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000)
+    const recent = await payout({ status: "settled", reference: `adm-payout-${tag}-e1`, paid_at: ago(1) })
+    await payout({ status: "settled", reference: `adm-payout-${tag}-e2`, paid_at: ago(10) })
+    await payout({ status: "reversed", reference: `adm-payout-${tag}-e3`, paid_at: ago(1) })
+    await payout({ status: "settled", reference: `adm-payout-${tag}-e4`, paid_at: ago(1), provider: "manual" })
+    await resendPayoutEmails()
+    const mine = notify.emailPayout.mock.calls.map((c) => c[0]).filter((p) => p.driverClerkUserId === driverUserId)
+    expect(mine).toEqual([{ driverClerkUserId: driverUserId, amountKes: 1000, reference: recent.reference, periodMonth: month }])
+    expect(notify.notifyPayoutUpdate).not.toHaveBeenCalled()
   })
 
   it("the approval route answers 400 for an unknown transfer and alerts ops", async () => {

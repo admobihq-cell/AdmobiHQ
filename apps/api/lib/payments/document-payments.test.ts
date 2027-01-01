@@ -64,9 +64,9 @@ import { handleDisputeEvent } from "./disputes"
 import { reconcileStalePayments } from "./finance-daily"
 import * as notify from "./money-notify"
 import { PaystackError } from "./paystack"
-import { applyPaystackRefunds, handleRefundEvent, refundCredit } from "./refunds"
+import { applyPaystackRefunds, handleRefundEvent, reconcileRefunds, refundCredit } from "./refunds"
 import { settlePayment } from "./settle-payment"
-import { refreshPayment } from "./start-checkout"
+import { refreshPayment, startCheckout } from "./start-checkout"
 
 const params = (id: number) => ({ params: Promise.resolve({ id: String(id) }) })
 const request = (body?: unknown) =>
@@ -138,6 +138,7 @@ describe.skipIf(!databaseUrl)("paying a billing document online", { timeout: 60_
     const mine = { org_id: { in: [orgId, otherOrgId] } }
     await prisma.billingDocumentPayment.deleteMany({ where: { document: { reference: tag } } })
     await prisma.refund.deleteMany({ where: mine })
+    await prisma.auditEvent.deleteMany({ where: mine })
     await prisma.invoice.deleteMany({ where: mine })
     await prisma.payment.deleteMany({ where: mine })
     await prisma.walletTransaction.deleteMany({ where: mine })
@@ -264,12 +265,116 @@ describe.skipIf(!databaseUrl)("paying a billing document online", { timeout: 60_
     ])("Paystack answering %i %s about an earlier page gives %i", async (status, message, expected) => {
       const invoice = await sent()
       await prisma.payment.create({
-        data: { org_id: orgId, billing_document_id: invoice.id, reference: `adm-pay-dead${++seq}`, amount_kes: 1000, created_by: "user_docpay" },
+        data: { org_id: orgId, billing_document_id: invoice.id, reference: `adm-pay-dead${++seq}`, amount_kes: 1000, created_by: "user_docpay", created_at: new Date(Date.now() - 3 * 60_000) },
       })
       vi.spyOn(console, "error").mockImplementation(() => {})
       paystack.verify.mockRejectedValue(new PaystackError(message, status, {}))
       expect((await checkout(invoice.id)).status).toBe(expected)
       expect(paystack.initialize).toHaveBeenCalledTimes(expected === 200 ? 1 : 0)
+    })
+
+    it.each(["failed", "abandoned"])("asks again about an earlier page that we closed as %s, and never charges twice", async (status) => {
+      const invoice = await sent()
+      const { reference } = await (await checkout(invoice.id)).json()
+      await prisma.payment.update({ where: { reference }, data: { created_at: new Date(Date.now() - 3_600_000) } })
+      paystack.verify.mockResolvedValue(paidTx(reference, 1000, { status }))
+      expect(await settlePayment(reference)).toBe(status)
+      // They went back to that page and paid. The webhook hasn't come yet.
+      paystack.verify.mockResolvedValue(paidTx(reference, 1000))
+      expect((await checkout(invoice.id)).status).toBe(409)
+      expect(paystack.initialize).toHaveBeenCalledTimes(1)
+      expect(await doc(invoice.id)).toMatchObject({ paymentState: "paid", paidKes: 1000 })
+    })
+
+    it.each(["ongoing", "pending", "processing", "queued"])("opens no second page while a charge is %s", async (status) => {
+      const invoice = await sent()
+      const { reference } = await (await checkout(invoice.id)).json()
+      paystack.verify.mockResolvedValue(paidTx(reference, 1000, { status }))
+      const res = await checkout(invoice.id)
+      expect(res.status).toBe(409)
+      expect((await res.json()).error).toMatch(/still going through/)
+      expect(paystack.initialize).toHaveBeenCalledTimes(1)
+    })
+
+    it("opens no second page after one was paid in another currency, now or later", async () => {
+      const invoice = await sent()
+      const { reference } = await (await checkout(invoice.id)).json()
+      paystack.verify.mockResolvedValue(paidTx(reference, 1000, { currency: "USD" }))
+      for (let i = 0; i < 2; i++) {
+        const res = await checkout(invoice.id)
+        expect(res.status).toBe(409)
+        expect((await res.json()).error).toMatch(/checking an earlier payment/)
+      }
+      expect(paystack.initialize).toHaveBeenCalledTimes(1)
+      expect((await doc(invoice.id)).paidKes).toBe(0)
+    })
+
+    it("after a payment of less than was asked, asks only for the rest", async () => {
+      const invoice = await sent()
+      const { reference } = await (await checkout(invoice.id)).json()
+      paystack.verify.mockResolvedValue(paidTx(reference, 900))
+      expect((await checkout(invoice.id)).status).toBe(200)
+      expect(paystack.initialize).toHaveBeenLastCalledWith(expect.objectContaining({ amountKes: 100 }))
+    })
+
+    it("paying again doesn't say that the earlier page failed", async () => {
+      const invoice = await sent()
+      const { reference } = await (await checkout(invoice.id)).json()
+      paystack.verify.mockResolvedValue(paidTx(reference, 1000, { status: "failed" }))
+      expect((await checkout(invoice.id)).status).toBe(200)
+      expect(paystack.initialize).toHaveBeenCalledTimes(2)
+      expect(notify.notifyPaymentFailed).not.toHaveBeenCalled()
+    })
+
+    it("a double click opens one page, and nothing is locked while Paystack answers", async () => {
+      const invoice = await sent()
+      paystack.verify.mockRejectedValue(new PaystackError("Transaction reference not found", 404, {}))
+      let answer = () => {}
+      const waiting = new Promise<void>((resolve) => (answer = resolve))
+      paystack.initialize.mockImplementation(async () => {
+        await prisma.$queryRaw`SELECT id FROM billing_documents WHERE id = ${invoice.id} FOR UPDATE NOWAIT`
+        await waiting
+        return { authorizationUrl: "https://checkout.paystack.com/one", accessCode: "abc" }
+      })
+      const clicks = [checkout(invoice.id), checkout(invoice.id)]
+      const second = await Promise.race(clicks)
+      expect(second.status).toBe(409)
+      expect((await second.json()).error).toMatch(/already opening/)
+      answer()
+      expect((await Promise.all(clicks)).map((r) => r.status).sort()).toEqual([200, 409])
+      expect(paystack.initialize).toHaveBeenCalledTimes(1)
+      expect(await prisma.payment.count({ where: { billing_document_id: invoice.id } })).toBe(1)
+    })
+
+    it("a page that never finished opening stops paying for two minutes only", async () => {
+      const invoice = await sent()
+      const reference = `adm-pay-dead${++seq}`
+      await prisma.payment.create({ data: { org_id: orgId, billing_document_id: invoice.id, reference, amount_kes: 1000, created_by: "user_docpay" } })
+      paystack.verify.mockRejectedValue(new PaystackError("Transaction reference not found", 404, {}))
+      expect((await checkout(invoice.id)).status).toBe(409)
+      await prisma.payment.update({ where: { reference }, data: { created_at: new Date(Date.now() - 2.1 * 60_000) } })
+      expect((await checkout(invoice.id)).status).toBe(200)
+    })
+
+    it.each(["void", "pay"] as const)("an invoice that ops %ss while we ask Paystack gets no page", async (action) => {
+      const invoice = await sent()
+      const { reference } = await (await checkout(invoice.id)).json()
+      paystack.verify.mockImplementation(async () => {
+        if (action === "void") await changeBillingStatus(invoice.id, "void")
+        else await recordBillingPayment(invoice.id, { amountKes: 1000, method: "bank", reference: "", paidOn: "2026-11-22", note: "" }, tag)
+        return paidTx(reference, 1000, { status: "failed" })
+      })
+      expect((await checkout(invoice.id)).status).toBe(409)
+      expect(paystack.initialize).toHaveBeenCalledTimes(1)
+    })
+
+    it("startCheckout checks the invoice itself under the lock", async () => {
+      const invoice = await sent()
+      const start = (amountKes: number) => startCheckout({ orgId, campaignId: null, billingDocumentId: invoice.id, amountKes, userId: "user_docpay", email: "payer@x.co" })
+      await expect(start(999)).rejects.toThrow(/just changed/)
+      await changeBillingStatus(invoice.id, "void")
+      await expect(start(1000)).rejects.toThrow(/cancelled/)
+      expect(paystack.initialize).not.toHaveBeenCalled()
     })
   })
 
@@ -335,11 +440,28 @@ describe.skipIf(!databaseUrl)("paying a billing document online", { timeout: 60_
       expect(notify.notifyDocumentPaid).toHaveBeenCalledWith(expect.objectContaining({ document: expect.objectContaining({ overpaidKes: 1000 }) }))
     })
 
-    it("a wrong amount records nothing, and a declined payment says which invoice", async () => {
+    it("another amount in KES is recorded as received, and ops is told", async () => {
+      const invoice = await sent({ lines: priced(749.5) })
+      const { reference } = await (await checkout(invoice.id)).json()
+      paystack.verify.mockResolvedValue(paidTx(reference, 750))
+      expect(await settlePayment(reference)).toBe("settled")
+      expect(await settlePayment(reference)).toBe("already_settled")
+      expect(await doc(invoice.id)).toMatchObject({ paidKes: 750, balanceKes: 0, overpaidKes: 0.5 })
+      const payment = await prisma.payment.findUniqueOrThrow({ where: { reference } })
+      expect([payment.status, Number(payment.amount_kes)]).toEqual(["success", 750])
+      expect(notify.notifyDocumentPaid).toHaveBeenCalledWith(expect.objectContaining({ amountKes: 750 }))
+      const told = vi.mocked(notify.alertOpsFinance).mock.calls.map((c) => `${c[0].title} ${c[0].body}`)
+      expect(told).toEqual([expect.stringContaining(invoice.number)])
+      expect(told[0]).toContain("749.5")
+      await expectNoWallet()
+    })
+
+    it("another currency records nothing, and a declined payment says which invoice", async () => {
       const invoice = await sent()
       const { reference } = await (await checkout(invoice.id)).json()
-      paystack.verify.mockResolvedValue(paidTx(reference, 999))
+      paystack.verify.mockResolvedValue(paidTx(reference, 8, { currency: "USD" }))
       expect(await settlePayment(reference)).toBe("amount_mismatch")
+      expect((await prisma.payment.findUniqueOrThrow({ where: { reference } })).failure_reason).toBe("Paystack reported 800 USD, expected 100000 KES")
       expect((await doc(invoice.id)).paidKes).toBe(0)
       const second = await sent()
       const failed = (await (await checkout(second.id)).json()).reference
@@ -347,6 +469,77 @@ describe.skipIf(!databaseUrl)("paying a billing document online", { timeout: 60_
       expect(await settlePayment(failed)).toBe("failed")
       expect(notify.notifyPaymentFailed).toHaveBeenCalledWith(expect.objectContaining({ documentNumber: second.number }))
     })
+  })
+
+  describe("the nightly check", () => {
+    /** Paystack answers for these payments only; the shared test database has others. */
+    const answers = (txs: ReturnType<typeof paidTx>[]) => {
+      vi.spyOn(console, "error").mockImplementation(() => {})
+      paystack.verify.mockImplementation(async (ref: string) => {
+        const tx = txs.find((t) => t.reference === ref)
+        if (!tx) throw new Error("not this test's payment")
+        return tx
+      })
+    }
+    const closed = (reference: string, over: object) =>
+      prisma.payment.create({ data: { org_id: orgId, reference, amount_kes: 1000, created_by: "user_docpay", created_at: new Date(Date.now() - 86_400_000), ...over } })
+
+    it("finds money on payments we had closed in the last days, a top-up too", async () => {
+      const invoice = await sent()
+      const [a, b, old] = [++seq, ++seq, ++seq].map((n) => `adm-pay-n${n}`)
+      await closed(a!, { status: "abandoned", billing_document_id: invoice.id })
+      await closed(b!, { status: "failed" })
+      await closed(old!, { status: "failed", created_at: new Date(Date.now() - 30 * 86_400_000) })
+      answers([a, b, old].map((ref) => paidTx(ref!, 1000)))
+      expect((await reconcileStalePayments()).settled).toBe(2)
+      expect((await doc(invoice.id)).paidKes).toBe(1000)
+      expect(await prisma.walletTransaction.count({ where: { org_id: orgId, reference: b } })).toBe(1)
+      expect(await prisma.payment.findUniqueOrThrow({ where: { reference: old } })).toMatchObject({ status: "failed" })
+    })
+
+    it("says nothing when a closed payment is still unpaid, even if Paystack now words it another way", async () => {
+      const reference = `adm-pay-n${++seq}`
+      await closed(reference, { status: "failed" })
+      answers([paidTx(reference, 1000, { status: "abandoned" })])
+      await reconcileStalePayments()
+      expect(notify.notifyPaymentFailed).not.toHaveBeenCalled()
+      expect(await prisma.payment.findUniqueOrThrow({ where: { reference } })).toMatchObject({ status: "failed" })
+    })
+
+    it("picks up a refund whose webhook came before the payment settled", async () => {
+      const invoice = await sent()
+      const { reference } = await (await checkout(invoice.id)).json()
+      await prisma.payment.update({ where: { reference }, data: { created_at: new Date(Date.now() - 2 * 3_600_000) } })
+      const tx = paidTx(reference, 1000)
+      const refund = dashboardRefund(400, { status: "processed", transaction: tx.id })
+      answers([tx])
+      paystack.listRefunds.mockResolvedValue([refund])
+      vi.spyOn(console, "warn").mockImplementation(() => {})
+      await handleRefundEvent("refund.processed", { transaction_reference: reference })
+      expect((await doc(invoice.id)).paidKes).toBe(0)
+      await reconcileStalePayments()
+      expect(await reconcileRefunds()).toEqual({ imported: 1 })
+      expect((await doc(invoice.id)).paidKes).toBe(600)
+    })
+
+    it.each([[true, "initiated"], [false, "initiated"], [true, "failed"]])(
+      "closes a payment first seen as reversed (invoice: %s, %s before) and tells ops once",
+      async (forInvoice, status) => {
+        const invoice = await sent()
+        const reference = `adm-pay-n${++seq}`
+        await closed(reference, { status, billing_document_id: forInvoice ? invoice.id : null })
+        answers([paidTx(reference, 1000, { status: "reversed" })])
+        expect((await reconcileStalePayments()).reversed).toBe(1)
+        await reconcileStalePayments()
+        expect(await prisma.payment.findUniqueOrThrow({ where: { reference } })).toMatchObject({ status: "failed", failure_reason: expect.stringContaining("reversed") })
+        const told = vi.mocked(notify.alertOpsFinance).mock.calls.map((c) => `${c[0].title} ${c[0].body}`)
+        expect(told).toEqual([expect.stringContaining(reference)])
+        if (forInvoice) expect(told[0]).toContain(invoice.number)
+        expect(notify.notifyPaymentFailed).not.toHaveBeenCalled()
+        expect((await doc(invoice.id)).paidKes).toBe(0)
+        await expectNoWallet()
+      },
+    )
   })
 
   it("an invoice payment's status needs billing:read; campaigns:submit alone still sees other payments", async () => {
@@ -395,6 +588,8 @@ describe.skipIf(!databaseUrl)("paying a billing document online", { timeout: 60_
       await handleRefundEvent("refund.failed", { transaction_reference: payment.reference })
       await handleRefundEvent("refund.failed", { transaction_reference: payment.reference })
       expect(await doc(invoice.id)).toMatchObject({ paidKes: 1000, balanceKes: 0, paymentState: "paid" })
+      expect(notify.notifyRefundUpdate).toHaveBeenCalledWith(expect.objectContaining({ stage: "sent", document: expect.objectContaining({ number: invoice.number, balanceKes: 400 }) }))
+      expect(notify.notifyRefundUpdate).toHaveBeenCalledWith(expect.objectContaining({ stage: "delayed", document: expect.objectContaining({ number: invoice.number, balanceKes: 0 }) }))
       await expectNoWallet()
     })
 
@@ -438,7 +633,8 @@ describe.skipIf(!databaseUrl)("paying a billing document online", { timeout: 60_
       expect((await doc(invoice.id)).paidKes).toBe(0)
       await tell(payment.reference, { status: "resolved", resolution: "merchant-accepted", refund_amount: 30000 })
       expect((await doc(invoice.id)).paidKes).toBe(700)
-      expect(notify.alertOpsFinance).toHaveBeenCalledTimes(4)
+      // Four for the dispute, one for the refund that wasn't taken off a second time.
+      expect(notify.alertOpsFinance).toHaveBeenCalledTimes(5)
       const told = vi.mocked(notify.alertOpsFinance).mock.calls.map((c) => `${c[0].title} ${c[0].body}`).join(" ")
       expect(told).toContain(invoice.number)
       expect(told).not.toMatch(/org's balance/)
@@ -452,6 +648,140 @@ describe.skipIf(!databaseUrl)("paying a billing document online", { timeout: 60_
       await tell(payment.reference, { status: "awaiting-merchant-feedback" })
       expect((await doc(invoice.id)).paidKes).toBe(0)
       await expectNoWallet()
+    })
+  })
+
+  describe("disputes and refunds on the same payment", () => {
+    beforeEach(() => void vi.spyOn(console, "warn").mockImplementation(() => {}))
+    const lost = (kes: number) => ({ status: "resolved", resolution: "merchant-accepted", refund_amount: kes * 100 })
+    const open = { status: "awaiting-merchant-feedback" }
+    const tell = async (id: number, reference: string, over: object) => {
+      paystack.get.mockResolvedValue({ id, transaction: { reference, amount: 100000 }, ...over })
+      await handleDisputeEvent("charge.dispute.x", { id })
+      await handleDisputeEvent("charge.dispute.x", { id })
+    }
+    const refunds = async (payment: Awaited<ReturnType<typeof payOnline>>, items: ReturnType<typeof dashboardRefund>[]) => {
+      await applyPaystackRefunds(payment, items)
+      await applyPaystackRefunds(payment, items)
+    }
+    const paidKes = async (id: number) => (await doc(id)).paidKes
+    const alerts = (match: string) => vi.mocked(notify.alertOpsFinance).mock.calls.map((c) => `${c[0].title} ${c[0].body}`).filter((text) => text.includes(match))
+    const start = async () => {
+      const invoice = await sent()
+      return { invoice, payment: await payOnline(invoice.id) }
+    }
+
+    it("two disputes on one payment take it off once, and checkout asks for no more than the invoice", async () => {
+      const { invoice, payment } = await start()
+      const [a, b] = [++seq, ++seq]
+      await tell(a, payment.reference, open)
+      await tell(b, payment.reference, open)
+      expect(await paidKes(invoice.id)).toBe(0)
+      await handleDisputeEvent("charge.dispute.create", { id: b })
+      expect(alerts("Another chargeback")).toHaveLength(1)
+      paystack.initialize.mockClear()
+      expect((await checkout(invoice.id)).status).toBe(200)
+      expect(paystack.initialize).toHaveBeenCalledWith(expect.objectContaining({ amountKes: 1000 }))
+      // Once the first is won, the second holds the money.
+      await tell(a, payment.reference, { status: "resolved", resolution: "declined" })
+      await tell(b, payment.reference, open)
+      expect(await paidKes(invoice.id)).toBe(0)
+    })
+
+    it("a dispute reopened after the payment was refunded takes nothing more", async () => {
+      const { invoice, payment } = await start()
+      const id = ++seq
+      await tell(id, payment.reference, open)
+      await tell(id, payment.reference, { status: "resolved", resolution: "declined" })
+      await refunds(payment, [dashboardRefund(1000, { status: "processed" })])
+      await tell(id, payment.reference, open)
+      expect(await paidKes(invoice.id)).toBe(0)
+    })
+
+    it("checkout never charges more than the invoice, whatever its payments add up to", async () => {
+      const invoice = await sent()
+      await prisma.billingDocumentPayment.create({ data: { document_id: invoice.id, amount_kes: -500, method: "other", paid_on: new Date("2026-12-01"), created_by: tag } })
+      expect((await checkout(invoice.id)).status).toBe(200)
+      expect(paystack.initialize).toHaveBeenCalledWith(expect.objectContaining({ amountKes: 1000 }))
+    })
+
+    it("a dispute is worked out again after a refund failed", async () => {
+      const { invoice, payment } = await start()
+      const refund = dashboardRefund(400)
+      const id = ++seq
+      await refunds(payment, [refund])
+      await tell(id, payment.reference, open)
+      await refunds(payment, [{ ...refund, status: "failed" }])
+      await tell(id, payment.reference, lost(1000))
+      expect(await paidKes(invoice.id)).toBe(0)
+    })
+
+    it("a dispute for part of the payment keeps its amount when Paystack later names none", async () => {
+      const { invoice, payment } = await start()
+      const id = ++seq
+      await tell(id, payment.reference, { ...open, refund_amount: 30000 })
+      await tell(id, payment.reference, { ...open, refund_amount: null })
+      expect(await paidKes(invoice.id)).toBe(700)
+      await tell(id, payment.reference, { status: "resolved", resolution: "merchant-accepted", refund_amount: null })
+      expect(await paidKes(invoice.id)).toBe(700)
+    })
+
+    it("a separate refund after a lost dispute is taken off too", async () => {
+      const { invoice, payment } = await start()
+      await tell(++seq, payment.reference, lost(300))
+      await refunds(payment, [dashboardRefund(700, { status: "processed" })])
+      expect(await paidKes(invoice.id)).toBe(0)
+      expect(alerts("Check this refund")).toHaveLength(0)
+    })
+
+    it("only one refund can be the dispute's own; ops hears about it once", async () => {
+      const { invoice, payment } = await start()
+      await tell(++seq, payment.reference, lost(300))
+      const payout = dashboardRefund(300, { status: "processed" })
+      await refunds(payment, [payout])
+      expect(await paidKes(invoice.id)).toBe(700)
+      await refunds(payment, [dashboardRefund(300, { status: "processed" }), payout])
+      expect(await paidKes(invoice.id)).toBe(400)
+      expect(alerts(`refund ${payout.id}`)).toHaveLength(1)
+      expect(alerts(`refund ${payout.id}`)[0]).toContain(invoice.number)
+    })
+
+    it("a refund partly covered by a dispute is completed when the dispute is won, and undone if it fails", async () => {
+      const { invoice, payment } = await start()
+      const id = ++seq
+      await tell(id, payment.reference, { ...open, refund_amount: 30000 })
+      const refund = dashboardRefund(1000)
+      await refunds(payment, [refund])
+      expect(await paidKes(invoice.id)).toBe(0)
+      expect(Number((await prisma.refund.findFirstOrThrow({ where: { org_id: orgId } })).amount_kes)).toBe(700)
+      expect(alerts("Check this refund")).toHaveLength(1)
+      await tell(id, payment.reference, { status: "resolved", resolution: "declined" })
+      await refunds(payment, [refund])
+      expect(await paidKes(invoice.id)).toBe(0)
+      await refunds(payment, [{ ...refund, status: "failed" }])
+      expect(await paidKes(invoice.id)).toBe(1000)
+      await expectNoWallet()
+    })
+
+    it("a dispute of another amount than an earlier refund comes off in full, and ops is asked to check", async () => {
+      const { invoice, payment } = await start()
+      await refunds(payment, [dashboardRefund(300, { status: "processed" })])
+      await tell(++seq, payment.reference, lost(400))
+      expect(await paidKes(invoice.id)).toBe(300)
+      expect(alerts("already refunded")).toHaveLength(1)
+    })
+
+    it.each([["processed", "failed"], ["failed", "processed"]])("a refund that was %s and is now %s only alerts ops, once", async (first, then) => {
+      const { invoice, payment } = await start()
+      const refund = dashboardRefund(400)
+      await refunds(payment, [refund])
+      await refunds(payment, [{ ...refund, status: first }])
+      const before = await paidKes(invoice.id)
+      vi.mocked(notify.alertOpsFinance).mockClear()
+      await refunds(payment, [{ ...refund, status: then }])
+      expect(await paidKes(invoice.id)).toBe(before)
+      expect(alerts(payment.reference)).toHaveLength(1)
+      expect(alerts(payment.reference)[0]).toContain(invoice.number)
     })
   })
 
@@ -475,6 +805,30 @@ describe.skipIf(!databaseUrl)("paying a billing document online", { timeout: 60_
     expect(after.invoiceFeesKes - before.invoiceFeesKes).toBeCloseTo(29)
     expect(after.fundsHeldKes).toBe(before.fundsHeldKes)
     expect(await countUnseenPayments(opsDb())).toBe(unseen)
+  })
+
+  it("finance puts a failed refund's reversal in the month of the refund", async () => {
+    const payment = await payOnline((await sent()).id)
+    const refund = dashboardRefund(400)
+    await applyPaystackRefunds(payment, [refund])
+    await prisma.billingDocumentPayment.updateMany({ where: { provider_ref: `ps-refund-${refund.id}` }, data: { paid_on: new Date("2026-02-10") } })
+    const out = async () => Object.fromEntries((await queryFinanceOverview(opsDb(), "all")).moneyInOut.map((r) => [r.period, r.outKes]))
+    const month = nairobiDay(new Date()).slice(0, 7)
+    const before = await out()
+    await applyPaystackRefunds(payment, [{ ...refund, status: "failed" }])
+    const after = await out()
+    expect(before["2026-02"]! - (after["2026-02"] ?? 0)).toBeCloseTo(400)
+    expect(after[month] ?? 0).toBeCloseTo(before[month] ?? 0)
+  })
+
+  it("the all-time chart starts with the first invoice money, and tool costs still with the first wallet day", async () => {
+    const before = await queryFinanceOverview(opsDb(), "all")
+    const payment = await payOnline((await sent()).id)
+    await prisma.billingDocumentPayment.updateMany({ where: { payment_id: payment.id }, data: { paid_on: new Date("2021-03-04") } })
+    const after = await queryFinanceOverview(opsDb(), "all")
+    expect(after.trend.points[0]!.day.slice(0, 7)).toBe("2021-03")
+    expect(after.trend.points.reduce((sum, p) => sum + p.moneyIn, 0)).toBeCloseTo(after.moneyIn.current)
+    expect(after.toolCostsKes).toBe(before.toolCostsKes)
   })
 
   describe("answering a quote", () => {
@@ -525,6 +879,11 @@ describe.skipIf(!databaseUrl)("paying a billing document online", { timeout: 60_
       const q = await quote()
       const invoice = await convertQuoteToInvoice(q.id, tag)
       expect(invoice).toMatchObject({ kind: "invoice" })
+      const other = await quote()
+      const { items } = await (await listRoute()).json()
+      expect(items.find((i: { id: number }) => i.id === q.id)).toMatchObject({ status: "sent", converted: true })
+      expect(items.find((i: { id: number }) => i.id === other.id)).toMatchObject({ converted: false })
+      expect(await (await decide(other.id, { decision: "accepted" })).json()).toMatchObject({ converted: false })
       expect((await decide(q.id, { decision: "declined" })).status).toBe(409)
     })
 

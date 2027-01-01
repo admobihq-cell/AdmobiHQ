@@ -1,3 +1,5 @@
+import type { Payment, Prisma } from "@prisma/client"
+
 import { recordOnlineMoney, standingText, type DocumentStanding } from "@/lib/billing/documents"
 import { availableKes, lockOrg } from "@/lib/payments/funding"
 import { alertOpsFinance } from "@/lib/payments/money-notify"
@@ -16,6 +18,28 @@ type PaystackDispute = {
 export const disputePrefix = (paymentReference: string) => `ps-dispute-${paymentReference}-`
 const disputeReference = (paymentReference: string, disputeId: number) => `${disputePrefix(paymentReference)}${disputeId}`
 
+const roundKes = (value: number) => Math.round(value * 100) / 100
+
+/** Every ledger row that disputes wrote for one payment: on its invoice, or else in the wallet. */
+export async function disputeRows(
+  tx: Prisma.TransactionClient,
+  payment: Pick<Payment, "reference" | "billing_document_id">,
+): Promise<{ disputeId: number; reference: string; amountKes: number }[]> {
+  const startsWith = disputePrefix(payment.reference)
+  const rows =
+    payment.billing_document_id === null
+      ? (await tx.walletTransaction.findMany({ where: { reference: { startsWith } }, select: { reference: true, amount_kes: true } })).map((r) => ({ key: r.reference!, amount: r.amount_kes }))
+      : (await tx.billingDocumentPayment.findMany({ where: { provider_ref: { startsWith } }, select: { provider_ref: true, amount_kes: true } })).map((r) => ({ key: r.provider_ref!, amount: r.amount_kes }))
+  return rows.map((r) => ({ disputeId: Number.parseInt(r.key.slice(startsWith.length), 10), reference: r.key, amountKes: Number(r.amount) }))
+}
+
+/** What each dispute has taken off for the payment and not given back. */
+export function heldByDispute(rows: { disputeId: number; amountKes: number }[]): Map<number, number> {
+  const held = new Map<number, number>()
+  for (const row of rows) held.set(row.disputeId, roundKes((held.get(row.disputeId) ?? 0) - row.amountKes))
+  return held
+}
+
 /**
  * charge.dispute.* webhooks: a payer asked their bank for the money back (a chargeback).
  * The event is only a trigger: the dispute is re-read from Paystack.
@@ -25,6 +49,8 @@ const disputeReference = (paymentReference: string, disputeId: number) => `${dis
  * Paystack resolves the dispute in our favour (`declined`); any other outcome keeps it off. A dispute
  * accepted for less than was taken gives the difference back, and one the bank reopens is taken again.
  * A dispute on a payment for an invoice works the same way on that invoice, and never touches the balance.
+ * What is off for a dispute never passes the payment minus its live refunds and what other disputes hold, and that is
+ * worked out again on every event and every night.
  * Idempotent: each run writes only what is missing between the ledger and what the dispute says now.
  */
 export async function handleDisputeEvent(event: string, data: Record<string, unknown>): Promise<void> {
@@ -33,7 +59,7 @@ export async function handleDisputeEvent(event: string, data: Record<string, unk
     console.warn(`[disputes] ${event} without a dispute id`)
     return
   }
-  await applyDispute(await paystackGet<PaystackDispute>(`/dispute/${disputeId}`))
+  await applyDispute(await paystackGet<PaystackDispute>(`/dispute/${disputeId}`), event === "charge.dispute.create")
 }
 
 /**
@@ -56,7 +82,7 @@ export async function reconcileDisputes(days = 30): Promise<{ applied: number }>
 }
 
 /** Brings the ledger in line with what the dispute says now. True when it wrote a ledger row. */
-async function applyDispute(dispute: PaystackDispute): Promise<boolean> {
+async function applyDispute(dispute: PaystackDispute, isNew = false): Promise<boolean> {
   const disputeId = dispute.id
   const paymentReference = dispute.transaction?.reference
   const payment = paymentReference ? await prisma.payment.findUnique({ where: { reference: paymentReference } }) : null
@@ -82,37 +108,35 @@ async function applyDispute(dispute: PaystackDispute): Promise<boolean> {
   const documentId = payment.billing_document_id
   const outcome = await prisma.$transaction(async (tx) => {
     await lockOrg(tx, payment.org_id)
-    const rows =
-      documentId === null
-        ? await tx.walletTransaction.findMany({
-            where: { OR: [{ reference }, { reference: { startsWith: `${reference}-` } }] },
-            select: { reference: true, amount_kes: true },
-          })
-        : (
-            await tx.billingDocumentPayment.findMany({
-              where: { OR: [{ provider_ref: reference }, { provider_ref: { startsWith: `${reference}-` } }] },
-              select: { provider_ref: true, amount_kes: true },
-            })
-          ).map((row) => ({ reference: row.provider_ref, amount_kes: row.amount_kes }))
+    const all = await disputeRows(tx, payment)
+    const rows = all.filter((row) => row.disputeId === disputeId)
     const existing = rows.find((row) => row.reference === reference)
-    // The payer can't get back more than they paid, so what was already refunded isn't at stake again.
-    // An accepted chargeback is paid back as a Paystack refund: if that was imported first, it is this money.
-    const refunds = await tx.refund.findMany({
-      where: { payment_id: payment.id, status: { not: "failed" } },
-      select: { amount_kes: true, reference: true },
-    })
-    const sum = (rows: typeof refunds) => rows.reduce((total, r) => total + Number(r.amount_kes), 0)
-    const imported = accepted ? sum(refunds.filter((r) => r.reference.startsWith("ps-refund-"))) : 0
-    const debitKes = existing
-      ? -Number(existing.amount_kes)
-      : Math.round(Math.max(0, Math.min(disputedKes - imported, Number(payment.amount_kes) - sum(refunds))) * 100) / 100
+    const takenKes = heldByDispute(rows).get(disputeId) ?? 0
+    const othersKes = [...heldByDispute(all)].reduce((total, [id, kes]) => (id === disputeId ? total : total + Math.max(0, kes)), 0)
+    const refunds = (
+      await tx.refund.findMany({ where: { payment_id: payment.id, status: { not: "failed" } }, select: { amount_kes: true, reference: true } })
+    ).map((r) => ({ kes: Number(r.amount_kes), imported: r.reference.startsWith("ps-refund-") }))
+    // An accepted chargeback is paid back as a Paystack refund. One of the same amount imported before we first heard
+    // of the dispute is that money. With any other amount nobody can tell, so all of it comes off and ops checks.
+    const unseen = accepted && rows.length === 0
+    const paidOut = unseen && refunds.some((r) => r.imported && roundKes(r.kes) === disputedKes)
+    const unsure = unseen && !paidOut && refunds.some((r) => r.imported)
+    // When Paystack names no amount, a dispute we know keeps the one it opened with. While it is open, a smaller
+    // amount named later doesn't give any back: only the outcome does.
+    const openedKes = existing ? -existing.amountKes : 0
+    const namedKes = existing && !dispute.refund_amount ? openedKes : disputedKes
+    const atStakeKes = paidOut ? 0 : accepted || weWon ? namedKes : Math.max(namedKes, openedKes)
+    // The payer can't get back more than they paid, so what refunds and other disputes took isn't at stake again.
+    const roomKes = Number(payment.amount_kes) - refunds.reduce((total, r) => total + r.kes, 0) - othersKes
+    const debitKes = roundKes(Math.max(0, Math.min(atStakeKes, roomKes)))
     // What should be off the balance, against what is.
-    const owedKes = weWon ? 0 : accepted && existing && dispute.refund_amount ? Math.min(debitKes, disputedKes) : debitKes
-    const takenKes = Math.round(-rows.reduce((total, row) => total + Number(row.amount_kes), 0) * 100) / 100
+    const owedKes = weWon ? 0 : debitKes
     // A dispute first seen after we won it still gets both rows, so the ledger shows what happened.
     const opening = !existing && debitKes > 0
-    const changeKes = Math.round((owedKes - (opening ? debitKes : takenKes)) * 100) / 100
-    if (!opening && changeKes === 0) return { amountKes: 0, debited: false, reversed: false, won: weWon, availableAfter: 0, document: null }
+    const changeKes = roundKes(owedKes - (opening ? debitKes : takenKes))
+    if (!opening && changeKes === 0) {
+      return { amountKes: 0, debited: false, reversed: false, won: weWon, availableAfter: 0, document: null, unsure, othersKes }
+    }
     const row = (rowReference: string, amountKes: number, description: string) => ({
       org_id: payment.org_id,
       kind: "adjustment",
@@ -133,7 +157,7 @@ async function applyDispute(dispute: PaystackDispute): Promise<boolean> {
           weWon
             ? `Chargeback on payment ${payment.reference} resolved in Admobi's favour`
             : changeKes > 0
-              ? `Chargeback reopened on payment ${payment.reference}`
+              ? `Chargeback ${takenKes > 0 ? "raised" : "reopened"} on payment ${payment.reference}`
               : `Chargeback on payment ${payment.reference} settled for less`,
         ),
       )
@@ -159,16 +183,21 @@ async function applyDispute(dispute: PaystackDispute): Promise<boolean> {
       won: weWon,
       availableAfter: documentId === null ? await availableKes(tx, payment.org_id) : 0,
       document,
+      unsure,
+      othersKes,
     }
   })
   const { document } = outcome
+  const check = outcome.unsure
+    ? " Part of this payment was already refunded, and that refund may have paid for this dispute. Compare them in the Paystack dashboard."
+    : ""
 
   if (outcome.debited) {
     await alertOpsFinance({
       title: `Chargeback opened: ${outcome.amountKes} KES on ${payment.reference} (org #${payment.org_id})`,
       body: document
-        ? `Paystack dispute ${disputeId}. ${outcome.amountKes} KES was taken off what ${document.number} has received until it is resolved. ${standingText(document)} Answer the dispute in the Paystack dashboard before its due date.`
-        : `Paystack dispute ${disputeId}. ${outcome.amountKes} KES was taken off the org's balance until it is resolved; available is now ${outcome.availableAfter} KES.${outcome.availableAfter < 0 ? " That is below zero: the money was already held for or spent on campaigns." : ""} Answer the dispute in the Paystack dashboard before its due date.`,
+        ? `Paystack dispute ${disputeId}. ${outcome.amountKes} KES was taken off what ${document.number} has received until it is resolved. ${standingText(document)} Answer the dispute in the Paystack dashboard before its due date.${check}`
+        : `Paystack dispute ${disputeId}. ${outcome.amountKes} KES was taken off the org's balance until it is resolved; available is now ${outcome.availableAfter} KES.${outcome.availableAfter < 0 ? " That is below zero: the money was already held for or spent on campaigns." : ""} Answer the dispute in the Paystack dashboard before its due date.${check}`,
       email: true,
     })
   }
@@ -176,6 +205,13 @@ async function applyDispute(dispute: PaystackDispute): Promise<boolean> {
     await alertOpsFinance({
       title: `Chargeback ${outcome.won ? "won" : "settled for less"}: ${outcome.amountKes} KES back on ${document ? document.number : `org #${payment.org_id}`}`,
       body: `Paystack dispute ${disputeId} on ${payment.reference} was ${outcome.won ? "resolved in our favour" : "accepted for less than was taken"}, so the amount is back ${document ? `on the invoice. ${standingText(document)}` : "in the org's balance."}`,
+      email: true,
+    })
+  }
+  if (isNew && !outcome.debited && !weWon && !accepted && outcome.othersKes > 0) {
+    await alertOpsFinance({
+      title: `Another chargeback on ${payment.reference} (org #${payment.org_id})`,
+      body: `Paystack dispute ${disputeId}. Nothing more was taken off, because an earlier dispute already holds this payment's money. Answer this one in the Paystack dashboard before its due date too.`,
       email: true,
     })
   }

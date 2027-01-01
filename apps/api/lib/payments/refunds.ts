@@ -2,8 +2,8 @@ import { randomBytes } from "node:crypto"
 
 import type { Payment } from "@prisma/client"
 
-import { recordOnlineMoney, standingText } from "@/lib/billing/documents"
-import { disputePrefix } from "@/lib/payments/disputes"
+import { documentStanding, recordOnlineMoney, standingText } from "@/lib/billing/documents"
+import { disputePrefix, disputeRows, heldByDispute } from "@/lib/payments/disputes"
 import { availableKes, lockOrg } from "@/lib/payments/funding"
 import { alertOpsFinance, notifyRefundUpdate } from "@/lib/payments/money-notify"
 import { createRefund, fromSubunit, listRefunds, PaystackError, verifyTransaction, type PaystackRefund } from "@/lib/payments/paystack"
@@ -41,7 +41,10 @@ const isDefiniteRejection = (error: unknown) =>
 
 /** A refund that will never complete: give the money back to the balance, or to the invoice it paid, once. */
 async function failRefund(refundId: number, reason: string): Promise<boolean> {
+  const { org_id } = await prisma.refund.findUniqueOrThrow({ where: { id: refundId }, select: { org_id: true } })
   const changed = await prisma.$transaction(async (tx) => {
+    // A dispute reads which refunds still count under the same lock.
+    await lockOrg(tx, org_id)
     const { count } = await tx.refund.updateMany({
       where: { id: refundId, status: { in: ["pending", "processing", "needs_attention"] } },
       data: { status: "failed" },
@@ -53,10 +56,12 @@ async function failRefund(refundId: number, reason: string): Promise<boolean> {
     })
     if (refund.payment.billing_document_id !== null) {
       // Only what was taken off the invoice goes back on it.
-      const taken = await tx.billingDocumentPayment.findUnique({ where: { provider_ref: refund.reference } })
-      if (taken) {
+      const rows = await tx.billingDocumentPayment.findMany({
+        where: { OR: [{ provider_ref: refund.reference }, { provider_ref: { startsWith: `${refund.reference}-` } }] },
+      })
+      for (const taken of rows) {
         await recordOnlineMoney(tx, taken.document_id, {
-          providerRef: `${refund.reference}-reversal`,
+          providerRef: `${taken.provider_ref}-reversal`,
           amountKes: -Number(taken.amount_kes),
           channel: refund.payment.channel,
           reference: refund.payment.reference,
@@ -102,6 +107,7 @@ async function refundNotice(refundId: number, stage: "sent" | "processed" | "del
     method: refundMethod(r.payment.channel),
     stage,
     payerUserId: r.payment.created_by,
+    document: r.payment.billing_document_id === null ? null : await documentStanding(prisma, r.payment.billing_document_id),
   })
 }
 
@@ -226,7 +232,48 @@ export async function refundCredit(input: {
   return { refundIds: slices.map((s) => s.id), rejected, unconfirmed: slices.length - sent - rejected }
 }
 
-type PaymentForSync = Pick<Payment, "id" | "org_id" | "status" | "reference" | "channel" | "billing_document_id">
+type PaymentForSync = Pick<Payment, "id" | "org_id" | "status" | "reference" | "channel" | "billing_document_id" | "amount_kes">
+
+/** True the first time only. Paystack repeats itself and the nightly run reads 30 days, so the audit log remembers. */
+async function firstTime(payment: PaymentForSync, key: string, summary: string): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    await lockOrg(tx, payment.org_id)
+    if (await tx.auditEvent.findFirst({ where: { entity_type: "refund", entity_id: key }, select: { id: true } })) return false
+    await tx.auditEvent.create({
+      data: { app: "api", actor_type: "system", action: "update", entity_type: "refund", entity_id: key, org_id: payment.org_id, summary },
+    })
+    return true
+  })
+}
+
+const onInvoice = async (payment: PaymentForSync) =>
+  payment.billing_document_id === null ? null : documentStanding(prisma, payment.billing_document_id)
+
+/** A chargeback already took some or all of this refund's money off, so that part wasn't recorded again. */
+async function alertCovered(payment: PaymentForSync, item: PaystackRefund, skippedKes: number) {
+  const document = await onInvoice(payment)
+  const title = `Check this refund: ${fromSubunit(item.amount)} KES on ${document ? `${document.number}, ${payment.reference}` : payment.reference}`
+  if (!(await firstTime(payment, `ps-refund-${item.id}-covered`, title))) return
+  await alertOpsFinance({
+    title,
+    body: `Paystack refund ${item.id}: ${skippedKes} KES of it was not taken off ${document ? "the invoice" : "the org's balance"}, because a chargeback on the payment already did that. ${document ? `${standingText(document)} ` : ""}If the refund was for something else, compare both in the Paystack dashboard.`,
+    email: true,
+  })
+}
+
+/** We had closed this refund one way and Paystack now says the other. No money is moved: a person decides. */
+async function alertChanged(payment: PaymentForSync, refundId: number, item: PaystackRefund) {
+  const row = await prisma.refund.findUniqueOrThrow({ where: { id: refundId }, select: { status: true, reference: true, amount_kes: true } })
+  if (row.status === item.status || !["processed", "failed"].includes(row.status)) return
+  const document = await onInvoice(payment)
+  const title = `Refund changed after it finished: ${Number(row.amount_kes)} KES on ${document ? document.number : `org #${payment.org_id}`}`
+  if (!(await firstTime(payment, `${row.reference}-now-${item.status}`, title))) return
+  await alertOpsFinance({
+    title,
+    body: `Paystack first said refund ${item.id} of ${payment.reference} was ${row.status}, and now says ${item.status}. Nothing was changed ${document ? `on the invoice. ${standingText(document)}` : "in the org's balance."} Check the refund in the Paystack dashboard.`,
+    email: true,
+  })
+}
 
 /**
  * Bring our rows for one payment in line with Paystack's refund list. A refund we already
@@ -234,7 +281,8 @@ type PaymentForSync = Pick<Payment, "id" | "org_id" | "status" | "reference" | "
  * One we don't know was made in the Paystack dashboard: it is imported as a Refund plus a
  * `cash_refund` debit, so the advertiser can no longer spend money that went back to them.
  * A refund of an invoice payment comes off that invoice instead, which then shows as owed again.
- * Idempotent: the `ps-refund-<id>` reference is unique on both tables.
+ * A refund that pays out a chargeback was taken off when the dispute opened. Only what no dispute holds is
+ * recorded, and the rest follows if a dispute is won. Idempotent: the `ps-refund-<id>` reference is unique on both tables.
  */
 export async function applyPaystackRefunds(payment: PaymentForSync, items: PaystackRefund[]): Promise<{ imported: number }> {
   let imported = 0
@@ -244,6 +292,8 @@ export async function applyPaystackRefunds(payment: PaymentForSync, items: Payst
     if (items.length) console.warn(`[refunds] ignoring Paystack refunds on ${payment.reference}: it was never credited (${payment.status})`)
     return { imported }
   }
+  /** Disputes that one of these refunds already pays out: each has only one. */
+  const paidOut = new Set<number>()
   for (const item of items) {
     const providerId = String(item.id)
     const noteRef = item.merchant_note?.match(/^(adm-refund-\d+):/)?.[1]
@@ -254,94 +304,122 @@ export async function applyPaystackRefunds(payment: PaymentForSync, items: Payst
     if (row && !row.provider_refund_id) {
       row = await prisma.refund.update({ where: { id: row.id }, data: { provider_refund_id: providerId } })
     }
-    if (!row) {
-      // A refund Paystack never sent moved no money: nothing to import.
-      if (item.status === "failed") continue
-      const reference = `ps-refund-${item.id}`
-      const amountKes = fromSubunit(item.amount)
-      const created = await prisma.$transaction(async (tx) => {
+    // A refund Paystack never sent moved no money: nothing to import.
+    if (!row && item.status === "failed") continue
+    const reference = `ps-refund-${item.id}`
+    const amountKes = fromSubunit(item.amount)
+    // One from the dashboard that we don't have, or have only in part because a dispute held the rest.
+    if (!row || (row.reference === reference && row.status !== "failed" && item.status !== "failed" && Number(row.amount_kes) < amountKes)) {
+      const outcome = await prisma.$transaction(async (tx) => {
         await lockOrg(tx, payment.org_id)
-        if (await tx.refund.findUnique({ where: { reference } })) return null
+        const have = await tx.refund.findUnique({ where: { reference } })
+        if (!have && row) return null
         // One of our own refunds on this payment has no Paystack id yet (webhook raced the save, or
         // createRefund timed out). This item may be that refund, so importing it could debit twice.
         // Leave it: the row stays in Needs attention for a human.
         const unmatched = await tx.refund.count({
           where: { payment_id: payment.id, provider_refund_id: null, status: { not: "failed" } },
         })
-        if (unmatched > 0) {
+        if (!have && unmatched > 0) {
           console.warn(`[refunds] not importing Paystack refund ${item.id}: ${payment.reference} has an unmatched refund of ours`)
           return null
         }
-        // A chargeback on this payment already took the disputed amount off the balance, and an
-        // accepted dispute is paid back to the payer as a refund. Importing it would debit twice.
-        // Not one we won, though: that debit was given back.
-        const startsWith = disputePrefix(payment.reference)
+        const held = heldByDispute(await disputeRows(tx, payment))
+        const heldKes = [...held.values()].reduce((sum, kes) => sum + Math.max(0, kes), 0)
+        const haveKes = Number(have?.amount_kes ?? 0)
+        let recordKes = amountKes
+        if (heldKes > 0) {
+          const dispute = have ? undefined : [...held].find(([id, kes]) => kes === amountKes && !paidOut.has(id))
+          if (dispute) {
+            paidOut.add(dispute[0])
+            recordKes = 0
+          } else {
+            const others = await tx.refund.aggregate({
+              where: { payment_id: payment.id, status: { not: "failed" }, reference: { not: reference } },
+              _sum: { amount_kes: true },
+            })
+            // The payer can't get back more than they paid.
+            const roomKes = Number(payment.amount_kes) - Number(others._sum.amount_kes ?? 0) - heldKes
+            recordKes = roundKes(Math.max(haveKes, Math.min(amountKes, roomKes), 0))
+          }
+        }
+        const skippedKes = roundKes(amountKes - recordKes)
+        const addKes = roundKes(recordKes - haveKes)
+        if (addKes <= 0) return { refund: have, isNew: false, addKes: 0, skippedKes, document: null, availableAfter: 0 }
+
         const documentId = payment.billing_document_id
-        const chargebacks =
+        const parts = have
+          ? await (documentId === null
+              ? tx.walletTransaction.count({ where: { OR: [{ reference }, { reference: { startsWith: `${reference}-` } }] } })
+              : tx.billingDocumentPayment.count({ where: { OR: [{ provider_ref: reference }, { provider_ref: { startsWith: `${reference}-` } }] } }))
+          : 0
+        const rowReference = parts ? `${reference}-${parts + 1}` : reference
+        const document =
           documentId === null
-            ? await tx.walletTransaction.aggregate({ where: { reference: { startsWith } }, _sum: { amount_kes: true } })
-            : await tx.billingDocumentPayment.aggregate({ where: { provider_ref: { startsWith } }, _sum: { amount_kes: true } })
-        if (Number(chargebacks._sum.amount_kes ?? 0) < 0) {
-          console.warn(`[refunds] not importing Paystack refund ${item.id}: ${payment.reference} has a chargeback already debited`)
-          return null
-        }
-        const imported = {
-          payment_id: payment.id,
-          org_id: payment.org_id,
-          amount_kes: amountKes,
-          status: "processing",
-          reference,
-          provider_refund_id: providerId,
-          reason: "Made in the Paystack dashboard",
-          created_by_email: item.refunded_by || "paystack-dashboard",
-        }
-        if (documentId !== null) {
-          const document = await recordOnlineMoney(tx, documentId, {
-            providerRef: reference,
-            amountKes: -amountKes,
-            channel: payment.channel,
-            reference: payment.reference,
-            at: new Date(),
-            note: "Refunded through Paystack",
-          })
-          return { refund: await tx.refund.create({ data: imported }), document, availableAfter: 0 }
-        }
-        const ledger = await tx.walletTransaction.create({
-          data: {
-            org_id: payment.org_id,
-            kind: "cash_refund",
-            amount_kes: -amountKes,
-            provider: "paystack",
-            reference,
-            description: `Refund to your original payment method (${payment.reference})`,
-            occurred_at: new Date(),
-          },
-        })
-        const refund = await tx.refund.create({
-          data: { ...imported, wallet_transaction_id: ledger.id },
-        })
+            ? null
+            : await recordOnlineMoney(tx, documentId, {
+                providerRef: rowReference,
+                amountKes: -addKes,
+                channel: payment.channel,
+                reference: payment.reference,
+                at: new Date(),
+                note: "Refunded through Paystack",
+              })
+        const ledger =
+          documentId === null
+            ? await tx.walletTransaction.create({
+                data: {
+                  org_id: payment.org_id,
+                  kind: "cash_refund",
+                  amount_kes: -addKes,
+                  provider: "paystack",
+                  reference: rowReference,
+                  description: `Refund to your original payment method (${payment.reference})`,
+                  occurred_at: new Date(),
+                },
+              })
+            : null
+        const refund = have
+          ? await tx.refund.update({ where: { id: have.id }, data: { amount_kes: recordKes } })
+          : await tx.refund.create({
+              data: {
+                payment_id: payment.id,
+                org_id: payment.org_id,
+                amount_kes: recordKes,
+                status: "processing",
+                reference,
+                provider_refund_id: providerId,
+                reason: "Made in the Paystack dashboard",
+                created_by_email: item.refunded_by || "paystack-dashboard",
+                wallet_transaction_id: ledger?.id ?? null,
+              },
+            })
         // A dashboard refund skips refundCredit's "only what's available" check, so it can hand
         // back money already held for, or spent on, a campaign. Read it under the same lock.
-        return { refund, document: null, availableAfter: await availableKes(tx, payment.org_id) }
+        return { refund, isNew: !have, addKes, skippedKes, document, availableAfter: ledger ? await availableKes(tx, payment.org_id) : 0 }
       })
-      if (!created) continue
-      row = created.refund
-      if (created.document) {
+      if (!outcome) continue
+      if (outcome.document) {
         await alertOpsFinance({
-          title: `Refund recorded on ${created.document.number}: ${amountKes} KES`,
-          body: `A refund of ${payment.reference} was made in the Paystack dashboard, so it came off the invoice. ${standingText(created.document)}${created.document.status !== "void" && created.document.balanceKes > 0 ? " Void the invoice if the customer shouldn't pay it again." : ""}`,
+          title: `Refund recorded on ${outcome.document.number}: ${outcome.addKes} KES`,
+          body: `A refund of ${payment.reference} was made in the Paystack dashboard, so it came off the invoice. ${standingText(outcome.document)}${outcome.document.status !== "void" && outcome.document.balanceKes > 0 ? " Void the invoice if the customer shouldn't pay it again." : ""}`,
           email: true,
         })
       }
-      if (created.availableAfter < 0) {
+      if (outcome.availableAfter < 0) {
         await alertOpsFinance({
           title: `Paystack dashboard refund overdrew org #${payment.org_id}`,
-          body: `A ${amountKes} KES refund on ${payment.reference} was made in the Paystack dashboard and left the org's available balance at ${created.availableAfter} KES. That money was already held for or spent on campaigns. Refund from Admobi Finances instead, which only refunds what's available.`,
+          body: `A ${outcome.addKes} KES refund on ${payment.reference} was made in the Paystack dashboard and left the org's available balance at ${outcome.availableAfter} KES. That money was already held for or spent on campaigns. Refund from Admobi Finances instead, which only refunds what's available.`,
           email: true,
         })
       }
-      imported += 1
-      await refundNotice(row.id, "sent")
+      if (outcome.skippedKes > 0) await alertCovered(payment, item, outcome.skippedKes)
+      if (!outcome.refund) continue
+      row = outcome.refund
+      if (outcome.isNew) {
+        imported += 1
+        await refundNotice(row.id, "sent")
+      }
     }
 
     switch (item.status) {
@@ -351,10 +429,12 @@ export async function applyPaystackRefunds(payment: PaymentForSync, items: Payst
           data: { status: "processed" },
         })
         if (count) await refundNotice(row.id, "processed")
+        else await alertChanged(payment, row.id, item)
         break
       }
       case "failed":
         if (await failRefund(row.id, "Paystack reported the refund failed")) await refundNotice(row.id, "delayed")
+        else await alertChanged(payment, row.id, item)
         break
       case "needs-attention":
         if (await markNeedsAttention(row.id)) await refundNotice(row.id, "delayed")

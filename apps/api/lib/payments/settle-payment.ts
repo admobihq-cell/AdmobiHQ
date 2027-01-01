@@ -3,7 +3,7 @@ import type { Campaign, Prisma } from "@prisma/client"
 import { dueNowKes, nairobiDay } from "@workspace/ops-contracts"
 
 import { loadCompany, sellerOf } from "@/lib/billing/company"
-import { recordOnlineMoney, type DocumentStanding } from "@/lib/billing/documents"
+import { documentStanding, recordOnlineMoney, standingText, type DocumentStanding } from "@/lib/billing/documents"
 import { EDITABLE_STATUSES, isReadyToSubmit, missingCampaignFields } from "@/lib/campaigns/campaign-store"
 import {
   announceCampaignSubmitted,
@@ -28,9 +28,14 @@ import { prisma } from "@/lib/prisma"
 export type SettleResult =
   | "settled"
   | "already_settled"
+  /** Nobody has paid on its page yet. */
   | "pending"
+  /** Paystack is charging them now, or waiting for them to approve it. */
+  | "in_progress"
   | "failed"
   | "abandoned"
+  /** Paid, and the money went back to the payer before we recorded it. */
+  | "reversed"
   | "amount_mismatch"
   | "unknown_reference"
 
@@ -38,6 +43,7 @@ export type SettleResult =
  * initialised, so a young one is still in progress (M-Pesa gives the payer
  * 180 s; a card payer may take longer). Only call it abandoned after this. */
 const ABANDON_AFTER_MS = 30 * 60_000
+const REVERSED = "Paystack reversed this payment before it was recorded"
 
 export function invoiceNumber(paymentId: number, paidAt: Date): string {
   return `INV-${nairobiDay(paidAt).slice(0, 4)}-${String(paymentId).padStart(6, "0")}`
@@ -96,9 +102,9 @@ function redact(tx: PaystackTx): Prisma.InputJsonValue {
 
 type Outcome =
   /** Paid an invoice ops sent. */
-  | { result: "settled"; changed: true; document: DocumentStanding; paidAt: Date }
-  | { result: Exclude<SettleResult, "settled" | "failed" | "abandoned" | "amount_mismatch">; changed: false }
-  | { result: "failed" | "abandoned" | "amount_mismatch"; changed: boolean }
+  | { result: "settled"; changed: true; document: DocumentStanding; paidAt: Date; amountKes: number }
+  | { result: Exclude<SettleResult, "settled" | "failed" | "abandoned" | "reversed" | "amount_mismatch">; changed: false }
+  | { result: "failed" | "abandoned" | "reversed" | "amount_mismatch"; changed: boolean }
   | {
       result: "settled"
       changed: true
@@ -118,8 +124,9 @@ type Outcome =
  * The only function that moves money in (spec §5.3). The webhook, the status
  * poll and the nightly cron all call it; it is safe to call any number of
  * times, concurrently, for the same reference.
+ * `quiet`: the payer is at checkout again, so don't tell them that the earlier page came to nothing.
  */
-export async function settlePayment(reference: string): Promise<SettleResult> {
+export async function settlePayment(reference: string, { quiet = false } = {}): Promise<SettleResult> {
   const payment = await prisma.payment.findUnique({ where: { reference } })
   if (!payment) return "unknown_reference"
   if (payment.status === "success") return "already_settled"
@@ -138,8 +145,8 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
 
   const outcome: Outcome = await prisma.$transaction(
     async (tx) => {
-      const [row] = await tx.$queryRaw<{ status: string }[]>`
-        SELECT status FROM payments WHERE reference = ${reference} FOR UPDATE`
+      const [row] = await tx.$queryRaw<{ status: string; failure_reason: string | null }[]>`
+        SELECT status, failure_reason FROM payments WHERE reference = ${reference} FOR UPDATE`
       if (!row) return { result: "unknown_reference", changed: false }
       if (row.status === "success") return { result: "already_settled", changed: false }
       if (row.status === "amount_mismatch") return { result: "amount_mismatch", changed: false }
@@ -148,25 +155,36 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
         ps.status === "abandoned" && Date.now() - payment.created_at.getTime() > ABANDON_AFTER_MS
       if (ps.status === "failed" || abandoned) {
         const status = ps.status as "failed" | "abandoned"
-        if (row.status === status) return { result: status, changed: false }
+        // Closed already. The nightly check asks again, and the two words can swap: not news for the payer.
+        if (row.status !== "initiated") return { result: status, changed: false }
         await tx.payment.update({
           where: { reference },
           data: { status, failure_reason: ps.gateway_response, raw_event: redact(ps) },
         })
         return { result: status, changed: true }
       }
-      if (ps.status !== "success") return { result: "pending", changed: false }
+      if (ps.status === "reversed") {
+        // The money came and went. Nothing was credited, so nothing comes off.
+        if (row.failure_reason === REVERSED) return { result: "reversed", changed: false }
+        await tx.payment.update({ where: { reference }, data: { status: "failed", failure_reason: REVERSED, raw_event: redact(ps) } })
+        return { result: "reversed", changed: true }
+      }
+      if (ps.status === "abandoned") return { result: "pending", changed: false }
+      // ongoing, pending, processing, queued, or a word we don't know: money may be moving.
+      if (ps.status !== "success") return { result: "in_progress", changed: false }
 
       // Before the ledger row, whose foreign key takes a weaker lock on the same org: two payments settling
       // together would each hold that one and wait for the other.
       await lockOrg(tx, payment.org_id)
-      const amountKes = Number(payment.amount_kes)
+      const documentId = payment.billing_document_id
+      // An invoice takes what was really received. A top-up or campaign waits for a person instead.
+      const amountKes = documentId !== null && ps.amount > 0 ? fromSubunit(ps.amount) : Number(payment.amount_kes)
       if (ps.currency !== "KES" || ps.amount !== toSubunit(amountKes)) {
         await tx.payment.update({
           where: { reference },
           data: {
             status: "amount_mismatch",
-            failure_reason: `Paystack reported ${ps.amount} ${ps.currency}, expected ${toSubunit(amountKes)} KES`,
+            failure_reason: `Paystack reported ${ps.amount} ${ps.currency}, expected ${toSubunit(Number(payment.amount_kes))} KES`,
             raw_event: redact(ps),
           },
         })
@@ -186,8 +204,8 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
 
       // An invoice ops sent: the money goes on that document and nowhere else. No top-up, no receipt number, no
       // campaign. It is recorded in full even if the invoice was voided or paid another way meanwhile.
-      if (payment.billing_document_id !== null) {
-        const document = await recordOnlineMoney(tx, payment.billing_document_id, {
+      if (documentId !== null) {
+        const document = await recordOnlineMoney(tx, documentId, {
           paymentId: payment.id,
           amountKes,
           channel: ps.channel,
@@ -195,8 +213,8 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
           at: paidAt,
           note: ps.channel === "card" ? "Paid online by card" : "Paid online",
         })
-        await tx.payment.update({ where: { reference }, data: success })
-        return { result: "settled", changed: true, document, paidAt }
+        await tx.payment.update({ where: { reference }, data: { ...success, amount_kes: amountKes } })
+        return { result: "settled", changed: true, document, paidAt, amountKes }
       }
 
       const campaign = payment.campaign_id
@@ -298,11 +316,18 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
       await notifyDocumentPaid({
         orgId: payment.org_id,
         payerUserId: payment.created_by,
-        amountKes,
+        amountKes: outcome.amountKes,
         channel: ps.channel,
         paidAt: outcome.paidAt,
         document: outcome.document,
       })
+      if (outcome.amountKes !== amountKes) {
+        await alertOpsFinance({
+          title: `Different amount paid on ${outcome.document.number}: ${outcome.amountKes} KES, not ${amountKes}`,
+          body: `Payment ${reference} asked for ${amountKes} KES and Paystack received ${outcome.amountKes} KES. What was received is on the invoice. ${standingText(outcome.document)}`,
+          email: true,
+        })
+      }
     } else if (outcome.result === "settled") {
       const org = await prisma.advertiserOrg.findUnique({ where: { id: payment.org_id }, select: { name: true, deleted_at: true } })
       if (org?.deleted_at) {
@@ -331,7 +356,14 @@ export async function settlePayment(reference: string): Promise<SettleResult> {
       }
     } else if (outcome.result === "amount_mismatch") {
       await notifyPaymentMismatch({ orgId: payment.org_id, payerUserId: payment.created_by, reference })
-    } else {
+    } else if (outcome.result === "reversed") {
+      const document = payment.billing_document_id === null ? null : await documentStanding(prisma, payment.billing_document_id)
+      await alertOpsFinance({
+        title: `Payment reversed before it was recorded: ${amountKes} KES on ${document?.number ?? `org #${payment.org_id}`}`,
+        body: `Paystack says ${reference} was paid and then refunded or charged back. Nothing was added to ${document ? `the invoice. ${standingText(document)}` : "the org's balance."} Check it in the Paystack dashboard.`,
+        email: true,
+      })
+    } else if (!quiet) {
       await notifyPaymentFailed({
         orgId: payment.org_id,
         payerUserId: payment.created_by,

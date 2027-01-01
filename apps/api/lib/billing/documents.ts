@@ -380,8 +380,7 @@ export async function recordOnlineMoney(
   documentId: number,
   entry: { amountKes: number; channel: string | null; reference: string; at: Date; note: string } & ({ paymentId: number } | { providerRef: string }),
 ): Promise<DocumentStanding> {
-  const [doc] = await tx.$queryRaw<{ number: string; status: string; total_kes: Prisma.Decimal }[]>`
-    SELECT number, status, total_kes FROM billing_documents WHERE id = ${documentId} FOR UPDATE`
+  await tx.$queryRaw`SELECT id FROM billing_documents WHERE id = ${documentId} FOR UPDATE`
   await tx.billingDocumentPayment.create({
     data: {
       document_id: documentId,
@@ -396,12 +395,17 @@ export async function recordOnlineMoney(
       created_by: "paystack",
     },
   })
-  const paid = await tx.billingDocumentPayment.aggregate({ where: { document_id: documentId }, _sum: { amount_kes: true } })
-  const balance = round2(num(doc!.total_kes) - num(paid._sum.amount_kes ?? 0))
+  return documentStanding(tx, documentId)
+}
+
+export async function documentStanding(db: Prisma.TransactionClient, documentId: number): Promise<DocumentStanding> {
+  const doc = await db.billingDocument.findUniqueOrThrow({ where: { id: documentId }, select: { number: true, status: true, total_kes: true } })
+  const paid = await db.billingDocumentPayment.aggregate({ where: { document_id: documentId }, _sum: { amount_kes: true } })
+  const balance = round2(num(doc.total_kes) - num(paid._sum.amount_kes ?? 0))
   return {
     id: documentId,
-    number: doc!.number,
-    status: doc!.status as BillingDocumentStatus,
+    number: doc.number,
+    status: doc.status as BillingDocumentStatus,
     balanceKes: Math.max(balance, 0),
     overpaidKes: Math.max(-balance, 0),
   }
@@ -432,7 +436,14 @@ const toCustomerDocument = (doc: BillingDocumentDto): CustomerBillingDocumentDto
   paymentState: doc.paymentState,
   decidedAt: doc.decidedAt,
   declineReason: doc.declineReason,
+  converted: doc.convertedInvoiceId !== null,
 })
+
+/** Quote id → the invoice ops made from it. */
+async function invoicesFromQuotes(quoteIds: number[]): Promise<Map<number, number>> {
+  const rows = await prisma.billingDocument.findMany({ where: { source_quote_id: { in: quoteIds } }, select: { id: true, source_quote_id: true } })
+  return new Map(rows.map((row) => [row.source_quote_id!, row.id]))
+}
 
 export async function listCustomerBillingDocuments(orgId: number): Promise<CustomerBillingDocumentDto[]> {
   const rows = await prisma.billingDocument.findMany({
@@ -441,7 +452,8 @@ export async function listCustomerBillingDocuments(orgId: number): Promise<Custo
     orderBy: [{ issue_date: "desc" }, { id: "desc" }],
     take: 500,
   })
-  return rows.map((row) => toCustomerDocument(toBillingDocumentDto(row, null)))
+  const invoices = await invoicesFromQuotes(rows.filter((row) => row.kind === "quote").map((row) => row.id))
+  return rows.map((row) => toCustomerDocument(toBillingDocumentDto(row, invoices.get(row.id) ?? null)))
 }
 
 /**
@@ -450,7 +462,7 @@ export async function listCustomerBillingDocuments(orgId: number): Promise<Custo
  */
 export async function getCustomerBillingDocument(orgId: number, id: number): Promise<BillingDocumentDto | null> {
   const row = await prisma.billingDocument.findFirst({ where: { id, ...customerBillingDocumentWhere(orgId) }, include: DOCUMENT_INCLUDE })
-  return row ? toBillingDocumentDto(row, null) : null
+  return row ? toBillingDocumentDto(row, (await invoicesFromQuotes([row.id])).get(row.id) ?? null) : null
 }
 
 /** The customer's own answer to a quote. Ops still turns an accepted one into an invoice. */

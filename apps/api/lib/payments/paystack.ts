@@ -94,6 +94,10 @@ export type PaystackTx = {
   gateway_response: string | null
 }
 
+/** Paystack says it has no such transaction: its page never opened. A 400 can mean other things, so it must say so. */
+export const neverOpened = (error: unknown) =>
+  error instanceof PaystackError && (error.status === 404 || (error.status === 400 && /not found/i.test(error.message)))
+
 export async function initializeTransaction(input: {
   email: string
   amountKes: number

@@ -47,6 +47,7 @@ describe.skipIf(!databaseUrl)("chargebacks", { timeout: 60_000 }, () => {
   beforeEach(() => vi.clearAllMocks())
   afterAll(async () => {
     await prisma.refund.deleteMany({ where: { org_id: orgId } })
+    await prisma.auditEvent.deleteMany({ where: { org_id: orgId } })
     await prisma.payment.deleteMany({ where: { org_id: orgId } })
     await prisma.walletTransaction.deleteMany({ where: { org_id: orgId } })
     await prisma.advertiserOrg.deleteMany({ where: { id: orgId } })
@@ -86,7 +87,9 @@ describe.skipIf(!databaseUrl)("chargebacks", { timeout: 60_000 }, () => {
   })
 
   it("the nightly run catches a chargeback whose webhook never arrived, once", async () => {
-    disputeList = [{ id: 504, status: "awaiting-merchant-feedback", refund_amount: 300000, transaction: { reference } }]
+    const other = `${reference}-9`
+    await prisma.payment.create({ data: { org_id: orgId, reference: other, amount_kes: 20000, status: "success", created_by: "user_payer" } })
+    disputeList = [{ id: 504, status: "awaiting-merchant-feedback", refund_amount: 300000, transaction: { reference: other } }]
     expect(await reconcileDisputes()).toEqual({ applied: 1 })
     expect(await reconcileDisputes()).toEqual({ applied: 0 }) // already debited
     expect(await balance()).toBe(-3000)
@@ -161,6 +164,74 @@ describe.skipIf(!databaseUrl)("chargebacks", { timeout: 60_000 }, () => {
     start = await balance()
     await tell(613, never, { status: "awaiting-merchant-feedback" })
     expect(await balance()).toBe(start)
+  })
+
+  it("never takes more off the balance than the payment, however disputes and refunds overlap", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {})
+    const uniq = (Date.now() % 1_000_000_000) + 500
+    const pay = async (n: number) => {
+      const ref = `${reference}-${n}`
+      await prisma.walletTransaction.create({
+        data: { org_id: orgId, kind: "top_up", amount_kes: 1000, provider: "paystack", reference: ref, description: tag, occurred_at: new Date() },
+      })
+      const row = await prisma.payment.create({ data: { org_id: orgId, reference: ref, amount_kes: 1000, status: "success", created_by: "user_payer" } })
+      const start = (await balance()) - 1000
+      return { row, left: async () => (await balance()) - start }
+    }
+    const tell = async (id: number, ref: string, over: object) => {
+      dispute = { id, transaction: { reference: ref, amount: 100000 }, ...over }
+      await handleDisputeEvent("charge.dispute.x", { id })
+      await handleDisputeEvent("charge.dispute.x", { id })
+    }
+    const refund = (id: number, kes: number, status = "processed") => ({ id: uniq + id, amount: kes * 100, status, merchant_note: null, refunded_by: "" }) as never
+    const open = { status: "awaiting-merchant-feedback" }
+    const won = { status: "resolved", resolution: "declined" }
+    const lost = (kes: number) => ({ status: "resolved", resolution: "merchant-accepted", refund_amount: kes * 100 })
+
+    const twice = await pay(21)
+    await tell(701, twice.row.reference, open)
+    await tell(702, twice.row.reference, open)
+    expect(await twice.left()).toBe(0)
+
+    const reopened = await pay(22)
+    await tell(703, reopened.row.reference, open)
+    await tell(703, reopened.row.reference, won)
+    await applyPaystackRefunds(reopened.row, [refund(1, 1000)])
+    await tell(703, reopened.row.reference, open)
+    expect(await reopened.left()).toBe(0)
+
+    const failed = await pay(23)
+    await applyPaystackRefunds(failed.row, [refund(2, 400, "pending")])
+    await tell(704, failed.row.reference, open)
+    await applyPaystackRefunds(failed.row, [refund(2, 400, "failed")])
+    await tell(704, failed.row.reference, lost(1000))
+    expect(await failed.left()).toBe(0)
+
+    const separate = await pay(24)
+    await tell(705, separate.row.reference, lost(300))
+    await applyPaystackRefunds(separate.row, [refund(3, 700)])
+    expect(await separate.left()).toBe(0)
+
+    const part = await pay(27)
+    await tell(708, part.row.reference, { ...open, refund_amount: 30000 })
+    await tell(708, part.row.reference, { ...open, refund_amount: null })
+    expect(await part.left()).toBe(700)
+    await tell(708, part.row.reference, { status: "resolved", resolution: "merchant-accepted", refund_amount: null })
+    expect(await part.left()).toBe(700)
+
+    const different = await pay(25)
+    await applyPaystackRefunds(different.row, [refund(4, 300)])
+    await tell(706, different.row.reference, lost(400))
+    expect(await different.left()).toBe(300)
+
+    const partly = await pay(26)
+    await tell(707, partly.row.reference, { ...open, refund_amount: 30000 })
+    await applyPaystackRefunds(partly.row, [refund(5, 1000, "pending")])
+    await tell(707, partly.row.reference, won)
+    await applyPaystackRefunds(partly.row, [refund(5, 1000, "pending")])
+    expect(await partly.left()).toBe(0)
+    await applyPaystackRefunds(partly.row, [refund(5, 1000, "failed")])
+    expect(await partly.left()).toBe(1000)
   })
 
   it("ignores a dispute on a payment we don't have", async () => {

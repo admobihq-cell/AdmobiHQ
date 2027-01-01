@@ -231,7 +231,10 @@ export type CustomerBillingDocumentDto = Pick<
   | "paymentState"
   | "decidedAt"
   | "declineReason"
->
+> & {
+  /** A quote ops already made an invoice from, so it can't be accepted or declined any more. */
+  converted: boolean
+}
 
 /* ---- Editing, shared by ops web and ops mobile ---- */
 

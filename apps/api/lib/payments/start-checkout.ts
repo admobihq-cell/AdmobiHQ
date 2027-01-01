@@ -2,8 +2,10 @@ import { randomBytes } from "node:crypto"
 
 import type { PaymentStatus, PaymentStatusDto } from "@workspace/ops-contracts"
 
+import { documentStanding } from "@/lib/billing/documents"
 import { getCustomerEmail } from "@/lib/customer/customer-clerk"
 import { assertNotPaused } from "@/lib/pauses"
+import { lockOrg } from "@/lib/payments/funding"
 import { initializeTransaction } from "@/lib/payments/paystack"
 import { invoiceNumber, settlePayment } from "@/lib/payments/settle-payment"
 import { prisma } from "@/lib/prisma"
@@ -14,7 +16,12 @@ const REUSE_WINDOW_MS = 30 * 60_000
 /** The return page polls this; after 20 s we stop waiting for the webhook and ask Paystack. */
 const SELF_VERIFY_AFTER_MS = 20_000
 
+/** How long a page may take to open. Later the server that was opening it must have died, so a new one may start. */
+const OPENING_MS = 2 * 60_000
+
 export class CheckoutConfigError extends Error {}
+/** Can't open a page now. The message is for the customer. */
+export class CheckoutConflictError extends Error {}
 
 const newReference = () => `adm-pay-${randomBytes(6).toString("hex")}`
 
@@ -24,6 +31,42 @@ export async function payerEmail(userId: string, orgId: number): Promise<string 
   if (own) return own
   const org = await prisma.advertiserOrg.findUnique({ where: { id: orgId }, select: { billing_email: true } })
   return org?.billing_email?.trim() || null
+}
+
+const pageUrl = (payment: { raw_event: unknown } | null) => (payment?.raw_event as { authorization_url?: string } | null)?.authorization_url
+
+/**
+ * Saves the payment for an invoice's page, or finds the one already open. All under the invoice's lock, so a double
+ * click can't open two pages, and the invoice is still unpaid and not cancelled. Paystack is called after it commits.
+ */
+async function claimInvoicePage(input: { orgId: number; documentId: number; amountKes: number; userId: string | null }) {
+  return prisma.$transaction(
+    async (tx) => {
+      // The org first, like settling does.
+      await lockOrg(tx, input.orgId)
+      const [doc] = await tx.$queryRaw<{ total_kes: unknown }[]>`SELECT total_kes FROM billing_documents WHERE id = ${input.documentId} FOR UPDATE`
+      if (!doc) throw new CheckoutConflictError("This invoice was cancelled")
+      const standing = await documentStanding(tx, input.documentId)
+      if (standing.status !== "sent") throw new CheckoutConflictError("This invoice was cancelled")
+      if (Math.min(standing.balanceKes, Number(doc.total_kes)) !== input.amountKes) {
+        throw new CheckoutConflictError("The amount owed on this invoice just changed. Please try again.")
+      }
+      const open = await tx.payment.findMany({
+        where: { billing_document_id: input.documentId, status: "initiated", created_at: { gte: new Date(Date.now() - REUSE_WINDOW_MS) } },
+        orderBy: { created_at: "desc" },
+      })
+      if (open.some((p) => !pageUrl(p) && p.created_at.getTime() > Date.now() - OPENING_MS)) {
+        throw new CheckoutConflictError("Your payment page is already opening. Try again in a moment.")
+      }
+      const payment =
+        open.find((p) => pageUrl(p) && Number(p.amount_kes) === input.amountKes) ??
+        (await tx.payment.create({
+          data: { org_id: input.orgId, billing_document_id: input.documentId, reference: newReference(), amount_kes: input.amountKes, created_by: input.userId },
+        }))
+      return payment
+    },
+    { maxWait: 10_000, timeout: 20_000 },
+  )
 }
 
 /**
@@ -55,34 +98,33 @@ export async function startCheckout(input: {
   const amountKes = Math.max(PAYSTACK_MIN_KES, dueKes)
 
   // Double click / second tab: hand back the checkout already open.
-  const existing = await prisma.payment.findFirst({
-    where: {
-      org_id: input.orgId,
-      campaign_id: campaignId,
-      // Null matches only payments for no document: a top-up of the same amount must never reopen an invoice's page.
-      billing_document_id: billingDocumentId,
-      amount_kes: amountKes,
-      status: "initiated",
-      created_at: { gte: new Date(Date.now() - REUSE_WINDOW_MS) },
-    },
-    orderBy: { created_at: "desc" },
-  })
-  const existingUrl = (existing?.raw_event as { authorization_url?: string } | null)?.authorization_url
+  const existing =
+    billingDocumentId !== null
+      ? await claimInvoicePage({ orgId: input.orgId, documentId: billingDocumentId, amountKes, userId: input.userId })
+      : await prisma.payment.findFirst({
+          where: {
+            org_id: input.orgId,
+            campaign_id: campaignId,
+            // A top-up of the same amount must never reopen an invoice's page.
+            billing_document_id: null,
+            amount_kes: amountKes,
+            status: "initiated",
+            created_at: { gte: new Date(Date.now() - REUSE_WINDOW_MS) },
+          },
+          orderBy: { created_at: "desc" },
+        })
+  const existingUrl = pageUrl(existing)
   if (existing && existingUrl) {
     return { authorizationUrl: existingUrl, reference: existing.reference, amountKes }
   }
 
-  const reference = newReference()
-  const payment = await prisma.payment.create({
-    data: {
-      org_id: input.orgId,
-      campaign_id: campaignId,
-      billing_document_id: billingDocumentId,
-      reference,
-      amount_kes: amountKes,
-      created_by: input.userId,
-    },
-  })
+  const payment =
+    billingDocumentId !== null && existing
+      ? existing
+      : await prisma.payment.create({
+          data: { org_id: input.orgId, campaign_id: campaignId, reference: newReference(), amount_kes: amountKes, created_by: input.userId },
+        })
+  const { reference } = payment
 
   try {
     const { authorizationUrl, accessCode } = await initializeTransaction({
