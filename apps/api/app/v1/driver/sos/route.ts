@@ -9,6 +9,9 @@ import { checkRateLimit } from "@/lib/rate-limit"
 import { createIncident } from "@/lib/safety/create-incident"
 import { toDriverIncident, toDriverIncidentSummary } from "@/lib/safety/safety-incident"
 
+// The alerts run on after the answer.
+export const maxDuration = 300
+
 export async function POST(req: Request) {
   const auth = await requireDriverAccess()
   if (auth.error) return auth.error

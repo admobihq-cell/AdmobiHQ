@@ -113,12 +113,15 @@ export default function LogSosScreen() {
             </Text>
           ) : null}
           {openReport ? (
-            <Notice
-              icon="alert-triangle"
-              title="This driver already has an open report"
-              detail={`Open SOS #${openReport}, or log another if this is a new emergency.`}
-              onPress={() => router.push(`/(ops)/sos/${openReport}`)}
-            />
+            // Around the notice, which is itself a button.
+            <View accessibilityRole="alert" accessibilityLiveRegion="assertive">
+              <Notice
+                icon="alert-triangle"
+                title="This driver already has an open report"
+                detail={`Open SOS #${openReport}, or log another if this is a new emergency.`}
+                onPress={() => router.push(`/(ops)/sos/${openReport}`)}
+              />
+            </View>
           ) : null}
           <Button label={openReport ? "Log another SOS" : "Log SOS"} loading={busy} onPress={submit} />
         </View>

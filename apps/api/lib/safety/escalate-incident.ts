@@ -2,6 +2,7 @@ import type { SafetyIncident } from "@prisma/client"
 
 import { SAFETY_TERMINAL_STATUSES, SOS_ESCALATION_SECONDS, formatLabel, type SosEscalationMessage, type SosEscalationStage } from "@workspace/ops-contracts"
 
+import { isAdmobiEmail } from "@/lib/allowed-email"
 import { getAdminEmails } from "@/lib/email/config"
 import { sendEmail } from "@/lib/email/send-email"
 import { loadOpsStaff, staffEmailsFor, type OpsStaff } from "@/lib/ops-staff"
@@ -13,10 +14,14 @@ import { appendSystemUpdate } from "@/lib/safety/safety-incident-store"
 
 /** The column each stage claims before it alerts anyone. */
 const STAGE_COLUMN = { staff: "escalated_at", admins: "admins_alerted_at" } as const satisfies Record<SosEscalationStage, keyof SafetyIncident>
-const STAGE_MINUTES: Record<SosEscalationStage, number> = { staff: 3, admins: 10 }
+/** Starts the team note written once a stage has alerted people. Without that note, a claimed stage never finished. */
+const DONE_NOTE: Record<SosEscalationStage, string> = { staff: "No answer after 3 minutes.", admins: "No answer after 10 minutes." }
 
 /** The clocks of the database and the function can differ a little. */
 const CLOCK_SLACK_MS = 15_000
+
+/** A claim older than this belongs to a run that is dead: the queue's route may run for 300 seconds (its maxDuration). */
+const DEAD_AFTER_MS = 300_000 + CLOCK_SLACK_MS
 
 /** A hung request must not use up the function's time: the claim would stay and nobody would be alerted. */
 const STEP_TIMEOUT_MS = 45_000
@@ -36,17 +41,18 @@ async function within<T>(work: Promise<T>, what: string): Promise<T> {
 /** Runs one way of alerting. A failure counts as nobody reached. */
 async function reached(what: string, id: number, work: () => Promise<number>): Promise<number> {
   try {
-    return await within(work(), what)
+    return await work()
   } catch (error) {
     console.error(`[sos] ${what} failed for SOS #${id}:`, error)
     return 0
   }
 }
 
-/** Every ops admin, or null when they can't be looked up. */
+/** Every ops admin, or null when they can't be looked up. Without a company address they can't open ops, so they're left out. */
 async function findAdmins(): Promise<OpsStaff[] | null> {
   try {
-    const admins = ((await within(loadOpsStaff(), "Staff lookup")) ?? []).filter((person) => person.role === "admin")
+    const staff = (await within(loadOpsStaff(), "Staff lookup")) ?? []
+    const admins = staff.filter((person) => person.role === "admin" && person.email && isAdmobiEmail(person.email))
     return admins.length > 0 ? admins : null
   } catch (error) {
     console.error("[sos] Couldn't read the admins, ringing every ops phone:", error)
@@ -54,29 +60,73 @@ async function findAdmins(): Promise<OpsStaff[] | null> {
   }
 }
 
+const EMAIL_TRIES = 3
+
+/** `send` must use one idempotency key, so a try that did arrive isn't sent twice. */
+async function emailWithRetries(send: () => ReturnType<typeof sendEmail>): Promise<number> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const sent = await within(send(), "Email")
+      return "to" in sent && sent.to ? sent.to.length : 0
+    } catch (error) {
+      if (attempt === EMAIL_TRIES) throw error
+      await new Promise((resolve) => setTimeout(resolve, attempt * 1000))
+    }
+  }
+}
+
+/**
+ * Marks the stage as being sent by this run, only on a report still waiting. False when there is
+ * nothing to do. Throws when it should be tried again later.
+ */
+async function claim(id: number, stage: SosEscalationStage, claimedAt: Date, lastTry: boolean): Promise<boolean> {
+  const column = STAGE_COLUMN[stage]
+  // A driver's cancel never sets acknowledged_at, so the status is checked too.
+  const waiting = { id, acknowledged_at: null, status: { notIn: [...SAFETY_TERMINAL_STATUSES] } }
+  const due = new Date(claimedAt.getTime() - SOS_ESCALATION_SECONDS[stage] * 1000 + CLOCK_SLACK_MS)
+  const take = (from: Date | null) =>
+    prisma.safetyIncident.updateMany({ where: { ...waiting, [column]: from, created_at: { lte: due } }, data: { [column]: claimedAt } })
+  if ((await take(null)).count > 0) return true
+
+  const incident = await prisma.safetyIncident.findFirst({ where: waiting })
+  if (!incident) return false
+  // Thrown, not dropped, so a real timer that is early comes back.
+  if (incident.created_at > due) throw new Error(`SOS #${id} (${stage}) isn't due yet`)
+
+  const finished = await prisma.safetyIncidentUpdate.count({
+    where: { incident_id: id, author_type: "system", internal_note: true, body: { startsWith: DONE_NOTE[stage] } },
+  })
+  if (finished > 0) return false
+
+  // Another run is sending it, or died half way. Alerting twice is better than not at all, so the last try doesn't wait.
+  const held = incident[column]
+  if (held && (lastTry || claimedAt.getTime() - held.getTime() > DEAD_AFTER_MS)) {
+    console.error(`[sos] SOS #${id} (${stage}) was claimed at ${held.toISOString()} and never finished. Taking over.`)
+    if ((await take(held)).count > 0) return true
+  }
+  throw new Error(`SOS #${id} (${stage}) was claimed by another run that hasn't finished`)
+}
+
 /**
  * Nobody has answered an SOS: alerts all ops staff again ("staff"), or every ops admin whatever their
  * alert settings say ("admins"). Safe to run twice: the stage is claimed first, and only on a report
- * still waiting. Throws when nobody could be alerted, with the claim released, so it can be tried again.
+ * still waiting.
+ *
+ * Throws, with the claim released, when it has to be tried again: nobody could be alerted, or at the
+ * admins stage the email wasn't accepted or the admins couldn't be looked up. Whoever could be reached
+ * has been alerted by then, and is alerted again next time. On `lastTry` a failed lookup is accepted,
+ * because every phone and the shared inbox were alerted instead.
  *
  * It also throws before the stage is due. Vercel keeps the queue's route private, but @vercel/queue
  * doesn't check who is calling: if someone did reach it, they could only do what the timer is about to do.
  */
-export async function escalateIncident({ incidentId: id, stage }: SosEscalationMessage): Promise<"alerted" | "stopped"> {
+export async function escalateIncident(
+  { incidentId: id, stage }: SosEscalationMessage,
+  { lastTry = false }: { lastTry?: boolean } = {},
+): Promise<"alerted" | "stopped"> {
   const column = STAGE_COLUMN[stage]
   const claimedAt = new Date()
-  // A driver's cancel never sets acknowledged_at, so the status is checked too.
-  const waiting = { id, [column]: null, acknowledged_at: null, status: { notIn: [...SAFETY_TERMINAL_STATUSES] } }
-  const due = new Date(claimedAt.getTime() - SOS_ESCALATION_SECONDS[stage] * 1000 + CLOCK_SLACK_MS)
-  const { count } = await prisma.safetyIncident.updateMany({
-    where: { ...waiting, created_at: { lte: due } },
-    data: { [column]: claimedAt },
-  })
-  if (count === 0) {
-    // Thrown, not dropped, so a real timer that is early comes back.
-    if (await prisma.safetyIncident.count({ where: { ...waiting, created_at: { gt: due } } })) throw new Error(`SOS #${id} (${stage}) isn't due yet`)
-    return "stopped"
-  }
+  if (!(await claim(id, stage, claimedAt, lastTry))) return "stopped"
 
   try {
     const incident = await prisma.safetyIncident.findUniqueOrThrow({ where: { id } })
@@ -88,40 +138,50 @@ export async function escalateIncident({ incidentId: id, stage }: SosEscalationM
 
     const [phones, emails] = await Promise.all([
       reached("Phone alert", id, () =>
-        notifyOpsStaffAlert({
-          type: "safety",
-          entityId: id,
-          submitterName: driverName,
-          title,
-          body: `${driverName} · no answer as of ${asOf} · tap to respond`,
-          channelId: "safety",
-          color: "#dc2626",
-          onlyUserIds: admins?.map((person) => person.userId),
-        }),
+        within(
+          notifyOpsStaffAlert({
+            type: "safety",
+            entityId: id,
+            submitterName: driverName,
+            title,
+            body: `${driverName} · no answer as of ${asOf} · tap to respond`,
+            channelId: "safety",
+            color: "#dc2626",
+            onlyUserIds: admins?.map((person) => person.userId),
+          }),
+          "Phone alert",
+        ),
       ),
       reached("Email", id, async () => {
-        const people = stage === "admins" ? (admins ?? []).flatMap((person) => person.email ?? []) : await staffEmailsFor("safety")
-        const sent = await sendEmail(
-          [...getAdminEmails(), ...people],
-          `🚨 SOS #${id} still waiting as of ${asOf}: ${formatLabel(incident.type)} — ${driverName}`,
-          await incidentEmail(incident, asOf),
-          // New for each try: a key from a try that failed, or from a report with this number in another
-          // environment, would make Resend drop this one.
-          { idempotencyKey: `sos-${id}-${stage}-${claimedAt.getTime()}` },
+        const people = stage === "admins" ? (admins ?? []).flatMap((person) => person.email ?? []) : await within(staffEmailsFor("safety"), "Staff lookup")
+        const html = await incidentEmail(incident, asOf)
+        return emailWithRetries(() =>
+          sendEmail([...getAdminEmails(), ...people], `🚨 SOS #${id} still waiting as of ${asOf}: ${formatLabel(incident.type)} — ${driverName}`, html, {
+            // New for each run: a key from a run that failed, or from a report with this number in another
+            // environment, would make Resend drop this one.
+            idempotencyKey: `sos-${id}-${stage}-${claimedAt.getTime()}`,
+          }),
         )
-        return "to" in sent && sent.to ? sent.to.length : 0
       }),
     ])
     if (phones + emails === 0) throw new Error(`Nobody could be alerted about SOS #${id} (${stage})`)
+    if (stage === "admins") {
+      // Every admin, by phone and by email. An admin without the app has only the email.
+      if (emails === 0) throw new Error(`The email to the admins about SOS #${id} wasn't accepted`)
+      if (!admins) {
+        if (!lastTry) throw new Error(`The admins couldn't be looked up for SOS #${id}`)
+        console.error(`[sos] ADMINS NOT FOUND for SOS #${id}. Alerted every ops phone and the shared inbox instead.`)
+      }
+    }
     if (phones === 0 || emails === 0) console.error(`[sos] SOS #${id} (${stage}) reached ${phones} phone(s) and ${emails} email address(es)`)
 
-    // Best effort: people have been alerted, so nothing here may send it all again.
-    await publishLive([liveChannel.ops], { topic: "sos", id })
+    // People have been alerted, so a failure from here on must not send it all again.
     await appendSystemUpdate(
       id,
-      `No answer after ${STAGE_MINUTES[stage]} minutes. Alerted ${admins ? "every admin" : "all ops staff"}${stage === "staff" ? " again" : ""}: ${phones} ${phones === 1 ? "phone" : "phones"}, ${emails} ${emails === 1 ? "email" : "emails"}.`,
+      `${DONE_NOTE[stage]} Alerted ${admins ? "every admin" : "all ops staff"}${stage === "staff" ? " again" : ""}: ${phones} ${phones === 1 ? "phone" : "phones"}, ${emails} ${emails === 1 ? "email" : "emails"}.`,
       { internal: true },
     ).catch((error) => console.error(`[sos] Couldn't note the escalation of SOS #${id}:`, error))
+    await publishLive([liveChannel.ops], { topic: "sos", id })
     return "alerted"
   } catch (error) {
     await prisma.safetyIncident

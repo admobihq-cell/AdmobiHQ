@@ -74,21 +74,33 @@ replies to the driver or resolves it, or the driver cancels. The times are in
   Vercel Queues can call it. `@vercel/queue` itself checks no signature, so a stage
   is also refused until the SOS has waited its 3 or 10 minutes. A forged call could
   only do what the timer is about to do.
-- **Alerts go out once.** `escalateIncident` (`lib/safety/escalate-incident.ts`)
-  sets the column first, and only on a report that is still waiting. A repeated
-  timer finds it set and stops.
-- **Nobody reached.** If no phone and no email accepted the alert, the column is
-  cleared and the queue tries again, up to 10 times in about 8 minutes. If only
-  one of the two worked, that counts, and the other is logged.
-- **Admins can't be looked up** (Clerk is down): every ops phone rings instead.
+- **A stage is claimed, then finished.** `escalateIncident`
+  (`lib/safety/escalate-incident.ts`) sets the column first, and only on a report
+  that is still waiting. The team note "No answer after … minutes." marks it as
+  finished, so don't reword one without the other. A repeated timer stops only if
+  that note is there.
+- **A run that died half way.** With the column set and no note, the timer comes
+  back. After 300 seconds (the longest the route can run), or on the last try, it
+  takes over. Someone may be alerted twice; nobody is missed.
+- **What counts as done.** At 3 minutes, one phone or one email. At 10 minutes the
+  email to the admins must be accepted; an admin without the app gets only that. A
+  failed email is tried 3 times in the run. Otherwise the column is cleared and the
+  queue tries again, up to 10 times over at least 7 minutes, and whoever could be
+  reached is alerted each time.
+- **Admins can't be looked up** (Clerk is down): every ops phone and the shared
+  inbox are alerted on each try, and it keeps trying. On the last try that counts
+  as done, and the log says `ADMINS NOT FOUND`.
+- **Only company addresses.** An admin without one can't open ops, so they get
+  nothing.
 - **The driver sees none of it.** The line in the thread is an internal note.
-- **The timer never holds up an SOS.** It is set after the response. If it can't
-  be set, the log says `ESCALATION TIMER NOT SET`; that report is saved and the
+- **The timer is set before the answer.** It is what still alerts people if the
+  server dies right after saving. The answer waits for it for 2 seconds at most, and
+  a second try of the same report sets it again (one timer per stage). If it can't be set, the log says `ESCALATION TIMER NOT SET`; that report is saved and the
   first alerts still go out, but it won't escalate.
 - **Only on Vercel.** In development the timer is skipped, so nothing escalates. On
   previews and staging it runs against that environment's database.
-- **Known gap:** if the function is killed between setting the column and
-  sending, that stage is not sent again.
+- **Known gap:** a server that dies in the moment between saving the report and
+  setting the timer alerts nobody, unless the app or staff try again.
 
 ### Check before release: live timing is untested
 
@@ -98,13 +110,13 @@ sent. On a deployed preview or staging, before production:
 1. File an SOS and answer nothing. Ops phones ring again after about 3 minutes;
    every admin gets a phone alert and an email after about 10. Ops shows both times.
 2. File another and acknowledge it within 3 minutes. Nothing more arrives.
-3. Look in the API logs for `ESCALATION TIMER NOT SET` and `ESCALATION GAVE UP`.
-   Neither should be there. It is worth a log alert on both in production.
+3. Look in the API logs for `ESCALATION TIMER NOT SET`, `ESCALATION GAVE UP` and
+   `ADMINS NOT FOUND`. None should be there. Each is worth a log alert in production.
 4. Send a plain `POST` to `/api/queues/sos-escalation`. It must not reach the
    handler: Vercel should keep a function with a queue trigger private.
 
 Vercel Queues is in beta, and a message goes to the deployment that sent it, so
-don't delete a deployment in the 20 minutes after an SOS.
+don't delete a deployment within an hour of an SOS.
 
 ## When a driver phones
 
@@ -220,8 +232,9 @@ a native rebuild for a flag that also requires the user to grant Do Not Disturb
 access by hand.
 
 All alerting starts once the report is saved and runs on after the response
-(`createIncident`), each part on its own. A slow or failed alert never delays or
-fails the report, or stops the other alerts.
+(`createIncident`), each part on its own. Only setting the escalation timer is
+waited for, for 2 seconds at most. A failed alert never fails the report or stops
+the other alerts.
 
 ## Permission and rollout
 

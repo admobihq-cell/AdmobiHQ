@@ -32,10 +32,26 @@ export function incidentEmail(incident: SafetyIncident, waitingAsOf?: string): P
   })
 }
 
+const TIMER_WAIT_MS = 2000
+
+/**
+ * Sets the escalation timers, and waits for the queue to have them, for 2 seconds at most: they are
+ * what still alerts people if the server dies right after answering. Never throws. Safe to call again
+ * for the same report: the queue keeps one timer per stage.
+ */
+export async function ensureTimers(incident: SafetyIncident): Promise<void> {
+  const set = scheduleEscalation(incident)
+  // If it is slower than that, it carries on after the response.
+  finishAfterResponse(set)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([set, new Promise<void>((resolve) => (timer = setTimeout(resolve, TIMER_WAIT_MS)))])
+  clearTimeout(timer)
+}
+
 /**
  * Files an SOS, from the driver's app or logged by staff, and alerts ops. Throws only when it could
- * not be saved. Everything after that runs on past the response, each part on its own, so a slow or
- * broken alert can't delay the answer, fail a saved report or stop the other alerts.
+ * not be saved. The alerts start at once and run on past the response, each on its own, so a slow or
+ * broken one can't delay the answer, fail a saved report or stop the others. Only the timers are waited for.
  */
 export async function createIncident(
   data: Omit<Prisma.SafetyIncidentUncheckedCreateInput, "severity" | "type"> & { type: SafetyIncidentType },
@@ -68,12 +84,12 @@ export async function createIncident(
           color: "#dc2626",
         }),
       ),
-      run("Timer", () => scheduleEscalation(incident)),
       run("Email", async () =>
         sendAdminEmail(`🚨 SOS #${incident.id}: ${formatLabel(incident.type)} — ${driverName}`, await incidentEmail(incident), "safety"),
       ),
       run("Activity entry", () => audit(incident)),
     ]),
   )
+  await ensureTimers(incident)
   return incident
 }

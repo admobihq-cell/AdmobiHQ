@@ -8,14 +8,14 @@ import { MAX_ESCALATION_TRIES, escalationRetrySeconds } from "@/lib/safety/escal
 export const maxDuration = 300
 
 const receive = handleCallback(
-  async (message) => {
+  async (message, { deliveryCount }) => {
     const parsed = sosEscalationMessageSchema.safeParse(message)
     if (!parsed.success) {
       // It would be just as wrong next time.
       console.error("[sos] Ignored a timer message that makes no sense:", message)
       return
     }
-    await escalateIncident(parsed.data)
+    await escalateIncident(parsed.data, { lastTry: deliveryCount >= MAX_ESCALATION_TRIES })
   },
   {
     retry: (error, { deliveryCount }) => {

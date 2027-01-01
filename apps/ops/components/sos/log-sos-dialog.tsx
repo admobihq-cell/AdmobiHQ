@@ -76,6 +76,7 @@ export function LogSosDialog() {
       setOpen(false)
       pick(null)
       setForm(EMPTY)
+      attempt.current = { id: "", content: "" }
       router.push(`/sos/${incident.id}`)
     },
     onError: (failure) => {
@@ -146,7 +147,7 @@ export function LogSosDialog() {
                   <ul className="max-h-52 divide-y overflow-y-auto rounded-lg border">
                     {matches.data.items.map((match) => (
                       <li key={match.driver_profile_id}>
-                        <button type="button" onClick={() => pick(match)} className="flex w-full flex-col px-3 py-2 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none">
+                        <button type="button" onClick={() => pick(match)} className="flex w-full flex-col px-3 py-2 text-left text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset">
                           <span className="font-medium">{match.name ?? "Unnamed driver"}</span>
                           <span className="text-xs text-muted-foreground">{match.phone ?? "No number on file"}</span>
                           {match.open_incident_id ? <span className="text-xs font-medium text-destructive">Has an open report, SOS #{match.open_incident_id}</span> : null}

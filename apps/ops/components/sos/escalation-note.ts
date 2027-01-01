@@ -4,7 +4,7 @@ import { formatDateTime, type SafetyIncidentDto } from "@workspace/ops-contracts
 export function escalationNote(incident: Pick<SafetyIncidentDto, "escalated_at" | "admins_alerted_at">): string | null {
   const notes = [
     incident.escalated_at ? `All staff alerted again ${formatDateTime(incident.escalated_at)}` : null,
-    incident.admins_alerted_at ? `Every admin alerted ${formatDateTime(incident.admins_alerted_at)}` : null,
+    incident.admins_alerted_at ? `Admin alert sent ${formatDateTime(incident.admins_alerted_at)}` : null,
   ].filter(Boolean)
   return notes.length > 0 ? notes.join(" · ") : null
 }

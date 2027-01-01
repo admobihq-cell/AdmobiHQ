@@ -40,13 +40,15 @@ import { POST as opsLog } from "@/app/v1/safety-incidents/route"
 import { POST as consume } from "@/app/api/queues/sos-escalation/route"
 import { prisma } from "@/lib/prisma"
 import { escalateIncident } from "@/lib/safety/escalate-incident"
-import { SOS_ESCALATION_TOPIC, scheduleEscalation } from "@/lib/safety/escalation-queue"
+import { MAX_ESCALATION_TRIES, SOS_ESCALATION_TOPIC, escalationRetrySeconds, scheduleEscalation } from "@/lib/safety/escalation-queue"
 
 it("vercel.json connects the topic to a consumer that exists", () => {
-  const { functions } = JSON.parse(readFileSync("vercel.json", "utf8")) as { functions: Record<string, { experimentalTriggers: { topic: string }[] }> }
+  const { functions } = JSON.parse(readFileSync("vercel.json", "utf8")) as { functions: Record<string, { experimentalTriggers: { topic: string; maxDeliveries: number }[] }> }
   const [file, config] = Object.entries(functions)[0]!
   expect(existsSync(file)).toBe(true)
   expect(config.experimentalTriggers[0]!.topic).toBe(SOS_ESCALATION_TOPIC)
+  // The consumer does something else on its last delivery, so both must agree which one that is.
+  expect(config.experimentalTriggers[0]!.maxDeliveries).toBe(MAX_ESCALATION_TRIES)
   expect(typeof consume).toBe("function")
 })
 
@@ -58,6 +60,9 @@ describe.skipIf(!process.env.DATABASE_URL)("SOS", () => {
   let emails: { to: string | string[]; subject: string; html: string }[] = []
   let pushWorks = true
   let emailWorks = true
+  /** How many calls to Resend fail before one works. */
+  let emailFailures = 0
+  let emailKeys: string[] = []
 
   const report = async (data: object = {}) => {
     // Filed 11 minutes ago, so both stages are due.
@@ -86,18 +91,22 @@ describe.skipIf(!process.env.DATABASE_URL)("SOS", () => {
     pushes = []
     emails = []
     pushWorks = emailWorks = true
+    emailFailures = 0
+    emailKeys = []
+    send.mockReset()
     driverId = `${tag}-${Math.random()}`
     for (const level of ["log", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation(() => {})
     vi.stubEnv("CLERK_ORG_ID", "org_1")
     vi.stubEnv("ADMIN_EMAIL", "inbox@admobihq.com")
-    vi.stubGlobal("fetch", async (url: string, init: { body: string }) => {
+    vi.stubGlobal("fetch", async (url: string, init: { body: string; headers: Record<string, string> }) => {
       const sent = JSON.parse(init.body)
       if (url.includes("exp.host")) {
         if (!pushWorks) throw new Error("expo down")
         pushes.push(...sent)
         return Response.json({ data: sent.map((_: unknown, i: number) => ({ status: "ok", id: `${tag}-${Math.random()}-${i}` })) })
       }
-      if (!emailWorks) throw new Error("resend down")
+      emailKeys.push(init.headers["Idempotency-Key"]!)
+      if (!emailWorks || emailFailures-- > 0) throw new Error("resend down")
       emails.push(sent)
       return Response.json({ id: "1" })
     })
@@ -149,8 +158,9 @@ describe.skipIf(!process.env.DATABASE_URL)("SOS", () => {
 
     it("alerts once when the same timer arrives twice, together or later", async () => {
       const id = await report()
-      const results = await Promise.all([1, 2, 3].map(() => escalateIncident({ incidentId: id, stage: "admins" })))
-      expect(results.sort()).toEqual(["alerted", "stopped", "stopped"])
+      const results = await Promise.allSettled([1, 2, 3].map(() => escalateIncident({ incidentId: id, stage: "admins" })))
+      // The others come back later: the first one could still fail.
+      expect(results.filter((r) => r.status === "fulfilled" && r.value === "alerted")).toHaveLength(1)
       expect(await escalateIncident({ incidentId: id, stage: "admins" })).toBe("stopped")
       expect(emails).toHaveLength(1)
     })
@@ -169,7 +179,7 @@ describe.skipIf(!process.env.DATABASE_URL)("SOS", () => {
     })
 
     // @vercel/queue checks no signature: these headers are all it takes to run the handler.
-    const forged = (message: object) =>
+    const forged = (message: object, headers: object = {}) =>
       new Request("http://x/api/queues/sos-escalation", {
         method: "POST",
         body: JSON.stringify(message),
@@ -181,6 +191,7 @@ describe.skipIf(!process.env.DATABASE_URL)("SOS", () => {
           "ce-vqsmessageid": "x",
           "ce-vqsreceipthandle": "x",
           "ce-vqsdeliverycount": "10",
+          ...headers,
         },
       })
 
@@ -219,20 +230,112 @@ describe.skipIf(!process.env.DATABASE_URL)("SOS", () => {
       expect(rang()).toEqual(["ann", "bob"])
     })
 
-    it("counts as alerted when only one way worked, and doesn't repeat it", async () => {
+    it("at 3 minutes one way of reaching people is enough", async () => {
       const id = await report()
       emailWorks = false
-      expect(await escalateIncident({ incidentId: id, stage: "admins" })).toBe("alerted")
-      expect(await escalateIncident({ incidentId: id, stage: "admins" })).toBe("stopped")
+      expect(await escalateIncident({ incidentId: id, stage: "staff" })).toBe("alerted")
+      expect(await escalateIncident({ incidentId: id, stage: "staff" })).toBe("stopped")
+    }, 20_000)
+
+    it("at 10 minutes phones alone aren't enough: it comes back until the email is accepted", async () => {
+      const id = await report()
+      emailWorks = false
+      await expect(escalateIncident({ incidentId: id, stage: "admins" })).rejects.toThrow("email")
       expect(rang()).toEqual(["ann", "bob"])
+      expect((await read(id)).admins_alerted_at).toBeNull()
+      emailWorks = true
+      expect(await escalateIncident({ incidentId: id, stage: "admins" })).toBe("alerted")
+      expect(emails).toHaveLength(1)
+    }, 20_000)
+
+    it("tries a failed email again in the same run, under the same key", async () => {
+      const id = await report()
+      emailFailures = 3
+      expect(await escalateIncident({ incidentId: id, stage: "admins" })).toBe("alerted")
+      expect(emailKeys).toHaveLength(4)
+      expect(new Set(emailKeys).size).toBe(1)
+    }, 20_000)
+
+    it("at 10 minutes the email is enough when no admin has the app", async () => {
+      await prisma.opsPushToken.deleteMany({ where: { clerk_user_id: { in: [`${tag}-ann`, `${tag}-bob`] } } })
+      expect(await escalateIncident({ incidentId: await report(), stage: "admins" })).toBe("alerted")
+      expect(rang()).toEqual([])
     })
 
-    it("rings every phone when the admins can't be looked up", async () => {
+    it("leaves out an admin without a company address, who can't open ops", async () => {
+      memberships.mockResolvedValue({
+        data: [["ann", "ann@admobihq.com"], ["bob", "bob@example.com"]].map(([who, identifier]) => ({ role: "org:admin", publicUserData: { userId: `${tag}-${who}`, identifier } })),
+      })
+      await escalateIncident({ incidentId: await report(), stage: "admins" })
+      expect(rang()).toEqual(["ann"])
+      expect([...emails[0]!.to].sort()).toEqual(["ann@admobihq.com", "inbox@admobihq.com"])
+    })
+
+    it("comes back when the admins can't be looked up, and settles for everyone on the last delivery", async () => {
       memberships.mockRejectedValue(new Error("clerk down"))
       const id = await report()
-      expect(await escalateIncident({ incidentId: id, stage: "admins" })).toBe("alerted")
+      await consume(forged({ incidentId: id, stage: "admins" }, { "ce-vqsdeliverycount": "1" }))
+      expect((await read(id)).admins_alerted_at).toBeNull()
+      // Nobody waits seven minutes for Clerk: whoever can be reached is alerted on every try.
+      expect(rang()).toEqual(["ann", "bob", "helper"])
+      pushes = []
+      emails = []
+      await consume(forged({ incidentId: id, stage: "admins" }, { "ce-vqsdeliverycount": String(MAX_ESCALATION_TRIES) }))
+      expect((await read(id)).admins_alerted_at).not.toBeNull()
       expect(rang()).toEqual(["ann", "bob", "helper"])
       expect(emails[0]!.to).toBe("inbox@admobihq.com")
+      expect(console.error).toHaveBeenCalledWith(expect.stringContaining("ADMINS NOT FOUND"))
+    }, 20_000)
+
+    describe("a stage somebody claimed and never finished", () => {
+      const claimed = (secondsAgo: number) => report({ admins_alerted_at: new Date(Date.now() - secondsAgo * 1000) })
+
+      it("comes back while the claim is fresh, and takes over once the other run must be dead", async () => {
+        const id = await claimed(60)
+        await expect(escalateIncident({ incidentId: id, stage: "admins" })).rejects.toThrow("hasn't finished")
+        expect(emails).toEqual([])
+        await prisma.safetyIncident.update({ where: { id }, data: { admins_alerted_at: new Date(Date.now() - 320_000) } })
+        expect(await escalateIncident({ incidentId: id, stage: "admins" })).toBe("alerted")
+        expect(await escalateIncident({ incidentId: id, stage: "admins" })).toBe("stopped")
+        expect(emails).toHaveLength(1)
+      })
+
+      it("doesn't wait on the last delivery, which has no next time", async () => {
+        const id = await claimed(60)
+        expect(await escalateIncident({ incidentId: id, stage: "admins" }, { lastTry: true })).toBe("alerted")
+      })
+
+      it("only one of two takes it over", async () => {
+        const id = await claimed(320)
+        await Promise.allSettled([1, 2].map(() => escalateIncident({ incidentId: id, stage: "admins" })))
+        expect(emails).toHaveLength(1)
+      })
+
+      it("is left alone once somebody answered", async () => {
+        const id = await claimed(60)
+        await opsPatch(body({ status: "acknowledged" }, "PATCH"), ctx(id))
+        expect(await escalateIncident({ incidentId: id, stage: "admins" })).toBe("stopped")
+      })
+
+      it("survives a release that fails", async () => {
+        const id = await report()
+        pushWorks = emailWorks = false
+        const real = prisma.safetyIncident.updateMany.bind(prisma.safetyIncident)
+        const spy = vi.spyOn(prisma.safetyIncident, "updateMany").mockImplementation(((args: Parameters<typeof real>[0]) =>
+          (args.data as { admins_alerted_at?: Date | null }).admins_alerted_at === null ? Promise.reject(new Error("db down")) : real(args)) as never)
+        await expect(escalateIncident({ incidentId: id, stage: "admins" })).rejects.toThrow()
+        spy.mockRestore()
+        pushWorks = emailWorks = true
+        expect((await read(id)).admins_alerted_at).not.toBeNull()
+        await expect(escalateIncident({ incidentId: id, stage: "admins" })).rejects.toThrow("hasn't finished")
+        await prisma.safetyIncident.update({ where: { id }, data: { admins_alerted_at: new Date(Date.now() - 320_000) } })
+        expect(await escalateIncident({ incidentId: id, stage: "admins" })).toBe("alerted")
+      }, 20_000)
+
+      it("the retries go on for longer than a dead run keeps its claim", () => {
+        const waits = Array.from({ length: MAX_ESCALATION_TRIES - 1 }, (_, i) => escalationRetrySeconds(i + 1))
+        expect(waits.reduce((a, b) => a + b)).toBeGreaterThan(315)
+      })
     })
   })
 
@@ -260,13 +363,26 @@ describe.skipIf(!process.env.DATABASE_URL)("SOS", () => {
       expect(send).toHaveBeenCalledTimes(2)
     })
 
-    it("a driver's SOS is filed and answered before any alert, whatever breaks", async () => {
+    it("the timer is set before the driver is told it's filed", async () => {
+      vi.stubEnv("VERCEL", "1")
+      let set = 0
+      send.mockImplementation(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        set++
+      })
+      expect((await driverFile(body({ type: "medical", channel: "driver-mobile" }))).status).toBe(201)
+      expect(set).toBe(2)
+    })
+
+    it("a hanging queue holds the answer up for 2 seconds at most, whatever else breaks", async () => {
       vi.stubEnv("VERCEL", "1")
       let answerQueue = () => {}
       send.mockReturnValue(new Promise<void>((resolve) => (answerQueue = resolve)))
       pushWorks = emailWorks = false
+      const started = Date.now()
       const res = await driverFile(body({ type: "medical", channel: "driver-mobile" }))
       expect(res.status).toBe(201)
+      expect(Date.now() - started).toBeLessThan(3_500)
       expect(await prisma.safetyIncident.count({ where: { driver_clerk_user_id: driverId } })).toBe(1)
       // The queue is still hanging: the answer above didn't wait for it.
       await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2))
@@ -297,6 +413,16 @@ describe.skipIf(!process.env.DATABASE_URL)("SOS", () => {
       expect([...both, again].map((r) => r.status).sort()).toEqual([200, 200, 201])
       await settle()
       expect(emails).toHaveLength(1)
+    })
+
+    it("a second try makes sure the timer is set, in case the first one died", async () => {
+      const one = request({ driver_phone: "0700111444" })
+      const { json } = await log(one)
+      await settle()
+      vi.stubEnv("VERCEL", "1")
+      expect((await log(one)).status).toBe(200)
+      const { created_at } = await read(json.id)
+      expect(send.mock.calls.map(([, , o]) => o.idempotencyKey).sort()).toEqual(["admins", "staff"].map((stage) => `sos-${json.id}-${created_at.getTime()}-${stage}`))
     })
 
     it("shows the report a driver already has open, by account or number, until staff confirm", async () => {

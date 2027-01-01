@@ -9,8 +9,11 @@ import { auditFromOpsUser } from "@/lib/audit"
 import { prisma } from "@/lib/prisma"
 import { listSafetyIncidents } from "@/lib/queries/entities"
 import { checkRateLimit } from "@/lib/rate-limit"
-import { createIncident } from "@/lib/safety/create-incident"
+import { createIncident, ensureTimers } from "@/lib/safety/create-incident"
 import { phoneDigits, toOpsIncident } from "@/lib/safety/safety-incident"
+
+// The alerts run on after the answer.
+export const maxDuration = 300
 
 export async function GET(req: Request) {
   const auth = await requireOpsPermissionAccess("safety")
@@ -69,12 +72,17 @@ export async function POST(req: Request) {
   const data = parsed.data
 
   const logged = (incident: SafetyIncident, status: number) => NextResponse.json(toOpsIncident(incident, 0), { status })
+  // The run that saved it may have died before it set the timers.
+  const again = async (incident: SafetyIncident) => {
+    await ensureTimers(incident)
+    return logged(incident, 200)
+  }
   const alreadyLogged = () => prisma.safetyIncident.findUnique({ where: { client_request_id: data.client_request_id } })
 
   try {
     // First: a second try after a lost answer must find its own report, not be told the driver already has one.
     const earlier = await alreadyLogged()
-    if (earlier) return logged(earlier, 200)
+    if (earlier) return again(earlier)
 
     const profile = data.driver_profile_id
       ? await prisma.driverProfile.findUnique({
@@ -99,7 +107,7 @@ export async function POST(req: Request) {
           (digits.length >= 7 && i.driver_phone && phoneDigits(i.driver_phone) === digits),
       )
       // The other half of a double tap, saved a moment ago.
-      if (theirs?.client_request_id === data.client_request_id) return logged(theirs, 200)
+      if (theirs?.client_request_id === data.client_request_id) return again(theirs)
       if (theirs) {
         return NextResponse.json(
           { error: `This driver already has an open report, SOS #${theirs.id}.`, open_incident_id: theirs.id },
@@ -133,7 +141,7 @@ export async function POST(req: Request) {
     // Two taps at the same moment: the first one filed it and sent the alerts.
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       const first = await alreadyLogged().catch(() => null)
-      if (first) return logged(first, 200)
+      if (first) return again(first)
     }
     console.error("[sos] Failed to log an SOS:", error)
     return jsonError("This SOS was not saved. Try again.", 500)

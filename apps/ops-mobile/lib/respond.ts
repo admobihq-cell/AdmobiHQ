@@ -29,7 +29,7 @@ export function incidentLook(incident: Pick<SafetyIncidentDto, "status" | "ackno
 /** Who was alerted again because nobody answered. */
 export const escalationNotes = (incident: Pick<SafetyIncidentDto, "escalated_at" | "admins_alerted_at">): string[] => [
   ...(incident.escalated_at ? [`All staff alerted again ${formatDateTime(incident.escalated_at)}`] : []),
-  ...(incident.admins_alerted_at ? [`Every admin alerted ${formatDateTime(incident.admins_alerted_at)}`] : []),
+  ...(incident.admins_alerted_at ? [`Admin alert sent ${formatDateTime(incident.admins_alerted_at)}`] : []),
 ]
 
 /** When it was last escalated: "Escalated at 14:03", in Nairobi. */
