@@ -84,7 +84,7 @@ Download the APK from the EAS dashboard when the build completes. See [MOBILE-BU
 
 ## Campaigns review
 
-`/(ops)/campaigns` is a tab. Chips pick a stage (In review, Live, Scheduled, Needs changes and so on, the same stages and counts as the web board, from `GET /v1/campaigns/board`). It opens on In review, longest wait first (`GET /v1/campaigns?sort=oldest`), and each row says Funded or Not funded. An API without those fields still works: the word is hidden and the order is newest first.
+`/(ops)/campaigns` is a tab. Chips pick a stage (In review, Live, Scheduled, Needs changes and so on, the same stages and counts as the web board, from `GET /v1/campaigns/board`). It opens on In review, longest wait first (`GET /v1/campaigns?sort=oldest`), after any that add budget to an existing campaign, and each row says Funded or Not funded. An API without those fields still works: the word is hidden and the order is newest first.
 
 **Calendar and free space** opens `/(ops)/campaigns/calendar`: one day at a time, how full each area is and which campaigns run, with a search and filters by area and status. Tap an area to see who holds each time of day. Approved campaigns with no space booked are listed at the top with **Book space** (`POST /v1/campaigns/:id/slots`). **Screen hours** edits one area at a time and saves only what changed (`changedScreenHours` in `@workspace/ops-contracts`, which the web uses too): empty means no limit, 0 means nothing for sale.
 

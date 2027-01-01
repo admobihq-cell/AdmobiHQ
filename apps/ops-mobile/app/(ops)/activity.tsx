@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query"
 import { Row, SkeletonRows, Text, TourTarget, type as typeScale, useUi } from "@workspace/mobile-ui"
-import { AUDIT_ACTIONS, AUDIT_APPS, AUDIT_ENTITY_TYPES, formatDateTime, formatLabel, formatRelativeTime, type AuditEventDto } from "@workspace/ops-contracts"
+import { AUDIT_ACTIONS, AUDIT_APPS, AUDIT_ENTITY_TYPES, auditEntityLabel, formatDateTime, formatLabel, formatRelativeTime, type AuditEventDto } from "@workspace/ops-contracts"
 import { useState } from "react"
 
 import { ListExportButton } from "@/components/app/export-button"
@@ -21,7 +21,7 @@ const EXPORT_COLUMNS: ExportColumn<AuditEventDto>[] = [
   { header: "Actor", value: (r) => r.actor_email ?? formatLabel(r.actor_type) },
   { header: "App", value: (r) => r.app },
   { header: "Action", value: (r) => formatLabel(r.action) },
-  { header: "Entity", value: (r) => `${formatLabel(r.entity_type)}${r.entity_id ? ` #${r.entity_id}` : ""}` },
+  { header: "Entity", value: (r) => `${auditEntityLabel(r.entity_type)}${r.entity_id ? ` #${r.entity_id}` : ""}` },
   { header: "Summary", value: (r) => r.summary },
 ]
 
@@ -64,7 +64,7 @@ export default function ActivityScreen() {
           <TourTarget id="activity-kinds">
             <FilterMenus
               menus={[
-                { label: "Record", options: toOptions(AUDIT_ENTITY_TYPES), value: kind, onChange: setKind },
+                { label: "Record", options: AUDIT_ENTITY_TYPES.map((value) => ({ value, label: sentence(auditEntityLabel(value)) })), value: kind, onChange: setKind },
                 { label: "Action", options: toOptions(AUDIT_ACTIONS), value: action, onChange: setAction },
                 { label: "App", options: toOptions(AUDIT_APPS), value: app, onChange: setApp },
               ]}
