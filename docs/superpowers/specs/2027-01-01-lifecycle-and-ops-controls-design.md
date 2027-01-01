@@ -289,7 +289,7 @@ Each has my pick, so "go with your picks" is enough.
 
 # Addendum 2027-01-01: decisions, and holiday greetings
 
-**Victor approved every "my pick"** (questions 2 to 8). The SOS backup person is still to be named: until then the 10-minute stage alerts all staff again and ops shows "No backup person set".
+**Victor approved every "my pick"** (questions 2 to 8). Question 1: the SOS backup is **all ops admins**. At 10 minutes every admin gets a phone alert and an email, whatever their alert settings say. This replaces the "backup person" in feature 29, so there is nothing to set up.
 
 **Added at Victor's request: holiday greetings.** The app sends a greeting on well-known holidays by email, phone alert and inbox, to advertisers and drivers.
 
