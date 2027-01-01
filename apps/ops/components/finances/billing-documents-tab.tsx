@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useMemo } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
@@ -23,6 +23,7 @@ import { BillingDocumentsSkeleton } from "@/components/dashboards/dashboard-skel
 import { billingPillProps, formatDay } from "@/components/finances/billing-status"
 import { matchesSearch } from "@/lib/format"
 import { useOpsClient } from "@/lib/ops-client"
+import { useAddressSearch, useAddressValue } from "@/lib/use-list-params"
 
 const FILTER_TABS: { value: BillingDocumentFilter; label: string }[] = [
   { value: "all", label: "All" },
@@ -74,8 +75,8 @@ const columns: LedgerColumn<BillingDocumentListItemDto>[] = [
 export function BillingDocumentsTab() {
   const client = useOpsClient()
   const router = useRouter()
-  const [filter, setFilter] = useState<BillingDocumentFilter>("all")
-  const [search, setSearch] = useState("")
+  const [filter, setFilter] = useAddressValue<BillingDocumentFilter>("document_filter", "all", FILTER_TABS.map((t) => t.value))
+  const { value: search, onChange: setSearch } = useAddressSearch("document_search")
 
   const query = useQuery({
     queryKey: ["billing-documents"],

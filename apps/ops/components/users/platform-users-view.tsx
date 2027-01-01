@@ -1,10 +1,11 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useMemo } from "react"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import type { PlatformUserDto, PlatformUserType } from "@workspace/ops-contracts"
 
 import { formatApiError } from "@workspace/ops-api-client"
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Badge } from "@workspace/ui/components/badge"
 import { Card, CardContent } from "@workspace/ui/components/card"
 import { Skeleton } from "@workspace/ui/components/skeleton"
@@ -20,16 +21,15 @@ import {
   DataTable,
   DataTableSortHeader,
   type ColumnDef,
-  type SortingState,
 } from "@/components/ui/data-table"
 import { TablePagination } from "@/components/ui/table-pagination"
-import { BulkBar, TableToolbar } from "@/components/ui/table-toolbar"
+import { ListToolbar } from "@/components/entity/list-toolbar"
+import { BulkBar } from "@/components/ui/table-toolbar"
 import { formatDateTime } from "@/lib/format"
 import { useOpsClient } from "@/lib/ops-client"
-import { exportTableRows, type ExportColumn, type ExportFormat } from "@/lib/table-export"
+import { exportListRows } from "@/lib/table-export"
+import { useListParams } from "@/lib/use-list-params"
 import { useRowSelection } from "@/lib/use-row-selection"
-
-const DEFAULT_PAGE_SIZE = 25
 
 /** Columns Clerk's admin API can actually sort by — see
  * apps/api/lib/platform-users.ts's PlatformUserSortField. Name and status
@@ -141,38 +141,22 @@ function columnsFor(type: PlatformUserType): ColumnDef<PlatformUserDto, any>[] {
   return [nameColumn!, companyColumn, ...rest]
 }
 
-function exportColumnsFor(type: PlatformUserType): ExportColumn<PlatformUserDto>[] {
-  return [
-    { key: "name", header: "Name", value: (u) => u.name },
-    ...(type === "customers"
-      ? [{ key: "company", header: "Company", value: (u: PlatformUserDto) => u.company ?? null }]
-      : []),
-    { key: "email", header: "Email", value: (u) => u.email },
-    { key: "phone", header: "Phone", value: (u) => u.phone },
-    { key: "joined", header: "Joined", value: (u) => formatDateTime(u.createdAt) },
-    { key: "status", header: "Status", value: (u) => u.status },
-  ]
-}
-
 export function PlatformUsersView({ type }: { type: PlatformUserType }) {
   const client = useOpsClient()
   const columns = useMemo(() => columnsFor(type), [type])
 
-  const [search, setSearch] = useState("")
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
-  const [sorting, setSorting] = useState<SortingState>([])
-
-  const sort = sorting[0]
-  const sortBy = sort && SORTABLE_FIELDS.includes(sort.id as SortableField) ? (sort.id as SortableField) : undefined
-  const sortDir = sort?.desc ? "desc" : "asc"
+  const list = useListParams("users", { sortable: SORTABLE_FIELDS, fixed: { type } })
+  const { page, pageSize, sorting } = list
+  const search = list.filters.search
+  const sortBy = sorting[0]?.id as SortableField | undefined
+  const sortDir = sorting[0]?.desc ? "desc" : "asc"
 
   const usersQuery = useQuery({
     queryKey: ["ops-platform-users", type, { search, page, pageSize, sortBy, sortDir }],
     queryFn: () =>
       client.users.list({
         type,
-        query: search || undefined,
+        query: search,
         limit: pageSize,
         offset: (page - 1) * pageSize,
         sortBy,
@@ -185,36 +169,25 @@ export function PlatformUsersView({ type }: { type: PlatformUserType }) {
   const loading = usersQuery.isLoading
   const error = usersQuery.isError ? formatApiError(usersQuery.error) : null
 
-  useEffect(() => {
-    setPage(1)
-  }, [search, pageSize, sortBy, sortDir])
-
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
-  const selection = useRowSelection(users, [type, page, pageSize, sortBy, sortDir, search])
-  const title = type === "customers" ? "Customers" : "Drivers"
-  const exportRows = (format: ExportFormat, rows: PlatformUserDto[], scope: "selected" | null) =>
-    void exportTableRows({
-      format,
-      title: `${title} (users)`,
-      scope,
-      columns: exportColumnsFor(type),
-      rows,
-      entity: "admin",
-      client,
-    })
-
+  const selection = useRowSelection(users, list.rowsKey)
   return (
     <div className="flex flex-1 flex-col gap-4">
-      <TableToolbar
-        search={{ value: search, onChange: setSearch, placeholder: "Search by name or email…" }}
-        onExport={(format) => exportRows(format, users, null)}
-        exportDisabled={!users.length}
+      <ListToolbar
+        list={list}
+        listKey="users"
+        rows={users}
+        total={total}
+        stale={usersQuery.isPlaceholderData}
+        placeholder="Search by name or email…"
       />
 
       <BulkBar
         count={selection.count}
-        onExport={(format) => exportRows(format, selection.selectedRows, "selected")}
+        onExport={(format) =>
+          void exportListRows({ list: "users", filters: list.filters, format, rows: selection.selectedRows, scope: "selected", client })
+        }
         onClear={selection.clear}
       />
 
@@ -223,29 +196,30 @@ export function PlatformUsersView({ type }: { type: PlatformUserType }) {
           {loading ? (
             <UsersTableSkeleton />
           ) : error ? (
-            <div className="p-6 text-sm text-destructive">{error}</div>
+            <ApiErrorBanner message={error} onRetry={() => void usersQuery.refetch()} />
           ) : users.length === 0 ? (
-            <div className="p-6 text-sm text-muted-foreground">No users found.</div>
+            <div className="p-6 text-sm text-muted-foreground">{list.filtered ? "Nobody matches this search." : "No users yet."}</div>
           ) : (
             <DataTable
               columns={[selection.selectColumn, ...columns]}
               data={users}
               sorting={sorting}
-              onSortingChange={setSorting}
+              onSortingChange={list.onSortingChange}
               getRowId={(user) => user.id}
             />
           )}
         </CardContent>
       </Card>
 
-      {!loading && !error && users.length > 0 ? (
+      {!loading && !error && total > 0 ? (
         <TablePagination
-          page={page}
+          // While the next search loads, the total is still the last one's.
+          page={usersQuery.isPlaceholderData ? Math.min(page, totalPages) : page}
           totalPages={totalPages}
           total={total}
-          onPageChange={setPage}
-          pageSize={pageSize}
-          onPageSizeChange={setPageSize}
+          onPageChange={list.setPage}
+          pageSize={list.pageSize}
+          onPageSizeChange={list.setPageSize}
         />
       ) : null}
     </div>

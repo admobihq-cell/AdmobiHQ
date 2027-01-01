@@ -22,6 +22,7 @@ import { LedgerCard, type LedgerColumn } from "@workspace/ui/components/dashboar
 import { StatusPill, type StatusTone } from "@workspace/ui/components/dashboard/status-pill"
 import { refreshFinance } from "@/app/(dashboard)/finances/actions"
 import { useOpsClient } from "@/lib/ops-client"
+import { useAddressValue } from "@/lib/use-list-params"
 
 const PER_PAGE = 25
 const DAYS: Record<DateRangeKey, number | null> = { "7d": 7, "30d": 30, "90d": 90, all: null }
@@ -222,11 +223,13 @@ const EMPTY: Record<PaystackResource, string> = {
  */
 export function PaystackTab({ range }: { range: DateRangeKey }) {
   const client = useOpsClient()
-  const [view, setView] = useState<PaystackResource>("transactions")
-  const [statusFilter, setStatusFilter] = useState("all")
-  const [page, setPage] = useState(1)
-  const [query, setQuery] = useState("")
-  const [search, setSearch] = useState("")
+  const [view, setView] = useAddressValue<PaystackResource>("paystack_view", "transactions", VIEWS.map((v) => v.value))
+  const [statusFilter, setStatusFilter] = useAddressValue<string>("paystack_status", "all", STATUSES[view] ?? [])
+  const [pageText, setPageText] = useAddressValue<string>("paystack_page", "1")
+  const page = /^[1-9]\d{0,5}$/.test(pageText) ? Number(pageText) : 1
+  const setPage = (next: number) => setPageText(String(next))
+  const [search, setSearch] = useAddressValue<string>("paystack_find", "")
+  const [query, setQuery] = useState(search)
   const [reloadKey, setReloadKey] = useState(0)
   const [summaryResult, setSummaryResult] = useState<{ key: string; value: PaystackSummaryDto | "error" } | null>(null)
   const [listResult, setListResult] = useState<{ key: string; value: PaystackPageDto<PaystackRowDto[PaystackResource]> | "error" } | null>(null)
@@ -368,7 +371,7 @@ export function PaystackTab({ range }: { range: DateRangeKey }) {
               className="flex gap-2"
               onSubmit={(e) => {
                 e.preventDefault()
-                setSearch(query)
+                setSearch(query.trim())
                 setPage(1)
               }}
             >

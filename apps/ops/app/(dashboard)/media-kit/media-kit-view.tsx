@@ -43,11 +43,10 @@ export function MediaKitView({ initialData }: MediaKitViewProps) {
           key: "created_at",
           header: "Date",
           render: (r) => formatDateTime(r.created_at),
-          csv: (r) => formatDateTime(r.created_at),
         },
-        { key: "name", header: "Name", render: (r) => r.name, csv: (r) => r.name },
-        { key: "email", header: "Email", render: (r) => r.email, csv: (r) => r.email },
-        { key: "company", header: "Company", render: (r) => r.company ?? "—", csv: (r) => r.company },
+        { key: "name", header: "Name", render: (r) => r.name },
+        { key: "email", header: "Email", render: (r) => r.email },
+        { key: "company", header: "Company", render: (r) => r.company ?? "—" },
       ]}
       detailFields={[
         { key: "name", label: "Name", render: (r) => r.name },

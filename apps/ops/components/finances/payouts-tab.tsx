@@ -19,6 +19,7 @@ import { monthLabel } from "@/components/finances/overview-tab"
 import { PayoutRunDialog } from "@/components/finances/payout-run-dialog"
 import { payoutDetailsChangedLabel, payoutStatus } from "@workspace/ops-contracts"
 import { useOpsClient } from "@/lib/ops-client"
+import { useAddressValue } from "@/lib/use-list-params"
 import type { FinancePayoutsDto, PayoutRowDto } from "@workspace/ops-contracts"
 
 const NO_PAYOUTS = "Driver payouts appear here once they are recorded."
@@ -181,7 +182,7 @@ const RETRY_COLUMN: LedgerColumn<PayoutRowDto> = {
 
 /** Driver payouts: how much has settled, what is stuck, and who is owed. */
 export function PayoutsTab({ data, canDisburse }: { data: FinancePayoutsDto; canDisburse: boolean }) {
-  const [filter, setFilter] = useState("all")
+  const [filter, setFilter] = useAddressValue<string>("payout_status", "all", FILTERS.map((f) => f.value))
   const amount = (status: string) => data.byStatus.find((s) => s.status === status)?.amountKes ?? 0
   const count = (status: string) => data.byStatus.find((s) => s.status === status)?.count ?? 0
   const total = data.byStatus.reduce((sum, s) => sum + s.amountKes, 0)

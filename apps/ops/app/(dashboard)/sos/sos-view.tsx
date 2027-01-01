@@ -7,8 +7,6 @@ import { Loader2, MapPin, RefreshCw, ShieldCheck, TriangleAlert } from "lucide-r
 
 import {
   ACK_TARGET_SECONDS,
-  SAFETY_INCIDENT_STATUSES,
-  SAFETY_INCIDENT_TYPES,
   SAFETY_TERMINAL_STATUSES,
   formatLabel,
   type SafetyIncidentDto,
@@ -24,7 +22,6 @@ import {
   DataTable,
   DataTableSortHeader,
   type ColumnDef,
-  type SortingState,
 } from "@/components/ui/data-table"
 import { escalationNote } from "@/components/sos/escalation-note"
 import { IncidentTypeIcon } from "@/components/sos/incident-type-icon"
@@ -32,13 +29,13 @@ import { LogSosDialog } from "@/components/sos/log-sos-dialog"
 import { PageHero } from "@/components/ui/page-hero"
 import { StatusBadge } from "@/components/entity/status-badge"
 import { TablePagination } from "@/components/ui/table-pagination"
-import { BulkBar, FilterSelect, TableToolbar } from "@/components/ui/table-toolbar"
+import { ListToolbar } from "@/components/entity/list-toolbar"
+import { BulkBar } from "@/components/ui/table-toolbar"
 import { exportTableRows, type ExportColumn, type ExportFormat } from "@/lib/table-export"
+import { useListParams } from "@/lib/use-list-params"
 import { useRowSelection } from "@/lib/use-row-selection"
 import { formatDateTime } from "@/lib/format"
 import { useOpsClient } from "@/lib/ops-client"
-
-const toOptions = (keys: readonly string[]) => keys.map((value) => ({ value, label: formatLabel(value) }))
 
 const exportColumns: ExportColumn<SafetyIncidentDto>[] = [
   { key: "reported", header: "Reported", value: (r) => formatDateTime(r.created_at) },
@@ -259,32 +256,18 @@ const columns: ColumnDef<SafetyIncidentDto, unknown>[] = [
 
 export function SosView() {
   const client = useOpsClient()
-  const [search, setSearch] = useState("")
-  const [debouncedSearch, setDebouncedSearch] = useState("")
-  const [status, setStatus] = useState("")
-  const [type, setType] = useState("")
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(50)
-  const [sorting, setSorting] = useState<SortingState>([])
-
-  const sort = sorting[0]
-  const sortBy = sort?.id === "status" || sort?.id === "severity" ? sort.id : "created_at"
-  const sortDir = sort?.desc === false ? "asc" : "desc"
-
-  useEffect(() => {
-    const timeout = setTimeout(() => setDebouncedSearch(search), search ? 300 : 0)
-    return () => clearTimeout(timeout)
-  }, [search])
+  const list = useListParams("safety", { pageSize: 50, sortable: ["created_at", "severity", "status"] })
+  const { page, pageSize, sorting, filters } = list
+  const sortBy = sorting[0]?.id ?? "created_at"
+  const sortDir = sorting[0]?.desc === false ? "asc" : "desc"
 
   const sosQuery = useQuery({
-    queryKey: ["ops-sos", { search: debouncedSearch, status, type, page, pageSize, sortBy, sortDir }],
+    queryKey: ["ops-sos", { ...filters, page, pageSize, sortBy, sortDir }],
     queryFn: () =>
       client.safety.list({
         page,
         pageSize,
-        search: debouncedSearch || undefined,
-        status: status || undefined,
-        type: type || undefined,
+        ...filters,
         sortBy,
         sortDir,
       }),
@@ -316,28 +299,25 @@ export function SosView() {
     })
   }, [data])
 
-  const unackedCount = rows.filter(isAwaitingAck).length
+  // Filters, a default view or a later page can leave a new report off the screen: count those separately.
+  const partial = list.filtered || page > 1
+  const waitingQuery = useQuery({
+    queryKey: ["ops-sos", "waiting"],
+    queryFn: () => client.safety.list({ page: 1, pageSize: 1, status: "new" }),
+    enabled: partial,
+    refetchInterval: 15_000,
+  })
+  const shownUnacked = rows.filter(isAwaitingAck).length
+  const unackedCount = Math.max(shownUnacked, partial ? (waitingQuery.data?.total ?? 0) : 0)
 
-  useEffect(() => {
-    setPage(1)
-  }, [debouncedSearch, status, type, pageSize, sortBy, sortDir])
-
-  const selection = useRowSelection(rows, [
-    page,
-    pageSize,
-    sortBy,
-    sortDir,
-    status,
-    type,
-    debouncedSearch,
-  ])
-  const exportRows = (format: ExportFormat, list: SafetyIncidentDto[], scope: "selected" | null) =>
+  const selection = useRowSelection(rows, list.rowsKey)
+  const exportRows = (format: ExportFormat, incidents: SafetyIncidentDto[], scope: "selected" | null) =>
     void exportTableRows({
       format,
       title: "SOS",
       scope,
       columns: exportColumns,
-      rows: list,
+      rows: incidents,
       entity: "safety",
       client,
     })
@@ -357,33 +337,22 @@ export function SosView() {
         >
           <TriangleAlert className="size-4 shrink-0" aria-hidden />
           {unackedCount} unacknowledged {unackedCount === 1 ? "report" : "reports"} — respond now.
+          {unackedCount > shownUnacked ? (
+            <Button variant="outline" size="sm" className="ml-auto" onClick={list.clearFilters}>
+              Show all reports
+            </Button>
+          ) : null}
         </div>
       ) : null}
 
-      <TableToolbar
-        search={{
-          value: search,
-          onChange: setSearch,
-          placeholder: "Search driver, phone, description…",
-        }}
-        filters={
-          <>
-            <FilterSelect
-              value={status}
-              onChange={setStatus}
-              options={toOptions(SAFETY_INCIDENT_STATUSES)}
-              allLabel="All statuses"
-            />
-            <FilterSelect
-              value={type}
-              onChange={setType}
-              options={toOptions(SAFETY_INCIDENT_TYPES)}
-              allLabel="All types"
-            />
-          </>
-        }
-        onExport={(format) => exportRows(format, rows, null)}
-        exportDisabled={!rows.length}
+      <ListToolbar
+        list={list}
+        listKey="safety"
+        rows={rows}
+        total={data?.total ?? 0}
+        stale={sosQuery.isPlaceholderData}
+        placeholder="Search driver, phone, description…"
+        onExportPage={(format) => exportRows(format, rows, null)}
         actions={
           <Button
             variant="outline"
@@ -418,17 +387,15 @@ export function SosView() {
         ) : rows.length === 0 ? (
           <div className="flex h-40 flex-col items-center justify-center gap-1.5 text-center">
             <ShieldCheck className="size-5 text-muted-foreground" />
-            <p className="text-sm font-medium text-foreground">No incidents. Good.</p>
-            <p className="text-xs text-muted-foreground">
-              SOS reports appear here immediately.
-            </p>
+            <p className="text-sm font-medium text-foreground">{list.filtered ? "No reports match these filters." : "No incidents. Good."}</p>
+            {list.filtered ? null : <p className="text-xs text-muted-foreground">SOS reports appear here immediately.</p>}
           </div>
         ) : (
           <DataTable
             columns={[selection.selectColumn, ...columns]}
             data={rows}
             sorting={sorting}
-            onSortingChange={setSorting}
+            onSortingChange={list.onSortingChange}
             getRowId={(row) => String(row.id)}
             rowClassName={(row) =>
               cn(
@@ -446,9 +413,9 @@ export function SosView() {
           page={data.page}
           totalPages={data.totalPages}
           total={data.total}
-          onPageChange={setPage}
+          onPageChange={list.setPage}
           pageSize={pageSize}
-          onPageSizeChange={setPageSize}
+          onPageSizeChange={list.setPageSize}
         />
       ) : null}
     </div>

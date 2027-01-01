@@ -7,7 +7,6 @@ import {
   getApiBaseUrl,
   type OpsClient,
 } from "@workspace/ops-api-client"
-import type { OpsPermission } from "@workspace/ops-contracts"
 
 export function useOpsClient(): OpsClient {
   const { getToken } = useAuth()
@@ -39,18 +38,19 @@ export function resolveOpsResource(client: OpsClient, apiPath: string) {
   }
 }
 
-export function apiPathToPermission(apiPath: string): OpsPermission {
+/** The list behind an EntityPage. */
+export function apiPathToList(apiPath: string) {
   switch (apiPath) {
     case "/v1/leads":
-      return "leads"
+      return "leads" as const
     case "/v1/fleet":
-      return "fleet"
+      return "fleet" as const
     case "/v1/drivers":
-      return "drivers"
+      return "drivers" as const
     case "/v1/waitlist":
-      return "waitlist"
+      return "waitlist" as const
     case "/v1/media-kit":
-      return "media_kit"
+      return "media_kit" as const
     default:
       throw new Error(`Unknown ops API path: ${apiPath}`)
   }

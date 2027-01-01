@@ -50,7 +50,6 @@ export function FleetView({ initialData }: FleetViewProps) {
       initialData={initialData}
       getRecordTitle={(row) => row.company_name}
       statusBulkOptions={FLEET_STATUS_OPTIONS}
-      statusFilterOptions={FLEET_STATUS_OPTIONS}
       detailFields={[
         {
           key: "created_at",
@@ -101,43 +100,36 @@ export function FleetView({ initialData }: FleetViewProps) {
           key: "created_at",
           header: "Date",
           render: (r) => formatDateTime(r.created_at),
-          csv: (r) => formatDateTime(r.created_at),
         },
         {
           key: "company_name",
           header: "Company",
           render: (r) => r.company_name,
-          csv: (r) => r.company_name,
         },
         {
           key: "primary_contact_name",
           header: "Contact",
           render: (r) => r.primary_contact_name,
-          csv: (r) => r.primary_contact_name,
         },
         {
           key: "city",
           header: "City",
           render: (r) => r.city,
-          csv: (r) => r.city,
         },
         {
           key: "fleet_size",
           header: "Size",
           render: (r) => r.fleet_size ?? "—",
-          csv: (r) => r.fleet_size,
         },
         {
           key: "ev_status",
           header: "EVs",
           render: (r) => formatLabel(r.ev_status),
-          csv: (r) => r.ev_status,
         },
         {
           key: "status",
           header: "Status",
           render: (r) => <StatusBadge status={r.status} />,
-          csv: (r) => r.status,
         },
       ]}
       renderForm={({ open, onOpenChange, initial, onSubmit, saving }) => (

@@ -27,7 +27,8 @@ import { RequestChangesDialog } from "@/components/review/request-changes-dialog
 import { formatLabel } from "@/lib/format"
 import { useOpsClient } from "@/lib/ops-client"
 
-export type OpsCampaignsMode = "board" | "table" | "calendar" | "bookings"
+export const OPS_CAMPAIGNS_MODES = ["board", "table", "calendar", "bookings"] as const
+export type OpsCampaignsMode = (typeof OPS_CAMPAIGNS_MODES)[number]
 
 const MODE_KEY = "admobi.ops.campaigns.view"
 
@@ -36,7 +37,8 @@ export function useOpsCampaignsMode() {
   const [mode, setMode] = useState<OpsCampaignsMode>("board")
   useEffect(() => {
     const stored = window.localStorage.getItem(MODE_KEY)
-    if (stored === "board" || stored === "table" || stored === "calendar" || stored === "bookings") setMode(stored)
+    const known = OPS_CAMPAIGNS_MODES.find((value) => value === stored)
+    if (known) setMode(known)
   }, [])
   const change = (next: OpsCampaignsMode) => {
     setMode(next)

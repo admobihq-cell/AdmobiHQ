@@ -1,13 +1,10 @@
 "use client"
 
-import { useEffect, useState } from "react"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import Link from "next/link"
 import { Inbox, Loader2, RefreshCw } from "lucide-react"
 
 import {
-  SUPPORT_CATEGORIES,
-  SUPPORT_STATUSES,
   formatLabel,
   type SupportCaseDto,
 } from "@workspace/ops-contracts"
@@ -22,30 +19,18 @@ import {
   DataTable,
   DataTableSortHeader,
   type ColumnDef,
-  type SortingState,
 } from "@/components/ui/data-table"
 import { PageHero } from "@/components/ui/page-hero"
-import { BulkBar, FilterSelect, TableToolbar } from "@/components/ui/table-toolbar"
+import { ListToolbar } from "@/components/entity/list-toolbar"
+import { BulkBar } from "@/components/ui/table-toolbar"
 import { TablePagination } from "@/components/ui/table-pagination"
 import { StatusBadge } from "@/components/entity/status-badge"
 import { SupportCategoryIcon } from "@/components/support/support-category-icon"
 import { formatDateTime } from "@/lib/format"
 import { useOpsClient } from "@/lib/ops-client"
-import { exportTableRows, type ExportColumn, type ExportFormat } from "@/lib/table-export"
+import { exportListRows } from "@/lib/table-export"
+import { useListParams } from "@/lib/use-list-params"
 import { useRowSelection } from "@/lib/use-row-selection"
-
-const toOptions = (keys: readonly string[]) => keys.map((value) => ({ value, label: formatLabel(value) }))
-
-const exportColumns: ExportColumn<SupportCaseDto>[] = [
-  { key: "opened", header: "Opened", value: (r) => formatDateTime(r.created_at) },
-  { key: "subject", header: "Subject", value: (r) => r.subject },
-  { key: "contact", header: "Contact", value: (r) => r.contact_name },
-  { key: "email", header: "Email", value: (r) => r.contact_email },
-  { key: "category", header: "Category", value: (r) => formatLabel(r.category) },
-  { key: "priority", header: "Priority", value: (r) => formatLabel(r.priority) },
-  { key: "status", header: "Status", value: (r) => formatLabel(r.status) },
-  { key: "assignee", header: "Assignee", value: (r) => r.assigned_to_email },
-]
 
 function initials(name: string) {
   return name
@@ -165,34 +150,18 @@ const columns: ColumnDef<SupportCaseDto, any>[] = [
 
 export function SupportView() {
   const client = useOpsClient()
-  const [search, setSearch] = useState("")
-  const [debouncedSearch, setDebouncedSearch] = useState("")
-  const [status, setStatus] = useState("")
-  const [category, setCategory] = useState("")
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(50)
-  const [sorting, setSorting] = useState<SortingState>([])
-
-  const sort = sorting[0]
-  const sortBy = sort?.id === "status" ? "status" : "created_at"
-  const sortDir = sort?.desc === false ? "asc" : "desc"
-
-  // Debounce the search box before it feeds the query key, same 300ms the
-  // original hand-rolled refresh() used — an empty search applies instantly.
-  useEffect(() => {
-    const timeout = setTimeout(() => setDebouncedSearch(search), search ? 300 : 0)
-    return () => clearTimeout(timeout)
-  }, [search])
+  const list = useListParams("support", { pageSize: 50, sortable: ["created_at", "status"] })
+  const { page, pageSize, sorting, filters } = list
+  const sortBy = sorting[0]?.id ?? "created_at"
+  const sortDir = sorting[0]?.desc === false ? "asc" : "desc"
 
   const supportQuery = useQuery({
-    queryKey: ["ops-support", { search: debouncedSearch, status, category, page, pageSize, sortBy, sortDir }],
+    queryKey: ["ops-support", { ...filters, page, pageSize, sortBy, sortDir }],
     queryFn: () =>
       client.support.list({
         page,
         pageSize,
-        search: debouncedSearch || undefined,
-        status: status || undefined,
-        category: category || undefined,
+        ...filters,
         sortBy,
         sortDir,
       }),
@@ -203,31 +172,8 @@ export function SupportView() {
   const fetchError = supportQuery.isError ? formatApiError(supportQuery.error) : null
   const refresh = () => supportQuery.refetch()
 
-  useEffect(() => {
-    setPage(1)
-  }, [debouncedSearch, status, category, pageSize, sortBy, sortDir])
-
   const items = data?.items ?? []
-  const selection = useRowSelection(items, [
-    page,
-    pageSize,
-    sortBy,
-    sortDir,
-    status,
-    category,
-    debouncedSearch,
-  ])
-  const exportRows = (format: ExportFormat, rows: SupportCaseDto[], scope: "selected" | null) =>
-    void exportTableRows({
-      format,
-      title: "Support",
-      scope,
-      columns: exportColumns,
-      rows,
-      entity: "support",
-      client,
-    })
-
+  const selection = useRowSelection(items, list.rowsKey)
   return (
     <div className="flex flex-1 flex-col gap-6">
       <PageHero
@@ -235,26 +181,13 @@ export function SupportView() {
         description="Cases opened from the landing page, customer web, and customer mobile."
       />
 
-      <TableToolbar
-        search={{ value: search, onChange: setSearch, placeholder: "Search subject, name, email…" }}
-        filters={
-          <>
-            <FilterSelect
-              value={status}
-              onChange={setStatus}
-              options={toOptions(SUPPORT_STATUSES)}
-              allLabel="All statuses"
-            />
-            <FilterSelect
-              value={category}
-              onChange={setCategory}
-              options={toOptions(SUPPORT_CATEGORIES)}
-              allLabel="All categories"
-            />
-          </>
-        }
-        onExport={(format) => exportRows(format, items, null)}
-        exportDisabled={!items.length}
+      <ListToolbar
+        list={list}
+        listKey="support"
+        rows={items}
+        total={data?.total ?? 0}
+        stale={supportQuery.isPlaceholderData}
+        placeholder="Search subject, name, email…"
         actions={
           <Button
             variant="outline"
@@ -272,7 +205,9 @@ export function SupportView() {
 
       <BulkBar
         count={selection.count}
-        onExport={(format) => exportRows(format, selection.selectedRows, "selected")}
+        onExport={(format) =>
+          void exportListRows({ list: "support", filters: list.filters, format, rows: selection.selectedRows, scope: "selected", client })
+        }
         onClear={selection.clear}
       />
 
@@ -293,17 +228,17 @@ export function SupportView() {
         ) : !data.items.length ? (
           <div className="flex h-40 flex-col items-center justify-center gap-1.5 text-center">
             <Inbox className="size-5 text-muted-foreground" />
-            <p className="text-sm font-medium text-foreground">No cases yet.</p>
-            <p className="text-xs text-muted-foreground">
-              Requests from the landing page and customer apps will appear here.
-            </p>
+            <p className="text-sm font-medium text-foreground">{list.filtered ? "No cases match these filters." : "No cases yet."}</p>
+            {list.filtered ? null : (
+              <p className="text-xs text-muted-foreground">Requests from the landing page and customer apps will appear here.</p>
+            )}
           </div>
         ) : (
           <DataTable
             columns={[selection.selectColumn, ...columns]}
             data={data.items}
             sorting={sorting}
-            onSortingChange={setSorting}
+            onSortingChange={list.onSortingChange}
             getRowId={(row) => String(row.id)}
             rowClassName={(row) =>
               cn(
@@ -320,9 +255,9 @@ export function SupportView() {
           page={data.page}
           totalPages={data.totalPages}
           total={data.total}
-          onPageChange={setPage}
-          pageSize={pageSize}
-          onPageSizeChange={setPageSize}
+          onPageChange={list.setPage}
+          pageSize={list.pageSize}
+          onPageSizeChange={list.setPageSize}
         />
       ) : null}
     </div>

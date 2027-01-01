@@ -8,7 +8,7 @@ import { toast } from "sonner"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { formatApiError, getApiBaseUrl } from "@workspace/ops-api-client"
-import { clearBlankFields } from "@workspace/ops-contracts"
+import { clearBlankFields, type OpsListRow } from "@workspace/ops-contracts"
 import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 
 import {
@@ -49,16 +49,16 @@ import { Textarea } from "@workspace/ui/components/textarea"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { formatDateTime } from "@/lib/format"
-import { exportTableRows, type ExportColumn, type ExportFormat } from "@/lib/table-export"
+import { exportListRows } from "@/lib/table-export"
+import { useListParams } from "@/lib/use-list-params"
 import { useRowSelection } from "@/lib/use-row-selection"
-import { BulkBar, FilterSelect, TableToolbar } from "@/components/ui/table-toolbar"
-import { apiPathToPermission, resolveOpsResource, useOpsClient } from "@/lib/ops-client"
+import { BulkBar } from "@/components/ui/table-toolbar"
+import { ListToolbar } from "@/components/entity/list-toolbar"
+import { apiPathToList, resolveOpsResource, useOpsClient } from "@/lib/ops-client"
 import { EntityTableSkeleton } from "@/components/entity/entity-table-skeleton"
 import { DataTable, type ColumnDef as TanStackColumnDef } from "@/components/ui/data-table"
 import { PageHero } from "@/components/ui/page-hero"
 import { TablePagination } from "@/components/ui/table-pagination"
-
-const DEFAULT_PAGE_SIZE = 25
 
 // Floating side-sheet layout: fixed header and footer, the body scrolls.
 export const SHEET_HEADER = "gap-1 border-b px-5 pt-5 pb-4"
@@ -69,7 +69,6 @@ export type ColumnDef<T> = {
   key: string
   header: string
   render: (row: T) => React.ReactNode
-  csv?: (row: T) => string | number | null
 }
 
 export type DetailFieldDef<T> = {
@@ -114,7 +113,6 @@ type EntityPageProps<T extends { id: number }> = {
   /** Extra buttons in the record panel's footer. */
   detailActions?: (row: T) => React.ReactNode
   statusBulkOptions?: StatusBulkOption[]
-  statusFilterOptions?: StatusBulkOption[]
   bulkActions?: BulkActionDef<T>[]
   renderForm: (props: {
     open: boolean
@@ -136,7 +134,6 @@ export function EntityPage<T extends { id: number }>({
   getRecordTitle,
   detailActions,
   statusBulkOptions,
-  statusFilterOptions,
   bulkActions = [],
   renderForm,
 }: EntityPageProps<T>) {
@@ -146,10 +143,9 @@ export function EntityPage<T extends { id: number }>({
     [opsClient, apiPath],
   )
   const queryClient = useQueryClient()
-  const [search, setSearch] = useState("")
-  const [statusFilter, setStatusFilter] = useState("")
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
+  const listKey = apiPathToList(apiPath)
+  const list = useListParams(listKey)
+  const { page, pageSize, filters } = list
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<T | null>(null)
   const [viewing, setViewing] = useState<T | null>(null)
@@ -161,7 +157,7 @@ export function EntityPage<T extends { id: number }>({
     onConfirm: () => Promise<void>
   } | null>(null)
 
-  const listQueryKey = ["ops-entity", apiPath, { page, pageSize, search, statusFilter }] as const
+  const listQueryKey = ["ops-entity", apiPath, { page, pageSize, ...filters }] as const
 
   const {
     data,
@@ -169,19 +165,16 @@ export function EntityPage<T extends { id: number }>({
     isError,
     error: fetchErrorRaw,
     refetch,
+    isPlaceholderData,
   } = useQuery({
     queryKey: listQueryKey,
     queryFn: () =>
       resource.list({
         page,
         pageSize,
-        ...(search ? { search } : {}),
-        ...(statusFilter ? { status: statusFilter } : {}),
+        ...filters,
       }) as unknown as Promise<Paginated<T>>,
-    initialData:
-      initialData && page === 1 && pageSize === DEFAULT_PAGE_SIZE && !search && !statusFilter
-        ? initialData
-        : undefined,
+    initialData: list.untouched ? initialData : undefined,
     placeholderData: keepPreviousData,
   })
 
@@ -199,20 +192,9 @@ export function EntityPage<T extends { id: number }>({
     count: selectedCount,
     clear: clearSelection,
     selectColumn,
-  } = useRowSelection(items, [page, pageSize, search, statusFilter, apiPath])
-  const exportColumns: ExportColumn<T>[] = columns
-    .filter((c) => c.csv)
-    .map((c) => ({ key: c.key, header: c.header, value: c.csv! }))
-  const exportRows = (format: ExportFormat, rows: T[], scope: "selected" | null) =>
-    void exportTableRows({
-      format,
-      title,
-      scope,
-      columns: exportColumns,
-      rows,
-      entity: apiPathToPermission(apiPath),
-      client: opsClient,
-    })
+  } = useRowSelection(items, [list.rowsKey, apiPath])
+  // `apiPath` decides both the list and its row type.
+  const exportable = (rows: T[]) => rows as unknown as OpsListRow<typeof listKey>[]
 
   const detailRows =
     detailFields ??
@@ -378,29 +360,12 @@ export function EntityPage<T extends { id: number }>({
     <div className="flex flex-1 flex-col gap-6">
       <PageHero title={title} description={description} />
 
-      <TableToolbar
-        search={{
-          value: search,
-          onChange: (value) => {
-            setSearch(value)
-            setPage(1)
-          },
-        }}
-        onExport={(format) => exportRows(format, items, null)}
-        exportDisabled={!items.length}
-        filters={
-          statusFilterOptions?.length ? (
-            <FilterSelect
-              value={statusFilter}
-              onChange={(value) => {
-                setStatusFilter(value)
-                setPage(1)
-              }}
-              options={statusFilterOptions}
-              allLabel="All statuses"
-            />
-          ) : null
-        }
+      <ListToolbar
+        list={list}
+        listKey={listKey}
+        rows={exportable(items)}
+        total={data?.total ?? 0}
+        stale={isPlaceholderData}
         actions={
           <Button
             size="sm"
@@ -424,7 +389,9 @@ export function EntityPage<T extends { id: number }>({
 
       <BulkBar
         count={selectedCount}
-        onExport={(format) => exportRows(format, selectedRows, "selected")}
+        onExport={(format) =>
+          void exportListRows({ list: listKey, filters, format, rows: exportable(selectedRows), scope: "selected", client: opsClient })
+        }
         onClear={clearSelection}
         busy={bulkMutation.isPending}
       >
@@ -494,9 +461,9 @@ export function EntityPage<T extends { id: number }>({
           </div>
         ) : !data?.items.length ? (
           <div className="flex h-32 flex-col items-center justify-center text-center">
-            <p className="text-sm font-medium text-foreground">{emptyMessage}</p>
+            <p className="text-sm font-medium text-foreground">{list.filtered ? "Nothing matches these filters." : emptyMessage}</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Try adjusting your search or add a new record.
+              {list.filtered ? "Try another search, or clear the filters." : "Add the first one with the Add button."}
             </p>
           </div>
         ) : (
@@ -517,12 +484,9 @@ export function EntityPage<T extends { id: number }>({
           page={data.page}
           totalPages={data.totalPages}
           total={data.total}
-          onPageChange={setPage}
+          onPageChange={list.setPage}
           pageSize={pageSize}
-          onPageSizeChange={(size) => {
-            setPageSize(size)
-            setPage(1)
-          }}
+          onPageSizeChange={list.setPageSize}
         />
       )}
 

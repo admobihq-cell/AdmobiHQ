@@ -52,7 +52,6 @@ export function DriversView({ initialData }: DriversViewProps) {
       initialData={initialData}
       getRecordTitle={(row) => row.name}
       statusBulkOptions={DRIVER_STATUS_OPTIONS}
-      statusFilterOptions={DRIVER_STATUS_OPTIONS}
       detailFields={[
         {
           key: "created_at",
@@ -117,34 +116,29 @@ export function DriversView({ initialData }: DriversViewProps) {
           key: "created_at",
           header: "Date",
           render: (r) => formatDateTime(r.created_at),
-          csv: (r) => formatDateTime(r.created_at),
         },
-        { key: "name", header: "Name", render: (r) => r.name, csv: (r) => r.name },
-        { key: "phone", header: "Phone", render: (r) => r.phone, csv: (r) => r.phone },
-        { key: "city", header: "City", render: (r) => r.city, csv: (r) => r.city },
+        { key: "name", header: "Name", render: (r) => r.name },
+        { key: "phone", header: "Phone", render: (r) => r.phone },
+        { key: "city", header: "City", render: (r) => r.city },
         {
           key: "vehicle_type",
           header: "Vehicle",
           render: (r) => formatLabel(r.vehicle_type),
-          csv: (r) => r.vehicle_type,
         },
         {
           key: "heard_about",
           header: "Source",
           render: (r) => formatLabel(r.heard_about),
-          csv: (r) => r.heard_about,
         },
         {
           key: "vehicle_ownership",
           header: "Ownership",
           render: (r) => formatLabel(r.vehicle_ownership),
-          csv: (r) => r.vehicle_ownership,
         },
         {
           key: "status",
           header: "Status",
           render: (r) => <StatusBadge status={r.status} />,
-          csv: (r) => r.status,
         },
       ]}
       renderForm={({ open, onOpenChange, initial, onSubmit, saving }) => (

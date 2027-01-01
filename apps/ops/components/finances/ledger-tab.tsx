@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Download } from "lucide-react"
@@ -11,6 +11,7 @@ import { CountUp } from "@workspace/ui/components/dashboard/count-up"
 import { LedgerCard, type LedgerColumn } from "@workspace/ui/components/dashboard/ledger-card"
 import { seePayments } from "@/app/(dashboard)/finances/actions"
 import { RecordTransactionDialog } from "@/components/finances/record-transaction-dialog"
+import { useAddressValue } from "@/lib/use-list-params"
 import { DELETED_ORG } from "@workspace/ops-contracts"
 import type { FinanceLedgerDto, LedgerRowDto, RecordOptionsDto } from "@workspace/ops-contracts"
 
@@ -67,7 +68,7 @@ const COLUMNS: LedgerColumn<LedgerRowDto>[] = [
 
 /** The ledger for the period, with CSV and a way to add a row. Shows the latest rows; totals cover them all. */
 export function LedgerTab({ data, options }: { data: FinanceLedgerDto; options: RecordOptionsDto }) {
-  const [filter, setFilter] = useState("all")
+  const [filter, setFilter] = useAddressValue<string>("ledger_type", "all", LEDGER_FILTERS.map((f) => f.value))
   const router = useRouter()
 
   // Opening the ledger is "laying eyes on" new payments: clear the Finances badge.

@@ -1,11 +1,12 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect } from "react"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import Link from "next/link"
 import { ChevronRight } from "lucide-react"
 import { toast } from "sonner"
 import type { OpsAdvertiserOrgListItemDto, PaginatedResponse } from "@workspace/ops-contracts"
+import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { formatApiError } from "@workspace/ops-api-client"
 
 import { formatKes } from "@workspace/ops-contracts"
@@ -14,12 +15,13 @@ import { formatRelativeTime } from "@workspace/ui/lib/notifications"
 import { cn } from "@workspace/ui/lib/utils"
 import { DataTable, type ColumnDef } from "@/components/ui/data-table"
 import { PageHero } from "@/components/ui/page-hero"
-import { BulkBar, TableToolbar } from "@/components/ui/table-toolbar"
+import { ListToolbar } from "@/components/entity/list-toolbar"
+import { BulkBar } from "@/components/ui/table-toolbar"
 import { TablePagination } from "@/components/ui/table-pagination"
 import { formatDateTime } from "@/lib/format"
 import { useOpsClient } from "@/lib/ops-client"
-import { exportTableRows, type ExportColumn, type ExportFormat } from "@/lib/table-export"
-import { useDebouncedValue } from "@/lib/use-debounced-value"
+import { exportListRows } from "@/lib/table-export"
+import { useListParams } from "@/lib/use-list-params"
 import { useRowSelection } from "@/lib/use-row-selection"
 import { ADVERTISER_ORGS_PAGE } from "@/lib/entity-pages"
 
@@ -168,18 +170,6 @@ const columns: ColumnDef<OpsAdvertiserOrgListItemDto, unknown>[] = [
   },
 ]
 
-const exportColumns: ExportColumn<OpsAdvertiserOrgListItemDto>[] = [
-  { key: "name", header: "Name", value: (r) => r.name },
-  { key: "members", header: "Members", value: (r) => r.memberCount },
-  { key: "campaigns", header: "Campaigns", value: (r) => r.campaignCount },
-  { key: "live", header: "Live campaigns", value: (r) => r.liveCampaignCount },
-  { key: "wallet", header: "Wallet (KES)", value: (r) => r.walletBalanceKes },
-  { key: "billingEmail", header: "Billing email", value: (r) => r.billingEmail },
-  { key: "taxPin", header: "KRA PIN on file", value: (r) => (r.hasTaxPin ? "Yes" : "No") },
-  { key: "activity", header: "Last activity", value: (r) => (r.lastActivityAt ? formatDateTime(r.lastActivityAt) : "") },
-  { key: "created", header: "Created", value: (r) => formatDateTime(r.createdAt) },
-]
-
 const EMPTY: PaginatedResponse<OpsAdvertiserOrgListItemDto> = {
   items: [],
   total: 0,
@@ -190,72 +180,55 @@ const EMPTY: PaginatedResponse<OpsAdvertiserOrgListItemDto> = {
 
 export function AdvertiserOrgsView() {
   const client = useOpsClient()
-  const [search, setSearch] = useState("")
-  const debouncedSearch = useDebouncedValue(search.trim())
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(20)
+  const list = useListParams("advertiser_orgs")
+  const { page, pageSize, filters } = list
 
   const orgsQuery = useQuery({
-    queryKey: ["ops-advertiser-orgs", { page, pageSize, search: debouncedSearch }],
+    queryKey: ["ops-advertiser-orgs", { page, pageSize, ...filters }],
     queryFn: () =>
       client.advertiserOrgs.list({
         page,
         pageSize,
-        search: debouncedSearch || undefined,
+        ...filters,
       }),
     placeholderData: keepPreviousData,
   })
   const data = orgsQuery.data ?? EMPTY
   const loading = orgsQuery.isLoading
+  const failed = orgsQuery.isError && !orgsQuery.data
 
   useEffect(() => {
     if (orgsQuery.isError) toast.error(formatApiError(orgsQuery.error))
   }, [orgsQuery.isError, orgsQuery.error])
 
-  const selection = useRowSelection(data.items, [page, pageSize, debouncedSearch])
-  const exportRows = (
-    format: ExportFormat,
-    rows: OpsAdvertiserOrgListItemDto[],
-    scope: "selected" | null,
-  ) =>
-    void exportTableRows({
-      format,
-      title: ADVERTISER_ORGS_PAGE.title,
-      scope,
-      columns: exportColumns,
-      rows,
-      // The list route itself requires the campaigns permission.
-      entity: "campaigns",
-      client,
-    })
-
+  const selection = useRowSelection(data.items, list.rowsKey)
   return (
     <div className="flex flex-1 flex-col gap-6">
       <PageHero title={ADVERTISER_ORGS_PAGE.title} description={ADVERTISER_ORGS_PAGE.description} />
 
-      <TableToolbar
-        search={{
-          value: search,
-          onChange: (next) => {
-            setSearch(next)
-            setPage(1)
-          },
-          placeholder: "Search by organization name…",
-        }}
-        onExport={(format) => exportRows(format, data.items, null)}
-        exportDisabled={!data.items.length}
+      <ListToolbar
+        list={list}
+        listKey="advertiser_orgs"
+        rows={data.items}
+        total={data.total}
+        stale={orgsQuery.isPlaceholderData}
+        placeholder="Search by organization name…"
       />
 
       <BulkBar
         count={selection.count}
-        onExport={(format) => exportRows(format, selection.selectedRows, "selected")}
+        onExport={(format) =>
+          void exportListRows({ list: "advertiser_orgs", filters: list.filters, format, rows: selection.selectedRows, scope: "selected", client })
+        }
         onClear={selection.clear}
       />
 
       <div className="overflow-hidden rounded-lg border bg-card shadow-none">
-        {data.items.length === 0 ? (
+        {failed ? (
+          <ApiErrorBanner message={formatApiError(orgsQuery.error)} onRetry={() => void orgsQuery.refetch()} />
+        ) : data.items.length === 0 ? (
           <div className="py-10 text-center text-muted-foreground">
-            {loading ? "Loading…" : "No advertiser organizations found."}
+            {loading ? "Loading…" : list.filtered ? "No organization matches this search." : "No advertiser organizations yet."}
           </div>
         ) : (
           <DataTable
@@ -272,12 +245,9 @@ export function AdvertiserOrgsView() {
           page={data.page}
           totalPages={data.totalPages}
           total={data.total}
-          onPageChange={setPage}
-          pageSize={pageSize}
-          onPageSizeChange={(size) => {
-            setPageSize(size)
-            setPage(1)
-          }}
+          onPageChange={list.setPage}
+          pageSize={list.pageSize}
+          onPageSizeChange={list.setPageSize}
         />
       ) : null}
     </div>

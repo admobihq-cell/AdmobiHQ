@@ -63,7 +63,6 @@ export function LeadsView({ initialData, canBook }: LeadsViewProps) {
         ) : null
       }
       statusBulkOptions={LEAD_STATUS_OPTIONS}
-      statusFilterOptions={LEAD_STATUS_OPTIONS}
       detailFields={[
         {
           key: "created_at",
@@ -131,49 +130,41 @@ export function LeadsView({ initialData, canBook }: LeadsViewProps) {
           key: "created_at",
           header: "Date",
           render: (r) => formatDateTime(r.created_at),
-          csv: (r) => formatDateTime(r.created_at),
         },
         {
           key: "contact_name",
           header: "Contact",
           render: (r) => r.contact_name,
-          csv: (r) => r.contact_name,
         },
         {
           key: "company_name",
           header: "Company",
           render: (r) => r.company_name,
-          csv: (r) => r.company_name,
         },
         {
           key: "email",
           header: "Email",
           render: (r) => r.email,
-          csv: (r) => r.email,
         },
         {
           key: "budget_range",
           header: "Budget",
           render: (r) => formatLabel(r.budget_range),
-          csv: (r) => r.budget_range,
         },
         {
           key: "objective",
           header: "Objective",
           render: (r) => formatLabel(r.objective),
-          csv: (r) => r.objective,
         },
         {
           key: "status",
           header: "Status",
           render: (r) => <StatusBadge status={r.status} />,
-          csv: (r) => r.status,
         },
         {
           key: "additional_info",
           header: "Brief",
           render: (r) => truncate(r.additional_info),
-          csv: (r) => r.additional_info,
         },
       ]}
       renderForm={({ open, onOpenChange, initial, onSubmit, saving }) => (

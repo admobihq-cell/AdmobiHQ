@@ -1,11 +1,11 @@
 "use client"
 
-import { useState } from "react"
 import Link from "next/link"
 import { WALLET_FILTERS, WALLET_STATUS_VIEW, formatKes } from "@workspace/ops-contracts"
 
 import { LedgerCard, type LedgerColumn } from "@workspace/ui/components/dashboard/ledger-card"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
+import { useAddressValue } from "@/lib/use-list-params"
 import type { WalletRowDto, WalletStatus } from "@workspace/ops-contracts"
 
 const COLUMNS: LedgerColumn<WalletRowDto>[] = [
@@ -34,7 +34,7 @@ const COLUMNS: LedgerColumn<WalletRowDto>[] = [
 
 /** One row per advertiser with a wallet, grouped by whether they can cover what they have booked. */
 export function WalletsTab({ wallets }: { wallets: WalletRowDto[] }) {
-  const [filter, setFilter] = useState<"all" | WalletStatus>("all")
+  const [filter, setFilter] = useAddressValue<"all" | WalletStatus>("wallet_status", "all", WALLET_FILTERS.map((f) => f.value))
   const count = (s: WalletStatus) => wallets.filter((w) => w.status === s).length
   const rows = wallets
     .filter((w) => filter === "all" || w.status === filter)

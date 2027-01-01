@@ -25,7 +25,8 @@ type TablePaginationProps = {
   page: number
   totalPages: number
   total: number
-  onPageChange: (page: number) => void
+  /** `correcting`: `page` was past the end, so this isn't the reader's own choice. */
+  onPageChange: (page: number, correcting?: boolean) => void
   /** Omit both this and `onPageSizeChange` to hide the rows-per-page selector. */
   pageSize?: number
   onPageSizeChange?: (pageSize: number) => void
@@ -63,7 +64,7 @@ export function TablePagination({
 }: TablePaginationProps) {
   // Deleting the last rows of the last page leaves the reader past the end, on an empty table.
   useEffect(() => {
-    if (totalPages > 0 && page > totalPages) onPageChange(totalPages)
+    if (totalPages > 0 && page > totalPages) onPageChange(totalPages, true)
   }, [page, totalPages, onPageChange])
 
   const showPageSize = pageSize != null && onPageSizeChange != null

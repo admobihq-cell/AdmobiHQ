@@ -1,10 +1,10 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect } from "react"
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
 import { toast } from "sonner"
-import type { CampaignListItemDto, PaginatedResponse } from "@workspace/ops-contracts"
+import type { CampaignListItemDto, CampaignListQueryParams, PaginatedResponse } from "@workspace/ops-contracts"
 import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { formatApiError } from "@workspace/ops-api-client"
 
@@ -15,25 +15,18 @@ import { StatusBadge } from "@/components/entity/status-badge"
 import { DataTable, type ColumnDef } from "@/components/ui/data-table"
 import { BulkReviewActions } from "@/components/review/bulk-review-actions"
 import { PageHero } from "@/components/ui/page-hero"
-import { BulkBar, FilterSelect, TableToolbar } from "@/components/ui/table-toolbar"
+import { ListToolbar } from "@/components/entity/list-toolbar"
+import { SavedViews } from "@/components/entity/saved-views"
+import { BulkBar } from "@/components/ui/table-toolbar"
 import { TablePagination } from "@/components/ui/table-pagination"
-import { formatDateTime, formatLabel } from "@/lib/format"
-import { exportTableRows, type ExportColumn, type ExportFormat } from "@/lib/table-export"
-import { useDebouncedValue } from "@/lib/use-debounced-value"
+import { formatDateTime } from "@/lib/format"
+import { exportListRows } from "@/lib/table-export"
+import { useAddressValue, useListParams } from "@/lib/use-list-params"
 import { useRowSelection } from "@/lib/use-row-selection"
 import { useOpsClient } from "@/lib/ops-client"
 import { CAMPAIGNS_PAGE } from "@/lib/entity-pages"
 import { CampaignsCalendar } from "./campaigns-calendar"
-import { CampaignsBoard, OpsCampaignsModeToggle, useOpsCampaignsMode } from "./campaigns-board"
-
-const STATUS_FILTERS = [
-  "submitted",
-  "approved",
-  "changes_requested",
-  "rejected",
-  "cancelled",
-  "draft",
-].map((value) => ({ value, label: formatLabel(value) }))
+import { CampaignsBoard, OPS_CAMPAIGNS_MODES, OpsCampaignsModeToggle, useOpsCampaignsMode, type OpsCampaignsMode } from "./campaigns-board"
 
 function CampaignLink({
   id,
@@ -141,25 +134,6 @@ const columns: ColumnDef<CampaignListItemDto, any>[] = [
   },
 ]
 
-const exportColumns: ExportColumn<CampaignListItemDto>[] = [
-  {
-    key: "submitted",
-    header: "Submitted",
-    value: (r) => formatDateTime(r.submitted_at ?? r.created_at),
-  },
-  { key: "name", header: "Campaign", value: (r) => r.name },
-  {
-    key: "advertiser",
-    header: "Advertiser",
-    value: (r) => r.advertiser_org_name ?? r.contact_email,
-  },
-  { key: "market", header: "Market", value: (r) => r.market },
-  { key: "flight", header: "Flight", value: (r) => formatFlight(r) },
-  { key: "budget", header: "Budget", value: (r) => formatBudget(r.budget_kes) },
-  { key: "creatives", header: "Creative", value: (r) => r.creative_count },
-  { key: "status", header: "Status", value: (r) => r.status },
-]
-
 export function CampaignsView({
   initialData,
 }: {
@@ -167,52 +141,35 @@ export function CampaignsView({
 }) {
   const client = useOpsClient()
   const queryClient = useQueryClient()
-  const [mode, setMode] = useOpsCampaignsMode()
-  const [status, setStatus] = useState("")
-  const [search, setSearch] = useState("")
-  const debouncedSearch = useDebouncedValue(search.trim())
-  const [page, setPage] = useState(initialData.page)
-  const [pageSize, setPageSize] = useState(initialData.pageSize ?? 25)
+  const list = useListParams("campaigns")
+  const { page, pageSize, filters } = list
+  const [usualMode, setUsualMode] = useOpsCampaignsMode()
+  const [layout, setLayout] = useAddressValue<OpsCampaignsMode | "">("layout", "", OPS_CAMPAIGNS_MODES)
+  // Only the table has filters and pages, so an address that holds any opens the table, whatever layout this
+  // browser used last.
+  const mode = layout || (list.bare ? usualMode : "table")
 
   const campaignsQuery = useQuery({
-    queryKey: ["ops-campaigns", { page, pageSize, status, search: debouncedSearch }],
+    queryKey: ["ops-campaigns", { page, pageSize, ...filters }],
     queryFn: () =>
       client.campaigns.list({
         page,
         pageSize,
-        status: status || undefined,
-        search: debouncedSearch || undefined,
+        ...(filters as CampaignListQueryParams),
       }),
-    initialData:
-      page === initialData.page &&
-      pageSize === (initialData.pageSize ?? 25) &&
-      !status &&
-      !debouncedSearch
-        ? initialData
-        : undefined,
+    initialData: list.untouched ? initialData : undefined,
     placeholderData: keepPreviousData,
   })
-  // A failed filter must not show the unfiltered first page as if it were the answer.
+  // Until an answer for these filters arrives there is nothing to show: never the unfiltered first page.
+  const data = campaignsQuery.data ?? { ...initialData, items: [], total: 0 }
   const failed = campaignsQuery.isError && !campaignsQuery.data
-  const data = campaignsQuery.data ?? (failed ? { ...initialData, items: [], total: 0 } : initialData)
   const loading = campaignsQuery.isLoading
 
   useEffect(() => {
     if (campaignsQuery.isError) toast.error(formatApiError(campaignsQuery.error))
   }, [campaignsQuery.isError, campaignsQuery.error])
 
-  const selection = useRowSelection(data.items, [page, pageSize, status, debouncedSearch])
-
-  const exportRows = (format: ExportFormat, rows: CampaignListItemDto[], scope: "selected" | null) =>
-    void exportTableRows({
-      format,
-      title: CAMPAIGNS_PAGE.title,
-      scope,
-      columns: exportColumns,
-      rows,
-      entity: "campaigns",
-      client,
-    })
+  const selection = useRowSelection(data.items, list.rowsKey)
 
   const ids = () => selection.selectedRows.map((row) => row.id)
 
@@ -226,7 +183,15 @@ export function CampaignsView({
         description={CAMPAIGNS_PAGE.description}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <OpsCampaignsModeToggle mode={mode} onChange={setMode} />
+            <OpsCampaignsModeToggle
+              mode={mode}
+              onChange={(next) => {
+                setUsualMode(next)
+                setLayout(next)
+              }}
+            />
+            {/* Keeping the default view from opening must also keep the layout: any other mark opens the table. */}
+            <SavedViews list={{ ...list, stay: () => setLayout(mode) }} canSave={mode === "table"} />
             <Button asChild>
               <Link href="/campaigns/book">Book for a customer</Link>
             </Button>
@@ -236,12 +201,7 @@ export function CampaignsView({
 
       {mode === "board" ? (
         <CampaignsBoard
-          onViewAll={(next) => {
-            setStatus(next)
-            setSearch("")
-            setPage(1)
-            setMode("table")
-          }}
+          onViewAll={(status) => list.openFilters({ status })}
         />
       ) : mode === "calendar" ? (
         <CampaignsCalendar />
@@ -249,33 +209,21 @@ export function CampaignsView({
         <BookingsWaiting />
       ) : (
         <>
-      <TableToolbar
-        search={{
-          value: search,
-          onChange: (next) => {
-            setSearch(next)
-            setPage(1)
-          },
-          placeholder: "Search campaign, email or market…",
-        }}
-        filters={
-          <FilterSelect
-            value={status}
-            onChange={(next) => {
-              setStatus(next)
-              setPage(1)
-            }}
-            options={STATUS_FILTERS}
-            allLabel="All statuses"
-          />
-        }
-        onExport={(format) => exportRows(format, data.items, null)}
-        exportDisabled={!data.items.length}
+      <ListToolbar
+        list={list}
+        listKey="campaigns"
+        rows={data.items}
+        total={data.total}
+        stale={campaignsQuery.isPlaceholderData}
+        placeholder="Search campaign, email or market…"
+        views={false}
       />
 
       <BulkBar
         count={selection.count}
-        onExport={(format) => exportRows(format, selection.selectedRows, "selected")}
+        onExport={(format) =>
+          void exportListRows({ list: "campaigns", filters, format, rows: selection.selectedRows, scope: "selected", client })
+        }
         onClear={selection.clear}
       >
         <BulkReviewActions
@@ -295,7 +243,7 @@ export function CampaignsView({
       <div className="overflow-hidden rounded-lg border bg-card shadow-none">
         {data.items.length === 0 ? (
           <div className="py-10 text-center text-muted-foreground">
-            {loading ? "Loading…" : "No campaigns found."}
+            {loading ? "Loading…" : failed ? "Couldn't load campaigns." : list.filtered ? "No campaigns match these filters." : "No campaigns yet."}
           </div>
         ) : (
           <DataTable
@@ -312,12 +260,9 @@ export function CampaignsView({
           page={data.page}
           totalPages={data.totalPages}
           total={data.total}
-          onPageChange={setPage}
+          onPageChange={list.setPage}
           pageSize={pageSize}
-          onPageSizeChange={(size) => {
-            setPageSize(size)
-            setPage(1)
-          }}
+          onPageSizeChange={list.setPageSize}
         />
       ) : null}
         </>

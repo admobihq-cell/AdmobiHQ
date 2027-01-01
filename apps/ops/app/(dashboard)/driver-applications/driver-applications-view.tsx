@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect } from "react"
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
 import { toast } from "sonner"
@@ -13,19 +13,15 @@ import { StatusBadge } from "@/components/entity/status-badge"
 import { DataTable, type ColumnDef } from "@/components/ui/data-table"
 import { BulkReviewActions } from "@/components/review/bulk-review-actions"
 import { PageHero } from "@/components/ui/page-hero"
-import { BulkBar, FilterSelect, TableToolbar } from "@/components/ui/table-toolbar"
+import { ListToolbar } from "@/components/entity/list-toolbar"
+import { BulkBar } from "@/components/ui/table-toolbar"
 import { TablePagination } from "@/components/ui/table-pagination"
-import { formatDateTime, formatLabel } from "@/lib/format"
-import { exportTableRows, type ExportColumn, type ExportFormat } from "@/lib/table-export"
-import { useDebouncedValue } from "@/lib/use-debounced-value"
+import { formatDateTime } from "@/lib/format"
+import { exportListRows } from "@/lib/table-export"
+import { useListParams } from "@/lib/use-list-params"
 import { useRowSelection } from "@/lib/use-row-selection"
 import { useOpsClient } from "@/lib/ops-client"
 import { DRIVER_APPLICATIONS_PAGE } from "@/lib/entity-pages"
-
-const STATUS_FILTERS = ["submitted", "approved", "rejected", "changes_requested"].map((value) => ({
-  value,
-  label: formatLabel(value),
-}))
 
 function ApplicationLink({
   id,
@@ -91,18 +87,6 @@ const columns: ColumnDef<DriverApplicationListItemDto, any>[] = [
   },
 ]
 
-const exportColumns: ExportColumn<DriverApplicationListItemDto>[] = [
-  {
-    key: "submitted",
-    header: "Submitted",
-    value: (r) => formatDateTime(r.submitted_at ?? r.created_at),
-  },
-  { key: "name", header: "Name", value: (r) => r.full_name },
-  { key: "phone", header: "Phone", value: (r) => r.phone },
-  { key: "city", header: "City", value: (r) => r.city },
-  { key: "status", header: "Status", value: (r) => r.status },
-]
-
 export function DriverApplicationsView({
   initialData,
 }: {
@@ -110,51 +94,30 @@ export function DriverApplicationsView({
 }) {
   const client = useOpsClient()
   const queryClient = useQueryClient()
-  const [status, setStatus] = useState("")
-  const [search, setSearch] = useState("")
-  const debouncedSearch = useDebouncedValue(search.trim())
-  const [page, setPage] = useState(initialData.page)
-  const [pageSize, setPageSize] = useState(initialData.pageSize ?? 25)
+  const list = useListParams("driver_applications")
+  const { page, pageSize, filters } = list
 
   const applicationsQuery = useQuery({
-    queryKey: ["ops-driver-applications", { page, pageSize, status, search: debouncedSearch }],
+    queryKey: ["ops-driver-applications", { page, pageSize, ...filters }],
     queryFn: () =>
       client.driverApplications.list({
         page,
         pageSize,
-        status: status || undefined,
-        search: debouncedSearch || undefined,
+        ...filters,
       }),
-    initialData:
-      page === initialData.page &&
-      pageSize === (initialData.pageSize ?? 25) &&
-      !status &&
-      !debouncedSearch
-        ? initialData
-        : undefined,
+    initialData: list.untouched ? initialData : undefined,
     placeholderData: keepPreviousData,
   })
-  // A failed filter must not show the unfiltered first page as if it were the answer.
+  // Until an answer for these filters arrives there is nothing to show: never the unfiltered first page.
+  const data = applicationsQuery.data ?? { ...initialData, items: [], total: 0 }
   const failed = applicationsQuery.isError && !applicationsQuery.data
-  const data = applicationsQuery.data ?? (failed ? { ...initialData, items: [], total: 0 } : initialData)
   const loading = applicationsQuery.isLoading
 
   useEffect(() => {
     if (applicationsQuery.isError) toast.error(formatApiError(applicationsQuery.error))
   }, [applicationsQuery.isError, applicationsQuery.error])
 
-  const selection = useRowSelection(data.items, [page, pageSize, status, debouncedSearch])
-
-  const exportRows = (format: ExportFormat, rows: DriverApplicationListItemDto[], scope: "selected" | null) =>
-    void exportTableRows({
-      format,
-      title: DRIVER_APPLICATIONS_PAGE.title,
-      scope,
-      columns: exportColumns,
-      rows,
-      entity: "driver_applications",
-      client,
-    })
+  const selection = useRowSelection(data.items, list.rowsKey)
 
   const ids = () => selection.selectedRows.map((row) => row.id)
 
@@ -165,33 +128,20 @@ export function DriverApplicationsView({
       ) : null}
       <PageHero title={DRIVER_APPLICATIONS_PAGE.title} description={DRIVER_APPLICATIONS_PAGE.description} />
 
-      <TableToolbar
-        search={{
-          value: search,
-          onChange: (next) => {
-            setSearch(next)
-            setPage(1)
-          },
-          placeholder: "Search name, phone or city…",
-        }}
-        filters={
-          <FilterSelect
-            value={status}
-            onChange={(next) => {
-              setStatus(next)
-              setPage(1)
-            }}
-            options={STATUS_FILTERS}
-            allLabel="All statuses"
-          />
-        }
-        onExport={(format) => exportRows(format, data.items, null)}
-        exportDisabled={!data.items.length}
+      <ListToolbar
+        list={list}
+        listKey="driver_applications"
+        rows={data.items}
+        total={data.total}
+        stale={applicationsQuery.isPlaceholderData}
+        placeholder="Search name, phone or city…"
       />
 
       <BulkBar
         count={selection.count}
-        onExport={(format) => exportRows(format, selection.selectedRows, "selected")}
+        onExport={(format) =>
+          void exportListRows({ list: "driver_applications", filters: list.filters, format, rows: selection.selectedRows, scope: "selected", client })
+        }
         onClear={selection.clear}
       >
         <BulkReviewActions
@@ -211,7 +161,7 @@ export function DriverApplicationsView({
       <div className="overflow-hidden rounded-lg border bg-card shadow-none">
         {data.items.length === 0 ? (
           <div className="py-10 text-center text-muted-foreground">
-            {loading ? "Loading…" : "No applications found."}
+            {loading ? "Loading…" : failed ? "Couldn't load applications." : list.filtered ? "No applications match these filters." : "No applications yet."}
           </div>
         ) : (
           <DataTable
@@ -228,12 +178,9 @@ export function DriverApplicationsView({
           page={data.page}
           totalPages={data.totalPages}
           total={data.total}
-          onPageChange={setPage}
-          pageSize={pageSize}
-          onPageSizeChange={(size) => {
-            setPageSize(size)
-            setPage(1)
-          }}
+          onPageChange={list.setPage}
+          pageSize={list.pageSize}
+          onPageSizeChange={list.setPageSize}
         />
       ) : null}
     </div>

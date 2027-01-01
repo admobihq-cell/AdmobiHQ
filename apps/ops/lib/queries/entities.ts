@@ -65,7 +65,8 @@ function toPaginatedResult<T extends { created_at: Date }>(
 function parsePagination(params: Partial<PaginationParams> = {}) {
   return paginationSchema.parse({
     page: params.page ?? 1,
-    pageSize: params.pageSize ?? 20,
+    // What the lists show: a first page of another size would be thrown away and fetched again.
+    pageSize: params.pageSize ?? 25,
     search: params.search,
     sortBy: params.sortBy,
     sortDir: params.sortDir ?? "desc",
@@ -96,7 +97,7 @@ export async function listDrivers(
   const [items, total] = await Promise.all([
     prisma.driver.findMany({
       where,
-      orderBy: { created_at: parsed.sortDir },
+      orderBy: [{ created_at: parsed.sortDir }, { id: parsed.sortDir }],
       skip: (parsed.page - 1) * parsed.pageSize,
       take: parsed.pageSize,
     }),
@@ -131,7 +132,7 @@ export async function listDriverApplications(
   const [items, total] = await Promise.all([
     prisma.driverProfile.findMany({
       where,
-      orderBy: { created_at: "desc" },
+      orderBy: [{ created_at: "desc" }, { id: "desc" }],
       skip: (parsed.page - 1) * parsed.pageSize,
       take: parsed.pageSize,
     }),
@@ -190,7 +191,7 @@ export async function listCampaigns(
   const [items, total] = await Promise.all([
     prisma.campaign.findMany({
       where,
-      orderBy: { created_at: "desc" },
+      orderBy: [{ created_at: "desc" }, { id: "desc" }],
       skip: (parsed.page - 1) * parsed.pageSize,
       take: parsed.pageSize,
       include: { _count: { select: { creatives: true } }, org: { select: { name: true, deleted_at: true } } },
@@ -255,7 +256,7 @@ export async function listFleetPartners(
   const [items, total] = await Promise.all([
     prisma.fleetPartner.findMany({
       where,
-      orderBy: { created_at: parsed.sortDir },
+      orderBy: [{ created_at: parsed.sortDir }, { id: parsed.sortDir }],
       skip: (parsed.page - 1) * parsed.pageSize,
       take: parsed.pageSize,
     }),
@@ -293,7 +294,7 @@ export async function listLeads(
   const [items, total] = await Promise.all([
     prisma.lead.findMany({
       where,
-      orderBy: { [sortField]: parsed.sortDir },
+      orderBy: [{ [sortField]: parsed.sortDir }, { id: parsed.sortDir }],
       skip: (parsed.page - 1) * parsed.pageSize,
       take: parsed.pageSize,
     }),
@@ -318,7 +319,7 @@ export async function listWaitlist(
   const [items, total] = await Promise.all([
     prisma.waitlistEntry.findMany({
       where,
-      orderBy: { created_at: parsed.sortDir },
+      orderBy: [{ created_at: parsed.sortDir }, { id: parsed.sortDir }],
       skip: (parsed.page - 1) * parsed.pageSize,
       take: parsed.pageSize,
     }),
@@ -346,7 +347,7 @@ export async function listMediaKitRequests(
   const [items, total] = await Promise.all([
     prisma.mediaKitRequest.findMany({
       where,
-      orderBy: { created_at: parsed.sortDir },
+      orderBy: [{ created_at: parsed.sortDir }, { id: parsed.sortDir }],
       skip: (parsed.page - 1) * parsed.pageSize,
       take: parsed.pageSize,
     }),
@@ -365,7 +366,7 @@ export async function listAnnouncementBroadcasts(
 
   const [items, total] = await Promise.all([
     prisma.announcementBroadcast.findMany({
-      orderBy: { created_at: parsed.sortDir },
+      orderBy: [{ created_at: parsed.sortDir }, { id: parsed.sortDir }],
       skip: (parsed.page - 1) * parsed.pageSize,
       take: parsed.pageSize,
     }),

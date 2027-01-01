@@ -38,13 +38,13 @@ import {
   DataTable,
   DataTableSortHeader,
   type ColumnDef,
-  type SortingState,
 } from "@/components/ui/data-table"
 import { PageHero } from "@/components/ui/page-hero"
 import { TablePagination } from "@/components/ui/table-pagination"
-import { BulkBar, TableToolbar } from "@/components/ui/table-toolbar"
-import { exportTableRows, type ExportColumn, type ExportFormat } from "@/lib/table-export"
-import { useDebouncedValue } from "@/lib/use-debounced-value"
+import { ListToolbar } from "@/components/entity/list-toolbar"
+import { BulkBar } from "@/components/ui/table-toolbar"
+import { exportListRows } from "@/lib/table-export"
+import { useListParams } from "@/lib/use-list-params"
 import { useRowSelection } from "@/lib/use-row-selection"
 import { formatDateTime } from "@/lib/format"
 import { useOpsClient } from "@/lib/ops-client"
@@ -90,21 +90,11 @@ const VIEWS = [
   { value: "templates", label: "Templates" },
 ]
 
-const exportColumns: ExportColumn<AnnouncementDto>[] = [
-  { key: "sent", header: "Sent", value: (r) => formatDateTime(r.created_at) },
-  { key: "title", header: "Title", value: (r) => r.title },
-  { key: "category", header: "Category", value: (r) => r.category },
-  { key: "audience", header: "Audience", value: (r) => describeAudience(r) },
-  { key: "delivered", header: "Delivered", value: (r) => `${r.delivered_count}/${r.target_count}` },
-  { key: "status", header: "Status", value: (r) => (r.deleted_at ? "deleted" : r.status) },
-  { key: "sentBy", header: "Sent by", value: (r) => r.sent_by_email },
-]
-
 export function AnnouncementsView({ initialData, initialOrgIds = [], initialIntent = null }: AnnouncementsViewProps) {
   const client = useOpsClient()
   const queryClient = useQueryClient()
-  const [page, setPage] = useState(initialData.page)
-  const [pageSize, setPageSize] = useState(initialData.pageSize)
+  const list = useListParams("announcements", { sortable: ["created_at"] })
+  const { page, pageSize, sorting, filters } = list
   const [view, setView] = useState("sent")
   const router = useRouter()
   // The dashboard's Message buttons arrive with orgs and an intent in the URL. They apply to that one
@@ -116,50 +106,25 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
   const [pending, setPending] = useState<PendingBroadcast | null>(null)
   const [pendingDelete, setPendingDelete] = useState<AnnouncementDto | null>(null)
   const [viewing, setViewing] = useState<AnnouncementDto | null>(null)
-  const [sorting, setSorting] = useState<SortingState>([])
   const sortDir = sorting[0]?.desc === false ? "asc" : "desc"
-  const [search, setSearch] = useState("")
-  const debouncedSearch = useDebouncedValue(search.trim())
 
   const announcementsQuery = useQuery({
-    queryKey: ["ops-announcements", { page, pageSize, sortDir, search: debouncedSearch }],
+    queryKey: ["ops-announcements", { page, pageSize, sortDir, ...filters }],
     queryFn: () =>
       client.notifications.list({
         page,
         pageSize,
         sortDir,
-        search: debouncedSearch || undefined,
+        ...filters,
       }),
-    initialData:
-      page === initialData.page &&
-      pageSize === initialData.pageSize &&
-      sortDir === "desc" &&
-      !debouncedSearch
-        ? initialData
-        : undefined,
+    initialData: list.untouched ? initialData : undefined,
     placeholderData: keepPreviousData,
   })
-  // A failed filter must not show the unfiltered first page as if it were the answer.
+  // Until an answer for these filters arrives there is nothing to show: never the unfiltered first page.
+  const data = announcementsQuery.data ?? { ...initialData, items: [], total: 0 }
   const failed = announcementsQuery.isError && !announcementsQuery.data
-  const data = announcementsQuery.data ?? (failed ? { ...initialData, items: [], total: 0 } : initialData)
 
-  const selection = useRowSelection(data.items, [page, pageSize, sortDir, debouncedSearch])
-  const exportRows = (format: ExportFormat, rows: AnnouncementDto[], scope: "selected" | null) =>
-    void exportTableRows({
-      format,
-      title: "Announcements",
-      scope,
-      columns: exportColumns,
-      rows,
-      entity: "announcements",
-      client,
-    })
-
-  function changeSort(updater: SortingState | ((old: SortingState) => SortingState)) {
-    setSorting(updater)
-    setPage(1)
-  }
-
+  const selection = useRowSelection(data.items, list.rowsKey)
   const closeComposer = () => {
     setFormOpen(false)
     setPending(null)
@@ -175,7 +140,7 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
     onSuccess: () => {
       toast.success("Announcement deleted")
       setPendingDelete(null)
-      setPage(1)
+      list.setPage(1)
       void queryClient.invalidateQueries({ queryKey: ["ops-announcements"] })
     },
     onError: (e) => toast.error(formatApiError(e)),
@@ -224,7 +189,7 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
     onSuccess: (_result, broadcast) => {
       toast.success(broadcast.mode === "resend" ? "Announcement resent" : "Announcement sent")
       closeComposer()
-      setPage(1)
+      list.setPage(1)
       void queryClient.invalidateQueries({ queryKey: ["ops-announcements"] })
     },
     onError: onSendError,
@@ -254,7 +219,7 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
         `Sent to ${values.people} ${values.people === 1 ? "person" : "people"} in ${values.organizations} ${values.organizations === 1 ? "organization" : "organizations"}`,
       )
       closeComposer()
-      setPage(1)
+      list.setPage(1)
       void queryClient.invalidateQueries({ queryKey: ["ops-announcements"] })
     },
     onError: onSendError,
@@ -450,37 +415,45 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
         <AnnouncementTemplatesPanel />
       ) : (
       <>
-      <TableToolbar
-        search={{
-          value: search,
-          onChange: (next) => {
-            setSearch(next)
-            setPage(1)
-          },
-          placeholder: "Search title or message…",
-        }}
-        onExport={(format) => exportRows(format, data.items, null)}
-        exportDisabled={!data.items.length}
+      <ListToolbar
+        list={list}
+        listKey="announcements"
+        rows={data.items}
+        total={data.total}
+        stale={announcementsQuery.isPlaceholderData}
+        placeholder="Search title or message…"
       />
 
       <BulkBar
         count={selection.count}
-        onExport={(format) => exportRows(format, selection.selectedRows, "selected")}
+        onExport={(format) =>
+          void exportListRows({ list: "announcements", filters: list.filters, format, rows: selection.selectedRows, scope: "selected", client })
+        }
         onClear={selection.clear}
       />
 
       <div className="overflow-hidden rounded-lg border bg-card shadow-none [&_[data-slot=table-container]]:overflow-hidden">
         {!data.items.length ? (
           <div className="flex h-32 flex-col items-center justify-center text-center">
-            <p className="text-sm font-medium text-foreground">No announcements yet.</p>
-            <p className="mt-1 text-xs text-muted-foreground">Sent broadcasts will appear here.</p>
+            <p className="text-sm font-medium text-foreground">
+              {announcementsQuery.isLoading
+                ? "Loading…"
+                : failed
+                  ? "Couldn't load announcements."
+                  : list.filtered
+                    ? "No announcement matches this search."
+                    : "No announcements yet."}
+            </p>
+            {announcementsQuery.isLoading || failed || list.filtered ? null : (
+              <p className="mt-1 text-xs text-muted-foreground">Sent broadcasts will appear here.</p>
+            )}
           </div>
         ) : (
           <DataTable
             columns={[selection.selectColumn, ...columns]}
             data={data.items}
             sorting={sorting}
-            onSortingChange={changeSort}
+            onSortingChange={list.onSortingChange}
             getRowId={(row) => String(row.id)}
             rowClassName={(row) => (selection.selectedIds.has(row.id) ? "bg-muted/50" : undefined)}
             tableClassName="table-fixed w-full"
@@ -492,12 +465,9 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
         page={data.page}
         totalPages={data.totalPages}
         total={data.total}
-        onPageChange={setPage}
-        pageSize={pageSize}
-        onPageSizeChange={(size) => {
-          setPageSize(size)
-          setPage(1)
-        }}
+        onPageChange={list.setPage}
+        pageSize={list.pageSize}
+        onPageSizeChange={list.setPageSize}
       />
       </>
       )}

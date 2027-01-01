@@ -42,16 +42,14 @@ export function WaitlistView({ initialData }: WaitlistViewProps) {
           key: "created_at",
           header: "Joined",
           render: (r) => formatDateTime(r.created_at),
-          csv: (r) => formatDateTime(r.created_at),
         },
-        { key: "email", header: "Email", render: (r) => r.email, csv: (r) => r.email },
+        { key: "email", header: "Email", render: (r) => r.email },
         {
           key: "source",
           header: "Source",
           render: (r) => r.source ?? "homepage",
-          csv: (r) => r.source,
         },
-        { key: "persona", header: "Persona", render: (r) => formatLabel(r.persona), csv: (r) => r.persona },
+        { key: "persona", header: "Persona", render: (r) => formatLabel(r.persona) },
       ]}
       detailFields={[
         { key: "email", label: "Email", render: (r) => r.email },
