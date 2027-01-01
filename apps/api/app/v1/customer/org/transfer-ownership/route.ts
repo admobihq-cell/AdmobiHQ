@@ -4,6 +4,7 @@ import { z } from "zod"
 import { auditFromCustomerUser } from "@/lib/audit"
 import { jsonError, parseJsonBody, requireCustomerPermissionAccess } from "@/lib/api-utils"
 import { invalidateAdvertiserAccessCache } from "@/lib/customer/customer-auth"
+import { notifyOwnershipTransferred, notifyRoleChanged } from "@/lib/notifications/account-notices"
 import { lockOrg } from "@/lib/payments/funding"
 import { prisma } from "@/lib/prisma"
 
@@ -34,6 +35,7 @@ export async function POST(req: Request) {
 
   const caller = await prisma.advertiserMember.findUnique({
     where: { clerk_user_id: auth.access.userId },
+    include: { role: { select: { name: true } } },
   })
   if (!caller || caller.removed_at) return jsonError("Not a member", 403)
 
@@ -66,6 +68,10 @@ export async function POST(req: Request) {
 
   invalidateAdvertiserAccessCache(auth.access.userId)
   invalidateAdvertiserAccessCache(target.clerk_user_id)
+  const callerRole = caller.role?.name ?? memberRole?.name ?? null
+  // With two owners, handing over to the other one only changes the caller.
+  if (target.is_owner) notifyRoleChanged(caller, "Owner", callerRole ?? "no role")
+  else notifyOwnershipTransferred(caller, callerRole, target)
 
   await auditFromCustomerUser(auth.access.userId, {
     action: "update",

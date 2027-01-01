@@ -42,7 +42,7 @@ const updateMany = vi.fn(async ({ data }: { where: object; data: object }) => {
   return { count: 1 }
 })
 vi.mock("@/lib/prisma", () => ({
-  prisma: { driverProfile: { upsert: async () => profile, updateMany: (args: { where: object; data: object }) => updateMany(args) } },
+  prisma: { driverProfile: { findUnique: async () => profile, updateMany: (args: { where: object; data: object }) => updateMany(args) } },
 }))
 vi.spyOn(console, "error").mockImplementation(() => {})
 

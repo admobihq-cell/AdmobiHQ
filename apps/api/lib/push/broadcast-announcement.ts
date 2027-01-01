@@ -1,6 +1,8 @@
-import type { AnnouncementTargetApp, BroadcastCreateInput } from "@workspace/ops-contracts"
+import type { AnnouncementTargetApp, BroadcastCreateInput, NotificationAudience } from "@workspace/ops-contracts"
 
+import { restrictedUserIds } from "@/lib/access/restrictions"
 import { getOrgNamesForClerkUsers } from "@/lib/advertiser/advertiser-org-name"
+import { optedIn } from "@/lib/notifications/wants"
 import { prisma } from "@/lib/prisma"
 import { renderAnnouncementTemplate } from "@/lib/push/announcement-template"
 import { resolveFirstNames } from "@/lib/push/recipient-names"
@@ -108,16 +110,26 @@ export async function broadcastAnnouncement(
     (app): app is "customer-web" | "driver-web" => AUDIENCE_BY_APP[app] === null,
   )
 
+  // Banned and suspended people get nothing. Someone who turned product news off keeps the inbox note without the alert.
+  const restricted = new Map<NotificationAudience, Set<string>>()
+  for (const audience of new Set(targetApps.map((app) => CLERK_AUDIENCE_BY_APP[app]))) {
+    restricted.set(audience, await restrictedUserIds(audience))
+  }
+  const allowed = (app: AnnouncementTargetApp) => (r: { clerkUserId: string }) => !restricted.get(CLERK_AUDIENCE_BY_APP[app])!.has(r.clerkUserId)
+
   const mobileRecipientsByApp = new Map<string, MobileRecipient[]>()
+  const wantsPushByApp = new Map<string, Set<string>>()
   const anonymousTokensByApp = new Map<string, string[]>()
   for (const app of mobileApps) {
-    mobileRecipientsByApp.set(app, await collectMobileRecipients(app))
+    const recipients = (await collectMobileRecipients(app)).filter(allowed(app))
+    mobileRecipientsByApp.set(app, recipients)
+    wantsPushByApp.set(app, await optedIn(CLERK_AUDIENCE_BY_APP[app], recipients.map((r) => r.clerkUserId), "product_news", "push"))
     anonymousTokensByApp.set(app, await collectAnonymousMobileTokens(app))
   }
 
   const webRecipientsByApp = new Map<string, WebRecipient[]>()
   for (const app of webApps) {
-    webRecipientsByApp.set(app, await collectWebRecipients(app))
+    webRecipientsByApp.set(app, (await collectWebRecipients(app)).filter(allowed(app)))
   }
 
   const totalRecipients =
@@ -207,6 +219,7 @@ export async function broadcastAnnouncement(
         category: input.category,
       })
 
+      if (!wantsPushByApp.get(app)?.has(recipient.clerkUserId)) continue
       for (const token of recipient.expoPushTokens) {
         payloads.push({ to: token, title, body, clerkUserId: recipient.clerkUserId })
       }

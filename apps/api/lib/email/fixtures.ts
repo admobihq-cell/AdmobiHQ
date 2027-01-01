@@ -94,6 +94,7 @@ add("PaymentReceipt.top-up", PaymentReceipt, { amountKes: 10000, method: "Card",
 add("BillingDocumentSent.invoice", BillingDocumentSent, { kind: "invoice", number: "INV-2026-0142", customerName: "Sunrise Foods", totalKes: 48000, dueLabel: "21 Dec 2026", campaignName: "Safaricom Festive Push", hasAccount: true }, { keep: ["kind"] })
 add("BillingDocumentSent.quote-prospect", BillingDocumentSent, { kind: "quote", number: "QUO-2026-0031", customerName: "Sunrise Foods", totalKes: 120000, dueLabel: "21 Dec 2026", campaignName: null, hasAccount: false }, { keep: ["kind"] })
 add("MoneyUpdate.refund", MoneyUpdate, { title: "Your refund is on its way", body: "We've refunded KES 12,000 to your M-Pesa. It can take up to a day to show.", cta: { label: "View billing", href: "https://app.admobihq.com/billing" } })
+add("MoneyUpdate.removed-from-team", MoneyUpdate, { title: "You were removed from Sunrise Foods", body: "You no longer have access to the campaigns, reports and billing of Sunrise Foods on Admobi. If you think this is a mistake, ask its owner to invite you again." }, { worst: { title: UNBROKEN } })
 add("MoneyUpdate.no-action", MoneyUpdate, { title: "Payout details changed", body: "Your payout number was changed. If this wasn't you, contact support." })
 
 // Internal and organisation
@@ -103,7 +104,7 @@ add("SafetyIncidentAlert", SafetyIncidentAlert, { incidentId: 7, driverName: "Jo
 add("SafetyIncidentAlert.no-fix", SafetyIncidentAlert, { incidentId: 8, driverName: "Joseph Mwangi", type: "other", severity: "low" })
 add("AdvertiserOrgInvite", AdvertiserOrgInvite, { orgName: "Sunrise Foods", inviterName: "Amina Otieno", acceptUrl: "https://app.admobihq.com/invitations/abc123" }, { keep: ["acceptUrl"] })
 add("OrgDeleted", OrgDeleted, { orgName: "Sunrise Foods", actorName: "Amina Otieno", when: "17 Dec 2026, 14:05 (Nairobi)" }, { worst: { orgName: UNBROKEN, actorName: UNBROKEN } })
-add("OutreachMessage", OutreachMessage, { orgName: "Sunrise Foods", body: "Hi Ann,\n\nWe noticed you haven't launched a campaign yet and wanted to help.\n\nThe Admobi team" }, { worst: { body: `${UNBROKEN}\n\n${LONG}` } })
+add("OutreachMessage", OutreachMessage, { orgName: "Sunrise Foods", body: "Hi Ann,\n\nWe noticed you haven't launched a campaign yet and wanted to help.\n\nThe Admobi team", unsubscribeUrl: "https://app.admobihq.com/unsubscribe/abc" }, { keep: ["unsubscribeUrl"], worst: { body: `${UNBROKEN}\n\n${LONG}` } })
 
 // New lifecycle emails
 add("AdvertiserWelcome", AdvertiserWelcome, { name: "Amina" }, { worst: { name: UNBROKEN } })

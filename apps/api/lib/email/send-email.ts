@@ -94,7 +94,7 @@ const BATCH_SIZE = 100 // Resend's batch endpoint limit
  * development redirect holds.
  */
 export async function sendEmailBatch(
-  messages: { to: string; subject: string; html: string }[],
+  messages: { to: string; subject: string; html: string; headers?: Record<string, string> }[],
   options: { replyTo?: string; pauseMs?: number } = {},
 ): Promise<{ sent: number; failed: number }> {
   const pauseMs = options.pauseMs ?? 600
@@ -112,6 +112,7 @@ export async function sendEmailBatch(
           to,
           subject: m.subject,
           html: m.html,
+          ...(m.headers ? { headers: m.headers } : {}),
           ...(options.replyTo ? { reply_to: options.replyTo } : {}),
         },
       ]

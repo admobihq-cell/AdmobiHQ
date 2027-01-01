@@ -1,9 +1,12 @@
-import type { OrgBroadcastCreateInput, OrgBroadcastPreview, OutreachMemberScope } from "@workspace/ops-contracts"
+import { OUTREACH_CHANNELS, type OrgBroadcastCreateInput, type OrgBroadcastPreview, type OutreachChannel, type OutreachMemberScope } from "@workspace/ops-contracts"
 
+import { restrictedUserIds } from "@/lib/access/restrictions"
 import { getSupportEmail } from "@/lib/email/config"
 import { renderTemplate } from "@/lib/email/render-template"
 import { sendEmailBatch } from "@/lib/email/send-email"
 import { OutreachMessage } from "@/lib/email/templates/OutreachMessage"
+import { canUnsubscribe, unsubscribeHeaders, unsubscribePageUrl, unsubscribeToken } from "@/lib/notifications/unsubscribe"
+import { optedIn } from "@/lib/notifications/wants"
 import { prisma } from "@/lib/prisma"
 import type { BroadcastSender } from "@/lib/push/broadcast-announcement"
 import { renderAnnouncementTemplate } from "@/lib/push/announcement-template"
@@ -12,12 +15,27 @@ import { sendExpoPushMessages } from "@/lib/push/expo-push"
 import { resolveOrgRecipients } from "@/lib/push/org-recipients"
 import { recordPushTickets } from "@/lib/push/receipts"
 
+/**
+ * Who these channels reach. Banned and suspended people are left out. Someone who turned product news off still gets
+ * the inbox note that in-app and push sends leave, so only an email-only send leaves them out.
+ */
+async function reachable(orgIds: number[], scope: OutreachMemberScope, channels: readonly OutreachChannel[]) {
+  const [members, restricted] = await Promise.all([resolveOrgRecipients(orgIds, scope), restrictedUserIds("customer")])
+  const recipients = members.filter((r) => !restricted.has(r.clerkUserId))
+  const ids = recipients.map((r) => r.clerkUserId)
+  const wanting = async (channel: "push" | "email") => (channels.includes(channel) ? optedIn("customer", ids, "product_news", channel) : new Set<string>())
+  const [wantsPush, wantsEmail] = await Promise.all([wanting("push"), wanting("email")])
+  const emailOnly = channels.every((channel) => channel === "email")
+  return { recipients: emailOnly ? recipients.filter((r) => wantsEmail.has(r.clerkUserId)) : recipients, wantsPush, wantsEmail }
+}
+
 /** Who an org send would reach, without sending anything. */
 export async function previewOrgBroadcast(
   orgIds: number[],
   scope: OutreachMemberScope,
+  channels: readonly OutreachChannel[] = OUTREACH_CHANNELS,
 ): Promise<OrgBroadcastPreview> {
-  const recipients = await resolveOrgRecipients(orgIds, scope)
+  const { recipients } = await reachable(orgIds, scope, channels)
   return { people: recipients.length, organizations: new Set(recipients.map((r) => r.orgId)).size }
 }
 
@@ -33,7 +51,7 @@ export async function broadcastToOrgs(input: OrgBroadcastCreateInput, sender: Br
   const usePush = input.channels.includes("push")
   const useEmail = input.channels.includes("email")
 
-  const recipients = await resolveOrgRecipients(input.org_ids, input.member_scope)
+  const { recipients, wantsPush, wantsEmail } = await reachable(input.org_ids, input.member_scope, input.channels)
   const recipientIds = recipients.map((r) => r.clerkUserId)
 
   const [orgs, contacts] = await Promise.all([
@@ -65,7 +83,7 @@ export async function broadcastToOrgs(input: OrgBroadcastCreateInput, sender: Br
 
   const tokenRows = usePush
     ? await prisma.customerPushToken.findMany({
-        where: { clerk_user_id: { in: recipientIds } },
+        where: { clerk_user_id: { in: [...wantsPush] } },
         select: { clerk_user_id: true, expo_push_token: true },
       })
     : []
@@ -86,7 +104,7 @@ export async function broadcastToOrgs(input: OrgBroadcastCreateInput, sender: Br
     category: string
   }[] = []
   const pushPayloads: { to: string; title: string; body: string }[] = []
-  const emailJobs: { to: string; subject: string; orgName: string; body: string }[] = []
+  const emailJobs: { to: string; subject: string; orgName: string; body: string; clerkUserId: string }[] = []
 
   for (const recipient of recipients) {
     const contact = contacts.get(recipient.clerkUserId)
@@ -104,12 +122,13 @@ export async function broadcastToOrgs(input: OrgBroadcastCreateInput, sender: Br
       pushPayloads.push({ to: token, title, body })
     }
 
-    if (useEmail && contact?.email && input.email_subject && input.email_body) {
+    if (wantsEmail.has(recipient.clerkUserId) && contact?.email && input.email_subject && input.email_body) {
       emailJobs.push({
         to: contact.email,
         subject: renderAnnouncementTemplate(input.email_subject, vars),
         orgName,
         body: renderAnnouncementTemplate(input.email_body, vars),
+        clerkUserId: recipient.clerkUserId,
       })
     }
   }
@@ -149,14 +168,21 @@ export async function broadcastToOrgs(input: OrgBroadcastCreateInput, sender: Br
 
   let emailSent = 0
   let emailFailed = 0
-  if (emailJobs.length > 0) {
+  if (emailJobs.length > 0 && !canUnsubscribe()) {
+    console.error(`[outreach] UNSUBSCRIBE_SECRET isn't set: held back ${emailJobs.length} email(s)`)
+    emailFailed = emailJobs.length
+  } else if (emailJobs.length > 0) {
     try {
       const messages = await Promise.all(
-        emailJobs.map(async (job) => ({
-          to: job.to,
-          subject: job.subject,
-          html: await renderTemplate(OutreachMessage, { orgName: job.orgName, body: job.body }),
-        })),
+        emailJobs.map(async (job) => {
+          const token = unsubscribeToken({ audience: "customer", clerkUserId: job.clerkUserId, type: "product_news" })!
+          return {
+            to: job.to,
+            subject: job.subject,
+            html: await renderTemplate(OutreachMessage, { orgName: job.orgName, body: job.body, unsubscribeUrl: unsubscribePageUrl(token) }),
+            headers: unsubscribeHeaders(token),
+          }
+        }),
       )
       ;({ sent: emailSent, failed: emailFailed } = await sendEmailBatch(messages, { replyTo: getSupportEmail() }))
     } catch (error) {

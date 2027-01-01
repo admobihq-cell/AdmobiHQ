@@ -5,6 +5,7 @@ import { headers } from "next/headers"
 import { ADVERTISER_PERMISSIONS, type AdvertiserPermission } from "@workspace/ops-contracts"
 
 import { defaultOrgName, getCustomerCompanyName } from "@/lib/customer/customer-clerk"
+import { sendWelcome } from "@/lib/notifications/account-notices"
 import { prisma } from "@/lib/prisma"
 
 /**
@@ -124,6 +125,7 @@ async function bootstrapOrGetMembership(
         data: { org_id: org.id, clerk_user_id: clerkUserId, is_owner: true },
       })
     })
+    sendWelcome("customer", clerkUserId)
     return { kind: "ok", orgId: member.org_id, isOwner: member.is_owner, roleId: member.role_id }
   } catch (error) {
     if (isUniqueConstraintError(error)) {

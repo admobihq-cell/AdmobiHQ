@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
-import { sendEmail } from "./send-email"
+import { sendEmail, sendEmailBatch } from "./send-email"
 
 const post = vi.fn()
 const reply = (status: number, body = "{}", headers: Record<string, string> = {}) => new Response(body, { status, headers })
@@ -61,4 +61,18 @@ it("waits and asks again while Resend is still working on the first try", async 
   await vi.advanceTimersByTimeAsync(5000)
   await stuck
   expect(post).toHaveBeenCalledTimes(5)
+})
+
+it("keeps each person's own headers in a batch", async () => {
+  post.mockResolvedValue(reply(200))
+  await sendEmailBatch(
+    [
+      { to: "a@x.co", subject: "s", html: "h", headers: { "List-Unsubscribe": "<a>" } },
+      { to: "b@x.co", subject: "s", html: "h" },
+    ],
+    { pauseMs: 0 },
+  )
+  const sent = JSON.parse(post.mock.calls[0]![1].body)
+  expect(sent[0]).toMatchObject({ to: ["a@x.co"], headers: { "List-Unsubscribe": "<a>" } })
+  expect(sent[1]).not.toHaveProperty("headers")
 })

@@ -111,13 +111,13 @@ Spec features 3, 6 screens: customer-web and customer-mobile campaign detail, op
 
 ## Task 13: Choices, report settings and public pages
 
-Spec features 4, 7, 23 screens: notification settings in four apps, report recipients, share link buttons, public report, feedback and unsubscribe pages, inbox labels by type.
+Spec features 4, 7, 23 screens: notification settings in four apps, report recipients, share link buttons, public report, feedback and unsubscribe pages, inbox labels by type (also `role_changed`, `ownership_transferred`; see item 4 under "Needed from others" in task-4-report.md).
 **Owns:** notification settings screens, customer-web middleware.ts, customer-web app/report, app/feedback, app/unsubscribe, notifications-map files. Share button goes in a new component; Task 12 has already finished with the report screens when this runs.
 
 ## Task 14: Holiday greetings
 
-Spec addendum. Job, sending through the announcement records and the send ledger, ops routes (list coming 12 months, edit, confirm date, preview, add, skip), ops web page under Announcements and a phone list. Flag `holiday_greetings`. Claim the row before sending; each person once; respects choices and restrictions; one email per person, never a shared "to". The daily job runs once, so call `sendNotices` a second time in the same run to retry failures, within the time limit. Also add plain labels for the six new flags to `FLAG_COPY` in ops-mobile `profile.tsx`.
-**Owns:** v1/cron/holiday-greetings, v1/ops/holidays/**, lib/holidays/**, HolidayGreeting template, ops web announcements holidays files, ops-mobile announcements holidays file, ops-mobile profile.tsx (FLAG_COPY), docs/ops holiday section.
+Spec addendum. Job, sending through the announcement records and the send ledger, ops routes (list coming 12 months, edit, confirm date, preview, add, skip), ops web page under Announcements and a phone list. Flag `holiday_greetings`. Claim the row before sending; each person once; respects choices and restrictions; one email per person, never a shared "to". The daily job runs once, so call `sendNotices` a second time in the same run to retry failures, within the time limit. Also do items 3 and 7 under "Needed from others" in task-4-report.md (preview count for email-only outreach; say that some people only get the inbox note), and add plain labels for the six new flags to `FLAG_COPY` in ops-mobile `profile.tsx`.
+**Owns:** v1/cron/holiday-greetings, v1/ops/holidays/**, lib/holidays/**, HolidayGreeting template, ops web announcements holidays files, ops-mobile announcements holidays file, ops-mobile profile.tsx (FLAG_COPY), the ops web and phone announcement composer and detail screens, v1/notifications/broadcast-orgs/preview, docs/ops holiday section.
 **Must test:** unconfirmed date never sends; second run sends nothing; confirm today sends once; missed day isn't sent late; opted-out person gets inbox only.
 
 ## Task 15: Saved views and export on phones, and customer Reports
@@ -127,7 +127,7 @@ Spec features 33, 34a remaining screens.
 
 ## Task 16: Privacy, docs and API requests
 
-New tables in account deletion, retention, data export and privacy categories (map-messages-reports.md bug 36, map-ops-sos-controls.md bugs 10, 40). Ban evidence (hash) survives deletion, with the reason documented. The payments export gains the invoice number (exact change in task-3-report.md). Feature inventory, Bruno requests, DATA-LAYER.md, environment variable docs.
+New tables in account deletion, retention, data export and privacy categories (map-messages-reports.md bug 36, map-ops-sos-controls.md bugs 10, 40). Ban evidence (hash) survives deletion, with the reason documented. Apply every doc, privacy and export item listed under "Needed from others" in all task-N-report.md files. An unsubscribe link must do nothing once the account is deleted. The payments export gains the invoice number (exact change in task-3-report.md). Feature inventory, Bruno requests, DATA-LAYER.md, environment variable docs.
 **Owns:** lib/privacy/**, data-export.ts, contracts/privacy.ts, bruno/**, docs/** not claimed earlier.
 
 ## Order

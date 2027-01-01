@@ -6,6 +6,7 @@ import { canGrantRole, getAssignableRole, keepingAnOwner, toMemberDto } from "@/
 import { auditFromCustomerUser } from "@/lib/audit"
 import { jsonError, parseId, parseJsonBody, requireCustomerPermissionAccess } from "@/lib/api-utils"
 import { invalidateAdvertiserAccessCache } from "@/lib/customer/customer-auth"
+import { notifyMemberRemoved, notifyRoleChanged } from "@/lib/notifications/account-notices"
 import { prisma } from "@/lib/prisma"
 
 type Params = { params: Promise<{ id: string }> }
@@ -75,6 +76,8 @@ export async function PATCH(req: Request, { params }: Params) {
   if (!updated) return jsonError("Cannot demote the last owner", 409)
 
   invalidateAdvertiserAccessCache(updated.clerk_user_id)
+  const roleName = (m: { is_owner: boolean; role: { name: string } | null }) => (m.is_owner ? "Owner" : (m.role?.name ?? "no role"))
+  notifyRoleChanged(member, roleName(member), roleName(updated))
 
   await auditFromCustomerUser(auth.access.userId, {
     action: "update",
@@ -109,6 +112,7 @@ export async function DELETE(_req: Request, { params }: Params) {
   )
   if (!removed) return jsonError("Cannot remove the last owner", 409)
   invalidateAdvertiserAccessCache(member.clerk_user_id)
+  if (member.clerk_user_id !== auth.access.userId) notifyMemberRemoved(member)
 
   await auditFromCustomerUser(auth.access.userId, {
     action: "delete",
