@@ -1,5 +1,6 @@
 import type { OpsCampaignDto } from "@workspace/ops-contracts"
 
+import { restrictionNow } from "@/lib/access/restrictions"
 import { resolveCampaignAuthorName } from "@/lib/advertiser/advertiser-org"
 import { getOrgNameForOrgId } from "@/lib/advertiser/advertiser-org-name"
 import { toCampaignDto } from "@/lib/campaigns/campaign-dto"
@@ -28,10 +29,11 @@ async function sameArtworkAs(campaign: CampaignDetail): Promise<{ id: number; na
 export async function loadOpsCampaign(id: number): Promise<OpsCampaignDto | null> {
   const campaign = await prisma.campaign.findUnique({ where: { id }, include: CAMPAIGN_DETAIL_INCLUDE })
   if (!campaign) return null
-  const [companyName, authorName, same_artwork_as, answers] = await Promise.all([
+  const [companyName, authorName, same_artwork_as, suspension, answers] = await Promise.all([
     getOrgNameForOrgId(campaign.org_id),
     resolveCampaignAuthorName(campaign.clerk_user_id),
     sameArtworkAs(campaign),
+    campaign.org_id === null ? null : restrictionNow("org", campaign.org_id),
     prisma.campaignFeedback.findMany({
       where: { campaign_id: id, score: { not: null }, submitted_at: { not: null } },
       orderBy: { submitted_at: "desc" },
@@ -41,6 +43,7 @@ export async function loadOpsCampaign(id: number): Promise<OpsCampaignDto | null
   return {
     ...toCampaignDto(campaign, undefined, companyName, authorName),
     same_artwork_as,
+    org_suspended: suspension !== null,
     feedback: answers.map((a) => ({ id: a.id, score: a.score!, comment: a.comment, submitted_at: a.submitted_at!.toISOString() })),
   }
 }

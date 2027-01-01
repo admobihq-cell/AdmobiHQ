@@ -128,6 +128,16 @@ describe.skipIf(!databaseUrl)("what a restricted person can still do", { timeout
     await prisma.$disconnect()
   })
 
+  const invite = async (over: object = {}) => {
+    const token = generateAdvertiserInviteToken()
+    await prisma.advertiserInvitation.deleteMany({ where: { org_id: otherOrgId } })
+    await prisma.advertiserInvitation.create({
+      data: { org_id: otherOrgId, email: `${invitee}@example.test`, role_id: roleId, token_hash: hashAdvertiserInviteToken(token), expires_at: new Date(Date.now() + 86_400_000), ...over },
+    })
+    return token
+  }
+  const accept = async (token: string, body: unknown = {}) => (await import("@/app/v1/customer/org/invitations/accept/[token]/route")).POST(post(body), at({ token }))
+
   const expectRestricted = async (res: Response, scope: "person" | "org") => {
     const body = await res.json()
     expect([res.status, body.code, body.restriction?.scope]).toEqual([403, "account_restricted", scope])
@@ -260,16 +270,6 @@ describe.skipIf(!databaseUrl)("what a restricted person can still do", { timeout
   })
 
   describe("invitations", () => {
-    const invite = async (over: object = {}) => {
-      const token = generateAdvertiserInviteToken()
-      await prisma.advertiserInvitation.deleteMany({ where: { org_id: otherOrgId } })
-      await prisma.advertiserInvitation.create({
-        data: { org_id: otherOrgId, email: `${invitee}@example.test`, role_id: roleId, token_hash: hashAdvertiserInviteToken(token), expires_at: new Date(Date.now() + 86_400_000), ...over },
-      })
-      return token
-    }
-    const accept = async (token: string, body: unknown = {}) => (await import("@/app/v1/customer/org/invitations/accept/[token]/route")).POST(post(body), at({ token }))
-
     it("a banned person can't join, and can still say no", async () => {
       await restrict("customer", invitee)
       as("customer", invitee)
@@ -295,6 +295,145 @@ describe.skipIf(!databaseUrl)("what a restricted person can still do", { timeout
       await expectRestricted(await accept(await invite({ email: `${owner}@example.test` }), { leaveSoleOrg: true }), "org")
       expect((await prisma.advertiserMember.findUniqueOrThrow({ where: { clerk_user_id: owner } })).org_id).toBe(orgId)
     })
+  })
+
+  describe("a suspension placed at the same moment as", () => {
+    const actor = { userId: "ops", email: "ops@admobihq.com" }
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+    /** Holds the organization, lets `first` and then `second` queue for it, and lets go. */
+    const inOrder = async <A, B>(id: number, first: () => Promise<A>, second: () => Promise<B>): Promise<[PromiseSettledResult<A>, PromiseSettledResult<B>]> => {
+      let both: Promise<[PromiseSettledResult<A>, PromiseSettledResult<B>]>
+      await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM advertiser_orgs WHERE id = ${id} FOR UPDATE`
+        const a = first()
+        a.catch(() => undefined)
+        await wait(500)
+        both = Promise.allSettled([a, second()])
+        await wait(500)
+      }, { timeout: 15_000 })
+      return both!
+    }
+    const suspend = async (id: number, name: string) => {
+      const { suspendOrg } = await import("./account-controls")
+      return suspendOrg(id, { kind: "suspend", reason: "Private: staff only", publicMessage: "You broke our rules.", confirm: name }, actor)
+    }
+    const newOwner = async (userId: string) => {
+      const org = await prisma.advertiserOrg.create({ data: { name: userId, members: { create: { clerk_user_id: userId, is_owner: true } } } })
+      orgIds.push(org.id)
+      return org.id
+    }
+    /** 409 when it was waiting for the lock. 404 when it only started reading afterwards, as with one connection. */
+    const expectGone = (placed: PromiseSettledResult<unknown>) => {
+      expect(placed.status).toBe("rejected")
+      expect([404, 409]).toContain((placed as PromiseRejectedResult).reason.status)
+    }
+    const activeOn = (id: number) => prisma.accountRestriction.count({ where: { subject_type: "org", subject_id: String(id), lifted_at: null } })
+    const where = async (userId: string) => (await prisma.advertiserMember.findUnique({ where: { clerk_user_id: userId } }))?.org_id ?? null
+
+    it.each(["suspension", "deletion"])("the organization's deletion, %s first", async (first) => {
+      const userId = `${tag}-race-delete-${first}`
+      const id = await newOwner(userId)
+      as("customer", userId)
+      const route = await import("@/app/v1/customer/org/delete-organization/route")
+      if (first === "suspension") {
+        const [placed, deleted] = await inOrder(id, () => suspend(id, userId), () => route.POST())
+        expect([placed.status, deleted.status === "fulfilled" && deleted.value.status]).toEqual(["fulfilled", 200])
+        const next = (await where(userId))!
+        orgIds.push(next)
+        expect([next === id, await activeOn(next)]).toEqual([false, 1])
+      } else {
+        const [deleted, placed] = await inOrder(id, () => route.POST(), () => suspend(id, userId))
+        expect(deleted.status === "fulfilled" && deleted.value.status).toBe(200)
+        expectGone(placed)
+        expect(await activeOn(id)).toBe(0)
+      }
+    })
+
+    it.each(["suspension", "joining"])("its owner joining another one, %s first", async (first) => {
+      const userId = `${tag}-race-join-${first}`
+      const id = await newOwner(userId)
+      as("customer", userId)
+      const token = await invite({ email: `${userId}@example.test` })
+      const join = () => accept(token, { leaveSoleOrg: true })
+      if (first === "suspension") {
+        const [placed, joined] = await inOrder(id, () => suspend(id, userId), join)
+        expect([placed.status, joined.status === "fulfilled" && joined.value.status]).toEqual(["fulfilled", 403])
+        expect(await where(userId)).toBe(id)
+      } else {
+        const [joined, placed] = await inOrder(id, join, () => suspend(id, userId))
+        expect(joined.status === "fulfilled" && joined.value.status).toBe(200)
+        expectGone(placed)
+        expect(await activeOn(id)).toBe(0)
+      }
+    })
+
+    it.each(["suspension", "joining"])("someone joining it, %s first", async (first) => {
+      const userId = `${tag}-race-new-${first}`
+      const id = await newOwner(`${userId}-owner`)
+      as("customer", userId)
+      const token = await invite({ email: `${userId}@example.test`, org_id: id, role_id: null })
+      if (first === "suspension") {
+        const [, joined] = await inOrder(id, () => suspend(id, `${userId}-owner`), () => accept(token))
+        expect(joined.status === "fulfilled" && joined.value.status).toBe(409)
+        expect(await where(userId)).toBeNull()
+      } else {
+        const [joined, placed] = await inOrder(id, () => accept(token), () => suspend(id, `${userId}-owner`))
+        expect([joined.status === "fulfilled" && joined.value.status, placed.status]).toEqual([200, "fulfilled"])
+        expect(await where(userId)).toBe(id)
+      }
+    })
+
+    it("two people swapping organizations don't wait for each other forever", async () => {
+      const [a, b] = [`${tag}-swap-a`, `${tag}-swap-b`]
+      const [orgA, orgB] = [await newOwner(a), await newOwner(b)]
+      const [toB, toA] = [await invite({ email: `${a}@example.test`, org_id: orgB, role_id: null }), await invite({ email: `${b}@example.test`, org_id: orgA, role_id: null })]
+      const { getCustomerEmail } = await import("@/lib/customer/customer-clerk")
+      const go = async (userId: string, token: string) => {
+        as("customer", userId)
+        const answer = accept(token, { leaveSoleOrg: true })
+        // The stand-in sign-in is shared, so the next person waits until this one's has been read.
+        await vi.waitFor(() => expect(getCustomerEmail).toHaveBeenCalledWith(userId), { timeout: 10_000 })
+        return { answer }
+      }
+      // Both are held back until both are waiting, so they really cross.
+      const answers = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM advertiser_orgs WHERE id IN (${orgA}, ${orgB}) ORDER BY id FOR UPDATE`
+        const first = await go(a, toB)
+        as("customer", b)
+        const second = accept(toA, { leaveSoleOrg: true })
+        await wait(800)
+        return { first: first.answer, second }
+      }, { timeout: 20_000 })
+      const statuses = [(await answers.first).status, (await answers.second).status]
+      // Whoever is second finds that their invitation went with the organization, or that they aren't alone in theirs.
+      expect(statuses.filter((s) => ![200, 404, 409].includes(s))).toEqual([])
+      expect(statuses).toContain(200)
+    })
+  })
+
+  it("deleting your own account works even if the only other owner is banned", async () => {
+    const [a, b] = [`${tag}-leaving`, `${tag}-banned-owner`]
+    const org = await prisma.advertiserOrg.create({ data: { name: `${tag} two owners`, members: { create: [a, b].map((clerk_user_id) => ({ clerk_user_id, is_owner: true })) } } })
+    orgIds.push(org.id)
+    await restrict("customer", b)
+    await restrict("customer", a, { kind: "suspend", ends_at: new Date(Date.now() + 86_400_000) })
+    as("customer", a)
+    const { DELETE } = await import("@/app/v1/customer/privacy/account/route")
+    expect((await DELETE(post())).status).toBe(200)
+    expect((await prisma.advertiserMember.findUniqueOrThrow({ where: { clerk_user_id: a } })).removed_at).not.toBeNull()
+  })
+
+  it("the owner can't leave a suspended organization, and a member can, and join another", async () => {
+    const worker = `${tag}-worker`
+    await prisma.advertiserMember.create({ data: { org_id: orgId, clerk_user_id: worker } })
+    await restrict("org", String(orgId))
+    const { POST } = await import("@/app/v1/customer/org/leave/route")
+    as("customer", owner)
+    expect((await POST()).status).toBe(409)
+    as("customer", worker)
+    expect((await POST()).status).toBe(200)
+    expect((await accept(await invite({ email: `${worker}@example.test` }))).status).toBe(200)
+    expect((await prisma.advertiserMember.findUniqueOrThrow({ where: { clerk_user_id: worker } })).org_id).toBe(otherOrgId)
   })
 
   it("deleting a suspended organization doesn't give its owner an unrestricted one", async () => {

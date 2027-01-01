@@ -427,6 +427,19 @@ describe.skipIf(!databaseUrl)("campaigns ops books for a caller", { timeout: 120
     expect((await checkout(json({}), tok(b.token))).status).toBe(200)
   })
 
+  it("hears that a payment arrived, and not why nothing started", async () => {
+    const b = await book()
+    const { reference, amountKes } = (await (await checkout(json({}), tok(b.token))).json()) as { reference: string; amountKes: number }
+    paystackSays(reference, amountKes)
+    await suspendOrgOf(b.id)
+    mail.length = 0
+    await settlePayment(reference)
+    expect((await row(b.id)).status).toBe("draft")
+    const notice = mailTo(email()).find((m) => m.subject.startsWith("We received your payment"))
+    expect(notice?.props.body).toMatch(/will be in touch/)
+    expect(JSON.stringify(mailTo(email()))).not.toMatch(/suspend|restrict|Unpaid invoices/i)
+  })
+
   it("isn't chased for payment or artwork while the organization is suspended, and is afterwards", async () => {
     const unpaid = await book({ holdDays: 1 })
     const suspension = await suspendOrgOf(unpaid.id)

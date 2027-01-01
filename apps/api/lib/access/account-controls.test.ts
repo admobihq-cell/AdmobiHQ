@@ -116,6 +116,7 @@ describe.skipIf(!databaseUrl)("ops account controls", { timeout: 60_000 }, () =>
     await prisma.accountRestriction.deleteMany({ where: mine })
     await prisma.accountNote.deleteMany({ where: mine })
     await prisma.auditEvent.deleteMany({ where: { OR: [{ summary: { contains: tag } }, { entity_id: { startsWith: tag } }, { org_id: org }] } })
+    await prisma.customer.deleteMany({ where: { clerk_user_id: { startsWith: tag } } })
     await prisma.safetyIncident.deleteMany({ where: { driver_clerk_user_id: driver } })
     await prisma.customerPushToken.deleteMany({ where: { clerk_user_id: { startsWith: tag } } })
     await prisma.advertiserInvitation.deleteMany({ where: { org_id: org } })
@@ -271,6 +272,45 @@ describe.skipIf(!databaseUrl)("ops account controls", { timeout: 60_000 }, () =>
     expect(users.map((u: { id: string; restriction: string | null }) => [u.id, u.restriction])).toEqual([[owner, "ban"], [member, null]])
   })
 
+  it("matches the phone numbers we keep ourselves, because signing up doesn't ask for one", async () => {
+    await prisma.driverProfile.update({ where: { clerk_user_id: driver }, data: { phone: "+254 722 333 444" } })
+    await prisma.customer.create({ data: { email: `${tag}@x.test`, clerk_user_id: member, phone: "0722333444" } })
+    mocks.driver.people.set(driver, { id: driver, email: `${driver}@x.test`, fullName: `${tag} Driver` })
+    await call(restrictRoute, aDriver, ban(`${tag} Driver`))
+    expect(((await call(personRoute, advertiser(member))).body as AccountPersonDto).repeatSignup).toMatchObject({ matched: "phone" })
+  })
+
+  it("still bans when Clerk is down, if the user id is typed, and when the SOS check fails", async () => {
+    mocks.customer.state.down = true
+    mocks.customer.state.sessionsDown = true
+    expect((await call(restrictRoute, advertiser(owner), ban(`${tag} Owner`))).status).toBe(502)
+    const banned = await call(restrictRoute, advertiser(owner), ban(owner))
+    expect([banned.status, banned.body.signedOut]).toEqual([201, false])
+    mocks.ops.userId = member
+    expect((await call(restrictRoute, advertiser(member), ban(member))).status).toBe(400)
+    as("admin")
+    const { prisma: app } = await import("@/lib/prisma")
+    const read = vi.spyOn(app.safetyIncident, "count").mockRejectedValue(new Error("db down"))
+    const driverBan = await call(restrictRoute, aDriver, ban(`${tag} Driver`))
+    read.mockRestore()
+    expect([driverBan.status, driverBan.body.signedOut]).toEqual([201, false])
+  })
+
+  it("a double click saves and sends one warning", async () => {
+    const warn = (body: string) => call(noteRoute, aDriver, { kind: "warning", body })
+    const both = await Promise.all([warn("Keep it on."), warn("Keep it on.")])
+    expect(both.map((r) => r.status)).toEqual([201, 201])
+    expect(both[0]!.body.id).toBe(both[1]!.body.id)
+    await vi.waitFor(() => expect(mocks.sendNotices).toHaveBeenCalled())
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(mocks.sendNotices).toHaveBeenCalledTimes(1)
+    expect(await audits()).toHaveLength(1)
+    await warn("Something else.")
+    await prisma.accountNote.updateMany({ where: { subject_id: driver }, data: { created_at: new Date(Date.now() - 3 * 60_000) } })
+    await warn("Keep it on.")
+    expect(await prisma.accountNote.count({ where: { subject_id: driver } })).toBe(3)
+  })
+
   it("a second owner who is banned doesn't count", async () => {
     await prisma.advertiserMember.updateMany({ where: { clerk_user_id: member }, data: { is_owner: true, role_id: null } })
     const sole = async () => ((await call(personRoute, advertiser(owner))).body as AccountPersonDto).org?.soleOwner
@@ -337,8 +377,14 @@ describe.skipIf(!databaseUrl)("ops account controls", { timeout: 60_000 }, () =>
       const invitation = await prisma.advertiserInvitation.create({ data: { org_id: org, email: `${tag}-new@x.test`, role_id: memberRole, token_hash: old, expires_at: new Date(Date.now() - 1000), invited_by_clerk_user_id: owner } })
       const resend = () => call(resendRoute, { id: String(org), invitationId: String(invitation.id) }, {})
       const row = () => prisma.advertiserInvitation.findUniqueOrThrow({ where: { id: invitation.id } })
-      mocks.sendEmail.mockResolvedValueOnce({ success: false })
+      // The new link and its audit row are saved before the email goes.
+      let saved = 0
+      mocks.sendEmail.mockImplementationOnce(async () => {
+        saved = (await audits()).length
+        return { success: false }
+      })
       expect((await resend()).status).toBe(502)
+      expect([saved, (await audits()).map((r) => r.entity_type)]).toEqual([1, ["advertiser_invitation", "advertiser_invitation"]])
       expect(await row()).toMatchObject({ token_hash: old, expires_at: invitation.expires_at })
       expect((await resend()).status).toBe(200)
       const token = /invitations\/([\w-]+)/.exec(mocks.sendEmail.mock.calls[1]![2])![1]!
@@ -349,6 +395,20 @@ describe.skipIf(!databaseUrl)("ops account controls", { timeout: 60_000 }, () =>
       await prisma.advertiserInvitation.update({ where: { id: invitation.id }, data: { declined_at: new Date() } })
       expect((await resend()).status).toBe(409)
       expect(mocks.sendEmail).toHaveBeenCalledTimes(2)
+    })
+
+    it("a booking's ownership link goes again as what it is", async () => {
+      await prisma.advertiserMember.deleteMany({ where: { org_id: org } })
+      const email = `${tag}-claim@x.test`
+      const campaign = await prisma.campaign.create({ data: { org_id: org, name: `${tag} launch`, status: "approved", contact_email: email, booked_by_ops_id: "ops" } })
+      const invitation = await prisma.advertiserInvitation.create({ data: { org_id: org, email, makes_owner: true, token_hash: `${tag}-claim`, expires_at: new Date(Date.now() + 1000) } })
+      expect((await call(resendRoute, { id: String(org), invitationId: String(invitation.id) }, {})).status).toBe(200)
+      const [to, subject, html] = mocks.sendEmail.mock.calls[0]!
+      expect([to, subject]).toEqual([email, "Track your Admobi campaign"])
+      expect(html).toContain(campaign.name)
+      const { expires_at } = await prisma.advertiserInvitation.findUniqueOrThrow({ where: { id: invitation.id } })
+      expect(expires_at.getTime()).toBeGreaterThan(Date.now() + 29 * 86_400_000)
+      await prisma.campaign.delete({ where: { id: campaign.id } })
     })
 
     it("ownership moves to a member who isn't banned, and both are told who did it", async () => {
@@ -364,6 +424,9 @@ describe.skipIf(!databaseUrl)("ops account controls", { timeout: 60_000 }, () =>
       expect(await members()).toMatchObject({ [owner]: { is_owner: false, role_id: memberRole }, [member]: { is_owner: true, role_id: null } })
       await vi.waitFor(() => expect(mocks.sendNotices).toHaveBeenCalledTimes(1))
       expect(mocks.sendNotices.mock.calls[0]![0].map((n: { clerkUserId: string; inbox: { body: string } }) => [n.clerkUserId, n.inbox.body.startsWith("Admobi")])).toEqual([[member, true], [owner, true]])
+      expect(JSON.stringify(await audits())).not.toContain("The owner left")
+      const page = (await call(orgRoute, { id: String(org) })).body as OpsAdvertiserOrgDetailDto
+      expect(page.history?.notes[0]?.body).toContain("The owner left")
     })
   })
 

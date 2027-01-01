@@ -95,6 +95,17 @@ export async function alertBookingNotApplied(campaign: { id: number; name: strin
   )
 }
 
+/** Money came in through the booking link, but we aren't starting the campaign now. Whoever holds the link isn't told why. */
+export async function tellBookingPaymentWaits(campaignId: number, amountKes: number): Promise<void> {
+  await safely("tellBookingPaymentWaits", async () => {
+    const campaign = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })
+    await tellBookingContact(campaign, {
+      title: "We received your payment",
+      body: `${formatKes(amountKes)} for ${campaign.name} has arrived. Someone from Admobi will be in touch about the next step.`,
+    })
+  })
+}
+
 /** The booking is paid for: the lead is won, and the customer hears what's next. */
 export async function afterBookingPaid(campaignId: number, { needsArtwork }: { needsArtwork: boolean }): Promise<void> {
   await safely("afterBookingPaid", async () => {
@@ -113,22 +124,27 @@ export async function afterBookingPaid(campaignId: number, { needsArtwork }: { n
   })
 }
 
+/** The email that hands over the organization ops made for a booking. */
+export async function claimEmail(campaign: Pick<Campaign, "id" | "name">, href: string) {
+  return {
+    subject: "Track your Admobi campaign",
+    html: await renderTemplate(MoneyUpdate, {
+      title: "Track your campaign",
+      body: `Create an account with this email address to follow ${campaign.name}, see its reports and download your receipts. It's optional: your campaign runs either way.`,
+      cta: { label: "Create your account", href },
+      booking: { id: campaign.id, name: campaign.name },
+    }),
+    options: BOOKING_MAIL,
+  }
+}
+
 /** "Track your campaign": null when someone already has an account there. True when it went out. */
 export async function emailClaimLink(orgId: number, email: string, campaign: Pick<Campaign, "id" | "name">): Promise<boolean> {
   const sent = await safely("emailClaimLink", async () => {
     const href = await mintClaimLink(orgId, email)
     if (!href) return null
-    return sendEmail(
-      email,
-      "Track your Admobi campaign",
-      await renderTemplate(MoneyUpdate, {
-        title: "Track your campaign",
-        body: `Create an account with this email address to follow ${campaign.name}, see its reports and download your receipts. It's optional: your campaign runs either way.`,
-        cta: { label: "Create your account", href },
-        booking: { id: campaign.id, name: campaign.name },
-      }),
-      BOOKING_MAIL,
-    )
+    const { subject, html, options } = await claimEmail(campaign, href)
+    return sendEmail(email, subject, html, options)
   })
   return sent?.success ?? false
 }

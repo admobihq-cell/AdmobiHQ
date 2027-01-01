@@ -265,10 +265,12 @@ export async function reviewCreativeChange(
   const { action } = input
   const reason = input.action === "reject" ? input.reason : null
   const stale = (error: string) => ({ ok: false, status: 409, error }) as const
-  const exists = await prisma.campaignCreativeChange.findFirst({ where: { id: changeId, campaign_id: campaignId }, select: { id: true } })
+  const exists = await prisma.campaignCreativeChange.findFirst({ where: { id: changeId, campaign_id: campaignId }, select: { campaign: { select: { org_id: true } } } })
   if (!exists) return { ok: false, status: 404, error: "Not found" }
 
   const outcome = await prisma.$transaction(async (tx) => {
+    // The organization first, as everywhere: a suspension being placed is then seen by the check below.
+    if (exists.campaign.org_id !== null) await lockOrg(tx, exists.campaign.org_id)
     const campaign = await lockCampaign(tx, campaignId)
     const change = await tx.campaignCreativeChange.findUniqueOrThrow({ where: { id: changeId }, include: { media_asset: true } })
     // Returned, not thrown: closing the change must be saved along with the refusal.

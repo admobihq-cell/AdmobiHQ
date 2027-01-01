@@ -4,7 +4,7 @@ import { generateAdvertiserInviteToken, hashAdvertiserInviteToken } from "@/lib/
 import { advertiserInviteAcceptUrl } from "@/lib/email/templates/AdvertiserOrgInvite"
 import { prisma } from "@/lib/prisma"
 
-const CLAIM_TTL_MS = 30 * 86_400_000
+export const CLAIM_TTL_MS = 30 * 86_400_000
 
 /**
  * The link that hands an organization ops made to its customer: an ordinary invitation that makes the

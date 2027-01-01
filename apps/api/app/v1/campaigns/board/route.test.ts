@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 
 const { findMany } = vi.hoisted(() => ({ findMany: vi.fn() }))
-vi.mock("@/lib/prisma", () => ({ prisma: { campaign: { findMany } } }))
+vi.mock("@/lib/prisma", () => ({ prisma: { campaign: { findMany }, accountRestriction: { findMany: async () => [] } } }))
 vi.mock("@/lib/api-utils", () => ({ requireOpsPermissionAccess: vi.fn(async () => ({})) }))
 
 import type { CampaignBoardDto } from "@workspace/ops-contracts"

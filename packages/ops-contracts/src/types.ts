@@ -278,6 +278,8 @@ export type CampaignDto = {
 export type OpsCampaignDto = CampaignDto & {
   /** An approved campaign with exactly this artwork, to make the review quicker. */
   same_artwork_as?: { id: number; name: string } | null
+  /** Then it can't be approved, and one that is unapproved can't be approved again until the suspension is lifted. */
+  org_suspended?: boolean
   /** Answers to the feedback request. */
   feedback?: CampaignFeedbackDto[]
 }
@@ -308,6 +310,8 @@ export type CampaignListItemDto = {
   continues_campaign_id?: number | null
   /** It adds budget to a campaign that still exists. */
   adds_budget?: boolean
+  /** Its organization is suspended, so it can't be approved. */
+  org_suspended?: boolean
 }
 
 export type CampaignListQueryParams = Partial<PaginationParams> & {

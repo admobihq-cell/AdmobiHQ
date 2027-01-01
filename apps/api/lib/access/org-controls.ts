@@ -1,4 +1,4 @@
-import type { AdvertiserOrg } from "@prisma/client"
+import type { AdvertiserInvitation, AdvertiserOrg, Prisma } from "@prisma/client"
 import { FORMER_LABEL, type MemberRestoreInput, type OpsAdvertiserOrgDetailDto, type OpsOwnershipTransferInput } from "@workspace/ops-contracts"
 
 import { accountHistory, auditControl, checkConfirm, ControlError, findPerson, getOrg, type Actor } from "@/lib/access/account-controls"
@@ -6,6 +6,8 @@ import { sendMemberRestored, sendOwnershipMoved } from "@/lib/access/account-mes
 import { restrictionNow } from "@/lib/access/restrictions"
 import { generateAdvertiserInviteToken, hashAdvertiserInviteToken } from "@/lib/advertiser/advertiser-invite-token"
 import { getAssignableRole, INVITE_TTL_MS, listAssignableRoles, resolveCustomerIdentities, resolveInviterLabel } from "@/lib/advertiser/advertiser-org"
+import { CLAIM_TTL_MS } from "@/lib/bookings/booking-claim"
+import { claimEmail } from "@/lib/bookings/booking-notify"
 import { invalidateAdvertiserAccessCache } from "@/lib/customer/customer-auth"
 import { renderTemplate } from "@/lib/email/render-template"
 import { sendEmail } from "@/lib/email/send-email"
@@ -83,31 +85,62 @@ export async function resendInvitation(orgId: number, invitationId: number, acto
   const open = { id: invitationId, org_id: orgId, accepted_at: null, revoked_at: null, declined_at: null }
   const invitation = await prisma.advertiserInvitation.findFirst({ where: open })
   if (!invitation) throw new ControlError("This invitation isn't waiting for an answer any more.", 409)
-  // Accepting would be refused, so the link would lead nowhere.
-  if (await restrictionNow("org", orgId)) throw new ControlError("This organization is suspended, so nobody can join it.", 409)
 
   const token = generateAdvertiserInviteToken()
   const token_hash = hashAdvertiserInviteToken(token)
-  const ttl = Math.max(INVITE_TTL_MS, invitation.expires_at.getTime() - Date.now())
-  const html = await renderTemplate(AdvertiserOrgInvite, {
-    orgName: org.name,
-    inviterName: await resolveInviterLabel(invitation.invited_by_clerk_user_id),
-    acceptUrl: advertiserInviteAcceptUrl(token),
-  })
-  // By its old token, so of two clicks only one makes a link and sends it.
-  const renewed = await prisma.advertiserInvitation.updateMany({
-    where: { ...open, token_hash: invitation.token_hash },
-    data: { token_hash, expires_at: new Date(Date.now() + ttl) },
-  })
-  if (renewed.count === 0) throw new ControlError("This invitation just changed. Reload the page and try again.", 409)
-  const sent = await sendEmail(invitation.email, `You're invited to ${org.name || "an organization"} on Admobi`, html).catch(() => ({ success: false }))
+  const ttl = Math.max(invitation.makes_owner ? CLAIM_TTL_MS : INVITE_TTL_MS, invitation.expires_at.getTime() - Date.now())
+  const email = await invitationEmail(org, invitation, advertiserInviteAcceptUrl(token))
+  const audit = (tx: Prisma.TransactionClient, summary: string) =>
+    auditControl(tx, actor, { action: "update", entity_type: "advertiser_invitation", entity_id: invitationId, org_id: orgId, summary })
+  await prisma.$transaction(async (tx) => {
+    await lockOrg(tx, orgId)
+    // Accepting would be refused, so the link would lead nowhere.
+    if (await restrictionNow("org", orgId, tx)) throw new ControlError("This organization is suspended, so nobody can join it.", 409)
+    if (invitation.makes_owner && (await tx.advertiserMember.count({ where: { org_id: orgId, removed_at: null } })) > 0) {
+      throw new ControlError("Someone already uses this organization, so this link can't hand it over.", 409)
+    }
+    // By its old token, so of two clicks only one makes a link and sends it.
+    const renewed = await tx.advertiserInvitation.updateMany({
+      where: { ...open, token_hash: invitation.token_hash },
+      data: { token_hash, expires_at: new Date(Date.now() + ttl) },
+    })
+    if (renewed.count === 0) throw new ControlError("This invitation just changed. Reload the page and try again.", 409)
+    await audit(tx, `New link for the invitation to ${org.name}, for ${invitation.email}`)
+  }, TX)
+  const sent = await sendEmail(invitation.email, email.subject, email.html, email.options).catch(() => ({ success: false }))
   if (!sent.success) {
-    await prisma.advertiserInvitation.updateMany({ where: { id: invitationId, token_hash }, data: { token_hash: invitation.token_hash, expires_at: invitation.expires_at } })
-    throw new ControlError("The email couldn't be sent. The link they already have still works.", 502)
+    const restored = await prisma.$transaction(async (tx) => {
+      // Only if it is still waiting with our link: they may have been revoked or sent another meanwhile.
+      const { count } = await tx.advertiserInvitation.updateMany({ where: { ...open, token_hash }, data: { token_hash: invitation.token_hash, expires_at: invitation.expires_at } })
+      if (count > 0) await audit(tx, `The email to ${invitation.email} failed, so the earlier link for ${org.name} works again`)
+      return count > 0
+    }, TX)
+    throw new ControlError(restored ? "The email couldn't be sent. The link they already have still works." : "The email couldn't be sent, and the invitation changed meanwhile. Reload the page.", 502)
   }
-  await prisma.$transaction((tx) =>
-    auditControl(tx, actor, { action: "update", entity_type: "advertiser_invitation", entity_id: invitationId, org_id: orgId, summary: `Sent the invitation to ${org.name} again to ${invitation.email}` }),
-  )
+}
+
+/** The words of the first one: joining a team, or taking over the organization ops made for their booking. */
+async function invitationEmail(
+  org: { id: number; name: string },
+  invitation: AdvertiserInvitation,
+  acceptUrl: string,
+): Promise<{ subject: string; html: string; options?: Parameters<typeof sendEmail>[3] }> {
+  const campaign = invitation.makes_owner
+    ? await prisma.campaign.findFirst({
+        where: { org_id: org.id, booked_by_ops_id: { not: null } },
+        orderBy: { id: "desc" },
+        select: { id: true, name: true },
+      })
+    : null
+  if (campaign) return claimEmail(campaign, acceptUrl)
+  return {
+    subject: `You're invited to ${org.name || "an organization"} on Admobi`,
+    html: await renderTemplate(AdvertiserOrgInvite, {
+      orgName: org.name,
+      inviterName: await resolveInviterLabel(invitation.invited_by_clerk_user_id),
+      acceptUrl,
+    }),
+  }
 }
 
 /** Makes one member the only owner. Whoever owned it stays as a member, with the role they had or "Member". */
@@ -141,8 +174,12 @@ export async function transferOwnership(orgId: number, input: OpsOwnershipTransf
       entity_type: "advertiser_org",
       entity_id: orgId,
       org_id: orgId,
-      summary: `Moved ownership of ${org.name} to member #${next.id}. Reason: ${input.reason}`,
+      summary: `Moved ownership of ${org.name} to member #${next.id}`,
       metadata: { to_member_id: next.id, from_member_ids: former.map((m) => m.id) },
+    })
+    // The reason is for admins, like a restriction's, and everyone with the audit log reads the line above.
+    await tx.accountNote.create({
+      data: { subject_type: "org", subject_id: String(orgId), body: `Why ownership moved to member #${next.id}: ${input.reason}`, author_clerk_id: actor.userId, author_email: actor.email },
     })
     return { next, former }
   }, TX)

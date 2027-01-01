@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 
 import { campaignStage, groupByStage, type CampaignBoardDto, type CampaignBoardItemDto } from "@workspace/ops-contracts"
 
+import { suspendedOrgIds } from "@/lib/access/restrictions"
 import { requireOpsPermissionAccess } from "@/lib/api-utils"
 import { toCampaignBoardItemDto } from "@/lib/campaigns/campaign-dto"
 import { prisma } from "@/lib/prisma"
@@ -26,7 +27,10 @@ export async function GET() {
 
   // Budget waiting to be added to a campaign goes on top of its column; the rest keep their order.
   const first = (item: CampaignBoardItemDto) => Number(item.status === "submitted" && item.adds_budget === true)
-  const items = rows.map((row) => toCampaignBoardItemDto(row)).sort((a, b) => first(b) - first(a))
+  const suspended = new Set(await suspendedOrgIds())
+  const items = rows
+    .map((row) => ({ ...toCampaignBoardItemDto(row), org_suspended: row.org_id !== null && suspended.has(row.org_id) }))
+    .sort((a, b) => first(b) - first(a))
   const columns = groupByStage(items, (i) => campaignStage(i.status, i.flight_phase), PER_COLUMN).filter(
     (column) => column.stage !== "draft",
   )

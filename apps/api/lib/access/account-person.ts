@@ -1,6 +1,6 @@
 import { isAdmobiEmail, orgDisplayName, SUBJECT_OF_USER_TYPE, type AccountPersonDto, type PlatformUserType } from "@workspace/ops-contracts"
 
-import { accountHistory, emailHash, getPerson, personEmail, phoneHash, restrictionKinds } from "@/lib/access/account-controls"
+import { accountHistory, emailHash, getPerson, personEmail, phoneHashes, restrictionKinds } from "@/lib/access/account-controls"
 import { bannedUserIds } from "@/lib/access/restrictions"
 import { customerClerkClient } from "@/lib/customer/customer-clerk"
 import { driverClerkClient } from "@/lib/driver/driver-clerk"
@@ -17,7 +17,7 @@ export async function accountPerson(type: PlatformUserType, id: string): Promise
     subject === "driver" ? prisma.driverProfile.findUnique({ where: { clerk_user_id: id }, select: { id: true, status: true, city: true } }) : null,
     restrictionKinds(subject, [id]),
     findOtherAccount(type, email),
-    findRepeatSignup(subject, id, emailHash(email), phoneHash(user.primaryPhoneNumber?.phoneNumber)),
+    phoneHashes(subject, user).then((phones) => findRepeatSignup(subject, id, emailHash(email), phones)),
   ])
   const org = member && !member.removed_at ? member.org : null
   const history = await accountHistory(subject, id, new Date(user.createdAt), {
@@ -65,8 +65,8 @@ async function findOtherAccount(type: PlatformUserType, email: string | null): P
   }
 }
 
-async function findRepeatSignup(subject: "customer" | "driver", id: string, email: string | null, phone: string | null): Promise<AccountPersonDto["repeatSignup"]> {
-  const same = [...(email ? [{ email_hash: email }] : []), ...(phone ? [{ phone_hash: phone }] : [])]
+async function findRepeatSignup(subject: "customer" | "driver", id: string, email: string | null, phones: string[]): Promise<AccountPersonDto["repeatSignup"]> {
+  const same = [...(email ? [{ email_hash: email }] : []), ...(phones.length > 0 ? [{ phone_hash: { in: phones } }] : [])]
   if (same.length === 0) return null
   const ban = await prisma.accountRestriction.findFirst({
     where: { kind: "ban", lifted_at: null, AND: [{ OR: same }, { NOT: { subject_type: subject, subject_id: id } }] },

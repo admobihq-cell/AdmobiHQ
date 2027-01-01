@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client"
 
 import type { CampaignListItemDto, ListFilters } from "@workspace/ops-contracts"
 
+import { suspendedOrgIds } from "@/lib/access/restrictions"
 import { toCampaignListItemDto } from "@/lib/campaigns/campaign-dto"
 import { OPEN_CHANGE } from "@/lib/campaigns/campaign-store"
 import { prisma } from "@/lib/prisma"
@@ -31,9 +32,11 @@ export async function campaignPage(filters: ListFilters, { skip = 0, take }: { s
       take: count,
       include: CAMPAIGN_LIST_INCLUDE,
     })
-  if (filters.sort !== "oldest") return (await read({}, skip, take)).map((row) => toCampaignListItemDto(row))
+  const suspended = new Set(await suspendedOrgIds())
+  const toItem = (row: Awaited<ReturnType<typeof read>>[number]) => ({ ...toCampaignListItemDto(row), org_suspended: row.org_id !== null && suspended.has(row.org_id) })
+  if (filters.sort !== "oldest") return (await read({}, skip, take)).map(toItem)
 
   const [first, top] = await Promise.all([prisma.campaign.count({ where: { AND: [campaignWhere(filters), ADDS_BUDGET] } }), read(ADDS_BUDGET, skip, take)])
   const rest = top.length < take ? await read(REST, Math.max(0, skip - first), take - top.length) : []
-  return [...top, ...rest].map((row) => toCampaignListItemDto(row))
+  return [...top, ...rest].map(toItem)
 }

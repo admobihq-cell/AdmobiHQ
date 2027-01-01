@@ -51,8 +51,11 @@ export async function DELETE(req: Request) {
 
   // A sole owner's member row goes with the org, below.
   if (member && !member.removed_at && !soleOwner) {
-    const left = await keepingAnOwner(member.org_id, member.id, (tx) =>
-      tx.advertiserMember.update({ where: { id: member.id }, data: { removed_at: new Date(), is_owner: false } }),
+    const left = await keepingAnOwner(
+      member.org_id,
+      member.id,
+      (tx) => tx.advertiserMember.update({ where: { id: member.id }, data: { removed_at: new Date(), is_owner: false } }),
+      { evenIfBanned: true },
     )
     if (!left) return jsonError("You just became the only owner of this organization. Refresh and try again.", 409)
   }

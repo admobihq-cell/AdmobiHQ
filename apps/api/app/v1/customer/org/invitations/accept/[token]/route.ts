@@ -214,9 +214,17 @@ export async function POST(req: Request, { params }: Params) {
   }
   const closed = Symbol("suspended organization")
   const joined = await prisma.$transaction(async (tx) => {
+    // Both organizations, before anything about either is believed: a suspension or a deletion takes the same lock.
+    // Always the lower id first, so two people crossing over can't wait for each other.
+    const involved = [...new Set([invitation.org_id, ...(existing ? [existing.org_id] : [])])].sort((a, b) => a - b)
+    for (const id of involved) await lockOrg(tx, id)
     await assertPersonMayAct("customer", auth.access.userId, tx)
     // Joining another one is no way out of a suspension.
     if (existing && !existing.removed_at) await assertOrgMayAct(existing.org_id, tx)
+    // What was decided above still has to be true: ops may have put them back, or someone joined the one they leave.
+    const now = await tx.advertiserMember.findUnique({ where: { clerk_user_id: auth.access.userId } })
+    if (now?.id !== existing?.id || now?.org_id !== existing?.org_id || !now?.removed_at !== !existing?.removed_at) return null
+    if (leavingOrgId !== null && (await tx.advertiserMember.count({ where: { org_id: leavingOrgId, removed_at: null } })) !== 1) return null
     try {
       await assertOrgMayAct(invitation.org_id, tx)
     } catch (error) {
@@ -224,11 +232,10 @@ export async function POST(req: Request, { params }: Params) {
       throw error
     }
     if (invitation.makes_owner) {
-      // Locked and checked before anything is written, so two people can't both take over one organization.
-      await lockOrg(tx, invitation.org_id)
-      const org = await tx.advertiserOrg.findUniqueOrThrow({ where: { id: invitation.org_id }, select: { deleted_at: true } })
+      // Checked under the lock, so two people can't both take over one organization.
+      const org = await tx.advertiserOrg.findUnique({ where: { id: invitation.org_id }, select: { deleted_at: true } })
       const members = await tx.advertiserMember.count({ where: { org_id: invitation.org_id, removed_at: null } })
-      if (org.deleted_at || members > 0) return null
+      if (!org || org.deleted_at || members > 0) return null
     }
     // Claimed first, and only while it is still open: it may have been revoked since it was read
     // above, and a second tap waits here for the first and then finds it taken.

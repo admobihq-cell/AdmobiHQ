@@ -4,66 +4,126 @@ import { join } from "node:path"
 import { expect, it } from "vitest"
 
 /**
- * What a banned or suspended person can still reach, read from the routes. The guards refuse them everywhere else, so
- * a new route is closed until someone adds it here on purpose, and nobody can close an SOS route by accident.
+ * What a restricted person can still reach, read from the routes, method by method. The guards refuse them everywhere else, so
+ * a new route or method is closed until someone adds it here on purpose, and nobody can close an SOS route by accident.
  */
 const ROOT = join(__dirname, "../../app/v1")
-const GUARD = /require(?:Customer|Driver)(?:Permission|Identity)?Access\(([^)]*)\)/g
+const TOKEN = /export async function (GET|POST|PUT|PATCH|DELETE)\b|require(?:Customer|Driver)(?:Permission|Identity)?Access\(([^)]*)\)/g
 
-function guards(): { route: string; args: string }[] {
+type Guard = { endpoint: string; allow: "restricted" | "suspended_org" | null }
+
+function guards(): Guard[] {
   return (readdirSync(ROOT, { recursive: true }) as string[])
     .map((file) => file.replaceAll("\\", "/"))
     .filter((file) => /^(customer|driver)\/.*route\.ts$/.test(file))
-    .flatMap((file) => [...readFileSync(join(ROOT, file), "utf8").matchAll(GUARD)].map((m) => ({ route: file.replace("/route.ts", ""), args: m[1]! })))
+    .flatMap((file) => {
+      let method = ""
+      return [...readFileSync(join(ROOT, file), "utf8").matchAll(TOKEN)].flatMap((m): Guard[] => {
+        if (m[1]) {
+          method = m[1]
+          return []
+        }
+        const allow = /allow: "(restricted|suspended_org)"/.exec(m[2]!)?.[1] as Guard["allow"] | undefined
+        return [{ endpoint: `${method} ${file.replace("/route.ts", "")}`, allow: allow ?? null }]
+      })
+    })
 }
 
-const OPEN = [
-  "customer/account-status",
-  "customer/finance/documents",
-  "customer/finance/documents/[id]/pdf",
-  "customer/finance/invoices",
-  "customer/finance/statements",
-  "customer/finance/summary",
-  "customer/finance/transactions",
-  "customer/notification-preferences",
-  "customer/notifications",
-  "customer/notifications/[id]",
-  "customer/notifications/read",
-  "customer/org",
-  "customer/org/delete-organization",
-  "customer/org/deletion-status",
-  "customer/org/invitations/decline/[token]",
-  "customer/payments/[reference]",
-  "customer/payments/refund-request",
-  "customer/privacy/account",
-  "customer/privacy/export",
-  "customer/privacy/exports",
-  "customer/support-links",
-  "driver/account-status",
-  "driver/live",
-  "driver/notification-preferences",
-  "driver/notifications",
-  "driver/notifications/[id]",
-  "driver/notifications/read",
-  "driver/payouts",
-  "driver/privacy/account",
-  "driver/privacy/export",
-  "driver/privacy/exports",
-  "driver/profile",
-  "driver/sos",
-  "driver/sos/[id]",
-  "driver/sos/[id]/location",
-  "driver/sos/[id]/messages",
-  "driver/sos/[id]/photos",
+const listed = (allow: Guard["allow"]) => [...new Set(guards().filter((g) => g.allow === allow).map((g) => g.endpoint))].sort()
+
+/** Anyone banned or suspended, too. The restriction isn't even looked up. */
+const OPEN_TO_ALL: string[] = [
+  "GET customer/account-status",
+  "GET customer/finance/documents",
+  "GET customer/finance/documents/[id]/pdf",
+  "GET customer/finance/invoices",
+  "GET customer/finance/statements",
+  "GET customer/finance/summary",
+  "GET customer/finance/transactions",
+  "GET customer/notification-preferences",
+  "PATCH customer/notification-preferences",
+  "GET customer/notifications",
+  "PATCH customer/notifications/[id]",
+  "PATCH customer/notifications/read",
+  "GET customer/org",
+  "POST customer/org/delete-organization",
+  "GET customer/org/deletion-status",
+  "POST customer/org/invitations/decline/[token]",
+  "GET customer/payments/[reference]",
+  "POST customer/payments/refund-request",
+  "DELETE customer/privacy/account",
+  "GET customer/privacy/export",
+  "GET customer/privacy/exports",
+  "GET customer/support-links",
+  "GET driver/account-status",
+  "GET driver/live",
+  "GET driver/notification-preferences",
+  "PATCH driver/notification-preferences",
+  "GET driver/notifications",
+  "PATCH driver/notifications/[id]",
+  "PATCH driver/notifications/read",
+  "GET driver/payouts",
+  "DELETE driver/privacy/account",
+  "GET driver/privacy/export",
+  "GET driver/privacy/exports",
+  "GET driver/profile",
+  "GET driver/sos",
+  "POST driver/sos",
+  "GET driver/sos/[id]",
+  "PATCH driver/sos/[id]",
+  "POST driver/sos/[id]/location",
+  "POST driver/sos/[id]/messages",
+  "POST driver/sos/[id]/photos",
 ]
 
-it("only these routes are open to a restricted person", () => {
-  const open = new Set(guards().filter((g) => g.args.includes('allow: "restricted"')).map((g) => g.route))
-  expect([...open].sort()).toEqual([...OPEN].sort())
+/** Members of a suspended organization, but nobody who is banned or suspended themselves. Reports go through reportRequest. */
+const OPEN_TO_SUSPENDED_ORG: string[] = [
+  "GET customer/announcements",
+  "PATCH customer/announcements/[id]",
+  "PATCH customer/announcements/read",
+  "GET customer/campaigns",
+  "GET customer/campaigns/[id]",
+  "DELETE customer/campaigns/[id]/creative-changes/[changeId]",
+  "GET customer/campaigns/[id]/creatives/[creativeId]/file",
+  "POST customer/campaigns/[id]/withdraw",
+  "POST customer/finance/documents/[id]/decision",
+  "GET customer/live",
+  "GET customer/media",
+  "GET customer/media/[id]/file",
+  "DELETE customer/media/[id]/star",
+  "PUT customer/media/[id]/star",
+  "GET customer/media/folders",
+  "GET customer/mobile-announcements",
+  "PATCH customer/mobile-announcements/[id]",
+  "PATCH customer/mobile-announcements/read",
+  "GET customer/org/activity",
+  "GET customer/org/admin-requests",
+  "DELETE customer/org/invitations/[invitationId]",
+  "POST customer/org/leave",
+  "GET customer/org/members",
+  "DELETE customer/org/members/[id]",
+  "GET customer/org/report-settings",
+  "PUT customer/org/report-settings",
+  "GET customer/org/roles",
+  "GET customer/reports/campaigns/[id]/share-links",
+  "DELETE customer/reports/campaigns/[id]/share-links/[linkId]",
+  "GET customer/saved-views",
+  "POST customer/saved-views",
+  "DELETE customer/saved-views/[id]",
+  "PATCH customer/saved-views/[id]",
+  "GET customer/search",
+  "GET customer/slots",
+]
+
+it("only these are open to everyone restricted", () => {
+  expect(listed("restricted")).toEqual([...OPEN_TO_ALL].sort())
+})
+
+it("only these are open to a suspended organization", () => {
+  expect(listed("suspended_org")).toEqual([...OPEN_TO_SUSPENDED_ORG].sort())
 })
 
 it("every guard of an SOS, export, deletion, receipt or refund route is open", () => {
-  const always = /^driver\/(sos|privacy|payouts)|^customer\/(privacy|finance\/(invoices|statements|summary|transactions)|payments\/(refund-request|\[reference\]))/
-  const shut = guards().filter((g) => always.test(g.route) && !g.args.includes('allow: "restricted"'))
-  expect(shut).toEqual([])
+  const always = / (driver\/(sos|privacy|payouts)|customer\/(privacy|finance\/(invoices|statements|summary|transactions)|payments\/(refund-request|\[reference\])))/
+  expect(guards().filter((g) => always.test(g.endpoint) && g.allow !== "restricted")).toEqual([])
 })

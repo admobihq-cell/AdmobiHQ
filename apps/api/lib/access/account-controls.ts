@@ -96,13 +96,29 @@ export function checkConfirm(typed: string | undefined, accepted: (string | null
   }
 }
 
+/** The numbers and email we hold for someone ourselves. Our sign-in asks for no phone, so Clerk rarely has one. */
+async function storedContact(type: PersonType, id: string): Promise<{ email: string | null; phone: string | null; name: string | null }> {
+  if (type === "driver") {
+    const profile = await prisma.driverProfile.findUnique({ where: { clerk_user_id: id }, select: { phone: true, full_name: true } })
+    return { email: null, phone: profile?.phone ?? null, name: profile?.full_name ?? null }
+  }
+  const customer = await prisma.customer.findUnique({ where: { clerk_user_id: id }, select: { email: true, phone: true, name: true } })
+  return { email: customer?.email ?? null, phone: customer?.phone ?? null, name: customer?.name ?? null }
+}
+
+/** Every number we know for them, ours first. A ban keeps the first; a lookup tries them all. */
+export async function phoneHashes(type: PersonType, user: User): Promise<string[]> {
+  const { phone } = await storedContact(type, user.id)
+  return [...new Set([phone, user.primaryPhoneNumber?.phoneNumber].flatMap((p) => phoneHash(p) ?? []))]
+}
+
 const personNames = (user: User) => [user.fullName, user.username, personEmail(user), user.primaryPhoneNumber?.phoneNumber, user.id]
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex")
 export const emailHash = (email: string | null | undefined) => (email?.trim() ? sha256(email.trim().toLowerCase()) : null)
-/** 0712…, +254 712… and 254712… are one number. */
-export function phoneHash(phone: string | null | undefined): string | null {
-  const digits = phone?.replace(/\D/g, "").replace(/^0(?=\d{9}$)/, "254")
+/** 0712…, 712…, +254 712… and 254712… are one number. */
+function phoneHash(phone: string | null | undefined): string | null {
+  const digits = phone?.replace(/\D/g, "").replace(/^0?(?=[17]\d{8}$)/, "254")
   return digits ? sha256(digits) : null
 }
 
@@ -146,7 +162,12 @@ async function place(target: Target, input: RestrictionCreateInput, actor: Actor
   try {
     const row = await prisma.$transaction(async (tx) => {
       // Payments and bookings hold this lock while they look for a suspension, so one of the two always sees the other.
-      if (target.subject === "org") await lockOrg(tx, Number(target.id))
+      if (target.subject === "org") {
+        await lockOrg(tx, Number(target.id))
+        // It may have been deleted while we waited.
+        const org = await tx.advertiserOrg.findUnique({ where: { id: Number(target.id) }, select: { deleted_at: true } })
+        if (!org || org.deleted_at) throw new ControlError("This organization was deleted.", 409)
+      }
       const current = await tx.accountRestriction.findFirst({ where })
       if (current && isRestrictionActive(current)) throw alreadyPlaced(input.kind)
       // It ended by itself, but still holds the place of the one active row.
@@ -195,17 +216,30 @@ export async function restrictPerson(type: PersonType, id: string, input: Restri
     if (!profile) throw new ControlError("Driver not found", 404)
     return { restriction: toRestrictionDto(await place({ subject: type, id, label: profile.full_name ?? id }, input, actor)), signedOut: null }
   }
-  const user = await getPerson(type, id)
-  const emails = user.emailAddresses.map((e) => e.emailAddress.toLowerCase())
-  if (id === actor.userId || emails.includes(actor.email.toLowerCase())) throw new ControlError("You can't ban or suspend yourself.", 400)
-  checkConfirm(input.confirm, personNames(user))
-  const email = personEmail(user)
-  const row = await place(
-    { subject: type, id, label: user.fullName ?? email ?? id, email_hash: emailHash(email), phone_hash: phoneHash(user.primaryPhoneNumber?.phoneNumber) },
-    input,
-    actor,
-  )
-  return { restriction: toRestrictionDto(row), signedOut: (await openSos(type, id)) ? false : await signOut(type, id) }
+  const refuseSelf = (emails: string[]) => {
+    if (id === actor.userId || emails.some((e) => e.toLowerCase() === actor.email.toLowerCase())) throw new ControlError("You can't ban or suspend yourself.", 400)
+  }
+  let target: Target
+  try {
+    const user = await getPerson(type, id)
+    refuseSelf(user.emailAddresses.map((e) => e.emailAddress))
+    checkConfirm(input.confirm, personNames(user))
+    const email = personEmail(user)
+    target = { subject: type, id, label: user.fullName ?? email ?? id, email_hash: emailHash(email), phone_hash: (await phoneHashes(type, user))[0] }
+  } catch (error) {
+    // Clerk is down. A ban shouldn't wait for it, so typing the user id is enough, and we go by what we hold ourselves.
+    if (!(error instanceof ControlError && error.status === 502 && input.kind === "ban" && input.confirm.trim() === id)) throw error
+    const { email, phone, name } = await storedContact(type, id)
+    refuseSelf(email ? [email] : [])
+    target = { subject: type, id, label: name ?? id, email_hash: emailHash(email), phone_hash: phoneHash(phone) }
+  }
+  const row = await place(target, input, actor)
+  // The ban is saved by now, so a failed read here means "still signed in", not an error.
+  const keepSignedIn = await openSos(type, id).catch((error: unknown) => {
+    console.error("[account-controls] couldn't check for an open SOS:", error)
+    return true
+  })
+  return { restriction: toRestrictionDto(row), signedOut: keepSignedIn ? false : await signOut(type, id) }
 }
 
 export async function suspendOrg(id: number, input: RestrictionCreateInput, actor: Actor): Promise<RestrictionResultDto> {
@@ -314,8 +348,17 @@ export async function signOutEverywhere(type: PersonType, id: string, actor: Act
   return done
 }
 
-export async function addNote(target: Target, input: AccountNoteCreateInput, actor: Actor): Promise<AccountNoteDto> {
-  const note = await prisma.$transaction(async (tx) => {
+/** The same words from the same person within two minutes are a double click: one note, one message. */
+const SAME_NOTE_MS = 2 * 60_000
+
+async function addNote(target: Target, input: AccountNoteCreateInput, actor: Actor): Promise<AccountNoteDto> {
+  const { note, repeated } = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`account-note:${target.subject}:${target.id}`}, 0))`
+    const before = await tx.accountNote.findFirst({
+      where: { subject_type: target.subject, subject_id: target.id, kind: input.kind, body: input.body, author_clerk_id: actor.userId, created_at: { gt: new Date(Date.now() - SAME_NOTE_MS) } },
+      orderBy: { id: "desc" },
+    })
+    if (before) return { note: before, repeated: true }
     const created = await tx.accountNote.create({
       data: { subject_type: target.subject, subject_id: target.id, kind: input.kind, body: input.body, author_clerk_id: actor.userId, author_email: actor.email },
     })
@@ -327,9 +370,9 @@ export async function addNote(target: Target, input: AccountNoteCreateInput, act
       summary: `${input.kind === "warning" ? "Sent a warning to" : "Added a note on"} ${WHO[target.subject]} ${target.label}`,
       metadata: { subject_type: target.subject, subject_id: target.id, kind: input.kind },
     })
-    return created
+    return { note: created, repeated: false }
   }, TX)
-  if (note.kind === "warning") sendWarning(target.subject, target.id, note)
+  if (note.kind === "warning" && !repeated) sendWarning(target.subject, target.id, note)
   return toNoteDto(note)
 }
 

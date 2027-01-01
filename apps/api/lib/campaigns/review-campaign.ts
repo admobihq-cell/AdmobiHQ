@@ -1,5 +1,6 @@
 import type { CampaignDto } from "@workspace/ops-contracts"
 
+import { restrictionNow } from "@/lib/access/restrictions"
 import { auditFromOpsUser } from "@/lib/audit"
 import type { requireOpsPermissionAccess } from "@/lib/api-utils"
 import { getOrgNameForOrgId } from "@/lib/advertiser/advertiser-org-name"
@@ -15,7 +16,7 @@ import {
   CampaignDecision,
   type CampaignDecisionKind,
 } from "@/lib/email/templates/CampaignDecision"
-import { unspentBudgetKes } from "@/lib/payments/funding"
+import { flightEnded, lockOrg, unspentBudgetKes } from "@/lib/payments/funding"
 import { notifyCreditReleased } from "@/lib/payments/money-notify"
 import { prisma } from "@/lib/prisma"
 import { liveChannel, publishLive } from "@/lib/realtime"
@@ -49,9 +50,15 @@ const NOTIFICATION_COPY: Record<
   },
 }
 
+const ORG_SUSPENDED = "This organization is suspended. Lift the suspension first."
+const FLIGHT_ENDED = "This campaign's dates have ended, so it can't be approved. Reject it to release the money."
+
 /** One ops review decision on one campaign — status rules, audit row,
  * advertiser inbox + email, and credit release on reject. The single and
  * bulk review routes both go through here so they can't drift apart.
+ *
+ * Approving is refused while the organization is suspended, and once the last day has passed: both would start
+ * something that can't run. Every other decision stays possible. A banned person's paid campaign can be approved.
  *
  * `allowUnapprove: false` (bulk) refuses to walk back an approved campaign;
  * only "submitted" campaigns are reviewable then. */
@@ -86,8 +93,16 @@ export async function reviewCampaign(
   // Conditional on the status read above: an advertiser withdrawing at the same
   // moment (status "cancelled", hold released) must not be overwritten by an
   // approval, which would leave an approved campaign with no money held.
-  const { count, closedChanges } = await prisma.$transaction(
+  const { count, closedChanges, refused } = await prisma.$transaction(
     async (tx) => {
+      if (decision === "approved") {
+        // A suspension takes this lock too, so one placed at this moment is either seen here or comes after.
+        if (existing.org_id !== null) {
+          await lockOrg(tx, existing.org_id)
+          if (await restrictionNow("org", existing.org_id, tx)) return { count: 0, closedChanges: 0, refused: ORG_SUSPENDED }
+        }
+        if (flightEnded(existing)) return { count: 0, closedChanges: 0, refused: FLIGHT_ENDED }
+      }
       const { count } = await tx.campaign.updateMany({
         where: { id, status: existing.status },
         data: {
@@ -101,10 +116,11 @@ export async function reviewCampaign(
         },
       })
       const closedChanges = count > 0 && isUnapprove ? await closeOpenChanges(tx, { campaign_id: id }, CAMPAIGN_STOPPED) : 0
-      return { count, closedChanges }
+      return { count, closedChanges, refused: null }
     },
     { maxWait: 10_000, timeout: 20_000 },
   )
+  if (refused) return { ok: false, status: 409, error: refused }
   if (count === 0) {
     return { ok: false, status: 409, error: "The campaign changed while you were reviewing it. Refresh and try again." }
   }

@@ -12,7 +12,7 @@ import {
   markCampaignSubmitted,
   type SubmittedCampaign,
 } from "@/lib/campaigns/submit-campaign"
-import { afterBookingPaid, alertBookingNotApplied } from "@/lib/bookings/booking-notify"
+import { afterBookingPaid, alertBookingNotApplied, tellBookingPaymentWaits } from "@/lib/bookings/booking-notify"
 import { availableKes, flightEnded, lockOrg, unspentBudgetKes } from "@/lib/payments/funding"
 import { bookSlots, lockCampaign, type SlotRefusal } from "@/lib/slots/slot-store"
 import {
@@ -370,6 +370,10 @@ export async function settlePayment(reference: string, { quiet = false } = {}): 
         // Then it is only money in the balance, and that is what the payer is told.
         campaign: outcome.restricted ? null : outcome.campaign,
       })
+      // Paid from the booking link, which nobody signs in to: they hear it from us, not from an inbox.
+      if (outcome.restricted === "org" && outcome.campaign?.bookedByOps && !payment.created_by) {
+        await tellBookingPaymentWaits(outcome.campaign.id, amountKes)
+      }
       if (outcome.submitted) {
         await announceCampaignSubmitted(outcome.submitted, { userId: payment.created_by })
       } else if (outcome.campaign && !outcome.awaitingArtwork && !outcome.restricted) {

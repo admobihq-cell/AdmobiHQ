@@ -192,6 +192,43 @@ describe.skipIf(!databaseUrl)("money while somebody is restricted", { timeout: 6
     })
   })
 
+  it("suspending, paying, submitting, approving and deleting at once never wait for each other forever", async () => {
+    const { suspendOrg } = await import("@/lib/access/account-controls")
+    const { retireOrg } = await import("@/lib/advertiser/advertiser-org")
+    const { reviewCampaign } = await import("@/lib/campaigns/review-campaign")
+    const home = orgId
+    try {
+      for (let round = 0; round < 6; round++) {
+        const name = `${tag} crowd ${round}`
+        orgId = (await prisma.advertiserOrg.create({ data: { name } })).id
+        access = { userId: payer, orgId }
+        const [draft, waiting] = [await campaign(), await campaign({ status: "submitted", funded_at: new Date() })]
+        const reference = await payment(draft.id)
+        const ops = { userId: "ops", email: "ops@admobihq.com" }
+        const work = [
+          () => settlePayment(reference),
+          () => submitRoute(new Request("http://localhost", { method: "POST" }), { params: Promise.resolve({ id: String(draft.id) }) }),
+          () => reviewCampaign(ops as never, waiting.id, { decision: "approved" }),
+          () => suspendOrg(orgId, { kind: "suspend", reason: REASON, publicMessage: "Unpaid.", confirm: name }, ops),
+          ...(round % 2 ? [() => retireOrg(orgId)] : []),
+        ]
+        // A different one starts first each time.
+        const results = await Promise.allSettled([...work.slice(round % work.length), ...work.slice(0, round % work.length)].map((start) => start()))
+        // Only the suspension may be refused, when the organization was deleted first.
+        for (const r of results) if (r.status === "rejected") expect(r.reason).toMatchObject({ status: 409 })
+        await prisma.auditEvent.deleteMany({ where: { org_id: orgId } })
+        await prisma.invoice.deleteMany({ where: { org_id: orgId } })
+        await prisma.payment.deleteMany({ where: { org_id: orgId } })
+        await prisma.walletTransaction.deleteMany({ where: { org_id: orgId } })
+        await prisma.campaign.deleteMany({ where: { org_id: orgId } })
+        await prisma.advertiserOrg.deleteMany({ where: { id: orgId } })
+      }
+    } finally {
+      orgId = home
+      access = { userId: payer, orgId }
+    }
+  })
+
   it("a page opened by someone banned since starts nothing either", async () => {
     const c = await campaign()
     const reference = await payment(c.id)
