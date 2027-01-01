@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 
 import type { ReportSettingsDto, ReportShareLinkCreatedDto, ReportShareLinkDto } from "./report-sharing"
-import { createReportSharing, playsText, recipientChoices, shareLinkRows, toggleRecipient } from "./report-sharing-ui"
+import { createReportSharing, playsText, recipientChoices, saveRecipients, shareLinkRows, toggleRecipient } from "./report-sharing-ui"
 
 const NOW = new Date("2027-01-10T09:00:00Z")
 const link = (id: number, over: Partial<ReportShareLinkDto> = {}): ReportShareLinkDto => ({
@@ -142,6 +142,40 @@ describe("createReportSharing", () => {
   })
 })
 
+describe("an address on screen", () => {
+  it.each([{ revokedAt: NOW.toISOString() }, { expiresAt: "2020-01-01T00:00:00Z" }])("goes away when a fresh list shows %j", async (change) => {
+    const { server, store } = await opened()
+    await store.make()
+    await store.load()
+    expect(store.get().made?.id).toBe(9)
+    server.links = [link(9, change)]
+    await store.load()
+    expect(store.get().made).toBeNull()
+  })
+
+  it("isn't undone by a list that was asked for before the link was made", async () => {
+    const { api, store } = await opened()
+    let late!: (links: ReportShareLinkDto[]) => void
+    api.list.mockImplementationOnce(() => new Promise((resolve) => (late = resolve)))
+    const loading = store.load()
+    await store.make()
+    late([])
+    await loading
+    expect(store.get().links.map((l) => l.id)).toEqual([9])
+  })
+
+  it("isn't undone by a list that was asked for before a link was cancelled", async () => {
+    const { api, store } = await opened([link(3)])
+    let late!: (links: ReportShareLinkDto[]) => void
+    api.list.mockImplementationOnce(() => new Promise((resolve) => (late = resolve)))
+    const loading = store.load()
+    await store.cancel(3)
+    late([link(3)])
+    await loading
+    expect(store.get().links[0]!.revokedAt).not.toBeNull()
+  })
+})
+
 describe("recipients", () => {
   const settings: ReportSettingsDto = {
     monthly: ["a", "gone"], campaign: ["a", "b"], configured: false,
@@ -159,5 +193,42 @@ describe("recipients", () => {
     const choices = recipientChoices(settings)
     expect(toggleRecipient(choices, "monthly", "b")).toEqual({ monthly: ["a", "b"], campaign: ["a", "b"] })
     expect(toggleRecipient(choices, "campaign", "a")).toEqual({ monthly: ["a"], campaign: ["b"] })
+  })
+
+  describe("saveRecipients", () => {
+    const choices = { monthly: ["b"], campaign: [] }
+    const saved = { ...settings, ...choices, configured: true }
+    const lost = async () => { throw new TypeError("Failed to fetch") }
+
+    it("uses the answer when there is one", async () => {
+      expect(await saveRecipients({ save: async () => saved, read: lost }, choices)).toEqual({ outcome: "saved", settings: saved })
+    })
+
+    it("is saved when only the answer was lost, whatever the order of the lists", async () => {
+      const both = { monthly: ["b", "a"], campaign: [] }
+      const fresh = { ...settings, monthly: ["a", "b"], campaign: [], configured: true }
+      expect(await saveRecipients({ save: lost, read: async () => fresh }, both)).toEqual({ outcome: "saved", settings: fresh })
+    })
+
+    it("isn't saved when the lists are still the old ones, also when those were never chosen", async () => {
+      expect(await saveRecipients({ save: lost, read: async () => settings }, choices)).toMatchObject({ outcome: "not_saved", settings, message: "That wasn't saved. Try again." })
+      const defaults = { monthly: ["a"], campaign: ["a", "b"] }
+      expect(await saveRecipients({ save: lost, read: async () => settings }, defaults)).toMatchObject({ outcome: "not_saved" })
+    })
+
+    it("doesn't know when the save is lost and reading fails too, and can check again", async () => {
+      const unknown = await saveRecipients({ save: lost, read: lost }, choices)
+      expect(unknown).toEqual({ outcome: "unknown", message: "We don't know if that was saved." })
+      const save = vi.fn(lost)
+      expect(await saveRecipients({ save, read: async () => saved }, choices, { onlyCheck: true })).toMatchObject({ outcome: "saved" })
+      expect(save).not.toHaveBeenCalled()
+    })
+
+    it("passes on why it was refused, with the fresh team if there is one", async () => {
+      const save = async () => { throw refused(400, "Everyone on the list must be on your team.") }
+      const message = "That wasn't saved. Everyone on the list must be on your team."
+      expect(await saveRecipients({ save, read: async () => settings }, choices)).toEqual({ outcome: "not_saved", settings, message })
+      expect(await saveRecipients({ save, read: lost }, choices)).toEqual({ outcome: "not_saved", settings: undefined, message })
+    })
   })
 })

@@ -15,3 +15,8 @@ export function safeRedirectPath(raw: string | null | undefined): string {
   }
   return raw
 }
+
+/** A message's link, if it's a path in our own app. An inbox, a live alert and a push tap all follow nothing else. */
+export function localPath(raw: unknown): string | null {
+  return typeof raw === "string" && safeRedirectPath(raw) === raw ? raw : null
+}

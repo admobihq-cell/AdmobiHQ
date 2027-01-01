@@ -3,10 +3,15 @@
   "version": "0.0.0",
   "type": "module",
   "private": true,
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
   "exports": {
     "./build-options": "./build-options.mjs",
     "./constants": "./constants.mjs",
     "./environment": "./environment.mjs",
+    "./scrub": "./scrub.mjs",
     "./client": "./client.mjs",
     "./server": "./src/server.ts",
     "./edge": "./src/edge.ts"

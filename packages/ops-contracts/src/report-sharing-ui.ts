@@ -2,6 +2,7 @@ import type { StatusTone } from "./analytics"
 import { outcomeUnknown } from "./campaign-change-format"
 import { shortTimestamp } from "./campaign-flight"
 import {
+  REPORT_KINDS,
   SHARE_LINK_DAYS,
   type ReportKind,
   type ReportSettingsDto,
@@ -18,6 +19,10 @@ import {
 export const playsText = (plays: number | null): string => (plays === null ? "No count for this campaign" : plays.toLocaleString("en-KE"))
 
 // Share links
+
+/** A report without dates has nothing to show. The API refuses it too. */
+export const canShareReport = (c: { status: string; startsOn: string | null; endsOn: string | null }): boolean =>
+  c.status === "approved" && c.startsOn !== null && c.endsOn !== null
 
 export const SHARE_INTRO = `Anyone with a link can see this report without signing in. It shows no money. A link works for ${SHARE_LINK_DAYS} days, and you can cancel it before that.`
 export const COPY_NOW = "Copy it now. You can't see this address again after you leave this page."
@@ -68,17 +73,34 @@ export function createReportSharing(api: Api) {
   const listeners = new Set<() => void>()
   /** What was there before the link we lost the answer about. */
   let before = new Set<number>()
+  /** When the list we show was asked for. An answer asked for before that is out of date. */
+  let asked = 0
+  let shown = 0
   const update = (change: Partial<ReportSharingState>) => {
     state = { ...state, ...change }
     for (const listener of listeners) listener()
   }
 
+  async function readLinks(): Promise<ReportShareLinkDto[]> {
+    const mine = ++asked
+    const links = await api.list()
+    if (mine < shown) return state.links
+    shown = mine
+    const made = links.find((l) => l.id === state.made?.id)
+    update({ links, ...(made && (made.revokedAt || new Date(made.expiresAt) <= new Date()) ? { made: null } : {}) })
+    return links
+  }
+
+  /** What we just did here is newer than any list still on its way. */
+  function changeLinks(links: ReportShareLinkDto[]) {
+    shown = ++asked
+    update({ links })
+  }
+
   async function lookForLostLink() {
     try {
-      const links = await api.list()
-      const found = links.some((l) => !before.has(l.id))
+      const found = (await readLinks()).some((l) => !before.has(l.id))
       update({
-        links,
         unsure: false,
         problem: found
           ? "We lost the connection. A link was made, but we can't show its address. Cancel it in the list and make another."
@@ -98,7 +120,8 @@ export function createReportSharing(api: Api) {
     load: async () => {
       update({ status: state.status === "ready" ? "ready" : "loading" })
       try {
-        update({ links: await api.list(), status: "ready" })
+        await readLinks()
+        update({ status: "ready" })
       } catch {
         if (state.status !== "ready") update({ status: "error" })
       }
@@ -109,7 +132,8 @@ export function createReportSharing(api: Api) {
       before = new Set(state.links.map((l) => l.id))
       try {
         const { url, ...link } = await api.make()
-        update({ links: [link, ...state.links], made: { id: link.id, url } })
+        changeLinks([link, ...state.links.filter((l) => l.id !== link.id)])
+        update({ made: { id: link.id, url } })
       } catch (error) {
         if (outcomeUnknown(error)) await lookForLostLink()
         else update({ problem: messageOf(error) })
@@ -130,12 +154,11 @@ export function createReportSharing(api: Api) {
       try {
         await api.cancel(id)
         done = true
-        update({ links: state.links.map((l) => (l.id === id ? { ...l, revokedAt: new Date().toISOString() } : l)) })
+        changeLinks(state.links.map((l) => (l.id === id ? { ...l, revokedAt: new Date().toISOString() } : l)))
       } catch (error) {
         try {
-          const links = await api.list()
-          done = Boolean(links.find((l) => l.id === id)?.revokedAt)
-          update({ links, problem: done ? null : outcomeUnknown(error) ? "The link isn't cancelled, so it still works. Try again." : messageOf(error) })
+          done = Boolean((await readLinks()).find((l) => l.id === id)?.revokedAt)
+          update({ problem: done ? null : outcomeUnknown(error) ? "The link isn't cancelled, so it still works. Try again." : messageOf(error) })
         } catch {
           update({ problem: outcomeUnknown(error) ? "We lost the connection, so we don't know if the link is cancelled. Try again." : messageOf(error) })
         }
@@ -168,6 +191,36 @@ export function recipientChoices({ monthly, campaign, members }: ReportSettingsD
 export function toggleRecipient(choices: ReportSettingsInput, kind: ReportKind, clerkUserId: string): ReportSettingsInput {
   const list = choices[kind]
   return { ...choices, [kind]: list.includes(clerkUserId) ? list.filter((id) => id !== clerkUserId) : [...list, clerkUserId] }
+}
+
+export type RecipientsResult =
+  | { outcome: "saved"; settings: ReportSettingsDto }
+  /** `settings`: as they are now, when they could be read. */
+  | { outcome: "not_saved"; settings: ReportSettingsDto | undefined; message: string }
+  | { outcome: "unknown"; message: string }
+
+const sameChoices = (a: ReportSettingsInput, b: ReportSettingsInput) =>
+  REPORT_KINDS.every((kind) => a[kind].length === b[kind].length && a[kind].every((id) => b[kind].includes(id)))
+
+/** Saves the lists. When the answer is lost it reads them again, to see if they were saved. `onlyCheck` does just that. */
+export async function saveRecipients(
+  api: { save: (choices: ReportSettingsInput) => Promise<ReportSettingsDto>; read: () => Promise<ReportSettingsDto> },
+  choices: ReportSettingsInput,
+  { onlyCheck = false } = {},
+): Promise<RecipientsResult> {
+  let refusal: unknown = null
+  if (!onlyCheck) {
+    try {
+      return { outcome: "saved", settings: await api.save(choices) }
+    } catch (error) {
+      if (!outcomeUnknown(error)) refusal = error
+    }
+  }
+  const settings = await api.read().catch(() => undefined)
+  if (refusal) return { outcome: "not_saved", settings, message: `That wasn't saved. ${messageOf(refusal)}` }
+  if (!settings) return { outcome: "unknown", message: "We don't know if that was saved." }
+  const same = settings.configured && sameChoices(recipientChoices(settings), recipientChoices({ ...settings, ...choices }))
+  return same ? { outcome: "saved", settings } : { outcome: "not_saved", settings, message: "That wasn't saved. Try again." }
 }
 
 export const memberName = (m: ReportSettingsDto["members"][number]) => m.name ?? m.email ?? "Team member"

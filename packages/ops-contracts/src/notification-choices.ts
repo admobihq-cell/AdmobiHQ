@@ -1,3 +1,4 @@
+import { outcomeUnknown } from "./campaign-change-format"
 import type { PlatformFlagKey } from "./enums"
 import type { AlertChannel } from "./ops-alerts"
 import {
@@ -31,9 +32,15 @@ const SENT_WITH: Record<OptionalNotificationType, PlatformFlagKey | null> = {
   holiday_greetings: "holiday_greetings",
 }
 
-/** What is only ever emailed, like the weekly summary, has no inbox message either. */
-export const isInInbox = (type: string): boolean =>
-  Object.hasOwn(OPTIONAL_NOTIFICATIONS, type) && OPTIONAL_NOTIFICATIONS[type as OptionalNotificationType].channels.includes("push")
+/**
+ * Whether a message is in the inbox too. Ops chooses where product news and greetings go, so those are only sometimes.
+ * What is only ever emailed, like the weekly summary, never is.
+ */
+export function inboxCopy(type: string): "always" | "sometimes" | "never" {
+  if (type === "product_news" || type === "holiday_greetings") return "sometimes"
+  if (!Object.hasOwn(OPTIONAL_NOTIFICATIONS, type)) return "never"
+  return OPTIONAL_NOTIFICATIONS[type as OptionalNotificationType].channels.includes("push") ? "always" : "never"
+}
 
 export type ChoiceRow = NotificationPreferenceDto & { label: string; about: string }
 
@@ -52,12 +59,22 @@ export type ChoicesState = {
   status: "loading" | "error" | "ready"
   /** With the switches as they were last pressed. */
   preferences: NotificationPreferenceDto[]
+  /** What wasn't saved. */
   problem: string | null
+  /** What may or may not be saved: the answer was lost, and so was the check after it. */
+  unsure: string | null
+  checking: boolean
 }
 
 const keyOf = (c: { type: string; channel: AlertChannel }) => `${c.type}:${c.channel}`
 const apply = (preferences: NotificationPreferenceDto[], c: NotificationPreferenceInput) =>
   preferences.map((p) => (p.type === c.type ? { ...p, [c.channel]: c.enabled } : p))
+/** "a", "a and b", "a, b and c". Phones have no Intl.ListFormat. */
+const names = (changes: NotificationPreferenceInput[]) =>
+  changes
+    .map((c) => `"${OPTIONAL_NOTIFICATIONS[c.type].label}" for ${c.channel === "push" ? "phone alerts" : "emails"}`)
+    .join(", ")
+    .replace(/, (?=[^,]*$)/, " and ")
 
 /**
  * Loads the choices and saves each switch as it's pressed. Changes go out one at a time and the last press of a switch
@@ -66,22 +83,51 @@ const apply = (preferences: NotificationPreferenceDto[], c: NotificationPreferen
 export function createNotificationChoices(request: (change?: NotificationPreferenceInput) => Promise<NotificationPreferencesDto>) {
   let status: ChoicesState["status"] = "loading"
   let saved: NotificationPreferenceDto[] = []
-  let failed: NotificationPreferenceInput | null = null
+  /** Goes up with each save and each answer, so an answer that was asked for earlier can't replace what came after. */
+  let version = 0
   let saving = false
-  /** Pressed, not saved yet. */
+  let checking = false
+  /** Pressed, and we don't know the outcome yet. */
   const wanted = new Map<string, NotificationPreferenceInput>()
+  const unsaved = new Map<string, NotificationPreferenceInput>()
+  const unsure = new Map<string, NotificationPreferenceInput>()
   const listeners = new Set<() => void>()
-  let state: ChoicesState = { status, preferences: saved, problem: null }
+  let state: ChoicesState = { status, preferences: saved, problem: null, unsure: null, checking }
 
   function emit() {
+    const failed = [...unsaved.values()]
+    const unknown = [...unsure.values()]
     state = {
       status,
-      preferences: [...wanted.values()].reduce(apply, saved),
-      problem:
-        failed &&
-        `We couldn't save "${OPTIONAL_NOTIFICATIONS[failed.type].label}" for ${failed.channel === "push" ? "phone alerts" : "emails"}, so it's back to how it was. Try again.`,
+      preferences: [...unknown, ...wanted.values()].reduce(apply, saved),
+      problem: failed.length
+        ? `We couldn't save ${names(failed)}, so ${failed.length === 1 ? "it's back to how it was" : "they're back to how they were"}. Try again.`
+        : null,
+      unsure: unknown.length ? `We don't know if ${names(unknown)} ${unknown.length === 1 ? "was" : "were"} saved.` : null,
+      checking,
     }
     for (const listener of listeners) listener()
+  }
+
+  /** Every answer has all the choices, so it also settles what we weren't sure about. */
+  function take(answer: NotificationPreferencesDto) {
+    version += 1
+    saved = answer.preferences
+    for (const [key, change] of unsure) {
+      if (saved.find((p) => p.type === change.type)?.[change.channel] !== change.enabled) unsaved.set(key, change)
+    }
+    unsure.clear()
+  }
+
+  async function read(): Promise<boolean> {
+    const before = version
+    try {
+      const answer = await request()
+      if (version === before) take(answer)
+      return true
+    } catch {
+      return false
+    }
   }
 
   async function saveWaiting() {
@@ -89,24 +135,23 @@ export function createNotificationChoices(request: (change?: NotificationPrefere
     saving = true
     for (let change = wanted.values().next().value; change; change = wanted.values().next().value) {
       const key = keyOf(change)
-      const ok = await request(change).then(
-        () => true,
-        () => false,
-      )
-      if (ok) saved = apply(saved, change)
-      // Pressed again meanwhile: that press is sent next.
-      const again = wanted.get(key) !== change
-      if (!again) wanted.delete(key)
-      if (!ok && !again) {
-        failed = change
-        emit()
-        // The answer may be all that was lost, so look at what it is now.
-        const now = await request().catch(() => null)
-        if (now) {
-          saved = now.preferences
-          if (saved.find((p) => p.type === change.type)?.[change.channel] === change.enabled) failed = null
+      const pressedAgain = () => wanted.get(key) !== change
+      version += 1
+      try {
+        take(await request(change))
+      } catch (error) {
+        // Pressed again meanwhile: that press is sent next, and its answer settles this one.
+        if (!pressedAgain()) {
+          if (outcomeUnknown(error)) {
+            unsure.set(key, change)
+            await read()
+          } else unsaved.set(key, change)
         }
       }
+      if (pressedAgain()) {
+        unsaved.delete(key)
+        unsure.delete(key)
+      } else wanted.delete(key)
       emit()
     }
     saving = false
@@ -121,17 +166,24 @@ export function createNotificationChoices(request: (change?: NotificationPrefere
     load: async () => {
       status = "loading"
       emit()
-      try {
-        saved = (await request()).preferences
-        status = "ready"
-      } catch {
-        status = "error"
-      }
+      status = (await read()) ? "ready" : "error"
+      emit()
+    },
+    checkAgain: async () => {
+      if (checking) return
+      checking = true
+      emit()
+      await read()
+      checking = false
       emit()
     },
     set: (change: NotificationPreferenceInput) => {
-      failed = null
-      wanted.set(keyOf(change), change)
+      const key = keyOf(change)
+      // While others are still being saved, what already failed stays named.
+      if (!saving) unsaved.clear()
+      unsaved.delete(key)
+      unsure.delete(key)
+      wanted.set(key, change)
       emit()
       void saveWaiting()
     },

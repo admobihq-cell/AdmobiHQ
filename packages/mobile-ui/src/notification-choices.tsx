@@ -3,6 +3,7 @@ import { Switch, View } from "react-native"
 import type { NotificationAudience, NotificationPreferenceInput, NotificationPreferencesDto, PlatformFlagKey } from "@workspace/ops-contracts"
 import { ALWAYS_ON_NOTE, CHOICES_INTRO, choiceRows, createNotificationChoices, type ChoiceRow } from "@workspace/ops-contracts/notification-choices"
 
+import { Button } from "./controls"
 import { SkeletonRows } from "./skeleton"
 import { Card, CardHeader, Divided, LoadError, Notice } from "./surfaces"
 import { Text } from "./text"
@@ -30,7 +31,7 @@ export function NotificationChoices({
 }) {
   const ui = useUi()
   const [store] = useState(() => createNotificationChoices(request))
-  const { status, preferences, problem } = useSyncExternalStore(store.subscribe, store.get, store.get)
+  const { status, preferences, problem, unsure, checking } = useSyncExternalStore(store.subscribe, store.get, store.get)
   useEffect(() => void store.load(), [store])
 
   const intro = <Text style={{ ...type.body, color: ui.muted }}>{CHOICES_INTRO[audience]}</Text>
@@ -45,7 +46,15 @@ export function NotificationChoices({
   return (
     <>
       {intro}
-      <View accessibilityLiveRegion="assertive">{problem ? <Notice tone="bad" title="That wasn't saved" detail={problem} /> : null}</View>
+      <View accessibilityLiveRegion="assertive" style={{ gap: 8 }}>
+        {problem ? <Notice tone="bad" title="That wasn't saved" detail={problem} /> : null}
+        {unsure ? (
+          <>
+            <Notice tone="review" title={unsure} />
+            <Button kind="secondary" size="medium" label="Check again" loading={checking} onPress={() => void store.checkAgain()} />
+          </>
+        ) : null}
+      </View>
       <Card flush>
         <CardHeader title="What we send you" />
         {status === "loading" ? (

@@ -2,6 +2,7 @@ import * as Sentry from "@sentry/nextjs"
 
 import { resolveSentryDsn } from "@workspace/sentry-config/constants"
 import { getSentryEnvironment, getTracesSampleRate } from "@workspace/sentry-config/environment"
+import { scrubOptions } from "@workspace/sentry-config/scrub"
 
 type ServerSentryOptions = {
   appName: "web" | "customer-web" | "driver-web" | "ops" | "api"
@@ -17,6 +18,7 @@ export function initServerSentry({ appName }: ServerSentryOptions): void {
     tracesSampleRate: getTracesSampleRate(),
     includeLocalVariables: false,
     enableLogs: false,
+    ...scrubOptions,
     initialScope: {
       tags: { app: appName },
     },

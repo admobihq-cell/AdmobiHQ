@@ -7,6 +7,7 @@ import { createRollingCap } from "@workspace/ops-contracts"
 
 import { Button } from "@workspace/ui/components/button"
 import { formatRelativeTime } from "@workspace/ui/lib/notifications"
+import { openLink } from "@workspace/ui/lib/open-link"
 import { playSound, type SoundName } from "@workspace/ui/lib/sounds"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -77,7 +78,7 @@ function LiveToastCard({ id, input }: { id: string | number; input: LiveToastInp
               className="h-7 px-2.5 text-xs"
               onClick={() => {
                 toast.dismiss(id)
-                router.push(input.action!.href)
+                openLink(input.action!.href, router.push)
               }}
             >
               {input.action.label}

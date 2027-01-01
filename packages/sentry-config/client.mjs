@@ -3,6 +3,7 @@ import { hasFullConsent } from "@workspace/ui/lib/cookie-consent"
 
 import { resolvePublicSentryDsn } from "./constants.mjs"
 import { getSentryEnvironment, getTracesSampleRate } from "./environment.mjs"
+import { hasLinkSecret, scrub, scrubOptions } from "./scrub.mjs"
 
 /**
  * @param {object} options
@@ -36,6 +37,7 @@ export function initClientSentry({
     replaysSessionSampleRate: enableSessionReplay ? replaysSessionSampleRate : 0,
     replaysOnErrorSampleRate: enableSessionReplay ? 1.0 : 0,
     enableLogs: false,
+    ...scrubOptions,
     // Replay is added lazily below (when enabled) instead of listed here, so its
     // recorder (~100KB+) is code-split out of the initial bundle instead of
     // shipping to every visitor on first paint.
@@ -45,10 +47,14 @@ export function initClientSentry({
     },
   })
 
-  if (enableSessionReplay && typeof window !== "undefined") {
+  // The recorder writes the page's address into the recording itself, where nothing can change it. So a visit that
+  // starts on a secret link isn't recorded. One that starts elsewhere and moves to such a link can still hold it.
+  if (enableSessionReplay && typeof window !== "undefined" && !hasLinkSecret(window.location.href)) {
+    // The list of pages that goes with a recording.
+    Sentry.addEventProcessor((event) => (/** @type {string | undefined} */ (event.type) === "replay_event" ? scrub(event) : event))
     const loadReplay = () => {
       import("@sentry/nextjs").then((lazyLoadedSentry) => {
-        Sentry.addIntegration(lazyLoadedSentry.replayIntegration())
+        Sentry.addIntegration(lazyLoadedSentry.replayIntegration({ beforeAddRecordingEvent: scrub }))
       })
     }
     if (document.readyState === "complete") {

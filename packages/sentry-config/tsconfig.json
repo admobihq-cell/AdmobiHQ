@@ -1,6 +1,7 @@
 {
   "extends": "@workspace/typescript-config/react-library.json",
   "compilerOptions": {
+    "allowJs": true,
     "paths": {
       "@workspace/sentry-config/*": ["./src/*"]
     }

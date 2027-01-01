@@ -10,6 +10,7 @@ import type {
 import { ALWAYS_ON_NOTE, choiceRows, createNotificationChoices, type ChoiceRow } from "@workspace/ops-contracts/notification-choices"
 
 import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
+import { Button } from "@workspace/ui/components/button"
 import { Checkbox } from "@workspace/ui/components/checkbox"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 
@@ -33,7 +34,7 @@ export function NotificationChoices({
   request: (change?: NotificationPreferenceInput) => Promise<NotificationPreferencesDto>
 }) {
   const [store] = useState(() => createNotificationChoices(request))
-  const { status, preferences, problem } = useSyncExternalStore(store.subscribe, store.get, store.get)
+  const { status, preferences, problem, unsure, checking } = useSyncExternalStore(store.subscribe, store.get, store.get)
   useEffect(() => void store.load(), [store])
 
   if (status === "error") return <ApiErrorBanner message="We couldn't load your choices." onRetry={() => void store.load()} />
@@ -88,6 +89,16 @@ export function NotificationChoices({
       <p role="alert" className="text-sm text-destructive empty:hidden">
         {problem}
       </p>
+      <div role="alert" className="flex flex-wrap items-center gap-3 text-sm empty:hidden">
+        {unsure ? (
+          <>
+            <p>{unsure}</p>
+            <Button type="button" size="sm" variant="outline" loading={checking} loadingText="Checking…" onClick={() => void store.checkAgain()}>
+              Check again
+            </Button>
+          </>
+        ) : null}
+      </div>
       <p className="text-xs text-muted-foreground">{ALWAYS_ON_NOTE[audience]}</p>
     </div>
   )
