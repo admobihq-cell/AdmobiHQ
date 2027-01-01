@@ -8,11 +8,23 @@ import type { OpsAlertType } from "@workspace/ops-contracts"
 
 export type EmailAttachment = { filename: string; /** base64 */ content: string }
 
+/** A stuck request must not hold up everyone after it. */
+const TIMEOUT_MS = 15_000
+const RETRY_WAIT_MAX_S = 10
+
 export async function sendEmail(
   to: string | string[],
   subject: string,
   html: string,
-  options: { attachments?: EmailAttachment[]; replyTo?: string; from?: string } = {},
+  options: {
+    attachments?: EmailAttachment[]
+    replyTo?: string
+    from?: string
+    /** Headers of the email itself, such as List-Unsubscribe. */
+    headers?: Record<string, string>
+    /** Resend sends one email per key in 24 hours, so a retry with the same key can't send it twice. */
+    idempotencyKey?: string
+  } = {},
 ) {
   const recipients = resolveRecipients(to)
   if (recipients.length === 0) {
@@ -21,25 +33,40 @@ export async function sendEmail(
   }
 
   try {
-    const result = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${process.env.resend_api_key}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: options.from ?? getSenderEmail(),
-        to: recipients.length === 1 ? recipients[0] : recipients,
-        subject,
-        html,
-        ...(options.attachments?.length ? { attachments: options.attachments } : {}),
-        ...(options.replyTo ? { reply_to: options.replyTo } : {}),
-      }),
-    })
+    const post = () =>
+      fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${process.env.resend_api_key}`,
+          "Content-Type": "application/json",
+          ...(options.idempotencyKey ? { "Idempotency-Key": options.idempotencyKey } : {}),
+        },
+        body: JSON.stringify({
+          from: options.from ?? getSenderEmail(),
+          to: recipients.length === 1 ? recipients[0] : recipients,
+          subject,
+          html,
+          ...(options.attachments?.length ? { attachments: options.attachments } : {}),
+          ...(options.replyTo ? { reply_to: options.replyTo } : {}),
+          ...(options.headers ? { headers: options.headers } : {}),
+        }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      })
+    // No answer doesn't mean not sent. With a key it is safe to ask again at once, while Resend still remembers it.
+    let result = await (options.idempotencyKey ? post().catch(post) : post())
+    if (result.status === 429) {
+      const wait = Math.min(Number(result.headers?.get("retry-after")) || 1, RETRY_WAIT_MAX_S)
+      await new Promise((resolve) => setTimeout(resolve, wait * 1000))
+      result = await post()
+    }
 
     if (!result.ok) {
       const error = await result.text()
-      throw new Error(`Resend error: ${error}`)
+      // Same key, different content (a new link or PDF): Resend already has this message from an earlier try.
+      if (!(options.idempotencyKey && result.status === 409 && error.includes("invalid_idempotent_request"))) {
+        throw new Error(`Resend error: ${error}`)
+      }
+      console.warn(`[Email] Already sent under this key: ${options.idempotencyKey}`)
     }
 
     console.log(`[Email] Email sent to ${recipients.join(", ")}`)

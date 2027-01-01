@@ -1,19 +1,9 @@
 import { ADVERTISER_PERMISSIONS, type AdvertiserPermission } from "@workspace/ops-contracts"
 
+import { whoWantsPush } from "@/lib/notifications/wants"
 import { prisma } from "@/lib/prisma"
 import { liveChannel, publishLive } from "@/lib/realtime"
 import { notifyUserPush } from "@/lib/push/user-push"
-
-async function memberHoldsPermission(
-  isOwner: boolean,
-  roleId: number | null,
-  permission: AdvertiserPermission,
-): Promise<boolean> {
-  if (isOwner) return true
-  if (roleId == null) return false
-  const role = await prisma.advertiserRole.findUnique({ where: { id: roleId } })
-  return (role?.permissions ?? []).includes(permission)
-}
 
 /** Active org members who hold `permission` (owners always qualify). */
 export async function listOrgMemberIdsWithPermission(
@@ -22,21 +12,14 @@ export async function listOrgMemberIdsWithPermission(
 ): Promise<string[]> {
   const members = await prisma.advertiserMember.findMany({
     where: { org_id: orgId, removed_at: null },
-    select: { clerk_user_id: true, is_owner: true, role_id: true },
+    select: { clerk_user_id: true, is_owner: true, role: { select: { permissions: true } } },
   })
-
-  const ids: string[] = []
-  for (const member of members) {
-    if (await memberHoldsPermission(member.is_owner, member.role_id, permission)) {
-      ids.push(member.clerk_user_id)
-    }
-  }
-  return ids
+  return members.flatMap((m) => (m.is_owner || m.role?.permissions.includes(permission) ? m.clerk_user_id : []))
 }
 
 /**
  * One CustomerNotification + push per active member with `campaigns:read`.
- * Email is left to the caller (usually the campaign contact).
+ * Email is left to the caller (usually the campaign contact). People's choices gate the push, never the row.
  */
 export async function fanOutCustomerCampaignNotice(input: {
   orgId: number | null | undefined
@@ -74,8 +57,9 @@ export async function fanOutCustomerCampaignNotice(input: {
     ...(input.actorUserId ? { actor: input.actorUserId } : {}),
   })
 
+  const wanting = await whoWantsPush("customer", unique, input.type)
   await Promise.all(
-    unique.map((userId) =>
+    wanting.map((userId) =>
       notifyUserPush("customer", userId, {
         title: input.title,
         body: input.body,
@@ -89,7 +73,7 @@ export function isKnownAdvertiserPermission(value: string): value is AdvertiserP
   return (ADVERTISER_PERMISSIONS as readonly string[]).includes(value)
 }
 
-/** Inbox row + push for named recipients. Used by org events (invite declined,
+/** Inbox row, and a push to those who want it, for named recipients. Used by org events (invite declined,
  * admin access requested/reviewed) that target specific people rather than
  * everyone holding a permission. */
 export async function notifyCustomerUsers(
@@ -112,8 +96,9 @@ export async function notifyCustomerUsers(
 
   await publishLive(unique.map(liveChannel.user), { topic: "notification", type: input.type })
 
+  const wanting = await whoWantsPush("customer", unique, input.type)
   await Promise.all(
-    unique.map((userId) =>
+    wanting.map((userId) =>
       notifyUserPush("customer", userId, {
         title: input.title,
         body: input.body,

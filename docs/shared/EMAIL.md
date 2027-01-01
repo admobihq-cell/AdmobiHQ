@@ -36,6 +36,25 @@ Body content goes in `<Section style={emailStyles.body}>` and the button in `<Se
 4. Add one test asserting the key content (see `new-emails.test.tsx`).
 5. Preview it (below), then wire the send call.
 
+## Sending automatic messages
+
+Anything a job sends, and any notice that must not repeat, goes through `sendNotices` in `apps/api/lib/notifications/send-once.ts`. Give it a list of people and what each should get in the inbox, by phone and by email.
+
+- **Once each.** Every person and channel has one row in `notification_sends`, claimed before sending. Running it twice, or twice at once, sends nothing twice.
+- **Retries.** Calling it again with the same notices retries what failed, three attempts in all. A claim older than 15 minutes counts as abandoned. Nothing retries by itself.
+- **The record is honest.** `sent` means Resend or Expo accepted it. `skipped` is final: turned off, restricted, no phone or no address. `failed` is worth another try.
+- **No double email after a crash.** The ledger key is also Resend's idempotency key, which Resend remembers for 24 hours. A crash in the moment between sending and recording, retried more than 24 hours later, can still repeat one email. Expo has no such key, so a push can repeat after a crash.
+- **Choices and restrictions** are read just before each group of 20 people. Choices never remove the inbox row. Someone banned or suspended, or in a suspended organization, gets no optional message at all, but always gets the always-on ones.
+- **People without an account** can't save a choice, so of the optional messages they only get "campaign live" and the wrap-up, about their own booking.
+
+### Unsubscribe links
+
+Every optional email gets a "Turn off these emails" line and `List-Unsubscribe` headers, added by `sendNotices`, so templates don't include one. The link is signed with `UNSUBSCRIBE_SECRET` (API only, any long random string) and never expires. Changing the secret breaks the links in emails already sent.
+
+**Without the secret, optional emails are held back**, not recorded as sent. The job summary shows how many as `emailsHeldNoUnsubscribeSecret`, and they go out on the next run after it is set, if they are still due.
+
+`sendEmail` also takes `headers` and `idempotencyKey`, waits and retries once when Resend says it is busy, and gives up on a request after 15 seconds. With a key it then asks once more, because no answer does not mean not sent.
+
 ## Previewing
 
 `npm run email:preview -w api` writes `apps/api/.email-previews/` (gitignored): one HTML file per fixture and an index that shows each at 375px and 640px.

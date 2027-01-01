@@ -10,6 +10,7 @@ Code maps, in the SDD workspace: `map-campaigns-payments.md` (F3, F5, F6), `map-
 - **Do not commit, push, deploy, switch branch, stash, or touch production.** The controller commits. List every file you changed in your report.
 - **Edit only files your task owns.** Other builders work in this folder at the same time. If you need another file, say so in your report; do not edit it. Ignore type errors in files you don't own.
 - **Tests:** write them first for money, access and SOS. Run tests that don't use the database yourself. Write database-backed tests too, but do not run them: list them for the controller. Never run a whole suite.
+- Inside a transaction, pass `tx` to `assertOrgMayAct` and `payoutsHeld`: Vercel has one database connection, and a second one hangs. Local tests won't show it.
 - No subagents. No Claude names or trailers anywhere.
 - Screen tasks also own the matching function in their app's `lib/*-client.ts`: add only, never rewrite.
 - The report `task-1-report.md` in the SDD workspace lists every shared type, client method and route: use those, don't invent new ones.
@@ -67,7 +68,7 @@ Spec features 4, 7 (welcomes only), 24; map-messages-reports.md F4, F7, F24. Pre
 
 ## Task 5: Log an SOS, and escalation
 
-Spec features 28, 29; map-ops-sos-controls.md F28, F29 and bugs 1 to 11. API, ops web and ops phone screens. At 3 minutes alert all ops staff again; at 10 minutes alert every ops admin by push and email, whatever their alert settings say. There is no backup person setting. Timer: `@vercel/queue` `send()` with `delaySeconds` 180 and 600 behind one small function; the claim-and-alert logic is a separate tested function. Load the `vercel:queues` skill. A failed or missing queue never fails the SOS. Live delivery can't be tested here: say so in docs as a release check.
+Spec features 28, 29; map-ops-sos-controls.md F28, F29 and bugs 1 to 11. API, ops web and ops phone screens. At 3 minutes alert all ops staff again; at 10 minutes alert every ops admin by push and email, whatever their alert settings say. There is no backup person setting. Timer: `@vercel/queue` `send()` with `delaySeconds` 180 and 600 behind one small function; the claim-and-alert logic is a separate tested function. Load the `vercel:queues` skill. A failed or missing queue never fails the SOS. Inside a transaction always pass `tx` to shared helpers: Vercel has one connection, and a second one hangs. Live delivery can't be tested here: say so in docs as a release check.
 **Owns:** v1/driver/sos/**, v1/safety-incidents/**, lib/safety/**, lib/push/ops-alerts.ts, the queue consumer, vercel.json (functions trigger), apps/api/package.json + lockfile, ops web sos screens, ops-mobile sos screens, docs/shared/SAFETY-SOS.md.
 **Must test:** acknowledge beats escalation; cancelled never escalates; duplicate delivery alerts once; no staff name reaches the driver.
 
@@ -115,8 +116,8 @@ Spec features 4, 7, 23 screens: notification settings in four apps, report recip
 
 ## Task 14: Holiday greetings
 
-Spec addendum. Job, sending through the announcement records and the send ledger, ops routes (list coming 12 months, edit, confirm date, preview, add, skip), ops web page under Announcements and a phone list. Flag `holiday_greetings`. Claim the row before sending; each person once; respects choices and restrictions; one email per person, never a shared "to".
-**Owns:** v1/cron/holiday-greetings, v1/ops/holidays/**, lib/holidays/**, HolidayGreeting template, ops web announcements holidays files, ops-mobile announcements holidays file, docs/ops holiday section.
+Spec addendum. Job, sending through the announcement records and the send ledger, ops routes (list coming 12 months, edit, confirm date, preview, add, skip), ops web page under Announcements and a phone list. Flag `holiday_greetings`. Claim the row before sending; each person once; respects choices and restrictions; one email per person, never a shared "to". The daily job runs once, so call `sendNotices` a second time in the same run to retry failures, within the time limit. Also add plain labels for the six new flags to `FLAG_COPY` in ops-mobile `profile.tsx`.
+**Owns:** v1/cron/holiday-greetings, v1/ops/holidays/**, lib/holidays/**, HolidayGreeting template, ops web announcements holidays files, ops-mobile announcements holidays file, ops-mobile profile.tsx (FLAG_COPY), docs/ops holiday section.
 **Must test:** unconfirmed date never sends; second run sends nothing; confirm today sends once; missed day isn't sent late; opted-out person gets inbox only.
 
 ## Task 15: Saved views and export on phones, and customer Reports

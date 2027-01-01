@@ -4,6 +4,7 @@ import { PLATFORM_FLAG_KEYS, platformFlagUpdateSchema } from "@workspace/ops-con
 
 import { auditFromOpsUser } from "@/lib/audit"
 import { jsonError, parseJsonBody, requireOpsPermissionAccess } from "@/lib/api-utils"
+import { setPlatformFlag } from "@/lib/platform-flags"
 import { prisma } from "@/lib/prisma"
 import { invalidatePublicConfigCache } from "@/lib/public-config-cache"
 
@@ -19,6 +20,7 @@ export async function GET() {
     return {
       key,
       enabled: existing?.enabled ?? false,
+      first_enabled_at: existing?.first_enabled_at?.toISOString() ?? null,
       updated_by_email: existing?.updated_by_email ?? null,
       updated_at: (existing?.updated_at ?? new Date(0)).toISOString(),
     }
@@ -36,11 +38,7 @@ export async function PATCH(req: Request) {
   if ("error" in parsed) return parsed.error
   const { key, enabled } = parsed.data
 
-  const flag = await prisma.platformFlag.upsert({
-    where: { key },
-    create: { key, enabled, updated_by_email: access.email },
-    update: { enabled, updated_by_email: access.email },
-  })
+  const flag = await setPlatformFlag(key, enabled, access.email)
 
   await auditFromOpsUser(access, {
     action: "update",
@@ -54,6 +52,7 @@ export async function PATCH(req: Request) {
   return NextResponse.json({
     key: flag.key,
     enabled: flag.enabled,
+    first_enabled_at: flag.first_enabled_at?.toISOString() ?? null,
     updated_by_email: flag.updated_by_email,
     updated_at: flag.updated_at.toISOString(),
   })

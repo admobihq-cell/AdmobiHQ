@@ -8,11 +8,36 @@ import { Card, CardContent } from "@workspace/ui/components/card"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import { useOpsClient } from "@/lib/ops-client"
 
-const FLAG_COPY: Record<string, { label: string; description: string }> = {
+const FLAG_COPY: Record<PlatformFlagKey, { label: string; description: string }> = {
   deliveries: {
     label: "Deliveries",
     description:
       "Shows the Deliveries placeholder screens in customer-web, driver-web, and driver-mobile — the real booking/dispatch feature isn't built yet, this only controls whether the story is visible.",
+  },
+  lifecycle_messages: {
+    label: "Campaign messages",
+    description:
+      "Tells advertisers when a campaign starts, is about to end and has ended, and sends feedback requests, weekly summaries and reminders to advertise again. Nothing goes out about campaigns from before you first switch it on.",
+  },
+  campaign_reports: {
+    label: "Automatic reports",
+    description: "Emails organizations a monthly report and a report after each campaign, and lets them share a campaign report by link.",
+  },
+  invoice_payments: {
+    label: "Pay invoices online",
+    description: "Lets customers pay an invoice with Paystack. Payments already open still go through when this is off.",
+  },
+  artwork_changes: {
+    label: "Replace artwork",
+    description: "Lets advertisers send new artwork for a running campaign. The old ad stays until ops marks the new one loaded.",
+  },
+  campaign_copies: {
+    label: "Duplicate, extend and add budget",
+    description: "Shows the buttons that start a new booking from an existing campaign.",
+  },
+  holiday_greetings: {
+    label: "Holiday greetings",
+    description: "Sends the greetings set up in Announcements, under Holidays, to advertisers and drivers.",
   },
 }
 
@@ -119,7 +144,7 @@ export function PlatformFlagsView() {
       ) : (
         <div className="grid gap-4">
           {flags.map((flag) => {
-            const copy = FLAG_COPY[flag.key] ?? { label: flag.key, description: "" }
+            const copy = FLAG_COPY[flag.key as PlatformFlagKey] ?? { label: flag.key, description: "" }
             const updated = formatUpdated(flag)
             return (
               <Card key={flag.key} className="shadow-none">
