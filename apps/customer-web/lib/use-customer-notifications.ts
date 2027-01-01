@@ -58,6 +58,7 @@ export function useCustomerNotifications() {
   const queryClient = useQueryClient()
   const router = useRouter()
   const marking = useRef<Promise<unknown>>(Promise.resolve())
+  const opened = useRef(0)
 
   const announcementsQuery = useInfiniteQuery({
     queryKey: ANNOUNCEMENTS_KEY,
@@ -173,7 +174,13 @@ export function useCustomerNotifications() {
     open: async ({ href }: NotificationFeedItem) => {
       if (!href) return
       // This one leaves the page, which would stop "read" from being saved. So that goes first, for a second at most.
-      if (isPublicLinkPath(href)) await Promise.race([marking.current, new Promise((done) => setTimeout(done, 1000))])
+      const mine = ++opened.current
+      if (isPublicLinkPath(href)) {
+        const from = window.location.href
+        await Promise.race([marking.current, new Promise((done) => setTimeout(done, 1000))])
+        // They went somewhere else meanwhile.
+        if (window.location.href !== from || opened.current !== mine) return
+      }
       openLink(href, router.push)
     },
     markUnread: (feedId: string) => setReadMutation.mutate({ feedId, read: false }),

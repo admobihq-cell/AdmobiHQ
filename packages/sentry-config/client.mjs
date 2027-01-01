@@ -48,12 +48,14 @@ export function initClientSentry({
   })
 
   // The recorder writes the page's address into the recording itself, where nothing can change it. So a visit that
-  // starts on a secret link isn't recorded. One that starts elsewhere and moves to such a link can still hold it.
+  // starts on a secret link isn't recorded, and moving to one stops the recording (see onRouterTransitionStart).
   if (enableSessionReplay && typeof window !== "undefined" && !hasLinkSecret(window.location.href)) {
     // The list of pages that goes with a recording.
     Sentry.addEventProcessor((event) => (/** @type {string | undefined} */ (event.type) === "replay_event" ? scrub(event) : event))
     const loadReplay = () => {
       import("@sentry/nextjs").then((lazyLoadedSentry) => {
+        // They can have moved to one while the page and this were loading.
+        if (hasLinkSecret(window.location.href)) return
         Sentry.addIntegration(lazyLoadedSentry.replayIntegration({ beforeAddRecordingEvent: scrub }))
       })
     }
@@ -65,4 +67,8 @@ export function initClientSentry({
   }
 }
 
-export const onRouterTransitionStart = Sentry.captureRouterTransitionStart
+/** @type {typeof Sentry.captureRouterTransitionStart} */
+export const onRouterTransitionStart = (href, navigationType) => {
+  if (hasLinkSecret(href)) void Sentry.getReplay()?.stop()
+  Sentry.captureRouterTransitionStart(href, navigationType)
+}

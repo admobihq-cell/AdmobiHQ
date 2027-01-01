@@ -21,12 +21,16 @@ describe("scrubText", () => {
     [`/report/[token]?nxtPtoken=${TOKEN}&_rsc=1`, "/report/[token]?nxtPtoken=[token]&_rsc=1"],
     [`["",{"children":["report",{"children":[["token","${TOKEN}","d"],{}]}]}]`, `["",{"children":["report",{"children":[["token","[token]","d"],{}]}]}]`],
     [`%5B%22token%22%2C%22${TOKEN}%22%2C%22d%22%5D`, "%5B%22token%22%2C%22[token]%22%2C%22d%22%5D"],
+    [`%252Finvitations%252F${TOKEN}%253Fa%253D1`, "%252Finvitations%252F[token]%253Fa%253D1"],
+    [`/x?next=%25252Fbooking%25252F${TOKEN}%252526y`, "/x?next=%25252Fbooking%25252F[token]%252526y"],
     [`from /report/${TOKEN} to /feedback/${TOKEN}`, "from /report/[token] to /feedback/[token]"],
   ])("hides the secret in %s", (from, to) => expect(scrubText(from)).toBe(to))
 
   it.each([
     "/bookings/123", "/v1/bookings/123/payment", "/v1/customer/org/invitations/42", "/reports/campaigns/7", "/v1/customer/reports/overview",
-    "/report/[token]", "/booking/:token", "/invitations/accept", "/bookings", "a report/summary of things", "/settings/notifications",
+    "/report/[token]", "/booking/:token", "/invitations/accept", "/bookings", "/v1/ops/bookings/customers", "/v1/ops/bookings/customers?q=amina",
+    "app:///.next/server/app/v1/ops/bookings/route.js", "lib/bookings/public-booking.ts", "components/report/view.tsx", "bookings/a.mjs", "bookings/b.cjs",
+    "at POST (C:/app/v1/ops/bookings/route.js:12:34)", "app/report/%5Btoken%5D/page-1a2b.js", "a report/summary of things", "/settings/notifications",
   ])("leaves %s readable", (text) => expect(scrubText(text)).toBe(text))
 })
 
@@ -79,6 +83,47 @@ describe("what leaves for Sentry", () => {
     expect(event.breadcrumbs.at(-1).data).toMatchObject({ url: "https://app.test/booking/[token]", status_code: 500 })
     expect(event.exception.values[0].value).toBe("Failed on /invitations/[token]")
     expect(JSON.stringify(envelopes)).not.toContain(TOKEN)
+  })
+
+  it("leaves what the app logs alone, and still cleans the copy that is sent", async () => {
+    const secret = { url: `/report/${TOKEN}`, token: TOKEN }
+    const frozen = Object.freeze({ url: `/booking/${TOKEN}` })
+    const deep = {}
+    let end = deep
+    for (let i = 0; i < 50_000; i++) end = end.next = {}
+    end.url = `/feedback/${TOKEN}`
+    const before = JSON.stringify(secret)
+    const args = [`/invitations/${TOKEN}`, secret, frozen, deep]
+    const data = Object.freeze({ arguments: args, url: `/report/${TOKEN}`, logger: "console" })
+    const given = Object.freeze({ category: "console", message: `see /report/${TOKEN}`, data })
+
+    const kept = scrubOptions.beforeBreadcrumb(given)
+    expect(kept).toMatchObject({ category: "console", message: "see /report/[token]", data: { url: "/report/[token]", logger: "console" } })
+    expect(kept.data.arguments).toBe(args)
+    expect(args[0]).toBe(`/invitations/${TOKEN}`)
+    expect(JSON.stringify(secret)).toBe(before)
+    expect(data.url).toBe(`/report/${TOKEN}`)
+    expect(end.url).toBe(`/feedback/${TOKEN}`)
+
+    Sentry.addBreadcrumb(given)
+    Sentry.captureException(new Error("later"))
+    const envelopes = await flushed()
+    expect(events(envelopes, "event")).toHaveLength(1)
+    expect(JSON.stringify(envelopes)).not.toContain(TOKEN)
+    expect(JSON.stringify(secret)).toBe(before)
+  })
+
+  it("drops a breadcrumb's data when it can't be read, and doesn't throw", () => {
+    const data = { get url() { throw new Error("no") } }
+    expect(scrubOptions.beforeBreadcrumb({ message: `/report/${TOKEN}`, data })).toEqual({ message: "/report/[token]" })
+  })
+
+  it("still sends an event it couldn't clean, without the request", () => {
+    for (const hook of [scrubOptions.beforeSend, scrubOptions.beforeSendTransaction]) {
+      const event = Object.freeze({ message: "broken", transaction: `/report/${TOKEN}`, request: { url: `/report/${TOKEN}` } })
+      expect(hook(event)).toMatchObject({ message: "broken", transaction: "/report/[token]" })
+      expect(hook(event)).not.toHaveProperty("request")
+    }
   })
 
   it("has no secret in a span sent on its own", () => {

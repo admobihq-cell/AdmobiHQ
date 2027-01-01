@@ -2,9 +2,10 @@
  * Some links are their own password: whoever has the address of a report, feedback, unsubscribe, booking or invitation
  * link can use it. This takes that part out of everything we send to Sentry. Ids that are only digits stay readable.
  */
-const SLASH = "(?:/|%2F)"
+/** An address inside another is escaped, and %2F becomes %252F when that happens twice. */
+const SLASH = "(?:/|%(?:25)*2F)"
 /** One path segment, which may sit inside an escaped address. */
-const SEGMENT = "(?:(?!%2F|%3F|%23|%26|%22)[^/?#&\\s\"'<>\\\\])+"
+const SEGMENT = "(?:(?!%(?:25)*(?:2F|3F|23|26|22))[^/?#&\\s\"'<>\\\\])+"
 const LINK = new RegExp(
   `(${SLASH}(?:report|feedback|unsubscribe|campaign-reports|campaign-feedback|bookings?|invitations(?:${SLASH}(?:accept|decline))?)${SLASH})(${SEGMENT})`,
   "gi",
@@ -13,7 +14,9 @@ const LINK = new RegExp(
 const NEXT_PARAM = /(nxtPtoken=)[^&\s"']+/g
 const NEXT_STATE = /((?:"|%22)token(?:"|%22)(?:,|%2C)(?:"|%22))((?:(?!%22)[^"])+)/gi
 
-const isReadable = (segment) => /^(?:\d+|\[.*|:.*|accept|decline)$/i.test(segment)
+/** Ids, route names like [token], our own pages, and file names in a stack trace with their line numbers. */
+const isReadable = (segment) =>
+  /^(?:\d+|(?:\[|%(?:25)*5B).*|:.*|accept|decline|customers|.+\.(?:[cm]?js|tsx?)(?::\d+)*\)?)$/i.test(segment)
 
 /** @param {string} text */
 export function scrubText(text) {
@@ -43,7 +46,7 @@ function scrubInPlace(value, seen) {
 
 /**
  * @template T
- * @param {T} payload An event, span or breadcrumb. Changed in place.
+ * @param {T} payload An event or span on its way out. Changed in place.
  * @returns {T}
  */
 export function scrub(payload) {
@@ -55,14 +58,43 @@ export function scrub(payload) {
   return payload
 }
 
+/** A copy with its own strings cleaned. What is deeper stays the same object, because it can belong to the app. */
+function cleanCopy(value) {
+  const copy = { ...value }
+  for (const key of Object.keys(copy)) {
+    if (typeof copy[key] === "string") copy[key] = SECRET_KEYS.has(key) ? "[token]" : scrubText(copy[key])
+  }
+  return copy
+}
+
+/** An error we can't clean is still worth having, so it goes without the part that always holds the address. */
+function scrubEvent(event) {
+  try {
+    return scrub(event)
+  } catch {
+    const { request: _, ...rest } = event
+    return cleanCopy(rest)
+  }
+}
+
+/** A logged object is in `data.arguments` itself, not a copy. The event that is sent has copies, and is cleaned in full. */
+function scrubBreadcrumb({ data, ...rest }) {
+  const breadcrumb = cleanCopy(rest)
+  try {
+    return data ? { ...breadcrumb, data: cleanCopy(data) } : breadcrumb
+  } catch {
+    return breadcrumb
+  }
+}
+
 /** Spread into every `Sentry.init`. The generics keep each hook's own event type. */
 export const scrubOptions = {
   /** @template T @param {T} event @returns {T} */
-  beforeSend: (event) => scrub(event),
+  beforeSend: (event) => /** @type {T} */ (scrubEvent(event)),
   /** @template T @param {T} event @returns {T} */
-  beforeSendTransaction: (event) => scrub(event),
+  beforeSendTransaction: (event) => /** @type {T} */ (scrubEvent(event)),
   /** Browsers send some spans on their own, outside a transaction. @template T @param {T} span @returns {T} */
   beforeSendSpan: (span) => scrub(span),
   /** @template T @param {T} breadcrumb @returns {T} */
-  beforeBreadcrumb: (breadcrumb) => scrub(breadcrumb),
+  beforeBreadcrumb: (breadcrumb) => /** @type {T} */ (scrubBreadcrumb(breadcrumb)),
 }
