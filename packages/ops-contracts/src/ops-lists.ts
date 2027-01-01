@@ -21,8 +21,9 @@ import {
   type OpsPermission,
 } from "./enums"
 import type { OpsAdvertiserOrgListItemDto } from "./advertiser-org"
-import { OPEN_CREATIVE_CHANGE_STATUSES } from "./creative-changes"
-import { formatDateTime, formatLabel } from "./format"
+import { OPEN_CREATIVE_CHANGE_STATUSES, OPS_CREATIVE_CHANGE_LABELS } from "./creative-changes"
+import { escalationNote } from "./escalation-note"
+import { auditEntityLabel, formatDateTime, formatLabel } from "./format"
 import { describeAudience } from "./outreach"
 import type {
   AnnouncementDto,
@@ -228,6 +229,7 @@ export const LIST_EXPORT_COLUMNS: { [K in OpsListKey]: readonly ListExportColumn
     { key: "ends_on", header: "Ends", value: (r) => r.ends_on },
     { key: "budget", header: "Budget (KES)", value: (r) => (r.budget_kes === null ? null : Number(r.budget_kes)) },
     { key: "creatives", header: "Creative", value: (r) => r.creative_count },
+    { key: "artwork_change", header: "Artwork change", value: (r) => (r.artwork_change ? OPS_CREATIVE_CHANGE_LABELS[r.artwork_change] : null) },
     { key: "status", header: "Status", value: (r) => r.status },
   ],
   driver_applications: [
@@ -256,6 +258,9 @@ export const LIST_EXPORT_COLUMNS: { [K in OpsListKey]: readonly ListExportColumn
     { key: "severity", header: "Severity", value: (r) => formatLabel(r.severity) },
     { key: "status", header: "Status", value: (r) => formatLabel(r.status) },
     { key: "description", header: "Description", value: (r) => r.description },
+    { key: "place", header: "Place given", value: (r) => r.reported_place ?? null },
+    { key: "logged_by", header: "Logged by", value: (r) => r.logged_by_name ?? null },
+    { key: "escalation", header: "Escalated", value: (r) => escalationNote(r) },
   ],
   support: [
     { key: "opened", header: "Opened", value: (r) => formatDateTime(r.created_at) },
@@ -281,7 +286,7 @@ export const LIST_EXPORT_COLUMNS: { [K in OpsListKey]: readonly ListExportColumn
     { key: "actor", header: "Actor", value: (r) => r.actor_email ?? formatLabel(r.actor_type) },
     { key: "app", header: "App", value: (r) => r.app },
     { key: "action", header: "Action", value: (r) => formatLabel(r.action) },
-    { key: "entity", header: "Entity", value: (r) => `${formatLabel(r.entity_type)}${r.entity_id ? ` #${r.entity_id}` : ""}` },
+    { key: "entity", header: "Entity", value: (r) => `${auditEntityLabel(r.entity_type)}${r.entity_id ? ` #${r.entity_id}` : ""}` },
     { key: "summary", header: "Summary", value: (r) => r.summary },
   ],
   users: [

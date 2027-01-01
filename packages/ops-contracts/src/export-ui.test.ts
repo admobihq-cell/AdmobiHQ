@@ -16,7 +16,8 @@ describe("isXlsxBase64", () => {
     const blob = await buildStyledXlsx("Drivers", ["Name"], [["Amina"], [""]])
     expect(isXlsxBase64(Buffer.from(await blob.arrayBuffer()).toString("base64"))).toBe(true)
     expect(isXlsxBase64(Buffer.from("%PDF-1.7").toString("base64"))).toBe(false)
-  })
+    // Loading the Excel library takes over a second here, and much longer on a busy machine.
+  }, 30_000)
 })
 
 describe("cellText", () => {

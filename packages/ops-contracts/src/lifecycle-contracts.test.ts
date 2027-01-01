@@ -117,6 +117,23 @@ it("refuses an export or a saved view with a filter the list doesn't have", () =
   expect(savedViewUpdateSchema.parse({ name: "New" })).toEqual({ name: "New" })
 })
 
+it("never lets a saved view be the default on the SOS list", () => {
+  const view = { page: "safety", name: "Mine", query: { status: "new" } }
+  expect(opsSavedViewCreateSchema.safeParse(view).success).toBe(true)
+  expect(opsSavedViewCreateSchema.safeParse({ ...view, isDefault: true }).success).toBe(false)
+  expect(opsSavedViewCreateSchema.safeParse({ ...view, page: "campaigns", query: {}, isDefault: true }).success).toBe(true)
+})
+
+it("exports what the SOS and campaign lists show", () => {
+  const cell = (list: "safety" | "campaigns", header: string, row: object) =>
+    (LIST_EXPORT_COLUMNS[list] as readonly { header: string; value: (r: never) => unknown }[]).find((c) => c.header === header)?.value(row as never)
+  expect(cell("safety", "Place given", { reported_place: "Thika Road" })).toBe("Thika Road")
+  expect(cell("safety", "Logged by", { logged_by_name: "Amina" })).toBe("Amina")
+  expect(cell("safety", "Escalated", { escalated_at: "2026-12-01T10:00:00Z", admins_alerted_at: null })).toContain("All staff alerted again")
+  expect(cell("campaigns", "Artwork change", { artwork_change: "pending" })).toBe("New artwork to review")
+  expect(cell("campaigns", "Artwork change", { artwork_change: null })).toBeNull()
+})
+
 it("keeps private details out of export files", () => {
   const keys = Object.values(LIST_EXPORT_COLUMNS).flatMap((columns) => columns.map((c) => c.key))
   expect(keys.filter((key) => /national|kra_pin|payout|note/.test(key))).toEqual([])

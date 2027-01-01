@@ -686,13 +686,15 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
       else callerSignal.addEventListener("abort", onCallerAbort)
     }
     const timer = setTimeout(() => controller.abort(), timeoutMs)
-    let res: Response
+    // The limit covers the whole download, so a file that stops halfway ends in an error.
     try {
-      res = await fetchImpl(`${baseUrl}${path}`, {
+      const res = await fetchImpl(`${baseUrl}${path}`, {
         ...init,
         headers,
         signal: controller.signal,
       })
+      if (!res.ok) throw await parseError(res)
+      return await res.blob()
     } catch (err) {
       if (controller.signal.aborted) {
         throw new OpsApiError(
@@ -705,12 +707,6 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
       clearTimeout(timer)
       callerSignal?.removeEventListener("abort", onCallerAbort)
     }
-
-    if (!res.ok) {
-      throw await parseError(res)
-    }
-
-    return res.blob()
   }
 
   function createEntityResource<

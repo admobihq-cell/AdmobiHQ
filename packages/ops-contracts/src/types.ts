@@ -306,6 +306,8 @@ export type CampaignListItemDto = {
   artwork_change?: OpenCreativeChangeStatus | null
   /** Set when it extends or adds budget to another campaign. */
   continues_campaign_id?: number | null
+  /** It adds budget to a campaign that still exists. */
+  adds_budget?: boolean
 }
 
 export type CampaignListQueryParams = Partial<PaginationParams> & {
@@ -315,7 +317,7 @@ export type CampaignListQueryParams = Partial<PaginationParams> & {
   /** When it was submitted. */
   period?: CampaignPeriod
   artworkChange?: OpenCreativeChangeStatus
-  /** `oldest` puts the longest wait first; otherwise newest first. */
+  /** `oldest` is the review queue: budget being added to a campaign, then the longest wait. Otherwise newest first. */
   sort?: "oldest"
 }
 

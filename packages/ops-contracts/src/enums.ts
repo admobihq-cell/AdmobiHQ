@@ -321,6 +321,17 @@ export const AUDIT_ENTITY_TYPES = [
   "account_restriction",
   "account_note",
   "holiday_greeting",
+  "billing_document",
+  "payment",
+  "refund",
+  "wallet_transaction",
+  "payout",
+  "integration",
+  "area_capacity",
+  "advertiser_admin_request",
+  /** Exports of the activity list and of the users list. */
+  "audit_event",
+  "platform_user",
 ] as const
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number]
 

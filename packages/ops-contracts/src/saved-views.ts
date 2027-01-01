@@ -12,6 +12,11 @@ export const CUSTOMER_VIEW_FILTERS: Record<CustomerViewPage, readonly string[]> 
 
 export const MAX_SAVED_VIEWS_PER_PAGE = 30
 
+/** A default filter would hide new SOS reports, so every plain link to that list shows them all. */
+export const mayHaveDefaultView = (page: string): boolean => page !== "safety"
+
+export const NO_DEFAULT_VIEW = "This list always opens with every report, so it has no default view"
+
 const name = z.string().trim().min(1, "Give the view a name").max(60)
 
 /** Filter names this page doesn't have. `PATCH` must check with this too, once it knows the view's page. */
@@ -29,6 +34,7 @@ const createSchema = <T extends readonly [string, ...string[]]>(audience: "ops" 
     .superRefine((view, ctx) => {
       const unknown = unknownViewFilters(audience, view.page as string, view.query)
       if (unknown.length > 0) ctx.addIssue({ code: "custom", path: ["query"], message: `This page has no filter called ${unknown.join(", ")}` })
+      if (view.isDefault && !mayHaveDefaultView(view.page as string)) ctx.addIssue({ code: "custom", path: ["isDefault"], message: NO_DEFAULT_VIEW })
     })
 
 /** `page` is the list's key. */

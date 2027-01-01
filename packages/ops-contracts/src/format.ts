@@ -5,6 +5,15 @@ export function formatLabel(value: string | null | undefined): string {
   return value.replace(/_/g, " ")
 }
 
+/** A kind of record in Activity, where its stored name doesn't say enough. */
+const AUDIT_ENTITY_LABELS: Partial<Record<string, string>> = {
+  audit_event: "activity list",
+  platform_user: "users list",
+  area_capacity: "area space",
+  advertiser_admin_request: "request to become admin",
+}
+export const auditEntityLabel = (type: string): string => AUDIT_ENTITY_LABELS[type] ?? formatLabel(type)
+
 export function formatDate(value: Date | string | null | undefined): string {
   if (!value) return "—"
   const d = typeof value === "string" ? new Date(value) : value
@@ -94,7 +103,7 @@ export function toCsv(rows: Record<string, unknown>[], columns: string[]): strin
     let s = v == null ? "" : String(v)
     // Excel runs a cell that starts like a formula, and names and notes are typed by anyone.
     // Signed amounts and phone numbers (+254 712 345 678) can't do anything, so they stay as typed.
-    if (/^[=+\-@\t\r]/.test(s) && !/^[+-]?\d[\d ]*(\.\d+)?$/.test(s)) s = `'${s}`
+    if (/^[=+\-@\t\r\n]/.test(s) && !/^[+-]?\d[\d ]*(\.\d+)?$/.test(s)) s = `'${s}`
     if (/[",\r\n]/.test(s)) {
       return `"${s.replace(/"/g, '""')}"`
     }

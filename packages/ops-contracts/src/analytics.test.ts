@@ -167,6 +167,7 @@ describe("format", () => {
 
 it("CSV cells can't run as formulas, and amounts stay numbers", () => {
   expect(toCsv([{ a: "=1+1", b: -5.5, c: "-12", d: "@x" }], ["a", "b", "c", "d"])).toBe("a,b,c,d\n'=1+1,-5.5,-12,'@x")
+  expect(toCsv([{ a: "\n=1+1" }], ["a"])).toBe(`a\n"'\n=1+1"`)
   expect(toCsv([{ a: "+254712345678", b: "+254 712 345 678", c: "+1+cmd" }], ["a", "b", "c"])).toBe("a,b,c\n+254712345678,+254 712 345 678,'+1+cmd")
 })
 
