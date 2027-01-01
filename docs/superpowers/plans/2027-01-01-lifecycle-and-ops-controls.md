@@ -90,8 +90,8 @@ Spec feature 34b; map-ops-sos-controls.md F34b, bugs 24 to 39. Enforcement at ev
 
 ## Task 9: Invoice and quote screens
 
-Spec feature 5 screens: customer-web billing, customer-mobile wallet, ops web billing payments panel, ops-mobile finance documents, and both payment return screens. Show "Overpaid by", online payments and the decline reason; say on a campaign-linked invoice that paying it doesn't pay for the campaign; the return pages use `billingDocumentId` and never say "added to your balance" for an invoice; ops Finances shows `invoiceFeesKes` on its own line and renames "Money in (top-ups)", which now includes invoices; never print a raw user id for who answered a quote. Hide Pay and the answer buttons from people without `billing:write`.
-**Owns:** those screen files, and `apps/ops/components/finances/overview-tab.tsx`.
+Spec feature 5 screens: customer-web billing, customer-mobile wallet, ops web billing payments panel, ops-mobile finance documents, and both payment return screens. Show "Overpaid by", online payments and the decline reason; say on a campaign-linked invoice that paying it doesn't pay for the campaign; the return pages use `billingDocumentId` and never say "added to your balance" for an invoice; ops Finances shows `invoiceFeesKes` on its own line and renames "Money in (top-ups)", which now includes invoices; the same label on the ops phone overview ("Top-ups against spend"); never print a raw user id for who answered a quote. Hide Pay and the answer buttons from people without `billing:write`.
+**Owns:** those screen files, and `overview-tab.tsx` in ops web and ops-mobile finances.
 
 ## Task 10: Lifecycle messages and reports (API)
 
