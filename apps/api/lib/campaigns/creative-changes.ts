@@ -13,7 +13,7 @@ import {
 } from "@workspace/ops-contracts"
 
 import { AccountRestrictedError, assertOrgMayAct, restrictedResponse } from "@/lib/access/restrictions"
-import { fanOutCustomerCampaignNotice } from "@/lib/advertiser/advertiser-notify"
+import { fanOutCustomerCampaignNotice, listOrgMemberIdsWithPermission } from "@/lib/advertiser/advertiser-notify"
 import { jsonError } from "@/lib/api-utils"
 import { auditFromCustomerUser, auditFromOpsUser } from "@/lib/audit"
 import { checkAgainstFormat, discardUpload, formatMismatch } from "@/lib/campaigns/attach-creative"
@@ -36,6 +36,7 @@ import {
   type StoredCreativeFile,
 } from "@/lib/campaigns/media-asset-store"
 import type { OpsAccess, ReviewOutcome } from "@/lib/campaigns/review-campaign"
+import type { Notice } from "@/lib/notifications/send-once"
 import { flightEnded, lockOrg } from "@/lib/payments/funding"
 import { prisma } from "@/lib/prisma"
 import { notifyOpsStaffAlert } from "@/lib/push/ops-alerts"
@@ -187,10 +188,11 @@ export async function cancelCreativeChange(
   changeId: number,
 ): Promise<{ change: CreativeChangeDto; error?: undefined } | { change?: undefined; error: NextResponse }> {
   const where = { id: changeId, campaign_id: campaign.id }
-  const { count, change } = await prisma.$transaction(async (tx) => {
+  const { count, change, wasApproved } = await prisma.$transaction(async (tx) => {
     await lockCampaign(tx, campaign.id)
+    const before = await tx.campaignCreativeChange.findFirst({ where, select: { status: true } })
     const { count } = await tx.campaignCreativeChange.updateMany({ where: { ...where, ...OPEN_CHANGE }, data: { status: "cancelled", media_asset_id: null } })
-    return { count, change: await tx.campaignCreativeChange.findFirst({ where, include: { media_asset: true } }) }
+    return { count, wasApproved: before?.status === "approved", change: await tx.campaignCreativeChange.findFirst({ where, include: { media_asset: true } }) }
   }, TX)
   if (!change) return { error: jsonError("Not found", 404) }
   if (count === 0) {
@@ -208,6 +210,16 @@ export async function cancelCreativeChange(
     entity_id: campaign.id,
     summary: `Campaign #${campaign.id} "${campaign.name}": new artwork "${change.new_name}" withdrawn by the advertiser`,
   })
+  if (wasApproved) {
+    // Someone may be loading it right now.
+    await notifyOpsStaffAlert({
+      type: "campaign_submission",
+      entityId: campaign.id,
+      submitterName: campaign.name,
+      title: "Approved artwork withdrawn",
+      body: `${campaign.name}: the advertiser withdrew "${change.new_name}". Don't load it. Keep the old artwork on the screens.`,
+    })
+  }
   return { change: toCreativeChangeDto(change) }
 }
 
@@ -261,8 +273,8 @@ export async function reviewCreativeChange(
     const change = await tx.campaignCreativeChange.findUniqueOrThrow({ where: { id: changeId }, include: { media_asset: true } })
     // Returned, not thrown: closing the change must be saved along with the refusal.
     const close = async (why: string) => {
-      await closeOpenChanges(tx, { id: changeId }, why)
-      return stale(`${why} The change is now closed.`)
+      const closed = (await closeOpenChanges(tx, { id: changeId }, why)) > 0
+      return { ...stale(`${why} The change is now closed.`), closed }
     }
     if (change.status !== FROM[action]) return stale(movedOn(action, change))
     if (campaign.status !== "approved") return close(CAMPAIGN_STOPPED)
@@ -309,7 +321,10 @@ export async function reviewCreativeChange(
   }, TX)
   // Even a refusal may have closed the change.
   await publishLive([liveChannel.ops], { topic: "campaign", id: campaignId, type: "artwork", actor: access.userId })
-  if (!outcome.ok) return outcome
+  if (!outcome.ok) {
+    if ("closed" in outcome && outcome.closed) await tellClosed({ id: changeId })
+    return { ok: false, status: outcome.status, error: outcome.error }
+  }
 
   const { campaign, change } = outcome
   const did = { approve: "approved", reject: "rejected", loaded: "loaded on the screens" }[action]
@@ -336,8 +351,43 @@ export async function reviewCreativeChange(
   return { ok: true, value: null }
 }
 
-/** Closes changes whose flight is over. Safe to run any number of times. */
-export function closeEndedChanges(now: Date = new Date()): Promise<number> {
-  return closeOpenChanges(prisma, { campaign: { ends_on: { lt: new Date(nairobiDay(now)) } } }, FLIGHT_OVER)
+/** Tells the advertiser that we closed their change, and why. Once per change, however often it's called. Never throws. */
+async function tellClosed(where: Prisma.CampaignCreativeChangeWhereInput): Promise<void> {
+  try {
+    const closed = await prisma.campaignCreativeChange.findMany({
+      where: { AND: [where, { status: "cancelled", review_reason: { not: null } }] },
+      include: { campaign: { select: { id: true, name: true, org_id: true, clerk_user_id: true } } },
+    })
+    if (closed.length === 0) return
+    const notices: Notice[] = []
+    for (const { id, new_name, review_reason, campaign } of closed) {
+      const members = campaign.org_id == null ? [] : await listOrgMemberIdsWithPermission(campaign.org_id, "campaigns:read")
+      const text = {
+        title: "New artwork cancelled",
+        body: `We cancelled the new artwork "${new_name}" for "${campaign.name}". ${review_reason} The file is still in your Media Manager.`,
+        href: `/campaigns/${campaign.id}`,
+      }
+      for (const clerkUserId of members.length > 0 ? members : campaign.clerk_user_id ? [campaign.clerk_user_id] : []) {
+        notices.push({
+          kind: "campaign_artwork_closed", subject: `change:${id}`, audience: "customer", clerkUserId,
+          orgId: campaign.org_id, campaignId: campaign.id, inbox: text, push: text,
+        })
+      }
+    }
+    // Loaded here because it brings the email code with it.
+    const { sendNotices } = await import("@/lib/notifications/send-once")
+    await sendNotices(notices)
+  } catch (error) {
+    console.error("[creative-changes] Failed to tell the advertiser their change was closed:", error)
+  }
+}
+
+/** Closes changes whose flight is over and tells their advertisers. Safe to run any number of times: a notice that
+ * failed is tried again for a week. */
+export async function closeEndedChanges(now: Date = new Date()): Promise<number> {
+  const today = new Date(nairobiDay(now))
+  const closed = await closeOpenChanges(prisma, { campaign: { ends_on: { lt: today } } }, FLIGHT_OVER)
+  await tellClosed({ review_reason: FLIGHT_OVER, campaign: { ends_on: { gte: new Date(today.getTime() - 7 * 86_400_000) } } })
+  return closed
 }
 

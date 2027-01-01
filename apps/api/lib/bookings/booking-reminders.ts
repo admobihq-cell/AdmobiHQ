@@ -4,7 +4,7 @@ import { formatKes, nairobiDay, toDayIso } from "@workspace/ops-contracts"
 
 import { mintBookingLink } from "@/lib/bookings/booking-links"
 import { alertOpsBooking, holdLabel, tellBookingContact } from "@/lib/bookings/booking-notify"
-import { missingCampaignCreatives } from "@/lib/campaigns/campaign-store"
+import { artworkNeeded } from "@/lib/campaigns/campaign-store"
 import { closeEndedChanges } from "@/lib/campaigns/creative-changes"
 import { prisma } from "@/lib/prisma"
 
@@ -17,7 +17,7 @@ const ARTWORK_WITHIN_MS = 4 * 24 * HOUR_MS
 type Stamp = "hold_reminded_at" | "hold_lapsed_at" | "artwork_reminded_at"
 
 /** Stamps first, then tells: two runs at once can't both write to the customer. One failure doesn't stop the rest. */
-async function eachOnce(rows: Campaign[], stamp: Stamp, now: Date, tell: (c: Campaign) => Promise<unknown>): Promise<number> {
+async function eachOnce<T extends Campaign>(rows: T[], stamp: Stamp, now: Date, tell: (c: T) => Promise<unknown>): Promise<number> {
   let told = 0
   for (const row of rows) {
     try {
@@ -85,16 +85,17 @@ export async function runBookingReminders(now: Date = new Date()) {
     include: { creatives: { include: { media_asset: true } } },
   })
   const artwork = await eachOnce(
-    waiting.filter((c) => missingCampaignCreatives(c.format, c.creatives.map((x) => x.media_asset)).length > 0),
+    waiting.filter((c) => artworkNeeded(c).length > 0),
     "artwork_reminded_at",
     now,
     async (c) => {
       const starts = toDayIso(c.starts_on!)
-      await alertOpsBooking(c.id, `No artwork yet: ${c.name}`, `It's paid for and starts on ${starts}, but some artwork is missing. Chase the customer, move the dates or refund it.`)
+      const needed = artworkNeeded(c).join(", ")
+      await alertOpsBooking(c.id, `No artwork yet: ${c.name}`, `It's paid for and starts on ${starts}, but it still needs artwork: ${needed}. Chase the customer, move the dates or refund it.`)
       if (c.contact_email) {
         await tellBookingContact(c, {
           title: "We still need your artwork",
-          body: `${c.name} starts on ${starts}, and it can't run until we have your artwork.`,
+          body: `${c.name} starts on ${starts}, and it can't run until we have your artwork. Still needed: ${needed}.`,
           cta: { label: "Add artwork", href: await mintBookingLink(c.id) },
         })
       }

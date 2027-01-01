@@ -22,7 +22,16 @@ import { findClerkUserIdByEmail } from "@/lib/advertiser/advertiser-org"
 import { revokeClaimLinks } from "@/lib/bookings/booking-claim"
 import { mintBookingLink, revokeBookingLinks, type Booking } from "@/lib/bookings/booking-links"
 import { MAX_CREATIVES_PER_CAMPAIGN } from "@/lib/campaigns/campaign-creative-storage"
-import { CAMPAIGN_STOPPED, closeOpenChanges, EDITABLE_STATUSES, isReadyToSubmit, missingCampaignCreatives } from "@/lib/campaigns/campaign-store"
+import {
+  artworkNeeded,
+  attachedVideoTooLong,
+  CAMPAIGN_STOPPED,
+  closeOpenChanges,
+  CREATIVES_INCLUDE,
+  EDITABLE_STATUSES,
+  isReadyToSubmit,
+  LINK_VIDEO_ADVICE,
+} from "@/lib/campaigns/campaign-store"
 import { markAwaitingArtwork, markCampaignSubmitted, type SubmittedCampaign } from "@/lib/campaigns/submit-campaign"
 import { availableKes, dueNowKes, flightEnded, lockOrg, unspentBudgetKes } from "@/lib/payments/funding"
 import { fundAndBook } from "@/lib/payments/settle-payment"
@@ -41,18 +50,23 @@ export class BookingError extends Error {
     message: string,
     readonly status: 400 | 402 | 404 | 409 = 409,
     readonly issues?: unknown,
+    /** Said instead to someone on a booking link, when `message` is only for ops. */
+    readonly forLink?: string,
   ) {
     super(message)
   }
 }
 const spaceError = (r: SlotRefusal) => new BookingError(refusalMessage(r), r.reason === "no_space" ? 409 : 400, { slots: r })
 
-/** In our own words: the message on a suspension is written to the organization, and ops reads this one. */
+/** In our own words: the message on a suspension is written to the organization, and ops reads this one.
+ * A link may be held by anyone, so it isn't told about the suspension. */
 async function assertMayBook(tx: Tx, orgId: number) {
   try {
     await assertOrgMayAct(orgId, tx)
   } catch (error) {
-    if (error instanceof AccountRestrictedError) throw new BookingError("This organization is suspended, so nothing can be booked or sent to review for it.")
+    if (error instanceof AccountRestrictedError) {
+      throw new BookingError("This organization is suspended, so nothing can be booked or sent to review for it.", 409, undefined, "We can't send this in right now. Please contact Admobi.")
+    }
     throw error
   }
 }
@@ -347,7 +361,12 @@ export async function submitBooking(id: number): Promise<Funded> {
       return funded
     }
     await assertMayBook(tx, org_id)
-    if (!(await isReadyToSubmit(tx, current))) throw new BookingError("Some artwork is still missing", 400)
+    if (!(await isReadyToSubmit(tx, current))) {
+      const withArtwork = await tx.campaign.findUniqueOrThrow({ where: { id }, include: CREATIVES_INCLUDE })
+      const tooLong = attachedVideoTooLong(withArtwork)
+      if (tooLong) throw new BookingError(tooLong, 400, undefined, attachedVideoTooLong(withArtwork, LINK_VIDEO_ADVICE)!)
+      throw new BookingError("Some artwork is still missing", 400)
+    }
     if (flightEnded(current)) throw new BookingError("The campaign's dates have passed. Pick new dates first.", 400)
     const refusal = await bookSlots(tx, current, { share: true })
     if (refusal) throw spaceError(refusal)
@@ -358,7 +377,7 @@ export async function submitBooking(id: number): Promise<Funded> {
 // ---------------------------------------------------------------------- views
 
 async function summary(c: Booking, due: typeof linkDueKes) {
-  const missingArtwork = missingCampaignCreatives(c.format, c.creatives.map((x) => x.media_asset))
+  const missingArtwork = artworkNeeded(c)
   const holdUntil = c.ops_hold_until?.toISOString() ?? null
   return {
     stage: bookingStage({ status: c.status, holdUntil, missingArtwork: missingArtwork.length > 0 }),

@@ -68,14 +68,14 @@ export async function DELETE(_req: Request, { params }: Params) {
 
   const { campaigns } = toMediaAssetDto(asset)
   if (campaigns.length > 0) {
-    const names = campaigns.map((c) => `"${c.name}"`).join(", ")
-    return jsonError(
-      asset.creativeChanges.length > 0
-        ? `"${asset.name}" is waiting to go on ${names}. Cancel the artwork change first.`
-        : `"${asset.name}" is used by ${names}. Remove it from ${campaigns.length === 1 ? "that campaign" : "those campaigns"} first.`,
-      409,
-      { campaigns },
-    )
+    const names = (uses: { campaign: { id: number; name: string } }[]) => [...new Map(uses.map((u) => [u.campaign.id, `"${u.campaign.name}"`])).values()]
+    const on = names(asset.attachments)
+    const waiting = names(asset.creativeChanges)
+    const reasons = [
+      ...(on.length > 0 ? [`is used by ${on.join(", ")}. Remove it from ${on.length === 1 ? "that campaign" : "those campaigns"} first.`] : []),
+      ...(waiting.length > 0 ? [`is waiting to go on ${waiting.join(", ")}. Cancel ${waiting.length === 1 ? "that artwork change" : "those artwork changes"} first.`] : []),
+    ]
+    return jsonError(`"${asset.name}" ${reasons.join(" It ")}`, 409, { campaigns })
   }
 
   try {

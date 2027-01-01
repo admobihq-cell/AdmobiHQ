@@ -86,7 +86,7 @@ export async function reviewCampaign(
   // Conditional on the status read above: an advertiser withdrawing at the same
   // moment (status "cancelled", hold released) must not be overwritten by an
   // approval, which would leave an approved campaign with no money held.
-  const count = await prisma.$transaction(
+  const { count, closedChanges } = await prisma.$transaction(
     async (tx) => {
       const { count } = await tx.campaign.updateMany({
         where: { id, status: existing.status },
@@ -100,8 +100,8 @@ export async function reviewCampaign(
           ...(decision === "rejected" ? { funded_at: null } : {}),
         },
       })
-      if (count > 0 && isUnapprove) await closeOpenChanges(tx, { campaign_id: id }, CAMPAIGN_STOPPED)
-      return count
+      const closedChanges = count > 0 && isUnapprove ? await closeOpenChanges(tx, { campaign_id: id }, CAMPAIGN_STOPPED) : 0
+      return { count, closedChanges }
     },
     { maxWait: 10_000, timeout: 20_000 },
   )
@@ -127,7 +127,9 @@ export async function reviewCampaign(
   // Notify every active org member with campaigns:read (fire-and-forget).
   try {
     const copy = NOTIFICATION_COPY[decision]
-    const body = copy.body(updated.name, updated.review_reason)
+    // One message for both: a second one about the artwork would only repeat this.
+    const artworkToo = closedChanges > 0 ? " The new artwork you sent was cancelled too. Add it again if you still want it." : ""
+    const body = copy.body(updated.name, updated.review_reason) + artworkToo
 
     await fanOutCustomerCampaignNotice({
       orgId: updated.org_id,
@@ -146,7 +148,7 @@ export async function reviewCampaign(
         campaignName: updated.name,
         campaignId: id,
         decision,
-        reason: updated.review_reason,
+        reason: updated.review_reason && updated.review_reason + artworkToo,
         url: updated.booked_by_ops_id ? await mintBookingLink(id) : undefined,
         booking: updated.booked_by_ops_id ? { id, name: updated.name } : undefined,
       })

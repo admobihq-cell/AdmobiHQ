@@ -146,6 +146,7 @@ export const NOTIFICATION_SENDS = {
   /** Its email is also the campaign report: see `preferenceForSend`. */
   campaign_wrap_up: "campaign_updates",
   campaign_feedback: "campaign_feedback",
+  campaign_artwork_closed: null,
   weekly_summary: "weekly_summary",
   monthly_report: "monthly_report",
   reengagement: "win_back",

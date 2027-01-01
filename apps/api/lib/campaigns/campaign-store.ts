@@ -102,7 +102,7 @@ export async function isReadyToSubmit(tx: Prisma.TransactionClient, campaign: Ca
   const creatives = await tx.campaignCreative.findMany({ where: { campaign_id: campaign.id }, include: { media_asset: true } })
   return (
     missingCampaignFields(campaign).length === 0 &&
-    missingCampaignCreatives(campaign.format, creatives.map((c) => c.media_asset)).length === 0
+    artworkNeeded({ ...campaign, creatives }).length === 0
   )
 }
 
@@ -166,17 +166,39 @@ const LENGTH_SLACK_SECONDS = 0.5
 export function videoTooLong(
   campaign: Pick<Campaign, "format" | "slot_seconds">,
   file: { width: number | null; height: number | null; durationSeconds: number | null },
+  advice = "Use a shorter video or a longer ad length.",
 ): string | null {
+  const over = overLength(campaign, file)
+  return over && `This video is ${over.seconds} seconds long, and this campaign's ad length is ${over.paid}. ${advice}`
+}
+
+/** For someone on a booking link, who can't change the ad length. */
+export const LINK_VIDEO_ADVICE = "Use a shorter video, or contact us."
+
+function overLength(campaign: Pick<Campaign, "format" | "slot_seconds">, file: { width: number | null; height: number | null; durationSeconds: number | null }) {
   if (campaign.format === "delivery_bike" || panelForCreative(file) === "delivery_bike") return null
   const paid = campaign.slot_seconds ?? DEFAULT_SLOT_SECONDS
   if (file.durationSeconds == null || file.durationSeconds <= paid + LENGTH_SLACK_SECONDS) return null
-  return `This video is ${Number(file.durationSeconds.toFixed(1))} seconds long, and this campaign's ad length is ${paid}. Use a shorter video or a longer ad length.`
+  return { seconds: Number(file.durationSeconds.toFixed(1)), paid }
+}
+
+type WithArtwork = Pick<Campaign, "format" | "slot_seconds"> & { creatives: CampaignCreativeWithAsset[] }
+
+/** What the artwork still lacks before review, as a list to show: panels with none, and videos that are too long. */
+export function artworkNeeded(campaign: WithArtwork): string[] {
+  return [
+    ...missingCampaignCreatives(campaign.format, campaign.creatives.map((c) => c.media_asset)),
+    ...campaign.creatives.flatMap(({ media_asset: file }) => {
+      const over = overLength(campaign, assetShape(file))
+      return over ? `a shorter video to replace "${file.original_filename ?? file.name}" (${over.seconds} seconds, the ad is ${over.paid})` : []
+    }),
+  ]
 }
 
 /** The same check for artwork already attached: the ad length can be shortened after a video was added. */
-export function attachedVideoTooLong(campaign: Pick<Campaign, "format" | "slot_seconds"> & { creatives: CampaignCreativeWithAsset[] }): string | null {
+export function attachedVideoTooLong(campaign: WithArtwork, advice?: string): string | null {
   for (const { media_asset } of campaign.creatives) {
-    const problem = videoTooLong(campaign, assetShape(media_asset))
+    const problem = videoTooLong(campaign, assetShape(media_asset), advice)
     if (problem) return `"${media_asset.name}": ${problem}`
   }
   return null

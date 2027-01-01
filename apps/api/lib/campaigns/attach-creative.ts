@@ -22,6 +22,8 @@ export type CreativeActor = {
   orgId: number
   userId: string | null
   label?: string
+  /** What to do about a video that is too long, when they can't change the ad length. */
+  videoAdvice?: string
   audit: (event: { action: string; entity_type: string; entity_id: number; summary: string }) => Promise<void>
 }
 
@@ -82,7 +84,7 @@ export async function attachNewFile(
     await discardUpload(stored)
     return formatMismatch(format, check.message)
   }
-  const tooLong = videoTooLong(campaign, stored.uploaded)
+  const tooLong = videoTooLong(campaign, stored.uploaded, actor.videoAdvice)
   if (tooLong) {
     await discardUpload(stored)
     return jsonError(tooLong, 400)

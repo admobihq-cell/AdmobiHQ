@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client"
 import { fanOutCustomerCampaignNotice } from "@/lib/advertiser/advertiser-notify"
 import { auditFromCustomerUser, auditPublic } from "@/lib/audit"
 import { mintBookingLink } from "@/lib/bookings/booking-links"
-import { CREATIVES_INCLUDE } from "@/lib/campaigns/campaign-store"
+import { artworkNeeded, attachedVideoTooLong, CREATIVES_INCLUDE } from "@/lib/campaigns/campaign-store"
 import { getCustomerEmail, getCustomerName } from "@/lib/customer/customer-clerk"
 import { BOOKING_MAIL } from "@/lib/email/config"
 import { renderTemplate } from "@/lib/email/render-template"
@@ -37,10 +37,14 @@ export function markCampaignSubmitted(db: Db, campaignId: number): Promise<Submi
 
 export const ARTWORK_NEEDED = "Your campaign is paid for and its space is booked. Send us your artwork so we can review it."
 
-/** A paid ops booking with no artwork. `changes_requested` already keeps the money and the space, stays
+/** A paid ops booking whose artwork is missing, or is a video longer than the ad. `changes_requested` already keeps the money and the space, stays
  * editable and can't run, which is exactly what waiting for artwork means. */
-export function markAwaitingArtwork(db: Db, campaignId: number) {
-  return db.campaign.update({ where: { id: campaignId }, data: { status: "changes_requested", review_reason: ARTWORK_NEEDED } })
+export async function markAwaitingArtwork(db: Db, campaignId: number) {
+  const campaign = await db.campaign.findUniqueOrThrow({ where: { id: campaignId }, include: CREATIVES_INCLUDE })
+  const review_reason = attachedVideoTooLong(campaign)
+    ? `Your campaign is paid for and its space is booked. Before we can review it, we need ${artworkNeeded(campaign).join(", ")}.`
+    : ARTWORK_NEEDED
+  return db.campaign.update({ where: { id: campaignId }, data: { status: "changes_requested", review_reason } })
 }
 
 /** Audit + advertiser/ops notices, after commit. Never throws: the submission

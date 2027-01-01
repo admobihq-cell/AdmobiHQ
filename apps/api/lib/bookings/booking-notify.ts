@@ -10,6 +10,7 @@ import { sendAdminEmail, sendEmail } from "@/lib/email/send-email"
 import { reviewUrl } from "@/lib/email/templates/AdminAlert"
 import { BookingInvite } from "@/lib/email/templates/BookingInvite"
 import { MoneyUpdate } from "@/lib/email/templates/MoneyUpdate"
+import { artworkNeeded, attachedVideoTooLong, CREATIVES_INCLUDE } from "@/lib/campaigns/campaign-store"
 import { prisma } from "@/lib/prisma"
 import { notifyOpsStaffAlert } from "@/lib/push/ops-alerts"
 
@@ -97,12 +98,14 @@ export async function alertBookingNotApplied(campaign: { id: number; name: strin
 /** The booking is paid for: the lead is won, and the customer hears what's next. */
 export async function afterBookingPaid(campaignId: number, { needsArtwork }: { needsArtwork: boolean }): Promise<void> {
   await safely("afterBookingPaid", async () => {
-    const campaign = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })
+    const campaign = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, include: CREATIVES_INCLUDE })
     if (campaign.lead_id) await prisma.lead.updateMany({ where: { id: campaign.lead_id }, data: { status: "won" } })
     if (needsArtwork) {
       await tellBookingContact(campaign, {
         title: "You're booked. Now send your artwork",
-        body: `${campaign.name} is paid for and its space is yours. Upload your artwork from your booking page, or reply with the files and we'll add them. It can't run until we have them.`,
+        body: attachedVideoTooLong(campaign)
+          ? `${campaign.name} is paid for and its space is yours. Before it can run, we need ${artworkNeeded(campaign).join(", ")}. Change it on your booking page, or reply with the file and we'll do it for you.`
+          : `${campaign.name} is paid for and its space is yours. Upload your artwork from your booking page, or reply with the files and we'll add them. It can't run until we have them.`,
         cta: { label: "Add artwork", href: await mintBookingLink(campaignId) },
       })
     }

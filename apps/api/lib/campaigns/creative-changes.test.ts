@@ -37,6 +37,7 @@ vi.mock("@/lib/customer/customer-clerk", () => ({
 }))
 const opsAlert = vi.fn(async (_input: { type: string; title?: string }) => 0)
 vi.mock("@/lib/push/ops-alerts", () => ({ notifyOpsStaffAlert: (input: { type: string; title?: string }) => opsAlert(input) }))
+vi.mock("@/lib/push/expo-push", () => ({ sendExpoPushMessages: vi.fn(async () => ({ outcomes: [], invalidTokens: [] })) }))
 vi.mock("@/lib/push/user-push", () => ({ notifyUserPush: vi.fn(async () => undefined) }))
 vi.mock("@/lib/email/send-email", () => ({ sendEmail: vi.fn(), sendAdminEmail: vi.fn() }))
 vi.mock("@/lib/realtime", () => ({ publishLive: vi.fn(async () => undefined), liveChannel: { ops: "ops", user: (id: string) => id, org: String } }))
@@ -105,6 +106,7 @@ describe.skipIf(!testDatabaseUrl())("new artwork for an approved campaign", { ti
   const change = (id: number) => prisma.campaignCreativeChange.findUniqueOrThrow({ where: { id } })
   const playing = async (c: Made) =>
     (await prisma.campaignCreative.findMany({ where: { campaign_id: c.id }, orderBy: { id: "asc" } })).map((x) => x.media_asset_id)
+  const told = (c: Made) => prisma.customerNotification.findMany({ where: { href: `/campaigns/${c.id}` }, orderBy: { id: "asc" } })
   const suspend = (org: number) =>
     prisma.accountRestriction.create({
       data: { subject_type: "org", subject_id: String(org), kind: "suspend", reason: tag, created_by_clerk_id: "x", created_by_email: "x" },
@@ -125,6 +127,7 @@ describe.skipIf(!testDatabaseUrl())("new artwork for an approved campaign", { ti
   afterAll(async () => {
     await flag(false)
     await prisma.accountRestriction.deleteMany({ where: { reason: tag } })
+    await prisma.notificationSend.deleteMany({ where: { clerk_user_id: tag } })
     await prisma.campaign.deleteMany({ where: { org: { name: { startsWith: tag } } } })
     await prisma.mediaAsset.deleteMany({ where: { org: { name: { startsWith: tag } } } })
     await prisma.customerNotification.deleteMany({ where: { org: { name: { startsWith: tag } } } })
@@ -330,6 +333,37 @@ describe.skipIf(!testDatabaseUrl())("new artwork for an approved campaign", { ti
     expect(await closeEndedChanges()).toBe(0)
     expect(await change(y.id)).toMatchObject({ status: "cancelled", media_asset_id: null, review_reason: expect.stringMatching(/ended/) })
     expect((await change(z.id)).status).toBe("pending")
+    // Each customer hears it once, whichever way it closed and however often the job runs.
+    for (const c of [a, b]) {
+      expect(await told(c)).toMatchObject([{ type: "campaign_artwork_closed", clerk_user_id: tag, body: expect.stringMatching(/ended before/) }])
+    }
+    expect(await told(live)).toEqual([])
+  })
+
+  it("puts the closed change in the message about the unapproval, not in a second one", async () => {
+    const c = await campaign()
+    await opened(c)
+    await reviewCampaignRoute(json({ decision: "changes_requested", reason: "Wrong logo." }, "PATCH"), idp(c.id))
+    expect(await told(c)).toMatchObject([{ type: "campaign_changes_requested", body: expect.stringMatching(/^Wrong logo\. .*new artwork.*cancelled/) }])
+    // The note ops wrote stays as it was.
+    expect((await prisma.campaign.findUniqueOrThrow({ where: { id: c.id } })).review_reason).toBe("Wrong logo.")
+    const plain = await campaign()
+    await reviewCampaignRoute(json({ decision: "changes_requested", reason: "Wrong logo." }, "PATCH"), idp(plain.id))
+    expect((await told(plain)).map((n) => n.body)).toEqual(["Wrong logo."])
+  })
+
+  it("warns ops when artwork they approved is withdrawn, and not before", async () => {
+    const c = await campaign()
+    const first = await opened(c)
+    opsAlert.mockClear()
+    await cancel(json(undefined, "DELETE"), chp(c.id, first.id))
+    expect(opsAlert).not.toHaveBeenCalled()
+    const second = await opened(c)
+    await decide(c, second.id, "approve")
+    opsAlert.mockClear()
+    await cancel(json(undefined, "DELETE"), chp(c.id, second.id))
+    expect(opsAlert).toHaveBeenCalledTimes(1)
+    expect(opsAlert).toHaveBeenCalledWith(expect.objectContaining({ type: "campaign_submission", entityId: c.id, title: expect.stringMatching(/withdrawn/) }))
   })
 
   it("a suspended organization can't ask, and its new artwork can't be approved", async () => {
@@ -363,6 +397,10 @@ describe.skipIf(!testDatabaseUrl())("new artwork for an approved campaign", { ti
       expect((await deleteMedia(json(undefined, "DELETE"), idp(c.art.media_asset_id))).status).toBe(409)
       expect(await unused()).not.toContain(file.id)
     }
+    const elsewhere = await campaign({ name: `${tag} uses it`, creatives: { create: { media_asset_id: file.id } } }, [])
+    const { error } = await (await deleteMedia(json(undefined, "DELETE"), idp(file.id))).json()
+    expect(error).toContain(`is used by "${elsewhere.name}". Remove it from that campaign first.`)
+    expect(error).toContain(`waiting to go on "${c.name}". Cancel that artwork change first.`)
     await decide(c, made.id, "loaded")
     expect((await deleteMedia(json(undefined, "DELETE"), idp(file.id))).status).toBe(409)
     expect(destroyed).not.toHaveBeenCalled()

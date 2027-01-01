@@ -13,11 +13,13 @@ import { testDatabaseUrl } from "@/lib/test-database-url"
 
 let customerId = ""
 let customerEmail = ""
+let customerOrgId = 0
 const ops = { userId: "user_ops_test", email: "ops-test@admobi.test", role: "admin", permissions: new Set(["campaigns", "finances"]) }
 vi.mock("@/lib/api-utils", async () => ({
   ...(await vi.importActual<typeof import("@/lib/api-utils")>("@/lib/api-utils")),
   requireOpsPermissionAccess: vi.fn(async () => ({ access: ops })),
   requireCustomerIdentityAccess: vi.fn(async () => ({ access: { userId: customerId } })),
+  requireCustomerPermissionAccess: vi.fn(async () => ({ access: { userId: customerId, orgId: customerOrgId } })),
 }))
 vi.mock("@/lib/customer/customer-auth", async () => ({
   ...(await vi.importActual<typeof import("@/lib/customer/customer-auth")>("@/lib/customer/customer-auth")),
@@ -67,6 +69,8 @@ const limited = vi.fn(async (): Promise<Response | null> => null)
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: () => limited() }))
 
 import { GET as claimPreview, POST as claim } from "@/app/v1/customer/org/invitations/accept/[token]/route"
+import { POST as customerCheckout } from "@/app/v1/customer/campaigns/[id]/checkout/route"
+import { POST as customerSubmit } from "@/app/v1/customer/campaigns/[id]/submit/route"
 import { GET as listBookings, POST as create } from "@/app/v1/ops/bookings/route"
 import { GET as customers } from "@/app/v1/ops/bookings/customers/route"
 import { GET as opsView, PATCH as update } from "@/app/v1/ops/bookings/[id]/route"
@@ -132,8 +136,8 @@ describe.skipIf(!databaseUrl)("campaigns ops books for a caller", { timeout: 120
   }
   const view = async (token: string) => (await (await page(json(undefined, "GET"), tok(token))).json()) as PublicBookingDto
   const opsBooking = async (id: number) => (await (await opsView(json(undefined, "GET"), idp(id))).json()) as OpsBookingDto
-  const upload = async (token: string) => {
-    const res = await ticket(json({ contentType: "image/png", sizeBytes: 1000 }), tok(token))
+  const upload = async (token: string, contentType = "image/png") => {
+    const res = await ticket(json({ contentType, sizeBytes: 1000 }), tok(token))
     if (!res.ok) return res
     const { uploadId, resourceType } = (await res.json()) as { uploadId: string; resourceType: string }
     return addArtwork(json({ uploadId, resourceType, filename: "ad.png", slot: "all" }), tok(token))
@@ -175,6 +179,7 @@ describe.skipIf(!databaseUrl)("campaigns ops books for a caller", { timeout: 120
       select: { id: true },
     })
     const org_id = { in: orgs.map((o) => o.id) }
+    await db.accountRestriction.deleteMany({ where: { reason: run } })
     await db.invoice.deleteMany({ where: { org_id } })
     await db.payment.deleteMany({ where: { org_id } })
     await db.walletTransaction.deleteMany({ where: { org_id } })
@@ -209,6 +214,7 @@ describe.skipIf(!databaseUrl)("campaigns ops books for a caller", { timeout: 120
   })
 
   afterAll(async () => {
+    vi.unstubAllEnvs()
     await wipe()
     const where = { market_daypart: { market: MARKET, daypart: DAYPART } }
     if (before) await db.areaCapacity.update({ where, data: { screen_hours: before.screen_hours } })
@@ -267,6 +273,123 @@ describe.skipIf(!databaseUrl)("campaigns ops books for a caller", { timeout: 120
     expect(text).not.toContain(email())
     expect(text).not.toContain("0712345678")
     expect(text).not.toContain(ops.email)
+  })
+
+  describe("a video longer than the seconds paid for", () => {
+    const video = (durationSeconds: number) => details.mockResolvedValue({ format: "mp4", sizeBytes: 1000, width: 960, height: 320, durationSeconds })
+    const QUARTER = FULL_DAY_KES / 4
+    /** A 30 second video, on a booking ops then shortened to 10. */
+    const shortened = async () => {
+      const b = await book({}, { slot_seconds: 30, budget_kes: QUARTER })
+      video(30)
+      expect((await upload(b.token, "video/mp4")).status).toBe(201)
+      expect((await update(json({ brief: { slot_seconds: 10 } }, "PATCH"), idp(b.id))).status).toBe(200)
+      return b
+    }
+
+    it("keeps a paid booking out of review until the video is replaced, and says why", async () => {
+      const b = await shortened()
+      const needed = [expect.stringMatching(/shorter video.*30 seconds.*10/)]
+      expect(await view(b.token)).toMatchObject({ canSubmit: false, missingArtwork: needed })
+      await pay(b.token)
+      expect(await row(b.id)).toMatchObject({ status: "changes_requested", funded_at: expect.any(Date), review_reason: expect.stringMatching(/paid for.*shorter video/) })
+      expect(await view(b.token)).toMatchObject({ stage: "needs_artwork", dueKes: 0, canSubmit: false, missingArtwork: needed })
+      expect(await opsBooking(b.id)).toMatchObject({ stage: "needs_artwork", funded: true, missingArtwork: needed })
+      expect(String(mailTo(email()).find((m) => m.subject.includes("send your artwork"))!.props.body)).toMatch(/shorter video/)
+
+      const byOps = await opsSubmit(json(), idp(b.id))
+      expect(byOps.status).toBe(400)
+      expect((await byOps.json()).error).toMatch(/30 seconds.*10.*longer ad length/)
+      // The link can't change the ad length, so it isn't told to.
+      const byLink = await send(json(), tok(b.token))
+      expect(byLink.status).toBe(400)
+      const { error } = await byLink.json()
+      expect(error).toMatch(/30 seconds.*10.*shorter video.*contact us/)
+      expect(error).not.toMatch(/longer ad length/)
+      const again = await upload(b.token, "video/mp4")
+      expect(again.status).toBe(400)
+      expect((await again.json()).error).toMatch(/contact us/)
+
+      const [file] = (await view(b.token)).files
+      expect((await removeArtwork(json(undefined, "DELETE"), { params: Promise.resolve({ token: b.token, creativeId: String(file!.id) }) })).status).toBe(200)
+      video(10)
+      expect((await upload(b.token, "video/mp4")).status).toBe(201)
+      expect((await send(json(), tok(b.token))).status).toBe(200)
+      expect((await row(b.id)).status).toBe("submitted")
+      expect(await db.payment.count({ where: { campaign_id: b.id } })).toBe(1)
+    })
+
+    it("goes through once ops makes the ad longer again", async () => {
+      const b = await shortened()
+      await bank(b.id, QUARTER)
+      expect((await row(b.id)).status).toBe("changes_requested")
+      expect((await update(json({ brief: { slot_seconds: 30 } }, "PATCH"), idp(b.id))).status).toBe(200)
+      expect((await opsSubmit(json(), idp(b.id))).status).toBe(200)
+      expect((await row(b.id)).status).toBe("submitted")
+    })
+
+    it("is chased before the first day", async () => {
+      const b = await shortened()
+      await bank(b.id, QUARTER)
+      await db.campaign.update({ where: { id: b.id }, data: { starts_on: new Date(`${iso(2)}T00:00:00Z`) } })
+      mail.length = 0
+      await runBookingReminders()
+      expect(String(mailTo(email())[0]!.props.body)).toMatch(/shorter video/)
+      expect(mailTo("ADMIN").some((m) => /shorter video/.test(String(m.props.body)))).toBe(true)
+    })
+
+    it("keeps an advertiser's money when the ad length changes during checkout, and the fix needs no second payment", async () => {
+      vi.stubEnv("PAYSTACK_CALLBACK_URL", "https://app.test/wallet")
+      as("amina")
+      const org = await db.advertiserOrg.create({ data: { name: `${tag} Own`, members: { create: { clerk_user_id: customerId, is_owner: true } } } })
+      customerOrgId = org.id
+      const file = await db.mediaAsset.create({
+        data: {
+          org_id: org.id, name: "ad", cloudinary_public_id: `${tag}/ad`, resource_type: "video", content_type: "video/mp4", size_bytes: 1,
+          width: 960, height: 320, duration_seconds: 60,
+        },
+      })
+      const day = new Date(`${iso(START)}T00:00:00Z`)
+      const { id } = await db.campaign.create({
+        data: {
+          org_id: org.id, clerk_user_id: customerId, name: `${tag} own`, market: MARKET, format: "taxi_top", dayparts: DAYPART, slot_seconds: 60,
+          budget_kes: QUARTER, starts_on: day, ends_on: day, creatives: { create: { media_asset_id: file.id } },
+        },
+      })
+      const opened = await customerCheckout(json(), idp(id))
+      expect(opened.status).toBe(200)
+      const { reference, amountKes } = (await opened.json()) as { reference: string; amountKes: number }
+      await db.campaign.update({ where: { id }, data: { slot_seconds: 10 } })
+      paystackSays(reference, amountKes)
+      await settlePayment(reference)
+
+      expect(await row(id)).toMatchObject({ status: "draft", funded_at: null })
+      expect(await db.walletTransaction.aggregate({ where: { org_id: org.id }, _sum: { amount_kes: true } })).toMatchObject({ _sum: { amount_kes: expect.anything() } })
+      expect(await db.customerNotification.count({ where: { clerk_user_id: customerId, type: "payment_not_applied" } })).toBe(1)
+      const refused = await customerSubmit(json(), idp(id))
+      expect(refused.status).toBe(400)
+      expect((await refused.json()).error).toMatch(/60 seconds.*10/)
+
+      await db.campaign.update({ where: { id }, data: { slot_seconds: 60 } })
+      expect((await customerSubmit(json(), idp(id))).status).toBe(200)
+      expect(await row(id)).toMatchObject({ status: "submitted", funded_at: expect.any(Date) })
+      expect(await db.payment.count({ where: { campaign_id: id } })).toBe(1)
+    })
+  })
+
+  it("doesn't tell a link holder about a suspension", async () => {
+    const b = await book()
+    expect((await upload(b.token)).status).toBe(201)
+    await bank(b.id, FULL_DAY_KES)
+    await db.campaign.update({ where: { id: b.id }, data: { status: "changes_requested" } })
+    const { org_id } = await row(b.id)
+    await db.accountRestriction.create({
+      data: { subject_type: "org", subject_id: String(org_id), kind: "suspend", reason: run, created_by_clerk_id: "x", created_by_email: "x" },
+    })
+    const byLink = await send(json(), tok(b.token))
+    expect(byLink.status).toBe(409)
+    expect((await byLink.json()).error).toBe("We can't send this in right now. Please contact Admobi.")
+    expect((await (await opsSubmit(json(), idp(b.id))).json()).error).toMatch(/suspended/)
   })
 
   describe("space", () => {

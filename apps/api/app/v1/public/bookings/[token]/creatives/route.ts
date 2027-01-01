@@ -8,6 +8,7 @@ import { LINK_UPLOADER, linkCanEdit } from "@/lib/bookings/booking-store"
 import { openBooking } from "@/lib/bookings/public-booking"
 import { attachDirectUpload } from "@/lib/campaigns/attach-creative"
 import { MAX_CREATIVES_PER_CAMPAIGN } from "@/lib/campaigns/campaign-creative-storage"
+import { LINK_VIDEO_ADVICE } from "@/lib/campaigns/campaign-store"
 
 type Params = { params: Promise<{ token: string }> }
 
@@ -25,6 +26,7 @@ export async function POST(req: Request, { params }: Params) {
     orgId: booking.org_id,
     userId: null,
     label: LINK_UPLOADER,
+    videoAdvice: LINK_VIDEO_ADVICE,
     audit: (event) => auditPublic({ ...event, app: "api", org_id: booking.org_id }),
   })
   if (!response.ok) return response

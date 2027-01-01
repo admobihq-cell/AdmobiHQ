@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 
 import { jsonError } from "@/lib/api-utils"
 import { announceFunded, bookingErrorResponse } from "@/lib/bookings/booking-http"
-import { linkCanSubmit, submitBooking } from "@/lib/bookings/booking-store"
+import { BookingError, linkCanSubmit, submitBooking } from "@/lib/bookings/booking-store"
 import { openBooking } from "@/lib/bookings/public-booking"
 
 type Params = { params: Promise<{ token: string }> }
@@ -18,6 +18,7 @@ export async function POST(req: Request, { params }: Params) {
     const result = await submitBooking(booking.id)
     await announceFunded(booking.id, result, !booking.funded_at)
   } catch (error) {
+    if (error instanceof BookingError && error.forLink) return jsonError(error.forLink, error.status)
     return bookingErrorResponse(error)
   }
   return NextResponse.json({ success: true })
