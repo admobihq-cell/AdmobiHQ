@@ -17,6 +17,8 @@ import { cn } from "@workspace/ui/lib/utils"
 import { useOpsClient } from "@/lib/ops-client"
 
 export const PICTURES_KEY = ["ops-pictures"] as const
+/** Counted with `queryClient.isMutating`: a dialog stays open while a picture is being saved. */
+export const PICTURE_UPLOAD = { mutationKey: ["ops-picture-upload"] } as const
 
 // The 2:1 banner phones show, the same as in the ops phone app.
 const TARGET_WIDTH = 1200
@@ -93,11 +95,11 @@ export function PictureUpload({ onSaved, onCancel }: { onSaved: (picture: OpsPic
   }, [cropped])
 
   const save = useMutation({
+    ...PICTURE_UPLOAD,
+    // Offline it fails at once, instead of waiting in a dialog that can't be closed.
+    networkMode: "always",
     mutationFn: () => client.pictures.upload(new File([cropped!.blob], "picture.jpg", { type: "image/jpeg" }), { name: name.trim(), alt: alt.trim() }),
-    onSuccess: (picture) => {
-      void queryClient.invalidateQueries({ queryKey: PICTURES_KEY })
-      onSaved(picture)
-    },
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: PICTURES_KEY }),
   })
 
   async function choose(file: File | undefined) {
@@ -127,7 +129,7 @@ export function PictureUpload({ onSaved, onCancel }: { onSaved: (picture: OpsPic
         e.preventDefault()
         // It can be open over a message's own form.
         e.stopPropagation()
-        if (!busy && cropped && name.trim() && alt.trim()) save.mutate()
+        if (!busy && cropped && name.trim() && alt.trim()) save.mutate(undefined, { onSuccess: onSaved }) // Not called once this is gone.
       }}
     >
       <input

@@ -29,13 +29,13 @@ export async function storePicture(form: FormData | null, folder: "ops-pictures"
   return { url: blob.url, content_type: picture.contentType, size_bytes: file.size, width: picture.width, height: picture.height }
 }
 
-/** Uploaded through broadcast-image, which makes no library entry. Its folder in our own store is the proof. */
+/** Uploaded through broadcast-image, which makes no library entry. Its folder in our own store is the proof. Names were always `<time>-<uuid>.<jpg, png or webp>`. */
 function uploadedBeforeLibrary(address: string): boolean {
   // vercel_blob_rw_<store>_<secret>
   const store = process.env.BLOB_READ_WRITE_TOKEN?.split("_")[3]?.toLowerCase()
   if (!store || !URL.canParse(address)) return false
   const url = new URL(address)
-  return url.origin === `https://${store}.public.blob.vercel-storage.com` && url.pathname.startsWith(`/${BEFORE_LIBRARY}/`) && !url.username && !url.password
+  return url.origin === `https://${store}.public.blob.vercel-storage.com` && /^\/announcements\/[\w.-]+$/.test(url.pathname) && !url.username && !url.password
 }
 
 export const NOT_OUR_PICTURE = "Choose a picture from the library."

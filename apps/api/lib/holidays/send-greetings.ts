@@ -282,23 +282,30 @@ async function missedUnconfirmed(today: string): Promise<string[]> {
 }
 
 /**
- * Yesterday's greetings that were due and that no run ever started, each told once. Nothing was due before greetings
- * were first switched on, or after that day's last run.
+ * Greetings of the last few days, and of today once it is too late, that no run started. Each is told once. Nothing was
+ * due before greetings were first switched on, or after that day's last run.
  */
 async function neverStarted(now: Date, launched: Date): Promise<string[]> {
   const today = nairobiDay(now)
-  const yesterday = addDays(today, -1)
   const launchDay = nairobiDay(launched)
-  if (launchDay > yesterday || (launchDay === yesterday && !jobRunsAgainToday("holiday_greetings", launched))) return []
+  const firstDay = jobRunsAgainToday("holiday_greetings", launched) ? launchDay : addDays(launchDay, 1)
   const told: string[] = []
-  for (const row of await prisma.holidayGreeting.findMany({ where: { status: "planned", enabled: true, date: dayDate(yesterday) }, orderBy: { id: "asc" } })) {
-    if (!dateIsSure(row)) continue
-    // Its day has passed, so this stamp has no other use. Whichever run stamps it first is the one that tells.
+  const rows = await prisma.holidayGreeting.findMany({
+    where: { status: "planned", enabled: true, date: { gte: dayDate(addDays(today, -HOLIDAY_CONFIRM_DAYS)), lte: dayDate(today) } },
+    orderBy: [{ date: "asc" }, { id: "asc" }],
+  })
+  for (const row of rows) {
+    const day = toDayIso(row.date)
+    if (!dateIsSure(row) || (day === today ? nairobiHour(now) < LAST_GREETING_HOUR : day < firstDay)) continue
+    // A reminder is never stamped after the greeting's own day, so the next midnight there means it was told.
+    const toldStamp = new Date(`${addDays(day, 1)}T00:00:00+03:00`)
     const { count } = await prisma.holidayGreeting.updateMany({
-      where: { id: row.id, status: "planned", OR: [{ reminded_day_at: null }, { reminded_day_at: { lt: new Date(`${today}T00:00:00+03:00`) } }] },
-      data: { reminded_day_at: now },
+      where: { id: row.id, status: "planned", date: row.date, OR: [{ reminded_day_at: null }, { reminded_day_at: { lt: toldStamp } }] },
+      data: { reminded_day_at: toldStamp },
     })
-    if (count > 0) told.push(`${row.name}: it was due yesterday and never started, so nobody was greeted`)
+    if (count === 0) continue
+    // It may have been switched on only after the last run, which the row doesn't show.
+    told.push(day === today ? `${row.name}: not sent, as it is too late in the day to start` : `${row.name}: it was switched on for ${formatDate(day)} but never started, so nobody was greeted`)
   }
   return told
 }
@@ -317,14 +324,12 @@ export async function runHolidayGreetings(clock: () => Date = () => new Date()) 
   const failedSteps = await closeEarlierDays(today)
   const launched = await flagLaunchedAt(HOLIDAY_FLAG)
   if (!launched) return { off: true as const, ...(failedSteps.length > 0 ? { failedSteps } : {}) }
-  failedSteps.push(...(await neverStarted(now, launched)))
   await planHolidays(today)
 
   for (const row of await prisma.holidayGreeting.findMany({ where: { status: "planned", enabled: true, date: dayDate(today) }, orderBy: { id: "asc" } })) {
     // Someone ran it by hand in the night. The morning run starts them.
     if (nairobiHour(now) < FIRST_GREETING_HOUR) continue
     if (nairobiHour(now) < LAST_GREETING_HOUR) await claimHoliday(row.id, today)
-    else if (dateIsSure(row)) failedSteps.push(`${row.name}: not sent, as it is too late in the day to start`)
   }
   const sent: string[] = []
   const later: string[] = []
@@ -347,6 +352,8 @@ export async function runHolidayGreetings(clock: () => Date = () => new Date()) 
 
   const reminders = await sendReminders(now)
   const missed = await missedUnconfirmed(today)
+  // Last, as it marks them as told: if anything above fails, the next run still tells.
+  failedSteps.push(...(await neverStarted(now, launched)))
   // Another run today sends the rest, so the team hears about it only when there is none.
   const again = jobRunsAgainToday("holiday_greetings", now)
   return {

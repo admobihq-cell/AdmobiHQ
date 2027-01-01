@@ -14,6 +14,8 @@ import { API_URL, useOpsClient } from "@/lib/ops-client"
 import { useSearch } from "@/lib/use-search"
 
 const PICTURES_KEY = ["ops-pictures"] as const
+/** Counted with `queryClient.isMutating`: a sheet stays open while a picture is being saved. */
+const PICTURE_SAVE = { mutationKey: ["ops-picture-save"] } as const
 
 /** The library's pictures, newest first. */
 export function usePictures(search: string, enabled = true) {
@@ -41,11 +43,13 @@ function PictureForm({ picture, onSaved, onCancel, cancelLabel = "Cancel" }: { p
   const [problem, setProblem] = useState<string | null>(null)
 
   const save = useMutation({
+    ...PICTURE_SAVE,
+    // Offline it fails at once, instead of waiting in a sheet that can't be closed.
+    networkMode: "always",
     mutationFn: () => {
       const words = { name: name.trim(), alt: alt.trim() }
       return picture ? client.pictures.update(picture.id, words) : client.pictures.upload({ uri: file!, name: "picture.jpg", type: "image/jpeg" }, words)
     },
-    onSuccess: onSaved,
     onError: (error) => setProblem(`The picture wasn't saved. ${formatOpsError(error, API_URL)}`),
     onSettled: () => {
       guard.finish()
@@ -79,7 +83,7 @@ function PictureForm({ picture, onSaved, onCancel, cancelLabel = "Cancel" }: { p
   const submit = () => {
     const found = !picture && !file ? "Choose a picture first." : !name.trim() ? "Give the picture a name." : !alt.trim() ? "Say what the picture shows." : null
     setProblem(found)
-    if (!found && !busy && guard.tryStart()) save.mutate()
+    if (!found && !busy && guard.tryStart()) save.mutate(undefined, { onSuccess: onSaved }) // Not called once this is gone.
   }
 
   const shown = file ?? picture?.url
@@ -129,7 +133,7 @@ export function PictureSheet({ picture, onClose }: { picture: OpsPictureDto | "n
     <Sheet
       visible={picture !== null}
       onClose={() => {
-        if (!remove.isPending) onClose()
+        if (!remove.isPending && !queryClient.isMutating(PICTURE_SAVE)) onClose()
       }}
       title={asking && own ? `Remove “${own.name}”?` : own ? "Picture" : "Add a picture"}
     >
@@ -153,6 +157,7 @@ export function PictureSheet({ picture, onClose }: { picture: OpsPictureDto | "n
 /** The picture of a message: chosen from the library, or added to it here. */
 export function PictureField({ value, onChange, disabled }: { value: PickedPicture | null; onChange: (next: PickedPicture | null) => void; disabled?: boolean }) {
   const ui = useUi()
+  const queryClient = useQueryClient()
   const [step, setStep] = useState<"library" | "add" | null>(null)
   const pick = ({ url, alt, name }: PickedPicture) => {
     onChange({ url, alt, name })
@@ -174,7 +179,13 @@ export function PictureField({ value, onChange, disabled }: { value: PickedPictu
         </View>
         <Text style={{ ...typeScale.meta, color: ui.muted }}>Some phones and inboxes hide pictures, so say everything in the message too.</Text>
       </View>
-      <Sheet visible={step !== null} onClose={() => setStep(null)} title={step === "add" ? "Add a picture" : "Choose a picture"}>
+      <Sheet
+        visible={step !== null}
+        onClose={() => {
+          if (!queryClient.isMutating(PICTURE_SAVE)) setStep(null)
+        }}
+        title={step === "add" ? "Add a picture" : "Choose a picture"}
+      >
         {step === "add" ? (
           <PictureForm picture={null} onSaved={pick} onCancel={() => setStep("library")} cancelLabel="Back to the library" />
         ) : step === "library" ? (

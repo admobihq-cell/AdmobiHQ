@@ -5,6 +5,7 @@ import { ArrowRight, BellOff } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
 import { TONE_STYLES } from "@workspace/ui/components/notification-feed"
+import { NotificationPicture } from "@workspace/ui/components/notification-picture"
 import { cn } from "@workspace/ui/lib/utils"
 import {
   formatAbsoluteTime,
@@ -179,14 +180,16 @@ function PeekCard({
         "relative flex gap-3 rounded-lg bg-card p-3 shadow-xs ring-1 ring-border/60 transition-shadow hover:ring-border has-[[data-card-open]:focus-visible]:ring-2 has-[[data-card-open]:focus-visible]:ring-ring/60",
       )}
     >
-      {item.imageUrl ? (
-        // Plain img: remote CDN thumbnail, no Next Image in this shared package.
-        <img src={item.imageUrl} alt={item.imageAlt ?? ""} className="size-9 shrink-0 rounded-full border object-cover" />
-      ) : (
-        <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-full", tone.wrap)} aria-hidden>
-          <Icon className={cn("size-4", tone.glyph)} />
-        </span>
-      )}
+      <NotificationPicture
+        src={item.imageUrl}
+        alt={item.imageAlt}
+        className="size-9 shrink-0 rounded-full border object-cover"
+        fallback={
+          <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-full", tone.wrap)} aria-hidden>
+            <Icon className={cn("size-4", tone.glyph)} />
+          </span>
+        }
+      />
 
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2">

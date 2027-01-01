@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { Images } from "lucide-react"
 
 import type { PickedPicture } from "@workspace/ops-contracts"
@@ -9,10 +10,11 @@ import { Button } from "@workspace/ui/components/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@workspace/ui/components/dialog"
 
 import { Picture, PictureGrid } from "./picture-library"
-import { PictureUpload } from "./picture-upload"
+import { PICTURE_UPLOAD, PictureUpload } from "./picture-upload"
 
 /** The picture of a message: chosen from the library, or added to it here. */
 export function PictureField({ value, onChange, disabled = false }: { value: PickedPicture | null; onChange: (next: PickedPicture | null) => void; disabled?: boolean }) {
+  const queryClient = useQueryClient()
   const [step, setStep] = useState<"library" | "add" | null>(null)
   const pick = ({ url, alt, name }: PickedPicture) => {
     onChange({ url, alt, name })
@@ -48,7 +50,7 @@ export function PictureField({ value, onChange, disabled = false }: { value: Pic
       )}
       <p className="text-xs text-muted-foreground">Some phones and inboxes hide pictures, so say everything in the message too.</p>
 
-      <Dialog open={step !== null} onOpenChange={(open) => !open && setStep(null)}>
+      <Dialog open={step !== null} onOpenChange={(open) => !open && !queryClient.isMutating(PICTURE_UPLOAD) && setStep(null)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{step === "add" ? "Add a picture" : "Choose a picture"}</DialogTitle>

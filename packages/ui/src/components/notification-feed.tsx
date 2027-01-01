@@ -20,6 +20,7 @@ import {
 
 import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
+import { NotificationPicture } from "@workspace/ui/components/notification-picture"
 import { NotificationFeedSkeleton } from "@workspace/ui/components/notification-feed-skeleton"
 import { cn } from "@workspace/ui/lib/utils"
 import {
@@ -297,7 +298,7 @@ export function NotificationFeed({
                         tabIndex={0}
                         aria-label={`${item.title}. ${
                           isUnread ? "Unread." : "Read."
-                        }`}
+                        }${item.imageUrl && item.imageAlt ? ` Picture: ${item.imageAlt}` : ""}`}
                         onClick={() => activate(item)}
                         onKeyDown={(event) => {
                           if (event.key === "Enter" || event.key === " ") {
@@ -322,23 +323,21 @@ export function NotificationFeed({
                           )}
                         />
 
-                        {item.imageUrl ? (
-                          // Plain img: remote CDN thumbnail, no Next Image in this shared package.
-                          <img
-                            src={item.imageUrl}
-                            alt={item.imageAlt ?? ""}
-                            className="mt-0.5 size-9 shrink-0 rounded-md border object-cover"
-                          />
-                        ) : (
-                          <span
-                            className={cn(
-                              "mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-md",
-                              tone.wrap,
-                            )}
-                          >
-                            <ToneIcon className={cn("size-4", tone.glyph)} />
-                          </span>
-                        )}
+                        <NotificationPicture
+                          src={item.imageUrl}
+                          alt={item.imageAlt}
+                          className="mt-0.5 size-9 shrink-0 rounded-md border object-cover"
+                          fallback={
+                            <span
+                              className={cn(
+                                "mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-md",
+                                tone.wrap,
+                              )}
+                            >
+                              <ToneIcon className={cn("size-4", tone.glyph)} />
+                            </span>
+                          }
+                        />
 
                         <div className="min-w-0 flex-1">
                           <div className="flex items-baseline justify-between gap-3">

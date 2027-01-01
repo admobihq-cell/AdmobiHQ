@@ -78,9 +78,7 @@ export async function submitDriverProfile(getToken: GetToken): Promise<DriverPro
 }
 
 /** RN's FormData accepts { uri, name, type } file parts directly — not a
- * real Blob, which is why this takes that shape rather than a File/Blob
- * (see packages/ops-api-client's notifications.uploadImage for the same
- * cross-platform pattern). */
+ * real Blob, which is why this takes that shape rather than a File/Blob. */
 export async function uploadDriverDocument(
   getToken: GetToken,
   type: DriverDocumentType,

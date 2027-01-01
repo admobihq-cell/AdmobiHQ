@@ -29,7 +29,7 @@ import { formatDate } from "@/lib/format"
 import { useOpsClient } from "@/lib/ops-client"
 import { useDebouncedValue } from "@/lib/use-debounced-value"
 
-import { PictureUpload, PictureWords, PICTURES_KEY } from "./picture-upload"
+import { PICTURE_UPLOAD, PictureUpload, PictureWords, PICTURES_KEY } from "./picture-upload"
 
 /** A picture that can't be loaded leaves its name and description, not a broken frame. */
 export function Picture({ src, alt, className }: { src: string; alt: string; className?: string }) {
@@ -113,6 +113,7 @@ export function PictureGrid({ onAdd, children }: { onAdd: () => void; children: 
 
 /** The library itself: add, rename, describe and remove pictures. */
 export function PictureLibraryPanel() {
+  const queryClient = useQueryClient()
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<OpsPictureDto | null>(null)
   const [removing, setRemoving] = useState<OpsPictureDto | null>(null)
@@ -151,7 +152,7 @@ export function PictureLibraryPanel() {
         )}
       </PictureGrid>
 
-      <Dialog open={adding} onOpenChange={setAdding}>
+      <Dialog open={adding} onOpenChange={(open) => !queryClient.isMutating(PICTURE_UPLOAD) && setAdding(open)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Add a picture</DialogTitle>

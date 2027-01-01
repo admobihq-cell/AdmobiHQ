@@ -416,14 +416,34 @@ describe.skipIf(!testDatabaseUrl())("holiday greetings", { timeout: 60_000 }, ()
     expect((await row(h.id)).status).toBe("sent")
   })
 
-  it("says once, the next day, that a greeting never started", async () => {
-    await holiday("christmas", "2090-12-25")
+  it("says once that a greeting never started, up to three days later, and sends nothing late", async () => {
+    const h = await holiday("christmas", "2090-12-25")
     await holiday("boxing_day", "2090-12-25", { enabled: false })
     await holiday("diwali", "2090-12-25", { status: "skipped" })
     await holiday("eid_al_fitr", "2090-12-25")
     await holiday("jamhuri_day", "2090-12-24")
-    expect((await runHolidayGreetings(at("2090-12-26")) as { failedSteps: string[] }).failedSteps).toEqual(["christmas: it was due yesterday and never started, so nobody was greeted"])
-    expect(await runHolidayGreetings(at("2090-12-26", "08:00"))).toMatchObject({ failedSteps: [] })
+    await holiday("mashujaa_day", "2090-12-23")
+    const told = async (run: () => Date) => ((await runHolidayGreetings(run)) as { failedSteps: string[] }).failedSteps
+    expect(await told(at("2090-12-27"))).toEqual([expect.stringMatching(/^jamhuri_day:.*24 Dec/), expect.stringMatching(/^christmas:.*25 Dec.*never started/)])
+    expect(await told(at("2090-12-27", "08:00"))).toEqual([])
+    expect(await told(at("2090-12-28"))).toEqual([])
+    expect((await row(h.id)).status).toBe("planned")
+    expect(await got(owner)).toEqual([])
+  })
+
+  it("keeps a missed greeting to tell when the rest of the run fails", async () => {
+    await holiday("christmas", "2090-12-25")
+    for (const model of [vi.spyOn(prisma.holidayGreeting, "createMany"), vi.spyOn(prisma.holidayGreeting, "findUnique")]) model.mockRejectedValue(new Error("no database"))
+    await expect(runHolidayGreetings(at("2090-12-26"))).rejects.toThrow()
+    vi.restoreAllMocks()
+    expect(await runHolidayGreetings(at("2090-12-26", "08:00"))).toMatchObject({ failedSteps: [expect.stringContaining("never started")] })
+  })
+
+  it("doesn't tell the next day what a run in the evening already told", async () => {
+    await holiday("christmas", "2090-12-25")
+    expect(await runHolidayGreetings(at("2090-12-25", "15:30"))).toMatchObject({ failedSteps: [expect.stringContaining("too late in the day")] })
+    expect(await runHolidayGreetings(at("2090-12-25", "16:00"))).toMatchObject({ failedSteps: [] })
+    expect(await runHolidayGreetings(at("2090-12-26"))).toMatchObject({ failedSteps: [] })
   })
 
   it("doesn't blame a day before greetings were switched on, or an evening after its last run", async () => {

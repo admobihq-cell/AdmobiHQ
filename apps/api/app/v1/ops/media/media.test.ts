@@ -16,6 +16,7 @@ vi.mock("@/lib/audit", () => ({ auditFromOpsUser: audit }))
 vi.mock("@vercel/blob", () => ({ put, del }))
 
 import { POST as OLD_UPLOAD } from "@/app/v1/notifications/broadcast-image/route"
+import { GET as PUBLIC_FEED } from "@/app/v1/public/announcements/route"
 import { pictureForMessage } from "@/lib/ops-media/pictures"
 import { readPicture } from "@/lib/ops-media/read-picture"
 import { prisma } from "@/lib/prisma"
@@ -77,6 +78,7 @@ describe.skipIf(!testDatabaseUrl())("the ops picture library", { timeout: 60_000
   afterEach(async () => {
     await prisma.holidayGreeting.deleteMany({ where: { holiday_key: { startsWith: `custom_${tag}` } } })
     await prisma.opsMediaAsset.deleteMany({ where: { name: { startsWith: tag } } })
+    await prisma.announcementBroadcast.deleteMany({ where: { title: tag } })
   })
   afterAll(async () => {
     vi.unstubAllEnvs()
@@ -156,6 +158,8 @@ describe.skipIf(!testDatabaseUrl())("the ops picture library", { timeout: 60_000
         { ...greeting, holiday_key: `custom_${tag}c`, name: "Other picture", date: dayDate(addDays(today, 30)), image_url: null },
       ],
     })
+    const picked = (await pictureForMessage(picture.url))!
+    await prisma.announcementBroadcast.create({ data: { title: tag, body: "Hi", sent_by_clerk_id: "ops_1", sent_by_email: "ops@admobihq.com", audience: "apps", target_apps: ["customer-web"], channels: ["in_app"], status: "sent", ...picked } })
     expect((await list()).items[0]!.used_by).toEqual(["Coming"])
     expect((await DELETE(patch({}), at(picture.id))).status).toBe(200)
     expect((await list()).total).toBe(0)
@@ -163,7 +167,9 @@ describe.skipIf(!testDatabaseUrl())("the ops picture library", { timeout: 60_000
     expect(await prisma.opsMediaAsset.findUnique({ where: { id: picture.id } })).toMatchObject({ archived_by_email: "ops@admobihq.com" })
     expect((await DELETE(patch({}), at(picture.id))).status).toBe(404)
     expect((await PATCH(patch({ name: "x" }), at(picture.id))).status).toBe(404)
-    // The greeting, and a message sent before, keep theirs.
+    const feed = (await (await PUBLIC_FEED(new Request("http://localhost/v1/public/announcements?app=customer-web"))).json()) as { items: { title: string }[] }
+    expect(feed.items.find((item) => item.title === tag)).toMatchObject({ image_url: picture.url, image_alt: "The Kenyan flag" })
+    // A greeting that has it, and a message sent again, keep theirs.
     expect(await pictureForMessage(picture.url)).toEqual({ image_url: picture.url, image_alt: "The Kenyan flag" })
   })
 
@@ -180,6 +186,9 @@ describe.skipIf(!testDatabaseUrl())("the ops picture library", { timeout: 60_000
       "https://res.cloudinary.com/admobi/image/upload/org_12/creative.png",
       `${STORE}/orgs/12/logo.png`,
       `${STORE}/announcements/../orgs/12/logo.png`,
+      `${STORE}/announcements/..%2Forgs%2F12%2Flogo.png`,
+      `${STORE}/announcements/orgs/12/logo.png`,
+      `${STORE}/announcements/`,
       `${STORE}/ops-pictures/never-saved.png`,
       `${STORE.replace("https", "http")}/announcements/x.png`,
       `https://teststore1.public.blob.vercel-storage.com@example.com/announcements/x.png`,

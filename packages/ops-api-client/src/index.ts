@@ -304,15 +304,6 @@ export type OpsClient = {
       search?: string
     }) => Promise<PaginatedResponse<AnnouncementDto>>
     delete: (id: number) => Promise<SuccessResponse>
-    /**
-     * Uploads an image (already cropped/resized client-side) and returns its
-     * public URL, for use as `image_url` on `broadcast`. Accepts either a Web
-     * `Blob`/`File` or React Native's `{ uri, name, type }` file descriptor —
-     * RN's `FormData.append` takes the latter shape, not a real `Blob`.
-     */
-    uploadImage: (
-      file: Blob | { uri: string; name: string; type: string },
-    ) => Promise<{ url: string }>
     /** Message chosen advertiser organizations by in-app notice, push and email. */
     broadcastOrgs: (body: OrgBroadcastCreateInput) => Promise<AnnouncementDto>
     /** Who a send would reach. Sends nothing. */
@@ -804,7 +795,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
       list: (params) => request(`${apiPrefix}/ops/media?${buildListQueryParams({ ...params })}`),
       upload: (file, { name, alt }) => {
         const form = new FormData()
-        // As in `uploadImage`: React Native takes { uri, name, type }.
+        // React Native's FormData takes { uri, name, type }, which the DOM's Blob type doesn't cover.
         form.append("file", file as Blob)
         form.append("name", name)
         form.append("alt", alt)
@@ -857,17 +848,6 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
       },
       delete: (id) =>
         request<SuccessResponse>(`${apiPrefix}/notifications/${id}`, { method: "DELETE" }),
-      uploadImage: (file) => {
-        const form = new FormData()
-        // React Native's FormData accepts { uri, name, type } directly, which
-        // isn't assignable to the DOM lib's Blob type this package is compiled
-        // against — the cast bridges that real cross-platform API difference.
-        form.append("file", file as Blob)
-        return request<{ url: string }>(`${apiPrefix}/notifications/broadcast-image`, {
-          method: "POST",
-          body: form,
-        })
-      },
       broadcastOrgs: (body) =>
         request<AnnouncementDto>(`${apiPrefix}/notifications/broadcast-orgs`, {
           method: "POST",
