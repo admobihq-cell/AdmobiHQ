@@ -2,7 +2,8 @@
 
 import { useAuth } from "@clerk/nextjs"
 
-import { useMemo } from "react"
+import { useRouter } from "next/navigation"
+import { useMemo, useRef } from "react"
 import {
   useInfiniteQuery,
   useMutation,
@@ -10,7 +11,9 @@ import {
   type InfiniteData,
 } from "@tanstack/react-query"
 
+import { isPublicLinkPath } from "@workspace/ops-contracts/public-links"
 import type { NotificationFeedItem } from "@workspace/ui/lib/notifications"
+import { openLink } from "@workspace/ui/lib/open-link"
 
 import {
   fetchCustomerAnnouncements,
@@ -53,6 +56,8 @@ type AnyInboxPage = {
 export function useCustomerNotifications() {
   const { getToken } = useAuth()
   const queryClient = useQueryClient()
+  const router = useRouter()
+  const marking = useRef<Promise<unknown>>(Promise.resolve())
 
   const announcementsQuery = useInfiniteQuery({
     queryKey: ANNOUNCEMENTS_KEY,
@@ -161,7 +166,16 @@ export function useCustomerNotifications() {
         void campaignsQuery.fetchNextPage()
       }
     },
-    markRead: (feedId: string) => setReadMutation.mutate({ feedId, read: true }),
+    markRead: (feedId: string) => {
+      marking.current = setReadMutation.mutateAsync({ feedId, read: true }).catch(() => {})
+    },
+    /** Opens what a message is about. Call it after `markRead`. */
+    open: async ({ href }: NotificationFeedItem) => {
+      if (!href) return
+      // This one leaves the page, which would stop "read" from being saved. So that goes first, for a second at most.
+      if (isPublicLinkPath(href)) await Promise.race([marking.current, new Promise((done) => setTimeout(done, 1000))])
+      openLink(href, router.push)
+    },
     markUnread: (feedId: string) => setReadMutation.mutate({ feedId, read: false }),
     markAllRead: () => markAllMutation.mutate(),
   }

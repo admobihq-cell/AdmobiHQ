@@ -129,7 +129,7 @@ export function CampaignReportView({ id }: { id: number }) {
           ) : null}
         </div>
         <div className="flex flex-wrap gap-2">
-          {c ? <ReportShare campaign={{ id, name: c.name, status: c.status }} /> : null}
+          {c ? <ReportShare campaign={{ id, name: c.name, status: c.status, startsOn: c.startsOn, endsOn: c.endsOn }} /> : null}
           <Button
             variant="outline"
             size="sm"

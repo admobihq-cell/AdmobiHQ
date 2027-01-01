@@ -12,6 +12,7 @@ import {
   memberName,
   nobodyGets,
   recipientChoices,
+  saveRecipients,
   toggleRecipient,
 } from "@workspace/ops-contracts/report-sharing-ui"
 
@@ -37,14 +38,15 @@ function Recipients() {
   const { data, isError, refetch } = useQuery({ queryKey: KEY, queryFn: () => getReportSettings(getToken), retry: false })
   const [draft, setDraft] = useState<ReportSettingsInput | null>(null)
   const save = useMutation({
-    mutationFn: (choices: ReportSettingsInput) => saveReportSettings(getToken, choices),
-    onSuccess: (saved) => {
-      queryClient.setQueryData(KEY, saved)
-      setDraft(null)
+    mutationFn: ({ choices, onlyCheck }: { choices: ReportSettingsInput; onlyCheck?: boolean }) =>
+      saveRecipients({ save: (c) => saveReportSettings(getToken, c), read: () => getReportSettings(getToken) }, choices, { onlyCheck }),
+    onSuccess: (result) => {
+      // Also after a refusal: someone on the list may have left the team meanwhile.
+      if (result.outcome !== "unknown" && result.settings) queryClient.setQueryData(KEY, result.settings)
+      if (result.outcome === "saved") setDraft(null)
     },
-    // Someone on the list may have left the team meanwhile.
-    onError: () => void refetch(),
   })
+  const result = save.data
   // Filtered again, because the team can change while this is open.
   const choices = data && recipientChoices({ ...data, ...draft })
 
@@ -109,16 +111,24 @@ function Recipients() {
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <Button type="button" disabled={!draft} loading={save.isPending} loadingText="Saving…" onClick={() => save.mutate(choices)}>
+            <Button type="button" disabled={!draft} loading={save.isPending} loadingText={save.variables?.onlyCheck ? "Checking…" : "Saving…"} onClick={() => save.mutate({ choices })}>
               Save
             </Button>
             <p role="status" className="text-sm text-muted-foreground empty:hidden">
-              {save.isSuccess && !draft ? "Saved." : draft && !save.isPending && !save.isError ? "Not saved yet." : null}
+              {result?.outcome === "saved" ? "Saved." : draft && save.isIdle ? "Not saved yet." : null}
             </p>
           </div>
-          <p role="alert" className="text-sm text-destructive empty:hidden">
-            {save.isError ? `That wasn't saved. ${save.error.message}` : null}
-          </p>
+          <div role="alert" className="flex flex-wrap items-center gap-3 text-sm empty:hidden">
+            {result?.outcome === "not_saved" ? <p className="text-destructive">{result.message}</p> : null}
+            {result?.outcome === "unknown" ? (
+              <>
+                <p>{result.message}</p>
+                <Button type="button" size="sm" variant="outline" onClick={() => save.mutate({ choices, onlyCheck: true })}>
+                  Check again
+                </Button>
+              </>
+            ) : null}
+          </div>
         </>
       )}
     </section>

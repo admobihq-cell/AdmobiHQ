@@ -3,7 +3,7 @@
 import { useAuth } from "@clerk/nextjs"
 import { useState, useSyncExternalStore } from "react"
 import { Check, Copy, Link2, Share2 } from "lucide-react"
-import { CANCEL_QUESTION, COPY_NOW, SHARE_INTRO, shareLinkRows } from "@workspace/ops-contracts/report-sharing-ui"
+import { CANCEL_QUESTION, COPY_NOW, SHARE_INTRO, canShareReport, shareLinkRows } from "@workspace/ops-contracts/report-sharing-ui"
 
 import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
@@ -18,10 +18,10 @@ import { usePlatformFlag } from "@/lib/use-platform-flag"
 import { useOrgPermissions } from "@/lib/use-org"
 
 /** Links that let someone without an account open this report. */
-export function ReportShare({ campaign }: { campaign: { id: number; name: string; status: string } }) {
+export function ReportShare({ campaign }: { campaign: { id: number; name: string; status: string; startsOn: string | null; endsOn: string | null } }) {
   const on = usePlatformFlag("campaign_reports")
   const { can } = useOrgPermissions()
-  if (!on || campaign.status !== "approved" || !can("reports:read")) return null
+  if (!on || !canShareReport(campaign) || !can("reports:read")) return null
   return <ShareLinks key={campaign.id} campaign={campaign} canChange={can("campaigns:write")} />
 }
 

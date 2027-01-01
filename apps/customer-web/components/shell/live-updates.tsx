@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef } from "react"
 import { useAuth } from "@clerk/nextjs"
 import { useQueryClient } from "@tanstack/react-query"
-import { customerKeysForEvent, customerToastTone, type LiveEvent } from "@workspace/ops-contracts"
+import { customerKeysForEvent, customerToastTone, localPath, type LiveEvent } from "@workspace/ops-contracts"
 
 import { liveToast } from "@workspace/ui/components/live-toast"
 import { useLiveEvents } from "@workspace/ui/lib/live-events"
@@ -47,12 +47,13 @@ export function LiveUpdates() {
     for (const row of fresh.reverse()) {
       toasted.current.add(row.id)
       const { tone, sound } = customerToastTone(row.type)
+      const href = localPath(row.href)
       liveToast({
         title: row.title,
         body: row.body,
         tone,
         at: row.created_at,
-        action: row.href ? { label: "View", href: row.href } : undefined,
+        action: href ? { label: "View", href } : undefined,
         sound,
         key: `notification:${row.id}`,
         overflowHref: "/notifications",

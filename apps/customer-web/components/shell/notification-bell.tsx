@@ -41,6 +41,9 @@ export function NotificationBell() {
           onNavigate={() => setOpen(false)}
           onItemClick={(item) => {
             if (!item.readAt) notifications.markRead(item.id)
+            if (!item.href) return
+            setOpen(false)
+            void notifications.open(item)
           }}
         />
       </DropdownMenuContent>

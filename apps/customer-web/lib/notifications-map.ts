@@ -3,7 +3,7 @@ import type {
   NotificationTone,
 } from "@workspace/ui/lib/notifications"
 
-import type { CustomerNotificationDto } from "@workspace/ops-contracts"
+import { localPath, type CustomerNotificationDto } from "@workspace/ops-contracts"
 import { inboxKind } from "@workspace/ops-contracts/inbox-kinds"
 
 import type { CustomerAnnouncementDto } from "@/lib/announcements-client"
@@ -52,7 +52,7 @@ export function campaignNotificationToFeedItem(
     body: notification.body,
     category: label,
     tone,
-    href: notification.href ?? undefined,
+    href: localPath(notification.href) ?? undefined,
     createdAt: notification.created_at,
     readAt: notification.read_at,
   }
