@@ -35,6 +35,7 @@ import { navMatch, TourProvider } from "@workspace/ui/components/tour-provider"
 import { driverNavItems, navItemForPath, visibleNavItems } from "@/lib/navigation"
 import { driverTourChapters } from "@/lib/tour-chapters"
 import { BottomTabs } from "@/components/shell/bottom-tabs"
+import { AccountGate, AccountGateProvider, useCanOpen } from "@/components/shell/account-gate"
 import { NavUser } from "@/components/shell/nav-user"
 import { DriverCommandPalette } from "@/components/shell/driver-command-palette"
 import { LiveUpdates } from "@/components/shell/live-updates"
@@ -65,18 +66,21 @@ function DriverBreadcrumbs({ pathname }: { pathname: string }) {
   )
 }
 
-export function AppShell({
-  children,
-  enabledFlags,
-  profileStatus,
-}: {
-  children: React.ReactNode
-  enabledFlags: string[]
-  profileStatus: string | null
-}) {
+type AppShellProps = { children: React.ReactNode; enabledFlags: string[]; profileStatus: string | null }
+
+export function AppShell(props: AppShellProps) {
+  return (
+    <AccountGateProvider>
+      <Shell {...props} />
+    </AccountGateProvider>
+  )
+}
+
+function Shell({ children, enabledFlags, profileStatus }: AppShellProps) {
   const pathname = usePathname()
   const currentNavHref = navItemForPath(pathname).href
-  const navItems = visibleNavItems(new Set(enabledFlags))
+  const canOpen = useCanOpen()
+  const navItems = visibleNavItems(new Set(enabledFlags)).filter((item) => canOpen(item.href))
   const { user } = useUser()
   const router = useRouter()
   const canOpenPage = useCallback(
@@ -97,7 +101,7 @@ export function AppShell({
       // The tour walks the gated pages, which only show real content once the
       // driver is approved. And it starts from the dashboard only, so it never
       // pulls a driver off a page they opened directly, like SOS.
-      autoStartReady={profileStatus === "approved" && pathname === "/"}
+      autoStartReady={profileStatus === "approved" && pathname === "/" && canOpen("/")}
     >
       <SidebarProvider className="print:[&_[data-slot=sidebar]]:hidden">
         <Sidebar variant="inset" collapsible="icon">
@@ -160,7 +164,7 @@ export function AppShell({
           <LiveUpdates />
           {/* Bottom padding clears the tab bar + SOS button on phones, and the SOS button on desktop. */}
           <main className="flex min-h-[calc(100vh-3rem)] flex-1 flex-col gap-4 p-4 pb-40 md:p-6 md:pb-24">
-            {children}
+            <AccountGate>{children}</AccountGate>
           </main>
         </SidebarInset>
         <BottomTabs items={navItems} currentHref={currentNavHref} />

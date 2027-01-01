@@ -6,6 +6,7 @@ import { ChevronRight, Download, FileText, Headset, Megaphone, PiggyBank, Zap, t
 import { exportFileName, formatKes, type FinanceSummaryDto } from "@workspace/ops-contracts"
 import { fundingCopy } from "@workspace/ops-contracts/billing-format"
 
+import { BlockableButton } from "@workspace/ui/components/account-restriction"
 import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card"
 import { DeltaPill } from "@workspace/ui/components/dashboard/delta-pill"
@@ -77,10 +78,10 @@ export function FundingStatement({
                 </Button>
               ) : null}
               {onTopUp ? (
-                <Button data-tour-id="top-up" onClick={onTopUp}>
+                <BlockableButton data-tour-id="top-up" onClick={onTopUp}>
                   <PiggyBank data-icon="inline-start" />
                   Top up
-                </Button>
+                </BlockableButton>
               ) : null}
             </div>
           ) : null}

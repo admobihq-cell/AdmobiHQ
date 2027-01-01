@@ -12,6 +12,7 @@ import {
 } from "@workspace/ops-contracts"
 
 import { buildAttentionItems } from "@workspace/ops-contracts/attention"
+import { BlockableButton } from "@workspace/ui/components/account-restriction"
 import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent } from "@workspace/ui/components/card"
@@ -189,12 +190,12 @@ export function OverviewView() {
           </p>
         </div>
         {can("campaigns:write") ? (
-          <Button className="h-10 gap-2" asChild>
+          <BlockableButton className="h-10 gap-2" asChild>
             <Link href="/campaigns/new">
               <Plus className="size-4" />
               New campaign
             </Link>
-          </Button>
+          </BlockableButton>
         ) : null}
       </div>
 

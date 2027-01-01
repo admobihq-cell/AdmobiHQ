@@ -15,6 +15,7 @@ import {
   type ArtworkOnScreen,
   type SendCheck,
 } from "@workspace/ops-contracts/campaign-change-format"
+import { ORG_SUSPENDED_APPROVE_ARTWORK } from "@workspace/ops-contracts/account-control-ui"
 import { formatApiError } from "@workspace/ops-api-client"
 
 import {
@@ -209,7 +210,13 @@ export function ArtworkChangeCard({ campaign }: { campaign: OpsCampaignDto }) {
           </div>
         ) : state.step === "review" ? (
           <div className="flex flex-wrap gap-2">
-            <Button disabled={busy} loading={review.isPending} loadingText="Approving…" onClick={() => act({ action: "approve" })}>
+            <Button
+              disabled={busy || campaign.org_suspended}
+              aria-describedby={campaign.org_suspended ? "artwork-org-suspended" : undefined}
+              loading={review.isPending}
+              loadingText="Approving…"
+              onClick={() => act({ action: "approve" })}
+            >
               Approve new artwork
             </Button>
             <Button
@@ -224,6 +231,11 @@ export function ArtworkChangeCard({ campaign }: { campaign: OpsCampaignDto }) {
             >
               Reject
             </Button>
+            {campaign.org_suspended ? (
+              <p id="artwork-org-suspended" className="basis-full text-sm text-muted-foreground">
+                {ORG_SUSPENDED_APPROVE_ARTWORK}
+              </p>
+            ) : null}
           </div>
         ) : state.step === "load" ? (
           <Button

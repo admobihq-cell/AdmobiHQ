@@ -1,15 +1,13 @@
 "use client"
 
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import Link from "next/link"
+import { useSearchParams } from "next/navigation"
 import { ArrowLeft, Building2, MailPlus, MonitorPlay, Users } from "lucide-react"
 import { toast } from "sonner"
-import type {
-  AdvertiserInvitationDto,
-  AdvertiserMemberDto,
-  OpsAdvertiserOrgCampaignSummaryDto,
-} from "@workspace/ops-contracts"
+import { orgConfirmName, type AdvertiserMemberDto, type OpsAdvertiserOrgCampaignSummaryDto } from "@workspace/ops-contracts"
+import { blockOf, restrictionLine } from "@workspace/ops-contracts/account-control-ui"
 import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { OpsApiError, formatApiError } from "@workspace/ops-api-client"
 
@@ -23,6 +21,12 @@ import {
   TableHeader,
   TableRow,
 } from "@workspace/ui/components/table"
+import { AccountControlsCard } from "@/components/access/account-controls-card"
+import { MoveOwnershipDialog } from "@/components/access/move-ownership-dialog"
+import { InvitationRow, RemovedMemberRow } from "@/components/access/org-people"
+import { StaffHistoryCard } from "@/components/access/staff-history-card"
+import { StaffNotesCard } from "@/components/access/staff-notes-card"
+import { orgKey, orgTarget } from "@/components/access/target"
 import { AdvertiserOrgDetailSkeleton } from "@/components/advertiser-orgs/advertiser-org-detail-skeleton"
 import { StatusBadge } from "@/components/entity/status-badge"
 import { SectionCard, SectionEmpty } from "@/components/ui/section-card"
@@ -43,7 +47,8 @@ function memberLabel(member: AdvertiserMemberDto): string {
   return member.name ?? member.email ?? member.clerkUserId
 }
 
-function MemberRow({ member }: { member: AdvertiserMemberDto }) {
+/** `linked`: only admins can open a person's page. */
+function MemberRow({ member, linked }: { member: AdvertiserMemberDto; linked: boolean }) {
   const label = memberLabel(member)
   const secondary = member.name ? member.email : null
 
@@ -53,7 +58,15 @@ function MemberRow({ member }: { member: AdvertiserMemberDto }) {
         {monogram(label)}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{label}</p>
+        <p className="truncate text-sm font-medium">
+          {linked ? (
+            <Link href={`/users/customers/${encodeURIComponent(member.clerkUserId)}`} className="underline-offset-4 hover:underline">
+              {label}
+            </Link>
+          ) : (
+            label
+          )}
+        </p>
         <p className="truncate text-xs text-muted-foreground">
           {secondary ?? `Joined ${formatDate(member.joinedAt)}`}
         </p>
@@ -66,20 +79,6 @@ function MemberRow({ member }: { member: AdvertiserMemberDto }) {
           {formatDate(member.joinedAt)}
         </span>
       </div>
-    </li>
-  )
-}
-
-function InvitationRow({ invitation }: { invitation: AdvertiserInvitationDto }) {
-  return (
-    <li className="flex items-center gap-3 px-4 py-3">
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{invitation.email}</p>
-        <p className="text-xs text-muted-foreground">Expires {formatDate(invitation.expiresAt)}</p>
-      </div>
-      <Badge variant="outline" className="shrink-0">
-        {invitation.roleName ?? "Member"}
-      </Badge>
     </li>
   )
 }
@@ -125,8 +124,11 @@ function CampaignsTable({ campaigns }: { campaigns: OpsAdvertiserOrgCampaignSumm
 
 export function AdvertiserOrgDetailView({ orgId }: { orgId: number }) {
   const client = useOpsClient()
+  // A person's page links here when they are the only owner.
+  const [moving, setMoving] = useState(useSearchParams().get("move") === "owner")
+  const [peopleNotice, setPeopleNotice] = useState<string | null>(null)
   const query = useQuery({
-    queryKey: ["ops-advertiser-org", orgId],
+    queryKey: orgKey(orgId),
     queryFn: () => client.advertiserOrgs.get(orgId),
   })
 
@@ -155,7 +157,10 @@ export function AdvertiserOrgDetailView({ orgId }: { orgId: number }) {
     )
   }
 
-  const name = data.name || "Untitled organization"
+  const name = orgConfirmName(data)
+  // The API sends these to admins only, so having them is the permission.
+  const { history, roles, removedMembers } = data
+  const block = history ? blockOf(history) : null
 
   return (
     <div className="flex w-full flex-1 flex-col gap-6">
@@ -176,6 +181,7 @@ export function AdvertiserOrgDetailView({ orgId }: { orgId: number }) {
             {formatDateTime(data.updatedAt)}
           </p>
         </div>
+        {block ? <Badge variant="destructive">{restrictionLine(block)}</Badge> : null}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -190,18 +196,44 @@ export function AdvertiserOrgDetailView({ orgId }: { orgId: number }) {
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="flex flex-col gap-6">
-          <SectionCard title="Members" count={data.members.length} flush>
+        <div className="flex min-w-0 flex-col gap-6">
+          <SectionCard
+            title="Members"
+            count={data.members.length}
+            flush
+            action={
+              history ? (
+                <Button size="sm" variant="outline" onClick={() => setMoving(true)}>
+                  Move ownership
+                </Button>
+              ) : undefined
+            }
+          >
+            {peopleNotice ? (
+              <p role="status" className="border-b px-4 py-3 text-sm [overflow-wrap:anywhere]">
+                {peopleNotice}
+              </p>
+            ) : null}
             {data.members.length === 0 ? (
               <SectionEmpty>No active members.</SectionEmpty>
             ) : (
               <ul className="divide-y">
                 {data.members.map((member) => (
-                  <MemberRow key={member.id} member={member} />
+                  <MemberRow key={member.id} member={member} linked={!!history} />
                 ))}
               </ul>
             )}
           </SectionCard>
+
+          {removedMembers?.length && roles ? (
+            <SectionCard title="Removed members" count={removedMembers.length} flush>
+              <ul className="divide-y">
+                {removedMembers.map((member) => (
+                  <RemovedMemberRow key={member.id} orgId={orgId} member={member} roles={roles} onRestored={(who) => setPeopleNotice(`${who} is back in the organization.`)} />
+                ))}
+              </ul>
+            </SectionCard>
+          ) : null}
 
           <SectionCard title="Campaigns" count={data.campaignCount} flush>
             {data.campaigns.length === 0 ? (
@@ -210,16 +242,24 @@ export function AdvertiserOrgDetailView({ orgId }: { orgId: number }) {
               <CampaignsTable campaigns={data.campaigns} />
             )}
           </SectionCard>
+
+          {history ? <StaffHistoryCard title="Staff history" timeline={history.timeline} /> : null}
         </div>
 
-        <div className="flex flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-6">
+          {history ? (
+            <>
+              <AccountControlsCard target={orgTarget(client, orgId, name)} page={history} />
+              <StaffNotesCard target={orgTarget(client, orgId, name)} page={history} />
+            </>
+          ) : null}
           <SectionCard title="Pending invitations" count={data.invitations.length} flush>
             {data.invitations.length === 0 ? (
               <SectionEmpty>Nobody is waiting on an invite.</SectionEmpty>
             ) : (
               <ul className="divide-y">
                 {data.invitations.map((invitation) => (
-                  <InvitationRow key={invitation.id} invitation={invitation} />
+                  <InvitationRow key={invitation.id} orgId={orgId} invitation={invitation} canResend={!!history} />
                 ))}
               </ul>
             )}
@@ -252,6 +292,18 @@ export function AdvertiserOrgDetailView({ orgId }: { orgId: number }) {
           </SectionCard>
         </div>
       </div>
+
+      {moving && history ? (
+        <MoveOwnershipDialog
+          org={data}
+          onClose={() => setMoving(false)}
+          onDone={(who) => {
+            setMoving(false)
+            setPeopleNotice(`${who} now owns this organization.`)
+            void query.refetch()
+          }}
+        />
+      ) : null}
     </div>
   )
 }

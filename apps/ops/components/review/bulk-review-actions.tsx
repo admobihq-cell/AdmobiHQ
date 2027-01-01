@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { Check, Loader2, X } from "lucide-react"
 import { toast } from "sonner"
-import type { BulkReviewResult } from "@workspace/ops-contracts"
+import { bulkReviewSummary, suspendedNote, type BulkReviewResult } from "@workspace/ops-contracts"
 import { formatApiError } from "@workspace/ops-api-client"
 
 import {
@@ -28,12 +28,15 @@ type Decision = "approve" | "reject"
 export function BulkReviewActions({
   count,
   noun,
+  suspended = 0,
   onApprove,
   onReject,
   onDone,
 }: {
   count: number
   noun: string
+  /** How many of them belong to a suspended organization, which can't be approved. */
+  suspended?: number
   onApprove: () => Promise<BulkReviewResult>
   onReject: (reason: string) => Promise<BulkReviewResult>
   onDone: () => void
@@ -52,11 +55,7 @@ export function BulkReviewActions({
     setBusy(true)
     try {
       const result = open === "approve" ? await onApprove() : await onReject(reason.trim())
-      const verb = open === "approve" ? "approved" : "rejected"
-      const skipped = result.skipped.length
-        ? `, ${result.skipped.length} skipped (not in review)`
-        : ""
-      toast.success(`${result.updated.length} ${verb}${skipped}`)
+      toast.success(bulkReviewSummary(open === "approve" ? "approved" : "rejected", result))
       close()
       onDone()
     } catch (e) {
@@ -65,6 +64,8 @@ export function BulkReviewActions({
       setBusy(false)
     }
   }
+
+  const note = open === "approve" ? suspendedNote(count, suspended) : null
 
   return (
     <>
@@ -87,6 +88,7 @@ export function BulkReviewActions({
               Only items still in review change; anything already decided is skipped. Each one
               gets its usual email and notification.
             </AlertDialogDescription>
+            {note ? <p className="text-sm font-medium">{note}</p> : null}
           </AlertDialogHeader>
           {open === "reject" ? (
             <div className="grid gap-2">
@@ -103,7 +105,7 @@ export function BulkReviewActions({
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              disabled={busy || (open === "reject" && !reason.trim())}
+              disabled={busy || (open === "reject" ? !reason.trim() : suspended >= count)}
               onClick={(e) => {
                 e.preventDefault()
                 void run()

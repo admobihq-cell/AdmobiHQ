@@ -22,6 +22,7 @@ import {
   type CampaignFormat,
 } from "@workspace/ops-contracts"
 import { LINKED_KEEP_RUNNING, linkedCampaignRows, originalStoppedWarning } from "@workspace/ops-contracts/campaign-change-format"
+import { ORG_SUSPENDED_APPROVE, ORG_SUSPENDED_UNAPPROVE } from "@workspace/ops-contracts/account-control-ui"
 import { formatApiError } from "@workspace/ops-api-client"
 
 import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
@@ -229,6 +230,9 @@ export function CampaignDetailView({ campaignId, canRecordPayment }: { campaignI
           <p className="text-xs text-muted-foreground">
             The advertiser sees this text exactly as written, in the app and by email.
           </p>
+          {deciding === "unapprove" && data.org_suspended ? (
+            <p className="text-sm font-medium">{ORG_SUSPENDED_UNAPPROVE}</p>
+          ) : null}
           <div className="flex flex-col gap-2">
             <Button
               variant="destructive"
@@ -262,10 +266,15 @@ export function CampaignDetailView({ campaignId, canRecordPayment }: { campaignI
           <Button
             loading={submitting}
             loadingText="Approving…"
+            disabled={data.org_suspended}
+            aria-describedby={data.org_suspended ? "org-suspended" : undefined}
             onClick={() => void review("approved", "Campaign approved")}
           >
             Approve
           </Button>
+          {data.org_suspended ? (
+            <p id="org-suspended" className="text-sm text-muted-foreground">{ORG_SUSPENDED_APPROVE}</p>
+          ) : null}
           <Button
             variant="outline"
             onClick={() => setDeciding("changes_requested")}
@@ -287,6 +296,7 @@ export function CampaignDetailView({ campaignId, canRecordPayment }: { campaignI
             Approved{data.reviewed_at ? ` ${formatDateTime(data.reviewed_at)}` : ""}. Unapproving
             sends it back to the advertiser as changes requested.
           </p>
+          {data.org_suspended ? <p className="text-sm font-medium">{ORG_SUSPENDED_UNAPPROVE}</p> : null}
           <Button
             variant="destructive"
             className="w-full"

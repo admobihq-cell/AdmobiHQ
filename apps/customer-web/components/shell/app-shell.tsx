@@ -37,6 +37,7 @@ import { navMatch, TourProvider } from "@workspace/ui/components/tour-provider"
 import { appNavItems, navItemForPath, visibleNavItems } from "@/lib/navigation"
 import { customerTourChapters } from "@/lib/tour-chapters"
 import { useOrg } from "@/lib/use-org"
+import { AccountGate, AccountGateProvider, useCanOpen } from "@/components/shell/account-gate"
 import { NavUser } from "@/components/shell/nav-user"
 import { CustomerCommandPalette } from "@/components/shell/customer-command-palette"
 import { LiveUpdates } from "@/components/shell/live-updates"
@@ -67,16 +68,21 @@ function AppBreadcrumbs({ pathname }: { pathname: string }) {
   )
 }
 
-export function AppShell({
-  children,
-  enabledFlags,
-}: {
-  children: React.ReactNode
-  enabledFlags: string[]
-}) {
+type AppShellProps = { children: React.ReactNode; enabledFlags: string[] }
+
+export function AppShell(props: AppShellProps) {
+  return (
+    <AccountGateProvider>
+      <Shell {...props} />
+    </AccountGateProvider>
+  )
+}
+
+function Shell({ children, enabledFlags }: AppShellProps) {
   const pathname = usePathname()
   const currentNavHref = navItemForPath(pathname).href
-  const navItems = visibleNavItems(new Set(enabledFlags))
+  const canOpen = useCanOpen()
+  const navItems = visibleNavItems(new Set(enabledFlags)).filter((item) => canOpen(item.href))
   const { user } = useUser()
   const router = useRouter()
   // Flag-gated pages (Deliveries, say) are left out of the tour when off.
@@ -101,7 +107,7 @@ export function AppShell({
       chapters={customerTourChapters}
       // First run starts from Overview only, never over a deep-linked page
       // (a payment return, an invitation).
-      autoStartReady={pathname === "/"}
+      autoStartReady={pathname === "/" && canOpen("/")}
     >
       <SidebarProvider>
         <Sidebar variant="inset" collapsible="icon">
@@ -182,7 +188,7 @@ export function AppShell({
           </header>
           <LiveUpdates />
           <main className="flex min-h-[calc(100vh-3rem)] flex-1 flex-col gap-4 p-4 md:p-6">
-            {children}
+            <AccountGate>{children}</AccountGate>
           </main>
         </SidebarInset>
       </SidebarProvider>

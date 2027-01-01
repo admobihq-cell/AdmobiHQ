@@ -43,6 +43,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@workspace/ui/components/alert-dialog"
+import { BlockableButton, useBlockedReason } from "@workspace/ui/components/account-restriction"
 import { Avatar, AvatarFallback } from "@workspace/ui/components/avatar"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
@@ -673,7 +674,7 @@ export function MediaGrid({
   onUpload?: () => void
 }) {
   const { can } = useOrgPermissions()
-  const canWrite = !selection && can("media:write")
+  const canWrite = useBlockedReason() === null && !selection && can("media:write")
 
   const [searchInput, setSearchInput] = useState("")
   const [search, setSearch] = useState("")
@@ -889,10 +890,10 @@ export function MediaGrid({
                   : "Upload a creative once and reuse it on any campaign."}
             </p>
             {!filtering && onUpload ? (
-              <Button type="button" onClick={onUpload}>
+              <BlockableButton type="button" onClick={onUpload}>
                 <Upload data-icon="inline-start" />
                 Upload
-              </Button>
+              </BlockableButton>
             ) : null}
           </div>
         ) : view === "list" && !selection ? (

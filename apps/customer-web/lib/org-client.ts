@@ -16,6 +16,8 @@ import type {
   ReportSettingsInput,
 } from "@workspace/ops-contracts"
 
+import { noticeRefusal } from "@workspace/ops-contracts/account-gate"
+
 import { apiPublicUrl } from "@/lib/site-urls"
 
 export type GetToken = () => Promise<string | null>
@@ -69,6 +71,7 @@ async function authedFetch(getToken: GetToken, path: string, init?: RequestInit)
       supportCaseCount?: number
       soloOrgIsEmpty?: boolean
     } | null
+    noticeRefusal(body)
     throw new OrgApiError(body?.error ?? `Request failed (${res.status})`, res.status, body ?? undefined)
   }
   return res

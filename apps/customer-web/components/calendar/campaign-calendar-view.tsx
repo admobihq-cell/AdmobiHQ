@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation"
 import { CalendarDays, FileDown, List, MapPin, Plus, Wallet } from "lucide-react"
 import { exportFileName, formatKes, type CampaignDto } from "@workspace/ops-contracts"
 
+import { BlockableButton, useBlockedReason } from "@workspace/ui/components/account-restriction"
 import { CampaignStatusBadge } from "@/components/campaign-status-badge"
 import { FlightCalendarSkeleton } from "@/components/calendar/campaign-calendar-skeleton"
 import {
@@ -86,6 +87,8 @@ export function CampaignCalendarView() {
       return false
     }
   }
+
+  const blocked = useBlockedReason() !== null
 
   function planFrom(startsOn: string, endsOn: string) {
     router.push(`/campaigns/new?start=${startsOn}&end=${endsOn}`)
@@ -170,7 +173,7 @@ export function CampaignCalendarView() {
               setRangeEnd((current) => (current === end ? current : end))
             }}
             onSelectDay={setSelectedIso}
-            onPlanRange={(range) => planFrom(range.startsOn, range.endsOn)}
+            onPlanRange={(range) => !blocked && planFrom(range.startsOn, range.endsOn)}
             onReschedule={reschedule}
           />
         )}
@@ -182,10 +185,10 @@ export function CampaignCalendarView() {
                 {selectedIso ? formatDayHeading(selectedIso) : "Select a day"}
               </h2>
               {selectedIso ? (
-                <Button type="button" size="sm" onClick={() => planFrom(selectedIso, selectedIso)}>
+                <BlockableButton type="button" size="sm" onClick={() => planFrom(selectedIso, selectedIso)}>
                   <Plus data-icon="inline-start" />
                   Plan
-                </Button>
+                </BlockableButton>
               ) : null}
             </div>
             {selectedFlights.length === 0 ? (
@@ -267,7 +270,7 @@ export function CampaignCalendarView() {
         </aside>
       </div>
 
-      <Button
+      <BlockableButton
         type="button"
         className="fixed right-6 bottom-6 z-10 rounded-full px-5 shadow-lg md:right-8 md:bottom-8"
         onClick={() => {
@@ -277,7 +280,7 @@ export function CampaignCalendarView() {
       >
         <Plus data-icon="inline-start" />
         Plan flight
-      </Button>
+      </BlockableButton>
     </div>
   )
 }

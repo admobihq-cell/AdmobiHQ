@@ -6,7 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import { type AdvertiserOrgDto, orgCan } from "@workspace/ops-contracts"
-import { Button } from "@workspace/ui/components/button"
+import { BlockableButton } from "@workspace/ui/components/account-restriction"
 import { Input } from "@workspace/ui/components/input"
 import { Label } from "@workspace/ui/components/label"
 
@@ -55,14 +55,14 @@ export function OrgBillingCard({ org }: { org: AdvertiserOrgDto | undefined }) {
       description="Where invoices go, and the KRA PIN they're issued against."
       footer={
         canWrite ? (
-          <Button
+          <BlockableButton
             size="sm"
             disabled={!dirty || save.isPending}
             loading={save.isPending}
             onClick={() => save.mutate()}
           >
             Save billing details
-          </Button>
+          </BlockableButton>
         ) : null
       }
     >

@@ -234,6 +234,7 @@ export function CampaignsView({
         <BulkReviewActions
           count={selection.count}
           noun={selection.count === 1 ? "campaign" : "campaigns"}
+          suspended={selection.selectedRows.filter((row) => row.org_suspended).length}
           onApprove={() => client.campaigns.bulkReview({ ids: ids(), decision: "approved" })}
           onReject={(reason) =>
             client.campaigns.bulkReview({ ids: ids(), decision: "rejected", reason })

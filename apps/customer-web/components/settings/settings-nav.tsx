@@ -5,17 +5,19 @@ import { usePathname } from "next/navigation"
 
 import { cn } from "@workspace/ui/lib/utils"
 
+import { useCanOpen } from "@/components/shell/account-gate"
 import { settingsNavItems } from "@/lib/settings-navigation"
 import { useOrgPermissions } from "@/lib/use-org"
 
 export function SettingsNav() {
   const pathname = usePathname()
+  const canOpen = useCanOpen()
   const { can, isLoading } = useOrgPermissions()
 
   // Until permissions land, show only the unrestricted entries rather than
   // flashing a link the user turns out not to have.
   const items = settingsNavItems.filter(
-    (item) => !item.permission || (!isLoading && can(item.permission)),
+    (item) => canOpen(item.href) && (!item.permission || (!isLoading && can(item.permission))),
   )
 
   return (

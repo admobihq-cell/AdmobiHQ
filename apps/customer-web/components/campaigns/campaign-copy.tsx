@@ -24,6 +24,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@workspace/ui/components/alert-dialog"
+import { BlockableButton } from "@workspace/ui/components/account-restriction"
 import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent } from "@workspace/ui/components/card"
 import { InsightNote } from "@workspace/ui/components/dashboard/notes"
@@ -113,10 +114,10 @@ export function CampaignCopy({ campaign, copiesOn }: { campaign: CampaignDto; /*
                 return (
                   <li key={m} className="flex items-center justify-between gap-4 py-3 last:pb-0">
                     <p className="min-w-0 text-sm text-muted-foreground">{COPY_HINTS[m]}</p>
-                    <Button type="button" size="sm" variant="outline" className="shrink-0" disabled={copier.busy} onClick={() => setPressed(m)}>
+                    <BlockableButton type="button" size="sm" variant="outline" className="shrink-0" disabled={copier.busy} onClick={() => setPressed(m)}>
                       <Icon data-icon="inline-start" />
                       {CAMPAIGN_COPY_LABELS[m]}
-                    </Button>
+                    </BlockableButton>
                   </li>
                 )
               })}

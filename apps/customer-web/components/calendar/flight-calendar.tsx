@@ -1,5 +1,6 @@
 "use client"
 
+import { useBlockedReason } from "@workspace/ui/components/account-restriction"
 import { useOrgPermissions } from "@/lib/use-org"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
@@ -77,7 +78,8 @@ export function FlightCalendar({
     return () => clearTimeout(id)
   }, [])
 
-  const canEdit = useOrgPermissions().can("campaigns:write")
+  const mayEdit = useOrgPermissions().can("campaigns:write")
+  const canEdit = useBlockedReason() === null && mayEdit
   const events = useMemo(
     () =>
       campaigns

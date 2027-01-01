@@ -1,9 +1,9 @@
+import { BlockableButton } from "@workspace/ui/components/account-restriction"
 import { useOrgPermissions } from "@/lib/use-org"
 import Link from "next/link"
 import { AlertCircle, Clock } from "lucide-react"
 import type { CampaignDto } from "@workspace/ops-contracts"
 
-import { Button } from "@workspace/ui/components/button"
 
 /**
  * The advertiser's view of ops's decision. Mirrors driver-web's verification
@@ -46,9 +46,9 @@ export function CampaignReviewBanner({ campaign }: { campaign: CampaignDto }) {
               "Our team asked for changes before this can be approved."}
           </p>
           {can("campaigns:write") ? (
-            <Button asChild size="sm" variant="outline" className="mt-3">
+            <BlockableButton asChild size="sm" variant="outline" className="mt-3">
               <Link href={`/campaigns/new?id=${campaign.id}`}>Edit and resubmit</Link>
-            </Button>
+            </BlockableButton>
           ) : null}
         </div>
       </div>

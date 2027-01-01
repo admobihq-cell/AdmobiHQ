@@ -1,5 +1,7 @@
 import { shrinkImage } from "@workspace/ui/lib/shrink-image"
+import { noticeRefusal } from "@workspace/ops-contracts/account-gate"
 import type {
+  AccountStatusDto,
   DataExportHistoryItem,
   DriverDocumentDto,
   DriverDocumentType,
@@ -20,9 +22,16 @@ async function authedFetch(getToken: GetToken, path: string, init?: RequestInit)
   const res = await fetch(`${apiPublicUrl()}${path}`, { ...init, headers })
   if (!res.ok) {
     const body = await res.json().catch(() => null)
+    noticeRefusal(body)
     throw new Error(body?.error ?? `Request failed (${res.status})`)
   }
   return res
+}
+
+/** Why the app is closed to them, if it is. */
+export async function fetchAccountStatus(getToken: GetToken): Promise<AccountStatusDto> {
+  const res = await authedFetch(getToken, "/v1/driver/account-status", { signal: AbortSignal.timeout(15_000) })
+  return res.json()
 }
 
 export async function fetchDriverProfileClient(getToken: GetToken): Promise<DriverProfileDto> {

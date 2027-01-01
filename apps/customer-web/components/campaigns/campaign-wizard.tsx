@@ -31,6 +31,7 @@ import {
   type Daypart,
 } from "@workspace/ops-contracts"
 
+import { BlockableButton, useBlockedReason } from "@workspace/ui/components/account-restriction"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Label } from "@workspace/ui/components/label"
@@ -174,7 +175,7 @@ function DraftActions({
 }) {
   return (
     <div data-tour-id="wizard-actions" className="flex flex-col gap-2 sm:flex-row">
-      <Button
+      <BlockableButton
         type="button"
         variant="outline"
         className="sm:flex-1"
@@ -184,7 +185,7 @@ function DraftActions({
         onClick={() => void onSaveDraft()}
       >
         Save as draft
-      </Button>
+      </BlockableButton>
       {primary}
     </div>
   )
@@ -208,6 +209,7 @@ export function CampaignWizard({
   // filling in the whole wizard only to be refused at the last click.
   const { can } = useOrgPermissions()
   const canSubmit = can("campaigns:submit")
+  const blocked = useBlockedReason() !== null
   // Display only: the server decides (submit 402 / checkout 409 carry the real `dueKes`).
   const finance = useFinanceSummary({ range: "30d" }, { enabled: can("billing:read") })
   const [serverDueKes, setServerDueKes] = useState<number | null>(null)
@@ -434,6 +436,7 @@ export function CampaignWizard({
     }
     if (!name.trim() && !campaign) return
 
+    if (blocked) return
     if (autosaveTimer.current) clearTimeout(autosaveTimer.current)
     autosaveTimer.current = setTimeout(() => {
       void persist(buildPayload())
@@ -616,14 +619,14 @@ export function CampaignWizard({
             saving={saving}
             draftSaving={draftSaving}
             primary={
-              <Button
+              <BlockableButton
                 type="button"
                 className="sm:flex-1"
                 loading={saving && !draftSaving}
                 onClick={() => void completeBrief()}
               >
                 Continue
-              </Button>
+              </BlockableButton>
             }
           />
         </StepPanel>
@@ -752,14 +755,14 @@ export function CampaignWizard({
             saving={saving}
             draftSaving={draftSaving}
             primary={
-              <Button
+              <BlockableButton
                 type="button"
                 className="sm:flex-1"
                 loading={saving && !draftSaving}
                 onClick={() => void completeFlight()}
               >
                 Continue
-              </Button>
+              </BlockableButton>
             }
           />
         </StepPanel>
@@ -771,6 +774,7 @@ export function CampaignWizard({
             campaignId={campaign.id}
             format={format}
             creatives={campaign.creatives}
+            disabled={blocked}
             onCreativesChange={setCreatives}
           />
           <p className="text-xs text-muted-foreground">
@@ -866,7 +870,7 @@ export function CampaignWizard({
             draftSaving={draftSaving}
             primary={
               canSubmit ? (
-                <Button
+                <BlockableButton
                   type="button"
                   className="sm:flex-1"
                   loading={saving || submit.isPending || checkout.isPending || checkout.isSuccess}
@@ -875,7 +879,7 @@ export function CampaignWizard({
                   onClick={() => void handleSubmit()}
                 >
                   {submitLabel}
-                </Button>
+                </BlockableButton>
               ) : undefined
             }
           />

@@ -13,6 +13,7 @@ import {
   OPS_CREATIVE_CHANGE_LABELS,
   type CampaignStage,
 } from "@workspace/ops-contracts"
+import { ORG_SUSPENDED_APPROVE } from "@workspace/ops-contracts/account-control-ui"
 import { formatApiError } from "@workspace/ops-api-client"
 
 import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
@@ -176,6 +177,7 @@ export function CampaignFlags({ item }: { item: CampaignListItemDto }) {
     <>
       {item.artwork_change ? <StatusPill tone="warning">{OPS_CREATIVE_CHANGE_LABELS[item.artwork_change]}</StatusPill> : null}
       {item.status === "submitted" && item.adds_budget ? <StatusPill tone="neutral">Adds budget</StatusPill> : null}
+      {item.org_suspended ? <StatusPill tone="serious">Organization suspended</StatusPill> : null}
     </>
   )
 }
@@ -214,7 +216,7 @@ function BoardCard({
       <p className="line-clamp-2 text-xs text-muted-foreground">
         {[item.advertiser_org_name ?? item.contact_email, item.market, formatLabel(item.format)].filter(Boolean).join(" · ")}
       </p>
-      {item.artwork_change || (item.status === "submitted" && item.adds_budget) ? (
+      {item.artwork_change || item.org_suspended || (item.status === "submitted" && item.adds_budget) ? (
         <div className="flex flex-wrap gap-1">
           <CampaignFlags item={item} />
         </div>
@@ -238,6 +240,8 @@ function BoardCard({
             className="flex-1"
             loading={busy}
             loadingText="Approving…"
+            disabled={item.org_suspended}
+            aria-describedby={item.org_suspended ? `suspended-${item.id}` : undefined}
             onClick={onApprove}
           >
             <Check data-icon="inline-start" />
@@ -252,6 +256,11 @@ function BoardCard({
           >
             Request changes
           </Button>
+          {item.org_suspended ? (
+            <p id={`suspended-${item.id}`} className="basis-full text-xs text-muted-foreground">
+              {ORG_SUSPENDED_APPROVE}
+            </p>
+          ) : null}
         </div>
       ) : null}
     </div>

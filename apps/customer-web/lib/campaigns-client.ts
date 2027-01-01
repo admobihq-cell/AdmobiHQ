@@ -12,6 +12,8 @@ import type {
   SlotAvailabilityDto,
 } from "@workspace/ops-contracts"
 
+import { noticeRefusal } from "@workspace/ops-contracts/account-gate"
+
 import { apiPublicUrl } from "@/lib/site-urls"
 
 export type GetToken = () => Promise<string | null>
@@ -36,6 +38,7 @@ export async function authedFetch(getToken: GetToken, path: string, init?: Reque
     const body = (await res.json().catch(() => null)) as
       | { error?: string; issues?: unknown }
       | null
+    noticeRefusal(body)
     const error = new Error(body?.error ?? `Request failed (${res.status})`) as Error & {
       issues?: unknown
       status?: number

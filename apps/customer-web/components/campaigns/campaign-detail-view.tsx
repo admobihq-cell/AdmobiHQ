@@ -22,6 +22,7 @@ import {
   type ReportCampaignRowDto,
 } from "@workspace/ops-contracts"
 
+import { BlockableButton } from "@workspace/ui/components/account-restriction"
 import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent } from "@workspace/ui/components/card"
@@ -284,12 +285,12 @@ export function CampaignDetailView({ id, replaceArtwork, copies }: { id: number;
               {campaign.funded_at ? "Funded" : "Not funded"}
             </StatusPill>
             {editable ? (
-              <Button size="sm" variant="outline" asChild>
+              <BlockableButton size="sm" variant="outline" asChild>
                 <Link href={`/campaigns/new?id=${campaign.id}`}>
                   <Pencil data-icon="inline-start" />
                   Edit
                 </Link>
-              </Button>
+              </BlockableButton>
             ) : null}
             {canReport && campaign.status === "approved" && campaign.starts_on ? (
               <Button size="sm" variant="outline" asChild>
@@ -336,9 +337,9 @@ export function CampaignDetailView({ id, replaceArtwork, copies }: { id: number;
                   : ` You have ${formatKesNumber(availableKes ?? 0)} available.`}
               </p>
             </div>
-            <Button size="sm" className="shrink-0" asChild>
+            <BlockableButton size="sm" className="shrink-0" asChild>
               <Link href={`/campaigns/new?id=${campaign.id}`}>Pay and submit</Link>
-            </Button>
+            </BlockableButton>
         </div>
       ) : campaign.status === "draft" && availableKes != null && budgetKes > 0 && !campaign.funded_at ? (
         <div className="flex flex-col gap-3 rounded-lg border bg-card p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
@@ -346,9 +347,9 @@ export function CampaignDetailView({ id, replaceArtwork, copies }: { id: number;
             <p className="font-medium">Not sent for review yet</p>
             <p className="text-muted-foreground">Your balance covers this budget. Check the space is still free, then submit.</p>
           </div>
-          <Button size="sm" className="shrink-0" asChild>
+          <BlockableButton size="sm" className="shrink-0" asChild>
             <Link href={`/campaigns/new?id=${campaign.id}`}>Finish and submit</Link>
-          </Button>
+          </BlockableButton>
         </div>
       ) : null}
 

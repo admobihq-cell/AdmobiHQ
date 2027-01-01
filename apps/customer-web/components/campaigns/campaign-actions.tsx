@@ -15,6 +15,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@workspace/ui/components/alert-dialog"
+import { BlockableButton } from "@workspace/ui/components/account-restriction"
 import { Button } from "@workspace/ui/components/button"
 import { useDeleteCampaign, useWithdrawCampaign } from "@/lib/use-campaigns"
 import { useOrgPermissions } from "@/lib/use-org"
@@ -37,10 +38,10 @@ export function CampaignActions({ campaign }: { campaign: CampaignDto }) {
   return (
     <>
       {canDelete ? (
-        <Button size="sm" variant="outline" onClick={() => setConfirm("delete")}>
+        <BlockableButton size="sm" variant="outline" onClick={() => setConfirm("delete")}>
           <Trash2 data-icon="inline-start" />
           Delete
-        </Button>
+        </BlockableButton>
       ) : null}
       {canWithdraw ? (
         <Button size="sm" variant="outline" onClick={() => setConfirm("withdraw")}>

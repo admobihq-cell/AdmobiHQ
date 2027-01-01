@@ -1,5 +1,7 @@
 import type { SearchResponseDto } from "@workspace/ops-contracts"
 
+import { noticeRefusal } from "@workspace/ops-contracts/account-gate"
+
 import type { GetToken } from "@/lib/driver-profile-client"
 import { apiPublicUrl } from "@/lib/site-urls"
 
@@ -10,6 +12,9 @@ export async function searchRecords(getToken: GetToken, q: string, signal?: Abor
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     signal,
   })
-  if (!res.ok) throw new Error(`Search failed (${res.status})`)
+  if (!res.ok) {
+    noticeRefusal(await res.json().catch(() => null))
+    throw new Error(`Search failed (${res.status})`)
+  }
   return (await res.json()) as SearchResponseDto
 }

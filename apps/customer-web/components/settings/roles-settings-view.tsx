@@ -24,6 +24,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@workspace/ui/components/alert-dialog"
+import { BlockableButton } from "@workspace/ui/components/account-restriction"
 import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
@@ -284,10 +285,10 @@ export function RolesSettingsView() {
         description="Tick what each role can do, then save the column."
         bodyClassName="overflow-x-auto p-0"
         action={
-          <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+          <BlockableButton type="button" size="sm" onClick={() => setCreateOpen(true)}>
             <Plus aria-hidden />
             Add role
-          </Button>
+          </BlockableButton>
         }
         footer={
           <p className="mr-auto text-xs text-muted-foreground">
@@ -312,7 +313,7 @@ export function RolesSettingsView() {
                           value={edit?.name ?? role.name}
                           onChange={(name) => setRoleName(role.id, name)}
                         />
-                        <Button
+                        <BlockableButton
                           type="button"
                           variant="ghost"
                           size="icon"
@@ -333,13 +334,13 @@ export function RolesSettingsView() {
                         >
                           <Trash2 className="size-3.5" aria-hidden />
                           <span className="sr-only">Delete role</span>
-                        </Button>
+                        </BlockableButton>
                       </div>
                       {role.isStarter ? (
                         <Badge variant="secondary">Starter</Badge>
                       ) : null}
                       {dirty ? (
-                        <Button
+                        <BlockableButton
                           type="button"
                           size="sm"
                           className="w-full"
@@ -354,7 +355,7 @@ export function RolesSettingsView() {
                           onClick={() => saveMutation.mutate(role)}
                         >
                           Save
-                        </Button>
+                        </BlockableButton>
                       ) : null}
                     </div>
                   </TableHead>
@@ -498,7 +499,7 @@ export function RolesSettingsView() {
                 Cancel
               </Button>
             </DialogClose>
-            <Button
+            <BlockableButton
               type="button"
               disabled={!newRoleName.trim() || createMutation.isPending}
               loading={createMutation.isPending}
@@ -507,7 +508,7 @@ export function RolesSettingsView() {
             >
               <Plus aria-hidden />
               Create role
-            </Button>
+            </BlockableButton>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { Plus } from "lucide-react"
 
+import { BlockableButton, useBlockedReason } from "@workspace/ui/components/account-restriction"
 import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent } from "@workspace/ui/components/card"
@@ -286,6 +287,7 @@ export function BillingView({ payInvoices }: { /** The `invoice_payments` flag. 
   const [topUpOpen, setTopUpOpen] = useState(() => searchParams.has("topup"))
   const [refundOpen, setRefundOpen] = useState(false)
   const canWrite = can("billing:write")
+  const blocked = useBlockedReason() !== null
   useEffect(() => {
     if (!searchParams.has("topup")) return
     // Already on /billing there's no remount, so the param has to open the dialog from here too.
@@ -312,10 +314,10 @@ export function BillingView({ payInvoices }: { /** The `invoice_payments` flag. 
         </div>
         {/* The overview carries Top up beside the funding answer; other tabs keep it here. */}
         {!orgLoading && canRead && canWrite && activeTab !== "overview" ? (
-          <Button data-tour-id="top-up" className="self-start sm:self-auto" onClick={() => setTopUpOpen(true)}>
+          <BlockableButton data-tour-id="top-up" className="self-start sm:self-auto" onClick={() => setTopUpOpen(true)}>
             <Plus aria-hidden />
             Top up
-          </Button>
+          </BlockableButton>
         ) : null}
       </div>
 
@@ -367,7 +369,7 @@ export function BillingView({ payInvoices }: { /** The `invoice_payments` flag. 
 
       {canWrite ? (
         <TopUpDialog
-          open={topUpOpen}
+          open={topUpOpen && !blocked}
           onOpenChange={setTopUpOpen}
           summary={summary.data}
           initialAmount={initialTopUp}

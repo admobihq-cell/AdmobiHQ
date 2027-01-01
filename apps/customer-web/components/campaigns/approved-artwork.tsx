@@ -35,6 +35,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@workspace/ui/components/alert-dialog"
+import { useBlockedReason } from "@workspace/ui/components/account-restriction"
 import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent } from "@workspace/ui/components/card"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
@@ -57,6 +58,7 @@ type ArtworkChange = ReturnType<typeof useArtworkChange>
 export function ApprovedArtwork({ campaign, replaceOn }: { campaign: CampaignDto; replaceOn: boolean }) {
   const { can } = useOrgPermissions()
   const canWrite = can("creatives:write")
+  const blocked = useBlockedReason() !== null
   const change = useArtworkChange(campaign.id)
   const [replacing, setReplacing] = useState<CampaignCreativeDto | null>(null)
 
@@ -116,7 +118,7 @@ export function ApprovedArtwork({ campaign, replaceOn }: { campaign: CampaignDto
           replace={
             offered
               ? {
-                  disabled: !replaceable || change.busy,
+                  disabled: !replaceable || change.busy || blocked,
                   onReplace: (creative) => {
                     change.clear()
                     setNote(null)

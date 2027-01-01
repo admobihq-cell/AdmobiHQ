@@ -8,11 +8,12 @@ export default async function DriverApplicationDetailPage({
 }: {
   params: Promise<{ id: string }>
 }) {
+  let isAdmin = false
   try {
-    await requireOpsPermission("driver_applications")
+    isAdmin = (await requireOpsPermission("driver_applications")).role === "admin"
   } catch {
     redirect("/overview")
   }
   const { id } = await params
-  return <DriverApplicationDetailView applicationId={Number(id)} />
+  return <DriverApplicationDetailView applicationId={Number(id)} isAdmin={isAdmin} />
 }

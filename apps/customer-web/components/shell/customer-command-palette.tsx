@@ -5,6 +5,7 @@ import { useAuth } from "@clerk/nextjs"
 import { BarChart3, LifeBuoy, Megaphone, Moon, Plus, Settings, Upload, Wallet } from "lucide-react"
 import type { SearchGroup } from "@workspace/ops-contracts"
 
+import { useBlockedReason } from "@workspace/ui/components/account-restriction"
 import { CommandPalette, type PaletteItem } from "@workspace/ui/components/command-palette"
 import { useTheme } from "@workspace/ui/components/theme-provider"
 
@@ -32,6 +33,7 @@ export function CustomerCommandPalette({ enabledFlags }: { enabledFlags: string[
   const { getToken, userId } = useAuth()
   const { can, org } = useOrgPermissions()
   const { resolvedTheme, setTheme } = useTheme()
+  const blocked = useBlockedReason() !== null
 
   const { pages, actions } = useMemo(() => {
     const pages: PaletteItem[] = [
@@ -65,21 +67,21 @@ export function CustomerCommandPalette({ enabledFlags }: { enabledFlags: string[
     ]
 
     const candidates: Array<PaletteItem | false> = [
-      can("campaigns:write") && {
+      !blocked && can("campaigns:write") && {
         id: "action:new-campaign",
         label: "New campaign",
         icon: Megaphone,
         href: "/campaigns/new",
         keywords: ["create", "launch"],
       },
-      can("billing:write") && {
+      !blocked && can("billing:write") && {
         id: "action:top-up",
         label: "Top up funds",
         icon: Plus,
         href: "/billing?topup=",
         keywords: ["pay", "wallet", "balance", "mpesa"],
       },
-      can("media:write") && {
+      !blocked && can("media:write") && {
         id: "action:upload-media",
         label: "Upload media",
         icon: Upload,
@@ -103,7 +105,7 @@ export function CustomerCommandPalette({ enabledFlags }: { enabledFlags: string[
       },
     ]
     return { pages, actions: candidates.filter((a): a is PaletteItem => a !== false) }
-  }, [enabledFlags, can, resolvedTheme, setTheme])
+  }, [enabledFlags, can, blocked, resolvedTheme, setTheme])
 
   const search = useCallback(
     async (q: string, signal: AbortSignal): Promise<SearchGroup[]> => (await searchRecords(getToken, q, signal)).groups,

@@ -5,6 +5,7 @@ import Link from "next/link"
 import { CalendarDays, KanbanSquare, LayoutGrid, MapPin, Plus, Rows3, UserRound } from "lucide-react"
 import type { CampaignDto, ReportCampaignRowDto } from "@workspace/ops-contracts"
 
+import { BlockableButton } from "@workspace/ui/components/account-restriction"
 import { CampaignStatusBadge } from "@/components/campaign-status-badge"
 import { CampaignBoard, CampaignStatStrip, campaignHref } from "@/components/campaigns/campaign-board"
 import {
@@ -375,12 +376,12 @@ export function CampaignsView() {
           </Button>
           {/* On wider screens the action sits here, clear of the board; phones keep the floating button. */}
           {can("campaigns:write") ? (
-            <Button asChild className="hidden md:inline-flex">
+            <BlockableButton asChild className="hidden md:inline-flex">
               <Link href="/campaigns/new">
                 <Plus data-icon="inline-start" />
                 New campaign
               </Link>
-            </Button>
+            </BlockableButton>
           ) : null}
         </div>
       </div>
@@ -445,12 +446,12 @@ export function CampaignsView() {
               : "Try another filter."}
           </p>
           {campaigns.length === 0 && can("campaigns:write") ? (
-            <Button asChild className="mt-1">
+            <BlockableButton asChild className="mt-1">
               <Link href="/campaigns/new">
                 <Plus data-icon="inline-start" />
                 New campaign
               </Link>
-            </Button>
+            </BlockableButton>
           ) : null}
         </div>
       ) : viewMode === "board" ? (
@@ -543,7 +544,7 @@ export function CampaignsView() {
       )}
 
       {can("campaigns:write") ? (
-        <Button
+        <BlockableButton
           asChild
           className="fixed bottom-6 right-6 z-10 gap-2 rounded-full px-5 shadow-lg md:hidden"
         >
@@ -551,7 +552,7 @@ export function CampaignsView() {
             <Plus className="size-4" />
             New campaign
           </Link>
-        </Button>
+        </BlockableButton>
       ) : null}
     </div>
   )

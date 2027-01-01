@@ -1,12 +1,12 @@
 "use client"
 
 import { useMemo } from "react"
+import Link from "next/link"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import type { PlatformUserDto, PlatformUserType } from "@workspace/ops-contracts"
 
 import { formatApiError } from "@workspace/ops-api-client"
 import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
-import { Badge } from "@workspace/ui/components/badge"
 import { Card, CardContent } from "@workspace/ui/components/card"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import {
@@ -25,6 +25,7 @@ import {
 import { TablePagination } from "@/components/ui/table-pagination"
 import { ListToolbar } from "@/components/entity/list-toolbar"
 import { BulkBar } from "@/components/ui/table-toolbar"
+import { UserStatus } from "@/components/users/user-status"
 import { formatDateTime } from "@/lib/format"
 import { useOpsClient } from "@/lib/ops-client"
 import { exportListRows } from "@/lib/table-export"
@@ -36,12 +37,6 @@ import { useRowSelection } from "@/lib/use-row-selection"
  * have no server-side sort field, so those headers stay plain (unsortable). */
 type SortableField = "email" | "phone" | "createdAt"
 const SORTABLE_FIELDS: SortableField[] = ["email", "phone", "createdAt"]
-
-function StatusBadge({ status }: { status: PlatformUserDto["status"] }) {
-  if (status === "banned") return <Badge variant="destructive">Banned</Badge>
-  if (status === "locked") return <Badge variant="secondary">Locked</Badge>
-  return <Badge variant="outline">Active</Badge>
-}
 
 function UsersTableSkeleton() {
   return (
@@ -92,12 +87,17 @@ function sortHeader(label: string) {
   }
 }
 
+const nameColumn = (type: PlatformUserType): ColumnDef<PlatformUserDto, any> => ({
+  accessorKey: "name",
+  header: "Name",
+  cell: ({ row }) => (
+    <Link href={`/users/${type}/${encodeURIComponent(row.original.id)}`} className="font-medium underline-offset-4 hover:underline">
+      {row.original.name}
+    </Link>
+  ),
+})
+
 const baseColumns: ColumnDef<PlatformUserDto, any>[] = [
-  {
-    accessorKey: "name",
-    header: "Name",
-    cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
-  },
   {
     accessorKey: "email",
     header: sortHeader("Email"),
@@ -122,7 +122,7 @@ const baseColumns: ColumnDef<PlatformUserDto, any>[] = [
   {
     accessorKey: "status",
     header: "Status",
-    cell: ({ row }) => <StatusBadge status={row.original.status} />,
+    cell: ({ row }) => <UserStatus user={row.original} />,
   },
 ]
 
@@ -136,9 +136,7 @@ const companyColumn: ColumnDef<PlatformUserDto, any> = {
 }
 
 function columnsFor(type: PlatformUserType): ColumnDef<PlatformUserDto, any>[] {
-  if (type !== "customers") return baseColumns
-  const [nameColumn, ...rest] = baseColumns
-  return [nameColumn!, companyColumn, ...rest]
+  return [nameColumn(type), ...(type === "customers" ? [companyColumn] : []), ...baseColumns]
 }
 
 export function PlatformUsersView({ type }: { type: PlatformUserType }) {

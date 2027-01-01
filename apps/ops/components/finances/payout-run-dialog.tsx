@@ -22,6 +22,7 @@ import { Input } from "@workspace/ui/components/input"
 import { Label } from "@workspace/ui/components/label"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
 import { ReceiptPrinter, useReceiptPrinterStage } from "@workspace/ui/components/receipt-printer"
+import { PayoutHold } from "@/components/finances/payout-hold"
 import { refreshFinance } from "@/app/(dashboard)/finances/actions"
 import { useOpsClient } from "@/lib/ops-client"
 import { payoutDetailsChangedLabel, payoutStatus } from "@workspace/ops-contracts"
@@ -70,15 +71,17 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
     setSelected(new Set())
   }
 
-  const load = useCallback(async () => {
+  /** `keepTyped`: amounts that were typed but not saved yet stay as they are. */
+  const load = useCallback(async (keepTyped = false) => {
     setError(null)
     try {
       const data = await client.payouts.getRun(month)
       if (shownMonth.current !== month) return null
       setRun(data)
-      setAmounts(Object.fromEntries(data.drivers.map((d) => [d.driverProfileId, d.payout ? String(d.payout.amountKes) : ""])))
+      const saved = Object.fromEntries(data.drivers.map((d) => [d.driverProfileId, d.payout ? String(d.payout.amountKes) : ""]))
+      setAmounts((prev) => (keepTyped ? { ...saved, ...prev } : saved))
       // Keep ticks on rows that can still be sent; drop the rest (sent, or another month).
-      const sendableIds = new Set(data.drivers.flatMap((d) => (d.payout && canSendPayout(d.payout.status) ? [d.payout.id] : [])))
+      const sendableIds = new Set(data.drivers.flatMap((d) => (d.payout && !d.hold && canSendPayout(d.payout.status) ? [d.payout.id] : [])))
       setSelected((prev) => new Set([...prev].filter((id) => sendableIds.has(id))))
       return data
     } catch (e) {
@@ -93,7 +96,7 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
   }, [open, load])
 
   const editable = (status: string | undefined) => status === undefined || status === "pending"
-  const sendable = (run?.drivers ?? []).filter((d) => d.payout && canSendPayout(d.payout.status))
+  const sendable = (run?.drivers ?? []).filter((d) => d.payout && !d.hold && canSendPayout(d.payout.status))
   const chosen = sendable.filter((d) => selected.has(d.payout!.id))
   const totalKes = chosen.reduce((sum, d) => sum + d.payout!.amountKes, 0)
   const feesKes = chosen.reduce((sum, d) => sum + d.payout!.estimatedFeeKes, 0)
@@ -121,9 +124,9 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
         router.refresh()
         if (thenDisburse && data) {
           const ids = data.drivers.flatMap((d) =>
-            d.payout && canSendPayout(d.payout.status) && items.some((i) => i.driverProfileId === d.driverProfileId) ? [d.payout.id] : [],
+            d.payout && !d.hold && canSendPayout(d.payout.status) && items.some((i) => i.driverProfileId === d.driverProfileId) ? [d.payout.id] : [],
           )
-          if (!ids.length) return setError("Nothing was saved, so there is nothing to disburse.")
+          if (!ids.length) return setError("Nothing here can be sent: it wasn't saved, or the driver's payouts are on hold.")
           setSelected(new Set(ids))
           openConfirm()
         }
@@ -284,7 +287,7 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
                   <tbody className="divide-y">
                     {run.drivers.map((d) => {
                       const p = d.payout
-                      const canSend = p && canSendPayout(p.status)
+                      const canSend = p && !d.hold && canSendPayout(p.status)
                       return (
                         <tr key={d.driverProfileId}>
                           {canDisburse ? (
@@ -305,7 +308,10 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
                               ) : null}
                             </td>
                           ) : null}
-                          <td className="py-2 font-medium">{d.name}</td>
+                          <td className="py-2 font-medium">
+                            {d.name}
+                            <PayoutHold driver={d} month={month} canChange={canDisburse} disabled={pending} onChanged={() => load(true)} />
+                          </td>
                           <td className="py-2 text-muted-foreground">
                             {d.method === "mpesa" ? "M-Pesa" : (d.bankName ?? "Bank")} {d.destinationMasked}
                             {(!p || canSend) && d.detailsChangedAt ? (

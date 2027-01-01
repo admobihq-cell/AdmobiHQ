@@ -6,8 +6,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type { AdvertiserAdminRequestDto } from "@workspace/ops-contracts"
+import { BlockableButton } from "@workspace/ui/components/account-restriction"
 import { Badge } from "@workspace/ui/components/badge"
-import { Button } from "@workspace/ui/components/button"
 import { Label } from "@workspace/ui/components/label"
 import { Textarea } from "@workspace/ui/components/textarea"
 
@@ -97,14 +97,14 @@ export function AdminRequestsCard({ canReview }: { canReview: boolean }) {
                 placeholder="I need to add our media buyer and submit campaigns while Jane is away."
                 rows={3}
               />
-              <Button
+              <BlockableButton
                 disabled={reason.trim().length < 10 || create.isPending}
                 loading={create.isPending}
                 loadingText="Sending…"
                 onClick={() => create.mutate()}
               >
                 Request admin access
-              </Button>
+              </BlockableButton>
             </div>
           )}
 
@@ -156,20 +156,20 @@ export function AdminRequestsCard({ canReview }: { canReview: boolean }) {
               rows={2}
             />
             <div className="flex flex-col gap-2 sm:flex-row">
-              <Button
+              <BlockableButton
                 className="flex-1"
                 disabled={review.isPending}
                 onClick={() => review.mutate({ id: request.id, decision: "approve" })}
               >
                 Make admin
-              </Button>
-              <Button
+              </BlockableButton>
+              <BlockableButton
                 variant="outline"
                 disabled={review.isPending || !(notes[request.id] ?? "").trim()}
                 onClick={() => review.mutate({ id: request.id, decision: "deny" })}
               >
                 Decline
-              </Button>
+              </BlockableButton>
             </div>
           </div>
         ))}

@@ -5,6 +5,7 @@ import { Check, FileDown } from "lucide-react"
 import { customerDocumentActions, exportFileName, type CustomerBillingDocumentDto } from "@workspace/ops-contracts"
 import { billingDocumentStatus, customerDocumentNotes, documentProblem, exactKes, formatDate } from "@workspace/ops-contracts/billing-format"
 
+import { BlockableButton, useBlockedReason } from "@workspace/ui/components/account-restriction"
 import { Button } from "@workspace/ui/components/button"
 import { InsightNote } from "@workspace/ui/components/dashboard/notes"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
@@ -65,6 +66,7 @@ function DocumentBody({ doc, payOnline, canWrite }: { doc: CustomerBillingDocume
   const can = customerDocumentActions(doc)
   const canPay = can.pay && payOnline && canWrite
   const canAnswer = can.answer && canWrite
+  const blocked = useBlockedReason() !== null
   const pill = billingDocumentStatus(doc)
   const notes = customerDocumentNotes(doc, payOnline)
 
@@ -139,7 +141,7 @@ function DocumentBody({ doc, payOnline, canWrite }: { doc: CustomerBillingDocume
 
         {canPay ? (
           <div className="grid gap-2">
-            <Button
+            <BlockableButton
               size="lg"
               className="h-auto min-h-10 whitespace-normal tabular-nums"
               disabled={actions.busy}
@@ -148,7 +150,7 @@ function DocumentBody({ doc, payOnline, canWrite }: { doc: CustomerBillingDocume
               onClick={() => actions.pay(can.payKes)}
             >
               Pay {exactKes(can.payKes)}
-            </Button>
+            </BlockableButton>
             <p className="text-xs text-muted-foreground">
               Paystack&apos;s secure page opens next. Pay by M-Pesa or card. M-Pesa caps each payment; use a card for large amounts.
             </p>
@@ -160,9 +162,9 @@ function DocumentBody({ doc, payOnline, canWrite }: { doc: CustomerBillingDocume
             <Button size="lg" variant="outline" className="h-10" disabled={actions.busy} onClick={() => setAnswering("declined")}>
               Decline
             </Button>
-            <Button size="lg" className="h-10" disabled={actions.busy} onClick={() => setAnswering("accepted")}>
+            <BlockableButton size="lg" className="h-10" disabled={actions.busy} onClick={() => setAnswering("accepted")}>
               Accept
-            </Button>
+            </BlockableButton>
           </div>
         ) : null}
 
@@ -206,7 +208,7 @@ function DocumentBody({ doc, payOnline, canWrite }: { doc: CustomerBillingDocume
               <Button
                 type="submit"
                 className="h-10"
-                disabled={actions.busy}
+                disabled={actions.busy || (blocked && answering === "accepted")}
                 loading={actions.answering}
                 loadingText="Sending…"
               >

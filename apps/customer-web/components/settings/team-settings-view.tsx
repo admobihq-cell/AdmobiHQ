@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Mail, MessageSquareText, MoreHorizontal, UserPlus } from "lucide-react"
 import { toast } from "sonner"
 
+import { BlockableButton, useBlockedReason } from "@workspace/ui/components/account-restriction"
 import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 
 import type { AdvertiserInviteInput, AdvertiserMemberDto } from "@workspace/ops-contracts"
@@ -220,6 +221,7 @@ export function TeamSettingsView() {
     onError: (error: Error) => toast.error(error.message),
   })
 
+  const blocked = useBlockedReason() !== null
   const roles = rolesQuery.data ?? []
   const defaultRoleId = useMemo(() => {
     const member = roles.find((r) => r.name === "Member")
@@ -284,10 +286,10 @@ export function TeamSettingsView() {
         action={
           <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
             <DialogTrigger asChild>
-              <Button data-tour-id="team-invite">
+              <BlockableButton data-tour-id="team-invite">
                 <UserPlus className="size-4" />
                 Invite
-              </Button>
+              </BlockableButton>
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
@@ -324,7 +326,7 @@ export function TeamSettingsView() {
                 </div>
               </div>
               <DialogFooter>
-                <Button
+                <BlockableButton
                   disabled={!email.trim() || !(roleId || defaultRoleId) || inviteMutation.isPending}
                   loading={inviteMutation.isPending}
                   onClick={() =>
@@ -335,7 +337,7 @@ export function TeamSettingsView() {
                   }
                 >
                   Send invite
-                </Button>
+                </BlockableButton>
               </DialogFooter>
             </DialogContent>
           </Dialog>
@@ -391,7 +393,7 @@ export function TeamSettingsView() {
                   ) : (
                     <Select
                       value={member.roleId != null ? String(member.roleId) : undefined}
-                      disabled={isSelf && !isOwner}
+                      disabled={blocked || (isSelf && !isOwner)}
                       onValueChange={(value) =>
                         roleChangeMutation.mutate({ memberId: member.id, roleId: Number(value) })
                       }
@@ -420,7 +422,7 @@ export function TeamSettingsView() {
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         {isOwner ? (
-                          <DropdownMenuItem onSelect={() => setTransferTarget(member)}>
+                          <DropdownMenuItem disabled={blocked} onSelect={() => setTransferTarget(member)}>
                             Make owner
                           </DropdownMenuItem>
                         ) : null}
@@ -457,7 +459,7 @@ export function TeamSettingsView() {
                   </p>
                 </div>
                 <div className="flex justify-end gap-1">
-                  <Button
+                  <BlockableButton
                     variant="outline"
                     size="sm"
                     disabled={invite.roleId == null || resendMutation.isPending}
@@ -467,7 +469,7 @@ export function TeamSettingsView() {
                     }
                   >
                     {declined ? "Ask again" : "Resend"}
-                  </Button>
+                  </BlockableButton>
                   {declined ? null : (
                     <Button
                       variant="ghost"
@@ -491,7 +493,7 @@ export function TeamSettingsView() {
         description="The name shown on campaigns and invites. Only admins can change it."
         footer={
           canRenameOrg ? (
-            <Button
+            <BlockableButton
               size="sm"
               disabled={
                 renameMutation.isPending ||
@@ -502,7 +504,7 @@ export function TeamSettingsView() {
               onClick={() => renameMutation.mutate(displayName.trim())}
             >
               Save name
-            </Button>
+            </BlockableButton>
           ) : null
         }
       >

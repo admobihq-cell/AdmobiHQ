@@ -10,7 +10,7 @@ import {
   MEDIA_FOLDER_NAME_MAX,
 } from "@workspace/ops-contracts"
 
-import { Button } from "@workspace/ui/components/button"
+import { BlockableButton } from "@workspace/ui/components/account-restriction"
 import { MediaGrid, NameDialog, type MediaView } from "@/components/media/media-grid"
 import { useCreateMediaFolder, useUploadMedia } from "@/lib/use-media"
 import { useOrgPermissions } from "@/lib/use-org"
@@ -86,11 +86,11 @@ export function MediaLibraryView() {
               className="sr-only"
               onChange={(event) => void handleFiles(event.target.files)}
             />
-            <Button type="button" variant="outline" onClick={() => setNewFolderOpen(true)}>
+            <BlockableButton type="button" variant="outline" onClick={() => setNewFolderOpen(true)}>
               <FolderPlus data-icon="inline-start" />
               New folder
-            </Button>
-            <Button
+            </BlockableButton>
+            <BlockableButton
               type="button"
               loading={upload.isPending}
               loadingText="Uploading…"
@@ -98,7 +98,7 @@ export function MediaLibraryView() {
             >
               <Upload data-icon="inline-start" />
               Upload
-            </Button>
+            </BlockableButton>
           </div>
         ) : null}
       </div>

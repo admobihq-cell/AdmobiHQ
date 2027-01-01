@@ -118,7 +118,7 @@ function DocumentPreview({
   )
 }
 
-export function DriverApplicationDetailView({ applicationId }: { applicationId: number }) {
+export function DriverApplicationDetailView({ applicationId, isAdmin }: { applicationId: number; isAdmin: boolean }) {
   const client = useOpsClient()
   const queryClient = useQueryClient()
   const [deciding, setDeciding] = useState<"rejected" | "changes_requested" | "unapprove" | null>(
@@ -293,6 +293,12 @@ export function DriverApplicationDetailView({ applicationId }: { applicationId: 
           </p>
         </div>
         <StatusBadge status={data.status} />
+        {/* Banning, suspending and holding payouts are on the person's page, for admins. */}
+        {isAdmin && data.clerk_user_id ? (
+          <Button variant="outline" size="sm" asChild>
+            <Link href={`/users/drivers/${encodeURIComponent(data.clerk_user_id)}`}>Account and access</Link>
+          </Button>
+        ) : null}
       </div>
 
       {data.rejection_reason ? (
