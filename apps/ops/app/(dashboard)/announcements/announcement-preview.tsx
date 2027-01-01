@@ -5,6 +5,8 @@ import { useState } from "react"
 import { renderAnnouncementTemplate, type AnnouncementTemplateVars } from "@workspace/ops-contracts"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { Picture } from "./picture-library"
+
 type Audience = "customer" | "driver"
 
 const AUDIENCES: Record<Audience, { label: string; appName: string; vars: AnnouncementTemplateVars }> = {
@@ -23,6 +25,8 @@ type AnnouncementPreviewProps = {
   title: string
   body: string
   imageUrl?: string | null
+  /** What the picture shows. */
+  imageAlt?: string | null
   targetApps: string[]
   /** Shown where the OS prints the arrival time. */
   timestamp?: string
@@ -34,6 +38,7 @@ export function AnnouncementPreview({
   title,
   body,
   imageUrl,
+  imageAlt,
   targetApps,
   timestamp = "now",
 }: AnnouncementPreviewProps) {
@@ -91,8 +96,7 @@ export function AnnouncementPreview({
             </div>
           </div>
           {imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element -- blob preview or remote Cloudinary URL
-            <img src={imageUrl} alt="" className="aspect-[2/1] w-full object-cover" />
+            <Picture src={imageUrl} alt={imageAlt ?? ""} className="w-full" />
           ) : null}
         </div>
       </div>

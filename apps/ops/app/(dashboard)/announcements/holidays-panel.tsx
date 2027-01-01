@@ -7,6 +7,7 @@ import { CalendarCheck, CalendarOff, Eye, Pencil, Plus } from "lucide-react"
 import { toast } from "sonner"
 
 import {
+  confirmingSendsNow,
   describeChannels,
   describeHolidayAudience,
   HOLIDAY_STATE_LABELS,
@@ -351,7 +352,7 @@ function HolidayRow({
   )
 }
 
-/** Confirming today sends to everyone at once, so the dialog says so and the button does too. */
+/** Confirming today sends to everyone at once, except in the night, so the dialog says so and the button does too. */
 function ConfirmDateDialog({
   holiday: h,
   greetingsOn,
@@ -366,9 +367,9 @@ function ConfirmDateDialog({
   const client = useOpsClient()
   const step = useConfirmStep()
   const range = h.confirm_range
-  const [today, setToday] = useState(() => nairobiDay(new Date()))
+  const [openedAt, setOpenedAt] = useState(() => new Date())
   const [date, setDate] = useState(() => (range && h.date < range.min ? range.min : h.date))
-  const sendsNow = date === today && h.enabled && greetingsOn
+  const sendsNow = confirmingSendsNow(h, date, greetingsOn, openedAt)
   const valid = range !== null && date >= range.min && date <= range.max
 
   const confirm = useMutation({
@@ -431,10 +432,10 @@ function ConfirmDateDialog({
             disabled={!valid || confirm.isPending}
             onClick={(e) => {
               e.preventDefault()
-              const now = nairobiDay(new Date())
-              // Midnight passed while this was open: show what the day means now, and ask again.
-              if (now !== today) {
-                setToday(now)
+              const now = new Date()
+              // Midnight or 8 am passed while this was open: show what confirming means now, and ask again.
+              if (nairobiDay(now) !== nairobiDay(openedAt) || confirmingSendsNow(h, date, greetingsOn, now) !== sendsNow) {
+                setOpenedAt(now)
                 step.arm()
                 return
               }
@@ -474,7 +475,7 @@ function PreviewDialog({ holiday: h, onClose }: { holiday: HolidayGreetingDto; o
                 : "Counting who this reaches…"}
           </DialogDescription>
         </DialogHeader>
-        <AnnouncementPreview title={h.title} body={h.body} targetApps={h.audiences} />
+        <AnnouncementPreview title={h.title} body={h.body} imageUrl={h.image_url} imageAlt={h.image_alt} targetApps={h.audiences} />
         {preview.data?.emails_held ? (
           <p role="alert" className="text-sm text-destructive">
             Emails can&apos;t go out yet: UNSUBSCRIBE_SECRET isn&apos;t set on the server. Ask whoever runs it to add it.

@@ -12,6 +12,7 @@ import {
   type HolidayGreetingDto,
   type NotificationAudience,
   type OutreachChannel,
+  type PickedPicture,
 } from "@workspace/ops-contracts"
 
 import { Button } from "@workspace/ui/components/button"
@@ -23,6 +24,7 @@ import { Textarea } from "@workspace/ui/components/textarea"
 
 import { AnnouncementPreview } from "./announcement-preview"
 import { ChannelPicker, CharCount, PlaceholderChips, useTokenInsertion } from "./outreach-fields"
+import { PictureField } from "./picture-field"
 
 /** Whether it is on is a switch in the list. */
 export type HolidayFormValues = Omit<Required<HolidayCreateInput>, "enabled">
@@ -37,6 +39,7 @@ type Form = {
   body: string
   email_subject: string
   email_body: string
+  picture: PickedPicture | null
 }
 
 const initial = (h: HolidayGreetingDto | null): Form => ({
@@ -49,6 +52,7 @@ const initial = (h: HolidayGreetingDto | null): Form => ({
   body: h?.body ?? "",
   email_subject: h?.email_subject ?? "",
   email_body: h?.email_body ?? "",
+  picture: h?.image_url ? { url: h.image_url, alt: h.image_alt } : null,
 })
 
 const CHECK_CARD =
@@ -136,13 +140,15 @@ function HolidayForm({
         onSubmit={(e) => {
           e.preventDefault()
           if (!canSubmit) return
+          const { picture, ...rest } = values
           onSubmit({
-            ...values,
+            ...rest,
             name: values.name.trim(),
             title: values.title.trim(),
             body: values.body.trim(),
             email_subject: values.email_subject.trim() || null,
             email_body: values.email_body.trim() || null,
+            image_url: picture?.url ?? null,
           })
         }}
       >
@@ -270,10 +276,11 @@ function HolidayForm({
                 </p>
               ) : null}
             </div>
+            <PictureField value={values.picture} onChange={set("picture")} disabled={saving} />
           </div>
 
           <div className="md:sticky md:top-0 md:self-start">
-            <AnnouncementPreview title={values.title} body={values.body} targetApps={values.audiences} />
+            <AnnouncementPreview title={values.title} body={values.body} imageUrl={values.picture?.url} imageAlt={values.picture?.alt} targetApps={values.audiences} />
           </div>
         </div>
 

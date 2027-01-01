@@ -155,6 +155,7 @@ export function AnnouncementDetailDialog({
                   title={a.title}
                   body={a.body}
                   imageUrl={a.image_url}
+                  imageAlt={a.image_alt}
                   targetApps={a.audience === "orgs" ? ["customer-mobile"] : a.target_apps}
                   timestamp={formatDateTime(a.created_at)}
                 />
@@ -194,7 +195,7 @@ export function AnnouncementDetailDialog({
                       ) : null}
                     </>
                   ) : null}
-                  <Row label="Image">{a.image_url ? "Attached" : "None"}</Row>
+                  <Row label="Picture">{a.image_url ? (a.image_alt ?? "Attached, with no description") : "None"}</Row>
                 </dl>
               </div>
             </div>

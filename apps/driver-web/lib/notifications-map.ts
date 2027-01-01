@@ -33,6 +33,7 @@ export function announcementToFeedItem(
     category: ANNOUNCEMENT_LABELS[a.category] ?? "Announcement",
     tone: ANNOUNCEMENT_TONES[a.category] ?? "neutral",
     imageUrl: a.image_url,
+    imageAlt: a.image_alt,
     createdAt: a.created_at,
     readAt: a.read_at,
   }
@@ -50,6 +51,8 @@ export function lifecycleToFeedItem(
     category: label,
     tone: n.type === "application_rejected" ? "danger" : tone,
     href: isApplication ? "/settings/profile" : n.type.startsWith("support_") ? "/settings/support" : undefined,
+    imageUrl: n.image_url,
+    imageAlt: n.image_alt,
     createdAt: n.created_at,
     readAt: n.read_at,
   }

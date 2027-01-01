@@ -1,8 +1,8 @@
 "use client"
 
-import { useCallback, useEffect, useId, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { ImagePlus, Loader2, Monitor, Smartphone } from "lucide-react"
+import { Monitor, Smartphone } from "lucide-react"
 import { toast } from "sonner"
 
 import {
@@ -16,6 +16,7 @@ import {
   type OutreachChannel,
   type OutreachIntent,
   type OutreachMemberScope,
+  type PickedPicture,
 } from "@workspace/ops-contracts"
 
 import { Button } from "@workspace/ui/components/button"
@@ -46,11 +47,7 @@ import { useOpsClient } from "@/lib/ops-client"
 import { AnnouncementPreview } from "./announcement-preview"
 import { OrgAudienceFields, type PickedOrg } from "./org-audience-fields"
 import { CharCount, ChannelPicker, PlaceholderChips, useTokenInsertion } from "./outreach-fields"
-
-// Matches ops-mobile / rich-notification 2:1 banner frame.
-const TARGET_WIDTH = 1200
-const TARGET_HEIGHT = 600
-const TARGET_ASPECT = TARGET_WIDTH / TARGET_HEIGHT
+import { PictureField } from "./picture-field"
 
 // Push payload limits — kept in step with the API's broadcast schema.
 const TITLE_MAX = 65
@@ -63,8 +60,7 @@ export type AnnouncementFormValues = {
   body: string
   category: string
   targetApps: string[]
-  /** Cropped JPEG ready to upload, if the user attached an image. */
-  imageBlob: Blob | null
+  picture: PickedPicture | null
 }
 
 /** A message to chosen advertiser organizations, plus what the preview said it reaches. */
@@ -79,6 +75,7 @@ export type OrgFormValues = {
   templateId: number | null
   emailSubject: string
   emailBody: string
+  picture: PickedPicture | null
   people: number
   organizations: number
 }
@@ -104,45 +101,6 @@ const AUDIENCE_TABS = [
   { value: "orgs", label: "Organizations" },
 ]
 
-async function autoCropToTarget(file: File): Promise<Blob> {
-  const bitmap = await createImageBitmap(file)
-  try {
-    const { width, height } = bitmap
-    const sourceAspect = width / height
-    const crop =
-      sourceAspect > TARGET_ASPECT
-        ? {
-            sx: (width - height * TARGET_ASPECT) / 2,
-            sy: 0,
-            sw: height * TARGET_ASPECT,
-            sh: height,
-          }
-        : {
-            sx: 0,
-            sy: (height - width / TARGET_ASPECT) / 2,
-            sw: width,
-            sh: width / TARGET_ASPECT,
-          }
-
-    const canvas = document.createElement("canvas")
-    canvas.width = TARGET_WIDTH
-    canvas.height = TARGET_HEIGHT
-    const ctx = canvas.getContext("2d")
-    if (!ctx) throw new Error("Canvas unavailable")
-    ctx.drawImage(bitmap, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, TARGET_WIDTH, TARGET_HEIGHT)
-
-    return await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(
-        (blob) => (blob ? resolve(blob) : reject(new Error("Failed to encode image"))),
-        "image/jpeg",
-        0.85,
-      )
-    })
-  } finally {
-    bitmap.close()
-  }
-}
-
 export function AnnouncementFormDialog({
   open,
   onOpenChange,
@@ -154,19 +112,13 @@ export function AnnouncementFormDialog({
   initialIntent = null,
 }: AnnouncementFormDialogProps) {
   const client = useOpsClient()
-  const fileInputId = useId()
-  const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [audience, setAudience] = useState<Audience>("apps")
   const [category, setCategory] = useState("announcement")
   const [title, setTitle] = useState("")
   const [body, setBody] = useState("")
   const [targetApps, setTargetApps] = useState<string[]>(["customer-mobile"])
-  const [imageBlob, setImageBlob] = useState<Blob | null>(null)
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
-  const [processingImage, setProcessingImage] = useState(false)
-  const [imageError, setImageError] = useState<string | null>(null)
-  const [dragging, setDragging] = useState(false)
+  const [picture, setPicture] = useState<PickedPicture | null>(null)
 
   const [orgs, setOrgs] = useState<PickedOrg[]>([])
   const [scope, setScope] = useState<OutreachMemberScope>("owners_admins")
@@ -196,11 +148,7 @@ export function AnnouncementFormDialog({
     setTitle("")
     setBody("")
     setTargetApps(["customer-mobile"])
-    setImageBlob(null)
-    setPreviewUrl(null)
-    setProcessingImage(false)
-    setImageError(null)
-    setDragging(false)
+    setPicture(null)
     setOrgs([])
     setScope("owners_admins")
     setChannels([...OUTREACH_CHANNELS])
@@ -208,7 +156,6 @@ export function AnnouncementFormDialog({
     setEmailSubject("")
     setEmailBody("")
     intentApplied.current = false
-    if (fileInputRef.current) fileInputRef.current.value = ""
   }, [open, prefillKey])
 
   // Names for a pre-filled selection, fetched once per open. Kept apart from the reset above so a
@@ -238,16 +185,6 @@ export function AnnouncementFormDialog({
     if (match) applyTemplate(match)
   }, [open, audience, initialIntent, templates, applyTemplate])
 
-  useEffect(() => {
-    if (!imageBlob) {
-      setPreviewUrl(null)
-      return
-    }
-    const url = URL.createObjectURL(imageBlob)
-    setPreviewUrl(url)
-    return () => URL.revokeObjectURL(url)
-  }, [imageBlob])
-
   const orgIds = orgs.map((o) => o.id)
   const preview = useQuery({
     queryKey: ["ops-outreach-preview", orgIds, scope, channels],
@@ -267,38 +204,11 @@ export function AnnouncementFormDialog({
     "body",
   )
 
-  async function handleFileChange(file: File | undefined) {
-    if (!file) return
-    if (!file.type.startsWith("image/")) {
-      setImageError("Choose a JPEG, PNG, or WebP image.")
-      return
-    }
-    setProcessingImage(true)
-    setImageError(null)
-    try {
-      const cropped = await autoCropToTarget(file)
-      setImageBlob(cropped)
-    } catch {
-      setImageError("Couldn't process that image. Try a different one.")
-      setImageBlob(null)
-    } finally {
-      setProcessingImage(false)
-      if (fileInputRef.current) fileInputRef.current.value = ""
-    }
-  }
-
-  function clearImage() {
-    setImageBlob(null)
-    setImageError(null)
-    if (fileInputRef.current) fileInputRef.current.value = ""
-  }
-
   const isOrgs = audience === "orgs"
   const emailOn = channels.includes("email")
   const unknownPlaceholders = findUnknownPlaceholders(
     [title, body, emailOn ? emailSubject : "", emailOn ? emailBody : ""].join("\n"),
   )
-  const imageBusy = processingImage || saving
   const appsReady = title.trim() !== "" && body.trim() !== "" && targetApps.length > 0
   const orgsReady =
     orgs.length > 0 &&
@@ -308,7 +218,7 @@ export function AnnouncementFormDialog({
     (!emailOn || (emailSubject.trim() !== "" && emailBody.trim() !== "")) &&
     unknownPlaceholders.length === 0 &&
     (preview.data?.people ?? 0) > 0
-  const canSubmit = !saving && !processingImage && (isOrgs ? orgsReady : appsReady)
+  const canSubmit = !saving && (isOrgs ? orgsReady : appsReady)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -339,6 +249,7 @@ export function AnnouncementFormDialog({
                 templateId,
                 emailSubject: emailSubject.trim(),
                 emailBody: emailBody.trim(),
+                picture,
                 people: preview.data?.people ?? 0,
                 organizations: preview.data?.organizations ?? 0,
               })
@@ -349,7 +260,7 @@ export function AnnouncementFormDialog({
               body: body.trim(),
               category,
               targetApps,
-              imageBlob,
+              picture,
             })
           }}
         >
@@ -532,102 +443,15 @@ export function AnnouncementFormDialog({
                 </p>
               ) : null}
 
-              {isOrgs ? null : (
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor={fileInputId}>
-                    Image <span className="font-normal text-muted-foreground">(optional)</span>
-                  </Label>
-                  <input
-                    ref={fileInputRef}
-                    id={fileInputId}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="sr-only"
-                    disabled={imageBusy}
-                    onChange={(e) => void handleFileChange(e.target.files?.[0])}
-                  />
-
-                  {previewUrl ? (
-                    <div className="flex items-center gap-3 rounded-lg border p-2">
-                      {/* eslint-disable-next-line @next/next/no-img-element -- local blob preview */}
-                      <img
-                        src={previewUrl}
-                        alt=""
-                        className="aspect-[2/1] w-20 shrink-0 rounded-md object-cover"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium">Image attached</p>
-                        <p className="text-xs text-muted-foreground tabular-nums">
-                          {TARGET_WIDTH}×{TARGET_HEIGHT} JPEG
-                        </p>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={imageBusy}
-                        onClick={() => fileInputRef.current?.click()}
-                      >
-                        {processingImage ? <Loader2 className="animate-spin" /> : "Replace"}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="text-muted-foreground"
-                        disabled={imageBusy}
-                        onClick={clearImage}
-                      >
-                        Remove
-                      </Button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={imageBusy}
-                      onClick={() => fileInputRef.current?.click()}
-                      onDragOver={(e) => {
-                        e.preventDefault()
-                        setDragging(true)
-                      }}
-                      onDragLeave={() => setDragging(false)}
-                      onDrop={(e) => {
-                        e.preventDefault()
-                        setDragging(false)
-                        void handleFileChange(e.dataTransfer.files?.[0])
-                      }}
-                      className={cn(
-                        "flex w-full items-center gap-3 rounded-lg border border-dashed px-3 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-60",
-                        dragging && "border-primary bg-primary/5",
-                      )}
-                    >
-                      <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                        {processingImage ? (
-                          <Loader2 className="size-4 animate-spin" />
-                        ) : (
-                          <ImagePlus className="size-4" />
-                        )}
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block text-sm font-medium">
-                          {processingImage ? "Processing…" : "Drop an image or browse"}
-                        </span>
-                        <span className="block text-xs text-muted-foreground">
-                          Cropped to {TARGET_WIDTH}×{TARGET_HEIGHT} to fit the banner
-                        </span>
-                      </span>
-                    </button>
-                  )}
-                  {imageError ? <p className="text-xs text-destructive">{imageError}</p> : null}
-                </div>
-              )}
+              <PictureField value={picture} onChange={setPicture} disabled={saving} />
             </div>
 
             <div className="md:sticky md:top-0 md:self-start">
               <AnnouncementPreview
                 title={title}
                 body={body}
-                imageUrl={isOrgs ? null : previewUrl}
+                imageUrl={picture?.url}
+                imageAlt={picture?.alt}
                 targetApps={isOrgs ? ["customer-mobile"] : targetApps}
               />
             </div>

@@ -34,6 +34,7 @@ export function announcementToFeedItem(
     category: CATEGORY_LABELS[announcement.category] ?? "Announcement",
     tone: CATEGORY_TONES[announcement.category] ?? "neutral",
     imageUrl: announcement.image_url,
+    imageAlt: announcement.image_alt,
     createdAt: announcement.created_at,
     readAt: announcement.read_at,
   }
@@ -53,6 +54,8 @@ export function campaignNotificationToFeedItem(
     category: label,
     tone,
     href: localPath(notification.href) ?? undefined,
+    imageUrl: notification.image_url,
+    imageAlt: notification.image_alt,
     createdAt: notification.created_at,
     readAt: notification.read_at,
   }

@@ -58,6 +58,7 @@ import {
 } from "./announcement-form-dialog"
 import { HolidaysPanel } from "./holidays-panel"
 import { describeAudience, describeChannels } from "./outreach-fields"
+import { PictureLibraryPanel } from "./picture-library"
 
 type Paginated<T> = {
   items: T[]
@@ -73,10 +74,7 @@ type PendingBroadcast = {
   category: string
   targetApps: string[]
   mode: "new" | "resend"
-  /** New upload (cropped JPEG). Prefer this over image_url when present. */
-  imageBlob?: Blob | null
-  /** Existing public image URL, e.g. when resending. */
-  image_url?: string | null
+  image_url: string | null
 }
 
 type AnnouncementsViewProps = {
@@ -92,6 +90,7 @@ const VIEWS = [
   { value: "sent", label: "Sent" },
   { value: "templates", label: "Templates" },
   { value: "holidays", label: "Holidays" },
+  { value: "pictures", label: "Pictures" },
 ]
 
 export function AnnouncementsView({ initialData, initialOrgIds = [], initialIntent = null, initialView }: AnnouncementsViewProps) {
@@ -157,8 +156,7 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
 
   // A send that got no answer may have gone out, and sending again reaches everyone twice.
   const onSendError = (e: unknown) => {
-    const imageFailed = e instanceof Error && e.name === "ImageUploadError"
-    if (!imageFailed && moneyOutcomeUnknown(e instanceof OpsApiError ? e.status : null)) {
+    if (moneyOutcomeUnknown(e instanceof OpsApiError ? e.status : null)) {
       toast.error("We didn't get an answer, so this may already be sent. Check the list before you send it again.")
       void queryClient.invalidateQueries({ queryKey: ["ops-announcements"] })
       return
@@ -167,17 +165,8 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
   }
 
   const sendMutation = useMutation({
-    mutationFn: async (broadcast: PendingBroadcast) => {
-      let imageUrl = broadcast.image_url ?? undefined
-      if (broadcast.imageBlob) {
-        const uploaded = await client.notifications.uploadImage(
-          new File([broadcast.imageBlob], "announcement.jpg", { type: "image/jpeg" }),
-        ).catch((e: unknown) => {
-          throw Object.assign(new Error(formatApiError(e)), { name: "ImageUploadError" })
-        })
-        imageUrl = uploaded.url
-      }
-      return client.notifications.broadcast({
+    mutationFn: (broadcast: PendingBroadcast) =>
+      client.notifications.broadcast({
         title: broadcast.title,
         body: broadcast.body,
         category: broadcast.category as
@@ -187,9 +176,8 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
           | "promo"
           | "system",
         target_apps: broadcast.targetApps as ("customer-mobile" | "driver-mobile")[],
-        image_url: imageUrl ?? null,
-      })
-    },
+        image_url: broadcast.image_url,
+      }),
     onSuccess: (_result, broadcast) => {
       toast.success(broadcast.mode === "resend" ? "Announcement resent" : "Announcement sent")
       closeComposer()
@@ -214,6 +202,7 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
         title: values.title,
         body: values.body,
         template_id: values.templateId,
+        image_url: values.picture?.url ?? null,
         ...(values.channels.includes("email")
           ? { email_subject: values.emailSubject, email_body: values.emailBody }
           : {}),
@@ -238,7 +227,7 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
       category: values.category,
       targetApps: values.targetApps,
       mode: "new",
-      imageBlob: values.imageBlob,
+      image_url: values.picture?.url ?? null,
     })
   }
 
@@ -419,6 +408,8 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
         <AnnouncementTemplatesPanel />
       ) : view === "holidays" ? (
         <HolidaysPanel />
+      ) : view === "pictures" ? (
+        <PictureLibraryPanel />
       ) : (
       <>
       <ListToolbar
@@ -523,14 +514,14 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
                 <>
                   This sends &ldquo;{pending.title}&rdquo; again as a new push to every installed{" "}
                   {describeAnnouncementTargets(pending.targetApps)} app
-                  {pending.image_url || pending.imageBlob ? ", including its image" : ""}. This
+                  {pending.image_url ? ", including its picture" : ""}. This
                   can&apos;t be undone.
                 </>
               ) : (
                 <>
                   This sends a real push notification to every installed{" "}
                   {pending ? describeAnnouncementTargets(pending.targetApps) : ""} app
-                  {pending?.imageBlob ? ", with your attached image" : ""}. This can&apos;t be
+                  {pending?.image_url ? ", with your picture" : ""}. This can&apos;t be
                   undone.
                 </>
               )}
@@ -568,7 +559,7 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
                   {pendingOrgs.orgNames.length <= 3
                     ? pendingOrgs.orgNames.join(", ")
                     : `${pendingOrgs.orgNames.slice(0, 3).join(", ")} and ${pendingOrgs.orgNames.length - 3} more`}{" "}
-                  by {describeChannels(pendingOrgs.channels).toLowerCase()}. This can&apos;t be undone.
+                  by {describeChannels(pendingOrgs.channels).toLowerCase()}. {pendingOrgs.picture ? "It carries your picture. " : ""}This can&apos;t be undone.
                 </>
               ) : null}
             </AlertDialogDescription>
