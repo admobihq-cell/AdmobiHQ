@@ -93,11 +93,6 @@ export async function deleteDriverPersonalData(clerkUserId: string): Promise<Dri
     prisma.driverNotification.deleteMany({ where: { clerk_user_id: clerkUserId } }),
     prisma.driverPushToken.deleteMany({ where: { clerk_user_id: clerkUserId } }),
     ...erasePersonRows("driver", clerkUserId),
-    // What happened stays in the activity log; who they were does not.
-    prisma.auditEvent.updateMany({
-      where: { actor_type: "driver_user", actor_user_id: clerkUserId },
-      data: { actor_email: null },
-    }),
     prisma.announcementDelivery.deleteMany({ where: { clerk_user_id: clerkUserId } }),
     // Support messages cascade with their case.
     prisma.supportCase.deleteMany({ where: { driver_clerk_user_id: clerkUserId } }),
@@ -127,7 +122,9 @@ export type RetentionReport = {
   abandonedApplications: { profiles: number; documents: number }
   closedIncidents: { incidents: number; photos: number }
   unpaidBookings: { organizations: number }
+  endedBlocks: { blocks: number }
   liftedBans: { bans: number }
+  accountlessMessages: { messages: number }
 }
 
 /** Organizations ops made for a caller who never paid or signed up, with nothing done to them for 90 days. */
@@ -212,8 +209,26 @@ export async function runPrivacyRetention({ enforce, now = new Date() }: { enfor
   // 3. Bookings ops made for someone who never paid.
   const staleOrgs = await staleBookingOrgs(now)
 
-  // 4. The email and phone hashes are there to spot a banned person coming back. A lifted ban has no use for them.
+  // 4. Bans, suspensions and holds that outlived a deleted account and are over. Deleting the account took the name
+  // off their activity line, which is how we know.
+  const endedBlocks = (
+    await prisma.$queryRaw<{ id: number }[]>`
+      SELECT r.id FROM account_restrictions r
+      WHERE r.subject_type IN ('customer', 'driver') AND (r.lifted_at IS NOT NULL OR r.ends_at <= ${now})
+        AND EXISTS (
+          SELECT 1 FROM audit_events e
+          WHERE e.entity_type = 'account_restriction' AND e.entity_id = r.id::text AND e.summary LIKE '% (deleted account)%'
+        )`
+  ).map((row) => row.id)
+
+  // 5. The email and phone hashes are there to spot a banned person coming back. Lifting a ban clears them; this is
+  // for the ones lifted before it did.
   const liftedBans = { lifted_at: { not: null }, OR: [{ email_hash: { not: null } }, { phone_hash: { not: null } }] }
+
+  // 6. Messages to a booking contact without an account hold a hash of the address, so nothing goes twice. The jobs
+  // write to them for a week at most after the day in the key, so an old one has done its work.
+  const addressBefore = new Date(now.getTime() - RETENTION.messageAddressDays * 86_400_000)
+  const accountlessMessages = { clerk_user_id: null, dedupe_key: { contains: ":email-" }, claimed_at: { lt: addressBefore } }
 
   const report: RetentionReport = {
     enforced: enforce,
@@ -226,7 +241,9 @@ export async function runPrivacyRetention({ enforce, now = new Date() }: { enfor
       photos: oldIncidents.reduce((n, i) => n + i.photos.length, 0),
     },
     unpaidBookings: { organizations: staleOrgs.length },
+    endedBlocks: { blocks: endedBlocks.length },
     liftedBans: { bans: await prisma.accountRestriction.count({ where: liftedBans }) },
+    accountlessMessages: { messages: await prisma.notificationSend.count({ where: accountlessMessages }) },
   }
   if (!enforce) return report
 
@@ -258,7 +275,12 @@ export async function runPrivacyRetention({ enforce, now = new Date() }: { enfor
       },
     }),
     prisma.safetyIncident.updateMany({ where: { id: { in: incidentIds }, ...NAMED_CALLER }, data: { driver_name: null } }),
+    prisma.accountRestriction.deleteMany({ where: { id: { in: endedBlocks } } }),
     prisma.accountRestriction.updateMany({ where: liftedBans, data: { email_hash: null, phone_hash: null } }),
+    // The start of the key stays: the daily job reads it to see which campaigns had their message.
+    prisma.$executeRaw`UPDATE notification_sends
+      SET dedupe_key = regexp_replace(dedupe_key, ':email-[0-9a-f]{64}:', ':deleted-' || id || ':'), error = NULL
+      WHERE clerk_user_id IS NULL AND dedupe_key LIKE '%:email-%' AND claimed_at < ${addressBefore}`,
   ])
 
   for (const org of staleOrgs) await purgeBookingOrg(org)

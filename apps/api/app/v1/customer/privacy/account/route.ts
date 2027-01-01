@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 
 import { countOrgOwners, getOrgDeletionBlockers, isEmptySoloOrg, keepingAnOwner, retireOrg } from "@/lib/advertiser/advertiser-org"
-import { auditFromCustomerUser } from "@/lib/audit"
+import { recordAuditEvent } from "@/lib/audit"
 import { jsonError, requireCustomerIdentityAccess } from "@/lib/api-utils"
 import { invalidateAdvertiserAccessCache } from "@/lib/customer/customer-auth"
 import { customerClerkClient } from "@/lib/customer/customer-clerk"
@@ -76,7 +76,11 @@ export async function DELETE(req: Request) {
   invalidateAdvertiserAccessCache(userId)
 
   if (member && !member.removed_at && !soleOwner) {
-    await auditFromCustomerUser(userId, {
+    // Without the email, which was just cleared from their other lines.
+    await recordAuditEvent({
+      app: "api",
+      actor_type: "customer",
+      actor_user_id: userId,
       action: "delete",
       entity_type: "advertiser_member",
       entity_id: member.id,

@@ -90,7 +90,7 @@ describe.skipIf(!testDatabaseUrl())("privacy of the new tables", { timeout: 60_0
     }
   }
   const restrictionsOf = (subject_id: string) =>
-    prisma.accountRestriction.findMany({ where: { subject_id }, orderBy: { id: "asc" }, select: { kind: true, reason: true, email_hash: true, phone_hash: true, lifted_at: true } })
+    prisma.accountRestriction.findMany({ where: { subject_id }, orderBy: { id: "asc" }, select: { kind: true, reason: true, public_message: true, email_hash: true, phone_hash: true, lifted_at: true } })
   const summariesOf = async (subject_id: string) =>
     (await prisma.auditEvent.findMany({ where: { app: tag, OR: [{ entity_id: subject_id }, { metadata: { path: ["subject_id"], equals: subject_id } }] }, orderBy: { id: "asc" } })).map((e) => e.summary)
 
@@ -154,11 +154,43 @@ describe.skipIf(!testDatabaseUrl())("privacy of the new tables", { timeout: 60_0
       await fill(me.userId, "customer")
       expect((await DELETE(new Request("http://localhost", { method: "DELETE" }))).status).toBe(200)
       expect(await restrictionsOf(me.userId)).toEqual([
-        { kind: "ban", reason: "PRIVATE ban", email_hash: `e${me.userId}`, phone_hash: `p${me.userId}`, lifted_at: null },
-        { kind: "suspend", reason: "They deleted their account.", email_hash: null, phone_hash: null, lifted_at: null },
-        { kind: "payout_hold", reason: "They deleted their account.", email_hash: null, phone_hash: null, lifted_at: null },
+        { kind: "ban", reason: "PRIVATE ban", public_message: "You broke the rules.", email_hash: `e${me.userId}`, phone_hash: `p${me.userId}`, lifted_at: null },
+        { kind: "suspend", reason: "They deleted their account.", public_message: null, email_hash: null, phone_hash: null, lifted_at: null },
+        { kind: "payout_hold", reason: "They deleted their account.", public_message: null, email_hash: null, phone_hash: null, lifted_at: null },
       ])
       expect(await summariesOf(me.userId)).toEqual(["Banned: advertiser (deleted account)", "Sent a warning to advertiser (deleted account)", "Signed out everywhere: advertiser (deleted account)"])
+    })
+
+    it("deletes a suspension that ended by its date", async () => {
+      await prisma.accountRestriction.create({
+        data: { subject_type: "customer", subject_id: me.userId, kind: "suspend", reason: "PRIVATE ended", public_message: "Paused.", ends_at: new Date(Date.now() - DAY), created_by_clerk_id: "ops_1", created_by_email: STAFF },
+      })
+      expect((await DELETE(new Request("http://localhost", { method: "DELETE" }))).status).toBe(200)
+      expect(await restrictionsOf(me.userId)).toEqual([])
+    })
+
+    it("takes their email off the activity they caused, the deletion itself included", async () => {
+      const line = (actor_user_id: string, actor_type = "customer") =>
+        prisma.auditEvent.create({ data: { app: tag, actor_type, actor_user_id, actor_email: "amina@example.com", action: "create", entity_type: "campaign", entity_id: "1", summary: "Created a campaign" } })
+      await line(me.userId)
+      const other = await line(mate)
+      const customer = await import("@/lib/customer/customer-clerk")
+      vi.spyOn(customer, "getCustomerEmail").mockResolvedValue("amina@example.com")
+      expect((await DELETE(new Request("http://localhost", { method: "DELETE" }))).status).toBe(200)
+      vi.restoreAllMocks()
+      const mine = await prisma.auditEvent.findMany({ where: { actor_user_id: me.userId }, orderBy: { id: "asc" }, select: { summary: true, actor_email: true } })
+      expect(mine).toEqual([{ summary: "Created a campaign", actor_email: null }, { summary: "Deleted their account", actor_email: null }])
+      expect((await prisma.auditEvent.findUniqueOrThrow({ where: { id: other.id } })).actor_email).toBe("amina@example.com")
+    })
+
+    it("keeps the end date of a suspension when the name goes", async () => {
+      await prisma.auditEvent.create({
+        data: { app: tag, actor_type: "ops_user", action: "create", entity_type: "account_restriction", entity_id: "1", summary: "Suspended: driver Amina Otieno until 2030-01-31", metadata: { subject_type: "driver", subject_id: me.userId, kind: "suspend" } },
+      })
+      await deleteDriverPersonalData(me.userId)
+      // A second try, after the sign-in account couldn't be deleted, changes nothing.
+      await deleteDriverPersonalData(me.userId)
+      expect(await summariesOf(me.userId)).toEqual(["Suspended: driver (deleted account) until 2030-01-31"])
     })
 
     it("still blocks them when the sign-in account couldn't be deleted", async () => {
@@ -197,7 +229,7 @@ describe.skipIf(!testDatabaseUrl())("privacy of the new tables", { timeout: 60_0
   })
 
   describe("the data export", () => {
-    const ctx = () => ({ userId: me.userId, orgId, isOwner: false, canReadBilling: true, clerk: { users: clerk, sessions: { getSessionList: async () => ({ data: [] }) } } as unknown as ClerkClient })
+    const ctx = () => ({ userId: me.userId, orgId, isOwner: false, canManageOrg: false, canReadBilling: true, clerk: { users: clerk, sessions: { getSessionList: async () => ({ data: [] }) } } as unknown as ClerkClient })
     const SECTIONS = ["account", "organization", "team", "campaigns", "billing", "support", "notifications"] as const
 
     it("holds what an advertiser gave us and what we sent them, never what staff wrote privately", async () => {
@@ -216,6 +248,23 @@ describe.skipIf(!testDatabaseUrl())("privacy of the new tables", { timeout: 60_0
       ]) expect(text).toContain(shown)
       for (const hidden of ["PRIVATE", "MATE", STAFF, "SECRET", `e${me.userId}`, "ops_1", "Payouts on hold"]) expect(text).not.toContain(hidden)
       await prisma.accountRestriction.deleteMany({ where: { subject_type: "org", subject_id: String(orgId) } })
+    })
+
+    it("shows warnings to the organization only to someone who manages it, without who wrote them", async () => {
+      const org = { subject_type: "org", subject_id: String(orgId), author_clerk_id: "ops_1", author_email: STAFF }
+      await prisma.accountNote.createMany({
+        data: [
+          { ...org, kind: "warning", body: "Please pay on time." },
+          { ...org, kind: "note", body: "PRIVATE org note" },
+          { ...org, subject_id: `${tag}-other`, kind: "warning", body: "OTHER org warning" },
+        ],
+      })
+      const text = async (canManageOrg: boolean) => JSON.stringify(await buildCustomerSection("organization", { ...ctx(), canManageOrg }))
+      const manager = await text(true)
+      expect(manager).toContain("Please pay on time.")
+      for (const hidden of ["PRIVATE", "OTHER", STAFF, "ops_1"]) expect(manager).not.toContain(hidden)
+      expect(await text(false)).not.toContain("Warnings")
+      await prisma.accountNote.deleteMany({ where: { subject_type: "org", author_clerk_id: "ops_1", subject_id: String(orgId) } })
     })
 
     it("names the invoice a payment was for", async () => {
@@ -261,6 +310,49 @@ describe.skipIf(!testDatabaseUrl())("privacy of the new tables", { timeout: 60_0
       expect(await read(caller)).toEqual({ reported_place: null, driver_name: null, logged_by_name: "Staff" })
       // Found once, not every week.
       expect((await runPrivacyRetention({ enforce: false, now })).closedIncidents.incidents).toBe(0)
+    })
+
+    it("takes the scrambled address off an old message to someone without an account, and keeps the message", async () => {
+      const hash = "a".repeat(64)
+      const send = (subject: string, claimed_at: Date, clerk_user_id: string | null = null) =>
+        prisma.notificationSend.create({
+          data: { dedupe_key: `campaign_live:campaign:${campaignId}:${subject}:${clerk_user_id ?? `email-${hash}`}:email`, kind: "campaign_live", channel: "email", audience: "customer", clerk_user_id, org_id: orgId, campaign_id: campaignId, status: "sent", sent_at: claimed_at, claimed_at, error: clerk_user_id ? null : "bounced caller@example.com" },
+        })
+      const past = await send("2001-01-01", old)
+      const recent = await send("2004-12-31", new Date("2004-12-31T00:00:00Z"))
+      const member = await send("2001-01-01", old, me.userId)
+      const key = async (id: number) => (await prisma.notificationSend.findUniqueOrThrow({ where: { id } })).dedupe_key
+
+      expect((await runPrivacyRetention({ enforce: false, now })).accountlessMessages.messages).toBe(1)
+      expect(await key(past.id)).toBe(past.dedupe_key)
+      await runPrivacyRetention({ enforce: true, now })
+      // The start stays: the daily job reads it to see that the campaign's message went.
+      expect(await prisma.notificationSend.findUniqueOrThrow({ where: { id: past.id } })).toMatchObject({ dedupe_key: `campaign_live:campaign:${campaignId}:2001-01-01:deleted-${past.id}:email`, status: "sent", error: null })
+      expect([await key(recent.id), await key(member.id)]).toEqual([recent.dedupe_key, member.dedupe_key])
+      expect((await runPrivacyRetention({ enforce: false, now })).accountlessMessages.messages).toBe(0)
+    })
+
+    it("deletes a deleted person's blocks once they are over, and nobody else's", async () => {
+      const block = async (subject_id: string, kind: string, over: object, summary: string) => {
+        const row = await prisma.accountRestriction.create({ data: { subject_type: "driver", subject_id, kind, reason: "r", created_by_clerk_id: "ops_1", created_by_email: STAFF, ...over } })
+        await prisma.auditEvent.create({ data: { app: tag, actor_type: "ops_user", action: "create", entity_type: "account_restriction", entity_id: String(row.id), summary, metadata: { subject_type: "driver", subject_id, kind } } })
+        return row.id
+      }
+      const gone = "driver (deleted account)"
+      const another = `${me.userId}_2`
+      await block(me.userId, "ban", { lifted_at: old }, `Banned: ${gone}`)
+      await block(me.userId, "suspend", { ends_at: old }, `Suspended: ${gone} until 2001-01-01`)
+      const standing = [
+        await block(me.userId, "ban", {}, `Banned: ${gone}`),
+        await block(another, "suspend", { ends_at: new Date("2006-01-01") }, `Suspended: ${gone} until 2006-01-01`),
+        await block(mate, "suspend", { ends_at: old }, "Suspended: driver Amina until 2001-01-01"),
+      ]
+      const left = async () => (await prisma.accountRestriction.findMany({ where: { subject_id: { in: [me.userId, another, mate] } }, orderBy: { id: "asc" } })).map((r) => r.id)
+
+      expect((await runPrivacyRetention({ enforce: false, now })).endedBlocks.blocks).toBe(2)
+      expect(await left()).toHaveLength(5)
+      await runPrivacyRetention({ enforce: true, now })
+      expect(await left()).toEqual(standing)
     })
 
     it("drops the hashes of a lifted ban, and keeps those of one that stands", async () => {

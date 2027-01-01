@@ -174,6 +174,8 @@ Record views and edit forms on the generic list pages (Campaign Leads, Fleet Par
 
 Clicking a row's message or the eye icon opens the detail view, a floating right-hand sheet ([`announcement-detail-dialog.tsx`](../../apps/ops/app/(dashboard)/announcements/announcement-detail-dialog.tsx)): the same preview at the sent time, the raw template when it used merge tags, a delivery bar (reached / device no longer registered / awaiting a receipt, out of `target_count`), status, type, audience, and Delete / Resend. People who turned a type off only get the inbox note, so some receipts never come; the sheet says so.
 
+Banned and suspended people, and members of suspended organizations, get no announcements and aren't counted. A phone nobody is signed in to still gets the app-wide ones.
+
 #### Messaging advertiser organizations
 
 The composer's **Organizations** tab sends to chosen advertiser organizations instead of whole apps (`POST /v1/notifications/broadcast-orgs`, separate from the app-wide broadcast, which is unchanged). Pick organizations, then **Owners & admins** (default: the Owner plus anyone holding the role named Admin) or **Everyone** (all active members; removed members are never messaged). Channels are any mix of **In-app notice** (web bell and the app inbox), **Push** (customer mobile app, signed-in members only, never anonymous devices) and **Email**. The send button and confirm dialog show how many people in how many organizations it reaches, from `POST /v1/notifications/broadcast-orgs/preview`; a send is capped at 500 organizations and organizations with nobody eligible are counted out, not failed.

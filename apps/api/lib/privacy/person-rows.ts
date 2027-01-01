@@ -17,15 +17,22 @@ export function erasePersonRows(audience: NotificationAudience, clerkUserId: str
       SET dedupe_key = replace(dedupe_key, ${clerkUserId}, 'deleted-' || id), clerk_user_id = NULL, error = NULL
       WHERE audience = ${audience} AND clerk_user_id = ${clerkUserId}`,
     prisma.accountNote.deleteMany({ where: about }),
-    prisma.accountRestriction.deleteMany({ where: { ...about, lifted_at: { not: null } } }),
-    // A ban that stands is evidence and stays whole. The other blocks stay too, without the reason, so nobody is let
-    // back in if the sign-in account can't be deleted after this.
-    prisma.accountRestriction.updateMany({ where: { ...about, kind: { not: "ban" } }, data: { reason: "They deleted their account." } }),
-    // These lines name the person, for example "Banned: driver Jane Doe".
+    // A suspension ends by its date: nothing sets lifted_at.
+    prisma.accountRestriction.deleteMany({ where: { ...about, OR: [{ lifted_at: { not: null } }, { ends_at: { lte: new Date() } }] } }),
+    // A ban that stands is evidence and stays whole. The other blocks stay until they end, without our words, so nobody is
+    // let back in if the sign-in account can't be deleted after this.
+    prisma.accountRestriction.updateMany({ where: { ...about, kind: { not: "ban" } }, data: { reason: "They deleted their account.", public_message: null } }),
+    // These lines name the person, for example "Suspended: driver Jane Doe until 2030-01-31". The retention job looks
+    // for "(deleted account)".
     prisma.$executeRaw`UPDATE audit_events
-      SET summary = regexp_replace(summary, '(advertiser|driver) .*$', '\\1 (deleted account)')
+      SET summary = regexp_replace(summary, '(advertiser|driver) .*?( until \\d{4}-\\d{2}-\\d{2})?$', '\\1 (deleted account)\\2')
       WHERE (entity_type = 'platform_user' AND entity_id = ${clerkUserId})
          OR (entity_type IN ('account_restriction', 'account_note') AND metadata->>'subject_type' = ${audience} AND metadata->>'subject_id' = ${clerkUserId})`,
+    // What they did stays in the activity log; who they were does not.
+    prisma.auditEvent.updateMany({
+      where: { actor_type: audience === "driver" ? "driver_user" : "customer", actor_user_id: clerkUserId },
+      data: { actor_email: null },
+    }),
     ...(audience === "customer"
       ? [
           prisma.savedView.deleteMany({ where: mine }),

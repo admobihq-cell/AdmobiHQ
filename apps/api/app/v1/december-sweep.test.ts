@@ -201,7 +201,7 @@ describe.skipIf(!databaseUrl)("December sweep", { timeout: 60_000 }, () => {
     const { customerClerkClient } = await import("@/lib/customer/customer-clerk")
     await prisma.advertiserOrg.update({ where: { id: orgId }, data: { billing_email: "money@x.co", tax_pin: "P000111222Z" } })
     const text = async (canReadBilling: boolean) =>
-      JSON.stringify(await buildCustomerSection("organization", { userId: me.userId, orgId, isOwner: false, canReadBilling, clerk: customerClerkClient }))
+      JSON.stringify(await buildCustomerSection("organization", { userId: me.userId, orgId, isOwner: false, canManageOrg: false, canReadBilling, clerk: customerClerkClient }))
     expect(await text(true)).toContain("P000111222Z")
     expect(await text(false)).not.toMatch(/P000111222Z|money@x\.co/)
 

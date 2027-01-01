@@ -26,7 +26,7 @@ Settings → **Your data** (`/settings/data`) in customer-web, driver-web and th
 - `sections` is checked against the allowlists `CUSTOMER_EXPORT_SECTIONS` / `DRIVER_EXPORT_SECTIONS`. Unknown names are dropped; an empty list means everything.
 - Org-level advertiser sections need the same permission as the screen that shows the same data: `campaigns` → `reports:read`, `billing` → `billing:read`, `activity` → `activity:read`. A section the caller lacks permission for is silently left out, and the UI disables its toggle.
 - "Team" means **what the caller did**: invitations they sent, their own admin requests, report links they made, whether they are on a report list, and their saved views. Not the whole roster.
-- **Bans, suspensions and warnings** are in "Account", with the message that was written for the person. An organization's suspension is in "Organization".
+- **Bans, suspensions and warnings** are in "Account", with the message that was written for the person. An organization's suspension is in "Organization". Warnings to the organization are there too, for owners and people with `org:manage`, who were sent them.
 - **Billing** lists each payment with the invoice it paid, and the reason a quote was declined. "Support" has the caller's campaign feedback, and "Notifications" has their choices and the emails and phone alerts on record.
 - Limited to 5 per 10 minutes per user. The response is sent with `Cache-Control: private, no-store`.
 
@@ -90,30 +90,34 @@ Both deletion routes share `erasePersonRows` (`lib/privacy/person-rows.ts`), whi
 |---|---|---|
 | Notification choices, saved views, place on a report list | Deleted | Only useful to that person |
 | Messages sent (`notification_sends`) | Kept without the person: id and error text removed | The daily jobs read these rows to know what the rest of the team already got |
+| Messages to a booking contact without an account | No account to delete. The SHA-256 of their address goes after 90 days, by the weekly job | It stops the same message going twice |
 | Campaign feedback | Unanswered requests deleted. Answers kept without the person | The answer is about the campaign |
 | Account notes and warnings | Deleted | About that person only |
-| A ban that still stands | **Kept whole**, with the private reason and the SHA-256 of the email and phone | Evidence, and otherwise deleting the account would be a way round the ban. We can recognise the same email or phone, but not read it back |
-| A suspension or payout hold that wasn't lifted | Kept with the reason replaced by "They deleted their account." | Nobody is let back in if the sign-in account can't be deleted in the last step |
-| Lifted bans, suspensions and holds | Deleted | Over |
-| Activity lines that name the person ("Banned: driver Jane Doe") | Kept, the name becomes "(deleted account)" | What staff did must stay on record |
+| A ban that still stands | **Kept whole**, with the private reason, the message and the SHA-256 of the email and phone | Evidence, and otherwise deleting the account would be a way round the ban. Phone numbers can be guessed from an unkeyed hash, so treat these columns as personal data |
+| A suspension or payout hold that still applies | Kept until it is over, with the reason replaced by "They deleted their account." and the message cleared | Nobody is let back in if the sign-in account can't be deleted in the last step |
+| Lifted bans and holds, and suspensions lifted or past their date | Deleted | Over |
+| Activity lines that name the person ("Banned: driver Jane Doe") | Kept, the name becomes "(deleted account)". A suspension's end date stays | What staff did must stay on record |
 | Report links, artwork changes, campaigns | Kept with an opaque Clerk id, shown as "Former team member" | They belong to the organization. Report links stop working when the organization is deleted |
 | Which invoice a payment paid, who answered a quote | Kept | Tax record, 5 years |
 | Notes and suspensions of an **organization** | Kept with the organization's record | Not about one person |
 
 - **Unsubscribe links do nothing after deletion.** The link still opens, says the emails are off, and saves no row for the old id.
 - **Staff records.** Who added a holiday greeting, uploaded an ops picture, wrote a note, logged an SOS or lifted a ban is kept as a staff email or name. It is never in a customer's or driver's export.
-- **Still holds an email:** activity lines an advertiser caused keep their `actor_email` after deletion. Drivers' are cleared.
+- **Activity the person caused** stays, without their email.
+- **Still holds an email:** lines that name an invited person ("Invited jane@…", "New link for the invitation to …"), and the line for a support case, which keeps the address typed in its form.
 
 **Never deleted on request:** payments, wallet transactions, invoices/quotes, refunds and payouts. The Tax Procedures Act 2015 s.23 requires keeping them for 5 years (`RETENTION.financialRecordYears`).
 
 ## Retention cron
 
-`GET/POST /v1/cron/privacy-retention`, weekly (Sunday 01:00 UTC, `apps/api/vercel.json`), with `CRON_SECRET` or an ops admin JWT. It does four things:
+`GET/POST /v1/cron/privacy-retention`, weekly (Sunday 01:00 UTC, `apps/api/vercel.json`), with `CRON_SECRET` or an ops admin JWT. It does six things:
 
 1. **Abandoned driver applications.** Profiles in `draft`/`changes_requested`/`rejected` untouched for `RETENTION.abandonedDriverApplicationMonths` (12) → documents destroyed in Cloudinary and their rows deleted.
 2. **Closed safety incidents.** `resolved`/`cancelled` incidents last updated more than `RETENTION.closedSafetyIncidentMonths` (36) months ago → photos destroyed, and GPS coordinates, `driver_phone` and the place given by phone cleared. The name goes too if the caller had no account. What was written in the report and its thread stays.
 3. **Unpaid ops bookings.** An organization ops made for a caller who never paid or claimed it, untouched for `RETENTION.unpaidBookingDays` (90) days → files destroyed, booking links deleted, contact details cleared and the organization retired. The emptied rows stay, because old payment attempts point at them.
-4. **Lifted bans.** The email and phone hashes are cleared. They exist only to enforce a ban.
+4. **Blocks that outlived a deleted account.** Once they are lifted or past their date, they are deleted. The row's activity line shows that the account is gone: it says "(deleted account)".
+5. **Lifted bans.** Lifting a ban clears its email and phone hashes at once. This step clears the ones on bans lifted before that was built.
+6. **Messages to people without an account.** After `RETENTION.messageAddressDays` (90) days the hash of the address is taken out of `notification_sends`. The row stays. Until then the jobs need it, so that a booking contact isn't written to twice.
 
 Erasure uses `destroyPrivateAssetConfirmed`, not the best-effort `destroyPrivateAsset`. A row is only deleted once Cloudinary reports its file `ok`/`not found`, and a file that fails is retried on the next run.
 
@@ -154,7 +158,7 @@ A data protection impact assessment is required (DPA s.31) because we process id
 
 ## Open items for the owner
 
-- **Turn on the retention cron.** Until `PRIVACY_RETENTION_ENFORCE=true` is set on the API project, the 12- and 36-month deletions and the clearing of lifted bans' hashes, which the policy promises, only report counts. Check the first runs' logs, then turn it on.
+- **Turn on the retention cron.** Until `PRIVACY_RETENTION_ENFORCE=true` is set on the API project, everything the weekly job deletes, which the policy promises, is only counted. Check the first runs' logs, then turn it on.
 - **ODPC registration** as data controller (and processor, if applicable). When registered, add the registration number to the privacy page's "Who we are".
 - **DPO / privacy contact.** The policy uses `PRIVACY_CONTACT_EMAIL` (`victor@admobihq.com`). Switch it to a role address such as privacy@ if you create one.
 - **Legal entity name.** The policy says "Admobi Media", taken from `ADMOBI_COMPANY`. Use the registered company name.

@@ -30,6 +30,8 @@ export const RETENTION = {
   closedSafetyIncidentMonths: 36,
   /** Name, phone, email and artwork on a booking ops made that was never paid for, untouched this long. */
   unpaidBookingDays: 90,
+  /** The scrambled address on the record of an email to a booking contact without an account. */
+  messageAddressDays: 90,
   /** Tax and payment records (Tax Procedures Act, 2015 s.23). Never purged by the cron. */
   financialRecordYears: 5,
 } as const
@@ -152,7 +154,7 @@ export const DATA_CATEGORIES: readonly DataCategory[] = [
     what: "The messages we send you in the app, a record of the emails and phone alerts we sent you, which of them you turned off, which announcements reached you, the filters you save, and a push-notification token for each phone you sign in on (an identifier from Apple or Google, not your phone number).",
     why: "To tell you when something needs your attention, such as a campaign being approved.",
     basis: ["contract"],
-    retention: "Deleted when you delete your account. We keep that a message about a campaign was sent, without who it was sent to. A phone's token is also removed once it stops working, for example after you uninstall the app.",
+    retention: `Deleted when you delete your account. We keep that a message was sent, without who it was sent to. If we emailed you about a booking and you have no account, the record holds a scrambled copy of your address (a hash), removed after ${RETENTION.messageAddressDays} days. A phone's token is also removed once it stops working, for example after you uninstall the app.`,
   },
   {
     id: "account_controls",
@@ -161,7 +163,7 @@ export const DATA_CATEGORIES: readonly DataCategory[] = [
     what: "If we ban or suspend an account or hold its payouts: when, why, and the message we sent. Warnings we sent you, and notes our team writes about an account. When we ban someone we also keep a scrambled copy (a hash) of their email address and phone number.",
     why: "To keep the service safe and fair, to answer you if you think we got it wrong, and to notice when a banned person signs up again.",
     basis: ["legitimate_interest"],
-    retention: "Notes, warnings and ended restrictions are deleted when you delete your account. A ban that still stands is kept, with its reason and the scrambled email and phone, or deleting the account would be a way round it. The scrambled copies are deleted once a ban is lifted.",
+    retention: "Notes, warnings and ended restrictions are deleted when you delete your account. A ban that still stands is kept, with its reason and the scrambled email and phone, or deleting the account would be a way round it. Any other restriction that still applies is kept until it ends, without the reason or our message. The scrambled copies are deleted once a ban is lifted.",
   },
   {
     id: "enquiries",

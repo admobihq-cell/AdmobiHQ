@@ -81,15 +81,21 @@ async function restrictionRows(subject_type: NotificationAudience | "org", subje
   return rows.map((r) => [RESTRICTION_LABELS[r.kind as RestrictionKind] ?? formatLabel(r.kind), date(r.created_at), date(r.lifted_at ?? r.ends_at), r.public_message ?? ""])
 }
 
+/** Never who wrote them, and never the other notes. */
+async function warningRows(subject_type: NotificationAudience | "org", subject_id: string): Promise<string[][]> {
+  const rows = await prisma.accountNote.findMany({
+    where: { subject_type, subject_id, kind: "warning" },
+    orderBy: { created_at: "desc" },
+    select: { body: true, created_at: true },
+  })
+  return rows.map((w) => [dateTime(w.created_at), w.body])
+}
+
 export async function accountSection(clerk: ClerkClient, userId: string, audience: NotificationAudience): Promise<ExportSection> {
   const [user, restrictions, warnings] = await Promise.all([
     clerk.users.getUser(userId),
     restrictionRows(audience, userId),
-    prisma.accountNote.findMany({
-      where: { subject_type: audience, subject_id: userId, kind: "warning" },
-      orderBy: { created_at: "desc" },
-      select: { body: true, created_at: true },
-    }),
+    warningRows(audience, userId),
   ])
   const sessions = await clerk.sessions.getSessionList({ userId, limit: 50 }).catch(() => null)
 
@@ -149,7 +155,7 @@ export async function accountSection(clerk: ClerkClient, userId: string, audienc
         kind: "table",
         caption: "Warnings we sent you",
         headers: ["Sent", "Message"],
-        rows: warnings.map((w) => [dateTime(w.created_at), w.body]),
+        rows: warnings,
         empty: "None.",
       },
     ],
@@ -267,6 +273,8 @@ async function messageBlocks(audience: NotificationAudience, userId: string): Pr
 export type CustomerExportContext = {
   /** Owner, or holds `billing:read`. */
   canReadBilling: boolean
+  /** Warnings to the organization go to these people only. */
+  canManageOrg: boolean
   userId: string
   orgId: number
   isOwner: boolean
@@ -282,10 +290,11 @@ export async function buildCustomerSection(
       return accountSection(ctx.clerk, ctx.userId, "customer")
 
     case "organization": {
-      const [org, member, restrictions] = await Promise.all([
+      const [org, member, restrictions, warnings] = await Promise.all([
         prisma.advertiserOrg.findUnique({ where: { id: ctx.orgId } }),
         prisma.advertiserMember.findUnique({ where: { clerk_user_id: ctx.userId }, include: { role: true } }),
         restrictionRows("org", String(ctx.orgId)),
+        ctx.canManageOrg ? warningRows("org", String(ctx.orgId)) : null,
       ])
       return {
         title: "Organization",
@@ -313,6 +322,10 @@ export async function buildCustomerSection(
             rows: restrictions,
             empty: "No suspensions.",
           },
+          // These went to the people who manage it, so nobody else sees them here either.
+          ...(warnings
+            ? [{ kind: "table" as const, caption: "Warnings we sent the organization", headers: ["Sent", "Message"], rows: warnings, empty: "None." }]
+            : []),
         ],
       }
     }
