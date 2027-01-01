@@ -84,7 +84,7 @@ Spec features 33, 34a; map-ops-sos-controls.md F33, F34a, bugs 12 to 23. Include
 
 ## Task 8: Restrictions and account controls (API)
 
-Spec feature 34b; map-ops-sos-controls.md F34b, bugs 24 to 39. Enforcement at every entry point, plus the ops routes, and `/v1/customer/account-status` and `/v1/driver/account-status` so the apps can show why. SOS, support, receipts, refund requests, export and deletion stay open.
+Spec feature 34b; map-ops-sos-controls.md F34b, bugs 24 to 39. Enforcement at every entry point, plus the ops routes, and `/v1/customer/account-status` and `/v1/driver/account-status` so the apps can show why. `restrictionFor` throws when the database can't be read: the always-open routes (SOS, support, receipts, refund requests, export, deletion) must not call it, or must catch that. SOS, support, receipts, refund requests, export and deletion stay open.
 **Owns:** lib/customer/customer-auth.ts, lib/driver/driver-auth.ts, lib/access/**, v1/users/**, v1/advertiser-orgs/**, live stream and invitation routes, push-tokens routes, lib/payments/start-checkout.ts, settle-payment.ts, payouts.ts (hold), public booking writes, docs/shared/SECURITY.md.
 **Must test:** banned driver can send an SOS; suspended organization can't start a campaign by any route, nor through a payment already open; hold placed while a payout is pending; expired suspension lets the person in.
 
@@ -95,7 +95,7 @@ Spec feature 5 screens: customer-web billing, customer-mobile wallet, ops web bi
 
 ## Task 10: Lifecycle messages and reports (API)
 
-Spec features 1, 7 (feedback, win-back), 23, weekly summary; map-messages-reports.md F1, F7, F23 and bugs 1 to 35. `lifecycle_daily`, `reports_daily`, report settings, share links, public report and feedback routes. People without an account get live and wrap-up emails only: no feedback, win-back or weekly emails, because they have no way to store an opt-out.
+Spec features 1, 7 (feedback, win-back), 23, weekly summary; map-messages-reports.md F1, F7, F23 and bugs 1 to 35. `lifecycle_daily`, `reports_daily`, report settings, share links, public report and feedback routes. People without an account get live and wrap-up emails only: no feedback, win-back or weekly emails, because they have no way to store an opt-out. If a campaign contact is also a member, send once and apply that member's choice. Both jobs call `sendNotices` a second time in the same run to retry failures.
 **Owns:** v1/cron/lifecycle-daily, v1/cron/reports-daily, lib/reports/**, lib/analytics/**, lib/campaigns/lifecycle-messages.ts, v1/customer/reports/**, v1/customer/finance/statements/**, v1/customer/org/report-settings, v1/public/campaign-reports, v1/public/campaign-feedback, their templates and fixtures, docs/shared/EMAIL.md, docs for reports.
 **Must test:** no money to a member without billing access; old campaigns get nothing at launch; second run sends nothing; recipients never share one email.
 
