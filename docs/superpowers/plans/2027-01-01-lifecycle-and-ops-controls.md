@@ -85,13 +85,13 @@ Spec features 33, 34a; map-ops-sos-controls.md F33, F34a, bugs 12 to 23. Include
 ## Task 8: Restrictions and account controls (API)
 
 Spec feature 34b; map-ops-sos-controls.md F34b, bugs 24 to 39. Enforcement at every entry point, plus the ops routes, and `/v1/customer/account-status` and `/v1/driver/account-status` so the apps can show why. `restrictionFor` throws when the database can't be read: the always-open routes (SOS, support, receipts, refund requests, export, deletion) must not call it, or must catch that. SOS, support, receipts, refund requests, export and deletion stay open.
-**Owns:** lib/customer/customer-auth.ts, lib/driver/driver-auth.ts, lib/access/**, v1/users/**, v1/advertiser-orgs/**, live stream and invitation routes, push-tokens routes, lib/payments/start-checkout.ts, settle-payment.ts, payouts.ts (hold), public booking writes, docs/shared/SECURITY.md.
+**Owns:** lib/customer/customer-auth.ts, lib/driver/driver-auth.ts, lib/access/**, v1/users/**, v1/advertiser-orgs/**, live stream and invitation routes, push-tokens routes, lib/payments/start-checkout.ts, settle-payment.ts, payouts.ts (hold), public booking writes (invoice checkout too: `startCheckout` covers it, and `checkoutErrorResponse` returns `restrictedResponse`), docs/shared/SECURITY.md.
 **Must test:** banned driver can send an SOS; suspended organization can't start a campaign by any route, nor through a payment already open; hold placed while a payout is pending; expired suspension lets the person in.
 
 ## Task 9: Invoice and quote screens
 
-Spec feature 5 screens: customer-web billing, customer-mobile wallet, ops web billing payments panel, ops-mobile finance documents, and both payment return screens.
-**Owns:** those screen files only.
+Spec feature 5 screens: customer-web billing, customer-mobile wallet, ops web billing payments panel, ops-mobile finance documents, and both payment return screens. Show "Overpaid by", online payments and the decline reason; say on a campaign-linked invoice that paying it doesn't pay for the campaign; the return pages use `billingDocumentId` and never say "added to your balance" for an invoice; ops Finances shows `invoiceFeesKes` on its own line and renames "Money in (top-ups)", which now includes invoices; never print a raw user id for who answered a quote. Hide Pay and the answer buttons from people without `billing:write`.
+**Owns:** those screen files, and `apps/ops/components/finances/overview-tab.tsx`.
 
 ## Task 10: Lifecycle messages and reports (API)
 
@@ -127,7 +127,7 @@ Spec features 33, 34a remaining screens.
 
 ## Task 16: Privacy, docs and API requests
 
-New tables in account deletion, retention, data export and privacy categories (map-messages-reports.md bug 36, map-ops-sos-controls.md bugs 10, 40). Ban evidence (hash) survives deletion, with the reason documented. Feature inventory, Bruno requests, DATA-LAYER.md, environment variable docs.
+New tables in account deletion, retention, data export and privacy categories (map-messages-reports.md bug 36, map-ops-sos-controls.md bugs 10, 40). Ban evidence (hash) survives deletion, with the reason documented. The payments export gains the invoice number (exact change in task-3-report.md). Feature inventory, Bruno requests, DATA-LAYER.md, environment variable docs.
 **Owns:** lib/privacy/**, data-export.ts, contracts/privacy.ts, bruno/**, docs/** not claimed earlier.
 
 ## Order
