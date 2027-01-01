@@ -180,6 +180,14 @@ describe.skipIf(!testDatabaseUrl())("report links, settings and feedback", { tim
       expect((await openReport(req(), tokenOf(link.token))).status).toBe(200)
     })
 
+    it("isn't made for a campaign without dates", async () => {
+      const { id } = await prisma.campaign.create({ data: { org_id: orgA, name: `${tag} No dates`, status: "approved" } })
+      const res = await create(req(), idOf(id))
+      expect(res.status).toBe(409)
+      expect((await res.json()).error).toMatch(/no dates/)
+      expect(await prisma.reportShareLink.count({ where: { campaign_id: id } })).toBe(0)
+    })
+
     it("is rate limited", async () => {
       rateLimit.mockResolvedValue(new Response("{}", { status: 429 }))
       expect((await openReport(req(), tokenOf("x"))).status).toBe(429)

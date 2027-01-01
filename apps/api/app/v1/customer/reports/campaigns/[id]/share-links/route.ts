@@ -11,7 +11,7 @@ type Params = { params: Promise<{ id: string }> }
 
 const findCampaign = async (orgId: number, rawId: string) => {
   const id = parseId(rawId)
-  return id ? prisma.campaign.findFirst({ where: { id, org_id: orgId }, select: { id: true, name: true, status: true } }) : null
+  return id ? prisma.campaign.findFirst({ where: { id, org_id: orgId }, select: { id: true, name: true, status: true, starts_on: true, ends_on: true } }) : null
 }
 
 /** The links to one campaign's report: who made each, and whether it still works. Never the address. */
@@ -33,6 +33,7 @@ export async function POST(req: Request, { params }: Params) {
   if (!campaign) return jsonError("Not found", 404)
   if (!(await flagLaunchedAt("campaign_reports"))) return jsonError("Reports can't be shared right now.", 409)
   if (campaign.status !== "approved") return jsonError("Only an approved campaign's report can be shared.", 409)
+  if (!campaign.starts_on || !campaign.ends_on) return jsonError("This campaign has no dates yet, so there's no report to share.", 409)
   const limited = await checkRateLimit(req, "report-link-create", { limit: 20, windowSeconds: 3600, identifier: userId })
   if (limited) return limited
 
