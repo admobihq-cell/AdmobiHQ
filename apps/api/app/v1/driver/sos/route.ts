@@ -13,7 +13,7 @@ import { toDriverIncident, toDriverIncidentSummary } from "@/lib/safety/safety-i
 export const maxDuration = 300
 
 export async function POST(req: Request) {
-  const auth = await requireDriverAccess()
+  const auth = await requireDriverAccess({ allow: "restricted" })
   if (auth.error) return auth.error
 
   // Tighter than the support form's 5/60s: a genuine emergency is one report,
@@ -72,7 +72,7 @@ export async function POST(req: Request) {
 }
 
 export async function GET() {
-  const auth = await requireDriverAccess()
+  const auth = await requireDriverAccess({ allow: "restricted" })
   if (auth.error) return auth.error
 
   const rows = await prisma.safetyIncident.findMany({

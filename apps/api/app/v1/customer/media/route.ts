@@ -36,7 +36,7 @@ function orderByFor(sort: string | null): Prisma.MediaAssetOrderByWithRelationIn
 }
 
 export async function GET(req: Request) {
-  const auth = await requireCustomerPermissionAccess("media:read")
+  const auth = await requireCustomerPermissionAccess("media:read", { allow: "suspended_org" })
   if (auth.error) return auth.error
 
   const { searchParams } = new URL(req.url)

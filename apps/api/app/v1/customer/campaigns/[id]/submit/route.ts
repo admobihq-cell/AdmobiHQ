@@ -1,5 +1,7 @@
+import type { Prisma } from "@prisma/client"
 import { NextResponse } from "next/server"
 
+import { AccountRestrictedError, restrictedResponse, restrictionNow } from "@/lib/access/restrictions"
 import { jsonError, parseId, requireCustomerPermissionAccess } from "@/lib/api-utils"
 import { toCampaignDto } from "@/lib/campaigns/campaign-dto"
 import {
@@ -12,7 +14,7 @@ import {
 } from "@/lib/campaigns/campaign-store"
 import { announceCampaignSubmitted, markCampaignSubmitted } from "@/lib/campaigns/submit-campaign"
 import { pausedResponse } from "@/lib/pauses"
-import { availableKes, dueNowKes, flightEnded, unspentBudgetKes } from "@/lib/payments/funding"
+import { availableKes, dueNowKes, flightEnded, lockOrg, unspentBudgetKes } from "@/lib/payments/funding"
 import { fundAndBook } from "@/lib/payments/settle-payment"
 import { prisma } from "@/lib/prisma"
 import { bookSlots, lockCampaign, refusalMessage, type SlotRefusal } from "@/lib/slots/slot-store"
@@ -62,10 +64,17 @@ export async function POST(_req: Request, { params }: Params) {
     jsonError(refusalMessage({ reason, maxBudgetKes }), reason === "no_space" ? 409 : 400, {
       slots: { reason, maxBudgetKes },
     })
+  // Read under the organization's lock, which a suspension takes too: whichever comes first is seen by the other.
+  const suspension = async (tx: Prisma.TransactionClient) => {
+    await lockOrg(tx, auth.access.orgId)
+    return restrictionNow("org", auth.access.orgId, tx)
+  }
   let updated
   if (campaign.funded_at) {
     const booked = await prisma.$transaction(
       async (tx) => {
+        const restriction = await suspension(tx)
+        if (restriction) return { restriction }
         // Re-checked under the lock: a teammate may have withdrawn it (hold released) meanwhile.
         const current = await lockCampaign(tx, id)
         if (!current.funded_at || !EDITABLE_STATUSES.has(current.status) || !(await isReadyToSubmit(tx, current))) return { changed: true as const }
@@ -74,12 +83,15 @@ export async function POST(_req: Request, { params }: Params) {
       },
       { maxWait: 10_000, timeout: 20_000 },
     )
+    if (booked.restriction) return restrictedResponse(new AccountRestrictedError(booked.restriction))
     if (booked.changed) return jsonError(CHANGED, 409)
     if (booked.refusal) return noSpace(booked.refusal)
     updated = booked.campaign
   } else {
     const funded = await prisma.$transaction(
       async (tx) => {
+        const restriction = await suspension(tx)
+        if (restriction) return { restriction }
         const result = await fundAndBook(tx, campaign)
         if (!result.ok && "maxBudgetKes" in result) return { refusal: result }
         if (!result.ok && result.reason !== "unfunded") return { changed: true as const }
@@ -93,6 +105,7 @@ export async function POST(_req: Request, { params }: Params) {
       },
       { maxWait: 10_000, timeout: 20_000 },
     )
+    if (funded.restriction) return restrictedResponse(new AccountRestrictedError(funded.restriction))
     if (funded.changed) return jsonError(CHANGED, 409)
     if (funded.refusal) return noSpace(funded.refusal)
     if (!funded.campaign) {

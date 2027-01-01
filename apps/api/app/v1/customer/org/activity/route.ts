@@ -12,7 +12,7 @@ import { jsonError, requireCustomerPermissionAccess } from "@/lib/api-utils"
 import { prisma } from "@/lib/prisma"
 
 export async function GET(req: Request) {
-  const auth = await requireCustomerPermissionAccess("activity:read")
+  const auth = await requireCustomerPermissionAccess("activity:read", { allow: "suspended_org" })
   if (auth.error) return auth.error
 
   const { searchParams } = new URL(req.url)

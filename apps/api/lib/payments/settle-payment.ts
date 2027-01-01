@@ -2,6 +2,7 @@ import type { Campaign, Prisma } from "@prisma/client"
 
 import { dueNowKes, nairobiDay } from "@workspace/ops-contracts"
 
+import { restrictionNow } from "@/lib/access/restrictions"
 import { loadCompany, sellerOf } from "@/lib/billing/company"
 import { documentStanding, recordOnlineMoney, standingText, type DocumentStanding } from "@/lib/billing/documents"
 import { EDITABLE_STATUSES, isReadyToSubmit, missingCampaignFields } from "@/lib/campaigns/campaign-store"
@@ -50,7 +51,7 @@ export function invoiceNumber(paymentId: number, paidAt: Date): string {
 }
 
 /** `awaitingArtwork`: paid for and holding its space, but it can't go to review yet. */
-export type FundResult = { ok: true; awaitingArtwork?: true } | { ok: false; reason: "unfunded" | "changed" | "incomplete" } | ({ ok: false } & SlotRefusal)
+export type FundResult = { ok: true; awaitingArtwork?: true } | { ok: false; reason: "unfunded" | "changed" | "incomplete" | "suspended" } | ({ ok: false } & SlotRefusal)
 
 /**
  * Funds `campaign` from the org's available balance and books its screen space, both or neither.
@@ -59,6 +60,7 @@ export type FundResult = { ok: true; awaitingArtwork?: true } | { ok: false; rea
  * booked is for the campaign as it is now, not as it was when checkout opened. "changed" means it was
  * paid for or stopped being editable in the meantime, so there is nothing to fund. "incomplete" means
  * it lost something a submission needs (its artwork, say) since the caller last looked.
+ * "suspended" means the organization is: nothing of its may start, and money already paid stays in its balance.
  * With `artworkLater`, a campaign ops booked for a customer may be paid for before its artwork arrives.
  * A start date that has passed moves to today: all of the budget is booked and charged from here on.
  */
@@ -72,6 +74,8 @@ export async function fundAndBook(
   // The advertiser deleted the org with a checkout still open: nobody is left to run a campaign for.
   const org = await tx.advertiserOrg.findUnique({ where: { id: campaign.org_id }, select: { deleted_at: true } })
   if (!org || org.deleted_at) return { ok: false, reason: "changed" }
+  // Placing a suspension takes the same lock, so one that was saved first is always seen here.
+  if (await restrictionNow("org", campaign.org_id, tx)) return { ok: false, reason: "suspended" }
   const current = await lockCampaign(tx, campaign.id)
   if (current.funded_at || !EDITABLE_STATUSES.has(current.status)) return { ok: false, reason: "changed" }
   const awaitingArtwork = !(await isReadyToSubmit(tx, current))
@@ -117,6 +121,10 @@ type Outcome =
       shortKes: number | null
       /** The money covered it, but the space was gone by the time it arrived. */
       refusal: SlotRefusal | null
+      /** Whose ban or suspension kept the campaign from starting, or the money from being wanted. */
+      restricted: "org" | "payer" | null
+      /** That is why this campaign didn't start; not one that was already running. */
+      heldBack: boolean
       campaign: { id: number; name: string; bookedByOps: boolean } | null
     }
 
@@ -220,7 +228,7 @@ export async function settlePayment(reference: string, { quiet = false } = {}): 
       const campaign = payment.campaign_id
         ? await tx.campaign.findUnique({
             where: { id: payment.campaign_id },
-            select: { id: true, name: true, org_id: true, status: true, booked_by_ops_id: true },
+            select: { id: true, name: true, org_id: true, status: true, booked_by_ops_id: true, funded_at: true },
           })
         : null
 
@@ -275,7 +283,13 @@ export async function settlePayment(reference: string, { quiet = false } = {}): 
       // budget raised after checkout opened). Read under the same lock, so the notice can't disagree.
       let shortKes: number | null = null
       let refusal: SlotRefusal | null = null
-      if (campaign && EDITABLE_STATUSES.has(campaign.status)) {
+      // A page opened before a ban or suspension can still be paid. The money stays in the balance and nothing starts.
+      const restricted = (await restrictionNow("org", payment.org_id, tx))
+        ? ("org" as const)
+        : payment.created_by && campaign && (await restrictionNow("customer", payment.created_by, tx))
+          ? ("payer" as const)
+          : null
+      if (!restricted && campaign && EDITABLE_STATUSES.has(campaign.status)) {
         const funded = await fundAndBook(tx, campaign, { artworkLater: true })
         if (funded.ok && funded.awaitingArtwork) {
           await markAwaitingArtwork(tx, campaign.id)
@@ -302,6 +316,8 @@ export async function settlePayment(reference: string, { quiet = false } = {}): 
         awaitingArtwork,
         shortKes,
         refusal,
+        restricted,
+        heldBack: restricted !== null && campaign !== null && !campaign.funded_at && EDITABLE_STATUSES.has(campaign.status),
         campaign: campaign ? { id: campaign.id, name: campaign.name, bookedByOps: campaign.booked_by_ops_id != null } : null,
       }
     },
@@ -337,17 +353,26 @@ export async function settlePayment(reference: string, { quiet = false } = {}): 
           email: true,
         })
       }
+      if (outcome.restricted && !org?.deleted_at) {
+        const waiting = outcome.heldBack && outcome.campaign ? ` "${outcome.campaign.name}" (campaign #${outcome.campaign.id}) was not started.` : ""
+        await alertOpsFinance({
+          title: `Payment from a restricted ${outcome.restricted === "org" ? "organization" : "person"}: ${amountKes} KES, ${org?.name ?? `org #${payment.org_id}`}`,
+          body: `Payment ${reference} was opened before the ${outcome.restricted === "org" ? "organization was suspended" : "payer was banned or suspended"}.${waiting} The money is in the organization's balance (org #${payment.org_id}): keep it there, or refund it from Finances.`,
+          email: true,
+        })
+      }
       await notifyPaymentReceived({
         orgId: payment.org_id,
         payerUserId: payment.created_by,
         amountKes,
         channel: ps.channel,
         invoiceNumber: outcome.invoiceNumber,
-        campaign: outcome.campaign,
+        // Then it is only money in the balance, and that is what the payer is told.
+        campaign: outcome.restricted ? null : outcome.campaign,
       })
       if (outcome.submitted) {
         await announceCampaignSubmitted(outcome.submitted, { userId: payment.created_by })
-      } else if (outcome.campaign && !outcome.awaitingArtwork) {
+      } else if (outcome.campaign && !outcome.awaitingArtwork && !outcome.restricted) {
         if (outcome.campaign.bookedByOps) await alertBookingNotApplied(outcome.campaign, amountKes)
         await notifyPaymentNotApplied({ orgId: payment.org_id, amountKes, campaign: outcome.campaign, shortKes: outcome.shortKes, refusal: outcome.refusal })
       }

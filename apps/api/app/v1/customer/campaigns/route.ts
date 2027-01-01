@@ -10,7 +10,7 @@ import { CREATIVES_INCLUDE, listOwnedCampaigns } from "@/lib/campaigns/campaign-
 import { prisma } from "@/lib/prisma"
 
 export async function GET() {
-  const auth = await requireCustomerPermissionAccess("campaigns:read")
+  const auth = await requireCustomerPermissionAccess("campaigns:read", { allow: "suspended_org" })
   if (auth.error) return auth.error
 
   const campaigns = await listOwnedCampaigns(auth.access.orgId)

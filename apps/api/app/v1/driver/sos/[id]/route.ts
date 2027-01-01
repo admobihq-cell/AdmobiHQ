@@ -12,7 +12,7 @@ import { appendSystemUpdate, loadOwnedIncident } from "@/lib/safety/safety-incid
 type Params = { params: Promise<{ id: string }> }
 
 export async function GET(_req: Request, { params }: Params) {
-  const auth = await requireDriverAccess()
+  const auth = await requireDriverAccess({ allow: "restricted" })
   if (auth.error) return auth.error
 
   const { id: rawId } = await params
@@ -44,7 +44,7 @@ export async function GET(_req: Request, { params }: Params) {
  * emergency as "handled".
  */
 export async function PATCH(req: Request, { params }: Params) {
-  const auth = await requireDriverAccess()
+  const auth = await requireDriverAccess({ allow: "restricted" })
   if (auth.error) return auth.error
 
   const { id: rawId } = await params

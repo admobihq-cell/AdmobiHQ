@@ -92,7 +92,7 @@ export async function PATCH(req: Request, { params }: Params) {
 }
 
 export async function DELETE(_req: Request, { params }: Params) {
-  const auth = await requireCustomerPermissionAccess("team:manage")
+  const auth = await requireCustomerPermissionAccess("team:manage", { allow: "suspended_org" })
   if (auth.error) return auth.error
 
   const id = parseId((await params).id)

@@ -4,6 +4,7 @@ import { headers } from "next/headers"
 
 import { ADVERTISER_PERMISSIONS, type AdvertiserPermission } from "@workspace/ops-contracts"
 
+import { refuseRestricted, type AllowRestricted } from "@/lib/access/restrictions"
 import { defaultOrgName, getCustomerCompanyName } from "@/lib/customer/customer-clerk"
 import { sendWelcome } from "@/lib/notifications/account-notices"
 import { prisma } from "@/lib/prisma"
@@ -138,6 +139,8 @@ async function bootstrapOrGetMembership(
   }
 }
 
+/** Who is calling. Says nothing about a ban or suspension, because support and phone alerts work with one: to refuse
+ * them use requireCustomerUser. */
 export async function getCustomerAccess(): Promise<CustomerAccess> {
   const userId = await resolveCustomerUserId()
   if (!userId) {
@@ -174,7 +177,8 @@ export async function getAdvertiserOrgId(clerkUserId: string): Promise<number | 
   return member.org_id
 }
 
-export async function requireCustomerUser(): Promise<Extract<CustomerAccess, { status: "authorized" }>> {
+/** Refuses someone banned or suspended, and members of a suspended organization, unless the route allows them. */
+export async function requireCustomerUser(opts: AllowRestricted = {}): Promise<Extract<CustomerAccess, { status: "authorized" }>> {
   const access = await getCustomerAccess()
   if (access.status === "unauthenticated") {
     throw new Response(JSON.stringify({ error: "Unauthorized" }), {
@@ -190,6 +194,8 @@ export async function requireCustomerUser(): Promise<Extract<CustomerAccess, { s
       { status: 403, headers: { "Content-Type": "application/json" } },
     )
   }
+  if (opts.allow === "suspended_org") await refuseRestricted(["customer", access.userId])
+  else if (opts.allow !== "restricted") await refuseRestricted(["customer", access.userId], ["org", access.orgId])
   return access
 }
 
@@ -197,9 +203,9 @@ export async function requireCustomerUser(): Promise<Extract<CustomerAccess, { s
  * Verifies the bearer token and returns the Clerk user id WITHOUT resolving
  * or bootstrapping an AdvertiserOrg. Used by invite accept so the invitee's
  * first membership row is the inviting org, not a solo org created by
- * getCustomerAccess().
+ * getCustomerAccess(). Refuses someone banned or suspended unless the route allows them; it knows no organization.
  */
-export async function requireCustomerIdentity(): Promise<{ userId: string }> {
+export async function requireCustomerIdentity(opts: AllowRestricted = {}): Promise<{ userId: string }> {
   const userId = await resolveCustomerUserId()
   if (!userId) {
     throw new Response(JSON.stringify({ error: "Unauthorized" }), {
@@ -207,6 +213,7 @@ export async function requireCustomerIdentity(): Promise<{ userId: string }> {
       headers: { "Content-Type": "application/json" },
     })
   }
+  if (opts.allow !== "restricted") await refuseRestricted(["customer", userId])
   return { userId }
 }
 
@@ -220,8 +227,9 @@ export async function getCustomerIdentity(): Promise<string | null> {
  * entirely, same as org:admin does for ops. */
 export async function requireCustomerPermission(
   permission: AdvertiserPermission,
+  opts: AllowRestricted = {},
 ): Promise<Extract<CustomerAccess, { status: "authorized" }>> {
-  const access = await requireCustomerUser()
+  const access = await requireCustomerUser(opts)
   if (!access.isOwner && !access.permissions.has(permission)) {
     throw new Response(
       JSON.stringify({ error: `Forbidden — "${permission}" access required` }),

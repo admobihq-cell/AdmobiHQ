@@ -8,7 +8,7 @@ import { requireCustomerPermissionAccess } from "@/lib/api-utils"
  * month's opening, and the last closing equals the balance. Needs `billing:read`. Read-only.
  */
 export async function GET() {
-  const auth = await requireCustomerPermissionAccess("billing:read")
+  const auth = await requireCustomerPermissionAccess("billing:read", { allow: "restricted" })
   if (auth.error) return auth.error
 
   return NextResponse.json({ items: await listStatements(auth.access.orgId) })

@@ -8,7 +8,7 @@ type Params = { params: Promise<{ id: string; changeId: string }> }
 
 /** Cancel an artwork change that isn't on the screens yet. The file stays in the library. */
 export async function DELETE(_req: Request, { params }: Params) {
-  const auth = await requireCustomerPermissionAccess("creatives:write")
+  const auth = await requireCustomerPermissionAccess("creatives:write", { allow: "suspended_org" })
   if (auth.error) return auth.error
 
   const { id: rawId, changeId: rawChangeId } = await params

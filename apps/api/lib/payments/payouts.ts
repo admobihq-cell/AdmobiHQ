@@ -1,6 +1,7 @@
 import type { DriverProfile } from "@prisma/client"
 import { canSendPayout, estimateTransferFeeKes } from "@workspace/ops-contracts"
 
+import { payoutsHeld } from "@/lib/access/restrictions"
 import { assertNotPaused } from "@/lib/pauses"
 import { emailPayout, alertOpsFinance, notifyPayoutUpdate } from "@/lib/payments/money-notify"
 import {
@@ -18,6 +19,7 @@ import { prisma } from "@/lib/prisma"
 
 const BULK_LIMIT = 100
 const BULK_SPACING_MS = 5_000
+const ON_HOLD = "On hold"
 const roundKes = (value: number) => Math.round(value * 100) / 100
 
 /** Paystack wants ≥ 5 s between bulk calls. Exported so tests can skip the wait. */
@@ -104,6 +106,22 @@ export function eligibleDriverProfiles() {
   })
 }
 
+type ClaimedPayout = {
+  id: number
+  reference: string
+  amount_kes: number
+  before: { status: string; reference: string | null; transfer_code: string | null; paid_at: string | null; fee_kes: number | null; failure_reason: string | null }
+}
+
+/** Puts a claimed payout back as it was. Only for one that never went to Paystack. */
+async function unclaim({ id, reference, before }: Pick<ClaimedPayout, "id" | "reference" | "before">): Promise<void> {
+  await prisma.$executeRaw`
+    UPDATE payouts
+    SET status = ${before.status}, reference = ${before.reference}, transfer_code = ${before.transfer_code},
+        paid_at = ${before.paid_at}::timestamp, fee_kes = ${before.fee_kes}::numeric, failure_reason = ${before.failure_reason}, updated_at = now()
+    WHERE id = ${id} AND reference = ${reference} AND status = 'processing'`
+}
+
 /** Saves typed amounts as `pending` rows for the month. Rows already sent are left alone. */
 export async function savePayoutRun(
   periodMonth: string,
@@ -153,6 +171,8 @@ export async function savePayoutRun(
  * transfers (spec §8.3). Rows move to `processing` BEFORE Paystack is called,
  * which is what lets the transfer-approval URL say yes to them and no to
  * anything else.
+ * A driver on hold is skipped and their row stays as it was, so what we owe still shows. The hold is read three
+ * times: before asking Paystack for anything, in the claim itself, and again before each batch leaves.
  */
 export async function disburse(
   payoutIds: number[],
@@ -163,9 +183,11 @@ export async function disburse(
   const skipped: { id: number; reason: string }[] = []
   for (const id of payoutIds) if (!rows.some((r) => r.id === id)) skipped.push({ id, reason: "Not found" })
 
+  const held = await payoutsHeld(rows.flatMap((r) => r.driverProfile?.clerk_user_id ?? []))
   const sendable = rows.filter((r) => {
     if (!canSendPayout(r.status)) return skipped.push({ id: r.id, reason: `Already ${r.status}` }) && false
     if (!r.driverProfile) return skipped.push({ id: r.id, reason: "Legacy payout with no driver profile" }) && false
+    if (held.has(r.driverProfile.clerk_user_id)) return skipped.push({ id: r.id, reason: ON_HOLD }) && false
     if (!methodOf(r.driverProfile)) return skipped.push({ id: r.id, reason: "No payout method" }) && false
     if (!(Number(r.amount_kes) > 0)) return skipped.push({ id: r.id, reason: "Amount must be above zero" }) && false
     return true
@@ -200,26 +222,38 @@ export async function disburse(
   // Claim every row in one statement: two Disburse presses can't both send one.
   // The reference is kept on retry (Paystack treats a reused reference as the same transfer), except
   // for a reversed one: that transfer completed and came back, so paying again is a new transfer.
-  // The amount is read back too, in case the run was saved again since we loaded it.
+  // The amount is read back too, in case the run was saved again since we loaded it. So is the row as it was, to
+  // put it back if a hold arrives before it is sent.
   const claimed = new Map(
     (
-      await prisma.$queryRaw<{ id: number; reference: string; amount_kes: number }[]>`
+      await prisma.$queryRaw<ClaimedPayout[]>`
+        WITH before AS (
+          SELECT p.id, p.status, p.reference, p.transfer_code, p.paid_at, p.fee_kes, p.failure_reason
+          FROM payouts p JOIN driver_profiles d ON d.id = p.driver_profile_id
+          WHERE p.id = ANY(${ready.map((r) => r.id)}::int[]) AND p.status IN ('pending', 'failed', 'reversed')
+            AND NOT EXISTS (
+              SELECT 1 FROM account_restrictions h
+              WHERE h.subject_type = 'driver' AND h.subject_id = d.clerk_user_id AND h.kind = 'payout_hold'
+                AND h.lifted_at IS NULL AND (h.ends_at IS NULL OR h.ends_at > now() AT TIME ZONE 'UTC'))
+          FOR UPDATE OF p
+        )
         UPDATE payouts
         SET status = 'processing',
-            reference = CASE WHEN status = 'reversed'
-              THEN 'adm-payout-' || id || '-' || to_char(period_month, 'YYYYMM') || '-r' || to_char(now(), 'YYMMDDHH24MISS')
-              ELSE COALESCE(reference, 'adm-payout-' || id || '-' || to_char(period_month, 'YYYYMM')) END,
-            transfer_code = CASE WHEN status = 'reversed' THEN NULL ELSE transfer_code END,
+            reference = CASE WHEN payouts.status = 'reversed'
+              THEN 'adm-payout-' || payouts.id || '-' || to_char(period_month, 'YYYYMM') || '-r' || to_char(now(), 'YYMMDDHH24MISS')
+              ELSE COALESCE(payouts.reference, 'adm-payout-' || payouts.id || '-' || to_char(period_month, 'YYYYMM')) END,
+            transfer_code = CASE WHEN payouts.status = 'reversed' THEN NULL ELSE payouts.transfer_code END,
             paid_at = NULL, fee_kes = NULL,
             provider = 'paystack', failure_reason = NULL, initiated_by_email = ${opsEmail}, updated_at = now()
-        WHERE id = ANY(${ready.map((r) => r.id)}::int[]) AND status IN ('pending', 'failed', 'reversed')
-        RETURNING id, reference, amount_kes::float8 AS amount_kes`
+        FROM before WHERE payouts.id = before.id
+        RETURNING payouts.id, payouts.reference, payouts.amount_kes::float8 AS amount_kes, to_jsonb(before) AS before`
     ).map((row) => [row.id, row]),
   )
+  const heldSince = claimed.size < ready.length ? await payoutsHeld(ready.map((r) => r.driverProfile!.clerk_user_id)) : new Set<string>()
   const queued = ready.flatMap((r) => {
     const row = claimed.get(r.id)
     if (!row) {
-      skipped.push({ id: r.id, reason: "Already being sent" })
+      skipped.push({ id: r.id, reason: heldSince.has(r.driverProfile!.clerk_user_id) ? ON_HOLD : "Already being sent" })
       return []
     }
     return [{
@@ -227,13 +261,30 @@ export async function disburse(
       amountKes: Number(row.amount_kes),
       recipient: recipients.get(r.driverProfile!.id)!,
       reference: row.reference,
+      driverUserId: r.driverProfile!.clerk_user_id,
+      before: row.before,
     }]
   })
 
   let sent = queued.length
   for (let i = 0; i < queued.length; i += BULK_LIMIT) {
     if (i > 0) await timing.wait(BULK_SPACING_MS)
-    const chunk = queued.slice(i, i + BULK_LIMIT)
+    const batch = queued.slice(i, i + BULK_LIMIT)
+    // Batches wait for each other, which is long enough for a hold to be placed. Nothing of these has left yet. If
+    // the read fails we can't know, so the whole batch is put back rather than sent or left looking sent.
+    const heldNow = await payoutsHeld(batch.map((q) => q.driverUserId)).catch((error: unknown) => {
+      console.error("[payouts] couldn't check for holds:", error)
+      return null
+    })
+    const chunk = heldNow ? batch.filter((q) => !heldNow.has(q.driverUserId)) : []
+    for (const q of batch) {
+      if (chunk.includes(q)) continue
+      // If this fails the row reads as sent until the nightly check finds that Paystack never had it.
+      await unclaim(q).catch((error: unknown) => console.error(`[payouts] couldn't put back payout ${q.id}:`, error))
+      sent -= 1
+      skipped.push({ id: q.id, reason: heldNow ? ON_HOLD : "Couldn't check for a payout hold. Try again." })
+    }
+    if (chunk.length === 0) continue
     try {
       // transfer_code is stored from the transfer.* webhook, which carries it too.
       await bulkTransfer(

@@ -7,9 +7,9 @@ type Params = { params: Promise<{ reference: string }> }
 
 /** Polled by the payment return page and the mobile app after checkout. */
 export async function GET(_req: Request, { params }: Params) {
-  let auth = await requireCustomerPermissionAccess("billing:read")
+  let auth = await requireCustomerPermissionAccess("billing:read", { allow: "restricted" })
   const seesBilling = !auth.error
-  if (auth.error) auth = await requireCustomerPermissionAccess("campaigns:submit")
+  if (auth.error) auth = await requireCustomerPermissionAccess("campaigns:submit", { allow: "restricted" })
   if (auth.error) return auth.error
 
   const { reference } = await params

@@ -1,21 +1,72 @@
 import { NextResponse } from "next/server"
 
+import { forgetRestrictions } from "@/lib/access/restrictions"
 import { auditFromCustomerUser } from "@/lib/audit"
-import { countOrgOwners, getOrgDeletionBlockers, orgDeletionBlockedMessage, resolveCustomerIdentities, retireOrg } from "@/lib/advertiser/advertiser-org"
+import { countOrgOwners, destroyUnusedMedia, getOrgDeletionBlockers, orgDeletionBlockedMessage, resolveCustomerIdentities, retireOrgRows } from "@/lib/advertiser/advertiser-org"
 import { jsonError, requireCustomerPermissionAccess } from "@/lib/api-utils"
 import { invalidateAdvertiserAccessCache } from "@/lib/customer/customer-auth"
+import { defaultOrgName } from "@/lib/customer/customer-clerk"
+import { lockOrg } from "@/lib/payments/funding"
 import { notifyOrgDeleted } from "@/lib/privacy/notify"
 import { requireRecentVerification } from "@/lib/privacy/recent-verification"
 import { prisma } from "@/lib/prisma"
 
 /**
- * Deletes the advertiser org: retireOrg keeps it as a tombstone so history
+ * Deletes it. Their next request would make them a new, unrestricted organization, so a suspended one could be
+ * swapped for a fresh one in a minute. That one is made here instead, in the same transaction and with the same
+ * suspension. Ops can lift it like any other, and as it is empty it goes with their account if they delete that.
+ */
+async function deleteOrg(orgId: number, userId: string): Promise<void> {
+  const name = await defaultOrgName(userId)
+  const unusedMedia = await prisma.$transaction(
+    async (tx) => {
+      await lockOrg(tx, orgId)
+      const from = await tx.accountRestriction.findFirst({
+        where: { subject_type: "org", subject_id: String(orgId), kind: "suspend", lifted_at: null, OR: [{ ends_at: null }, { ends_at: { gt: new Date() } }] },
+      })
+      const unused = await retireOrgRows(tx, orgId)
+      if (!from) return unused
+      const org = await tx.advertiserOrg.create({ data: { name, members: { create: { clerk_user_id: userId, is_owner: true } } }, select: { id: true } })
+      const carried = await tx.accountRestriction.create({
+        data: {
+          subject_type: "org",
+          subject_id: String(org.id),
+          kind: from.kind,
+          reason: `Carried over from organization #${orgId}, which its owner deleted while it was suspended. ${from.reason}`,
+          public_message: from.public_message,
+          ends_at: from.ends_at,
+          created_by_clerk_id: from.created_by_clerk_id,
+          created_by_email: from.created_by_email,
+        },
+      })
+      await tx.auditEvent.create({
+        data: {
+          app: "api",
+          actor_type: "customer",
+          actor_user_id: userId,
+          org_id: org.id,
+          action: "create",
+          entity_type: "account_restriction",
+          entity_id: String(carried.id),
+          summary: `Suspension of organization #${orgId} carried over to organization #${org.id}: its owner deleted it while suspended`,
+        },
+      })
+      return unused
+    },
+    { maxWait: 10_000, timeout: 20_000 },
+  )
+  forgetRestrictions()
+  await destroyUnusedMedia(unusedMedia)
+}
+
+/**
+ * Deletes the advertiser org: retireOrgRows keeps it as a tombstone so history
  * reads "<name> (former advertiser)" in ops, and removes members, invites,
  * custom roles and the billing details. Every active member is emailed.
  * Sole-owner path when transfer is not desired.
  */
 export async function POST() {
-  const auth = await requireCustomerPermissionAccess("org:manage")
+  const auth = await requireCustomerPermissionAccess("org:manage", { allow: "restricted" })
   if (auth.error) return auth.error
   if (!auth.access.isOwner) return jsonError("Only the owner can delete the organization", 403)
 
@@ -32,7 +83,7 @@ export async function POST() {
   const unverified = await requireRecentVerification("customer")
   if (unverified) return unverified
 
-  // Read now: retireOrg removes the member rows.
+  // Read now: deleting removes the member rows.
   const [org, memberIds] = await Promise.all([
     prisma.advertiserOrg.findUnique({ where: { id: auth.access.orgId }, select: { name: true } }),
     prisma.advertiserMember.findMany({
@@ -41,7 +92,7 @@ export async function POST() {
     }),
   ])
 
-  await retireOrg(auth.access.orgId)
+  await deleteOrg(auth.access.orgId, auth.access.userId)
 
   for (const m of memberIds) {
     invalidateAdvertiserAccessCache(m.clerk_user_id)

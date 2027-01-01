@@ -8,7 +8,7 @@ import { jsonError, parseJsonBody, requireCustomerPermissionAccess } from "@/lib
 import { prisma } from "@/lib/prisma"
 
 export async function GET() {
-  const auth = await requireCustomerPermissionAccess("team:manage")
+  const auth = await requireCustomerPermissionAccess("team:manage", { allow: "suspended_org" })
   if (auth.error) return auth.error
 
   const roles = await listAssignableRoles(auth.access.orgId)

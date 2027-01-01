@@ -20,7 +20,7 @@ type Params = { params: Promise<{ id: string }> }
  * moves, because a hold was never one. Needs campaigns:submit, the permission that commits spend.
  */
 export async function POST(_req: Request, { params }: Params) {
-  const auth = await requireCustomerPermissionAccess("campaigns:submit")
+  const auth = await requireCustomerPermissionAccess("campaigns:submit", { allow: "suspended_org" })
   if (auth.error) return auth.error
 
   const id = parseId((await params).id)

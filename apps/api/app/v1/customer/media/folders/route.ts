@@ -8,7 +8,7 @@ import { jsonError, parseJsonBody, requireCustomerPermissionAccess } from "@/lib
 import { prisma } from "@/lib/prisma"
 
 export async function GET() {
-  const auth = await requireCustomerPermissionAccess("media:read")
+  const auth = await requireCustomerPermissionAccess("media:read", { allow: "suspended_org" })
   if (auth.error) return auth.error
 
   const orgId = auth.access.orgId

@@ -5,7 +5,7 @@ import { listAnnouncementDeliveriesPage } from "@/lib/push/announcement-inbox"
 import { ensureCustomerRecord } from "@/lib/support/support"
 
 export async function GET(req: Request) {
-  const auth = await requireCustomerAccess()
+  const auth = await requireCustomerAccess({ allow: "suspended_org" })
   if (auth.error) return auth.error
 
   // customer-web has no push-token-style "register on launch" call, so this

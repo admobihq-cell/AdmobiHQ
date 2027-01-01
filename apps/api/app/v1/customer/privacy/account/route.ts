@@ -26,7 +26,7 @@ import { checkRateLimit } from "@/lib/rate-limit"
  * still be able to delete their account.
  */
 export async function DELETE(req: Request) {
-  const auth = await requireCustomerIdentityAccess()
+  const auth = await requireCustomerIdentityAccess({ allow: "restricted" })
   if (auth.error) return auth.error
   const { userId } = auth.access
 

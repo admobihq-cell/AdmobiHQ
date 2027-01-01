@@ -7,7 +7,7 @@ type Params = { params: Promise<{ id: string }> }
 
 /** Flip one announcement's read state. Body: `{ read: boolean }` (defaults to true). */
 export async function PATCH(req: Request, { params }: Params) {
-  const auth = await requireCustomerAccess()
+  const auth = await requireCustomerAccess({ allow: "suspended_org" })
   if (auth.error) return auth.error
 
   const { id: rawId } = await params

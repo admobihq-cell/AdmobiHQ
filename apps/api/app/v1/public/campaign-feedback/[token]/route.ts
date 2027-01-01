@@ -3,6 +3,7 @@ import { after, NextResponse } from "next/server"
 import { campaignFeedbackSchema, LOW_FEEDBACK_SCORE, type PublicCampaignFeedbackDto } from "@workspace/ops-contracts"
 
 import { jsonError, parseJsonBody } from "@/lib/api-utils"
+import { linkWriteRefusal } from "@/lib/bookings/public-booking"
 import { prisma } from "@/lib/prisma"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { hashAccessToken } from "@/lib/support/support-token"
@@ -17,13 +18,13 @@ async function open(req: Request, params: Params["params"]) {
   if (limited) return { error: limited }
   const request = await prisma.campaignFeedback.findUnique({
     where: { token_hash: hashAccessToken((await params).token) },
-    select: { id: true, submitted_at: true, expires_at: true, campaign: { select: { id: true, name: true, org: { select: { deleted_at: true } } } } },
+    select: { id: true, submitted_at: true, expires_at: true, campaign: { select: { id: true, name: true, org_id: true, org: { select: { deleted_at: true } } } } },
   })
-  if (!request || request.expires_at <= new Date() || !request.campaign.org || request.campaign.org.deleted_at) {
+  if (!request || request.expires_at <= new Date() || !request.campaign.org || request.campaign.org_id === null || request.campaign.org.deleted_at) {
     console.warn("[authz] feedback link not found")
     return { error: jsonError("This link no longer works.", 404) }
   }
-  return { request }
+  return { request, orgId: request.campaign.org_id }
 }
 
 /** Saves nothing: mail scanners open links by themselves. */
@@ -35,10 +36,12 @@ export async function GET(req: Request, { params }: Params) {
 
 /** One answer per link. A second one gets 409 and changes nothing. */
 export async function POST(req: Request, { params }: Params) {
-  const { request, error } = await open(req, params)
+  const { request, orgId, error } = await open(req, params)
   if (error) return error
   const limited = await checkRateLimit(req, "feedback-answer", { limit: 10, windowSeconds: 60, identifier: String(request.id) })
   if (limited) return limited
+  const refused = await linkWriteRefusal(orgId)
+  if (refused) return refused
   const parsed = await parseJsonBody(req, campaignFeedbackSchema)
   if ("error" in parsed) return parsed.error
   const { score, comment } = parsed.data

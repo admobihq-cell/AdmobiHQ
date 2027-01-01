@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 
 import type { AdvertiserInviteConflict } from "@workspace/ops-contracts"
 
+import { AccountRestrictedError, assertOrgMayAct, assertPersonMayAct, restrictedResponse, restrictionNow } from "@/lib/access/restrictions"
 import { hashAdvertiserInviteToken } from "@/lib/advertiser/advertiser-invite-token"
 import {
   getOrgDeletionBlockers,
@@ -165,6 +166,8 @@ export async function POST(req: Request, { params }: Params) {
 
   let leavingOrgId: number | null = null
   if (existing && !existing.removed_at) {
+    const suspended = await restrictionNow("org", existing.org_id)
+    if (suspended) return restrictedResponse(new AccountRestrictedError(suspended))
     const [memberCount, currentOrg] = await Promise.all([
       prisma.advertiserMember.count({ where: { org_id: existing.org_id, removed_at: null } }),
       prisma.advertiserOrg.findUnique({ where: { id: existing.org_id } }),
@@ -209,7 +212,17 @@ export async function POST(req: Request, { params }: Params) {
       return jsonError(guidance, 409)
     }
   }
+  const closed = Symbol("suspended organization")
   const joined = await prisma.$transaction(async (tx) => {
+    await assertPersonMayAct("customer", auth.access.userId, tx)
+    // Joining another one is no way out of a suspension.
+    if (existing && !existing.removed_at) await assertOrgMayAct(existing.org_id, tx)
+    try {
+      await assertOrgMayAct(invitation.org_id, tx)
+    } catch (error) {
+      if (error instanceof AccountRestrictedError) return closed
+      throw error
+    }
     if (invitation.makes_owner) {
       // Locked and checked before anything is written, so two people can't both take over one organization.
       await lockOrg(tx, invitation.org_id)
@@ -253,7 +266,13 @@ export async function POST(req: Request, { params }: Params) {
       })
     }
     return { row, unusedMedia }
-  }, { maxWait: 10_000, timeout: 20_000 })
+  }, { maxWait: 10_000, timeout: 20_000 }).catch((error: unknown) => {
+    if (error instanceof AccountRestrictedError) return restrictedResponse(error)
+    throw error
+  })
+  if (joined instanceof NextResponse) return joined
+  // They aren't a member, so they don't hear about the suspension.
+  if (joined === closed) return jsonError("This organization can't take new members right now. Ask whoever invited you.", 409)
   if (!joined) return jsonError("This invitation is no longer open. Refresh to see where it stands.", 409)
   const member = joined.row
 

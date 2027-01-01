@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma"
 type Params = { params: Promise<{ invitationId: string }> }
 
 export async function DELETE(_req: Request, { params }: Params) {
-  const auth = await requireCustomerPermissionAccess("team:manage")
+  const auth = await requireCustomerPermissionAccess("team:manage", { allow: "suspended_org" })
   if (auth.error) return auth.error
 
   const invitationId = parseId((await params).invitationId)

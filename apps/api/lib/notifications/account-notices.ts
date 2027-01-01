@@ -9,7 +9,7 @@ import type { Notice } from "@/lib/notifications/send-once"
  * them. (`finishAfterResponse` takes work that has already started, which would compete for the one database connection.)
  * The sending code is imported when it runs, to keep it out of every sign-in.
  */
-function afterResponse(work: () => Promise<unknown>): void {
+export function afterResponse(work: () => Promise<unknown>): void {
   const run = async () => {
     try {
       await work()

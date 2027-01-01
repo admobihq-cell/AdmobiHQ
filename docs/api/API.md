@@ -44,6 +44,7 @@ The page at `/` (`apps/api/app/page.tsx`) lists every route, grouped by who may 
 | `GET /v1/ops/health` | Ops Clerk JWT, **admin role** | Scheduled jobs with their status and last 14 runs (`job_runs`), and whether email and live updates are set up. The four job routes go through `jobRoute` (`apps/api/lib/jobs.ts`): it checks the caller, records the run, and emails the team when it fails. Starting one by hand while it is running is a `409` |
 | `GET/PATCH /v1/pauses` | Ops Clerk JWT (`flags`) | Pause switches: `payments`, `payouts`, `bookings`, `driver_signups`. `PATCH` takes `{ key, paused: true, reason, message, remindInHours? }` or `{ key, paused: false }`. Resuming payouts also needs `payouts`; resuming payments also needs `finances` (`403`). Stored in `platform_flags` under `pause_*` keys, never listed by `/v1/flags` or `/v1/public/config`. A paused action answers `409` with the message in `error`; it is read from the database each time, so it applies straight away |
 | `/v1/users` | Ops Clerk JWT, **admin role** | Platform user search (ops Users page) |
+| `/v1/users/[type]/[id]` (+ `restrictions`, `sign-out`, `notes`) | Ops Clerk JWT, **admin role**; a payout hold needs `payouts` instead | One advertiser or driver: see [Account controls](#account-controls) |
 | `/v1/team`, `/v1/roles` | Ops Clerk JWT (admin) | Staff invites + custom RBAC |
 | `GET/POST/PATCH /v1/support` | Ops Clerk JWT | Ops support console |
 | `GET /v1/notifications` | Ops Clerk JWT + `announcements` | Sent-broadcast history for the ops Announcements page (deleted rows included). Takes `page`, `pageSize`, `sortDir`, and `search` (title or body, case-insensitive) |
@@ -132,9 +133,9 @@ Advertisers own campaigns under `/v1/customer/campaigns/*`. Ops reviews under `/
 | `GET` | `/v1/ops/paystack/[resource]` | Ops (`finances`) | Live Paystack data for the Finances → Paystack tab, never cached. `summary` → `{ balanceKes, waitingToSettleKes, volumeKes, transactionCount }` (waiting-to-settle is Paystack's all-time `pending_transfers`; volume and count follow `from`/`to`). `transactions`, `settlements`, `transfers`, `refunds`, `disputes` → `{ rows, page, pageCount, total }` using Paystack's own paging (`page`, `perPage` ≤ 100, `from`, `to`, `status`). Transactions also take an exact `reference` (via verify) or a payer `email` (via the Paystack customer); there is no free-text search. Rows are short DTOs (`@workspace/ops-contracts`): card authorization codes, signatures, IPs and customer records never leave the api. Each transaction carries `match`: `credited`, `not_credited` (Paystack took it, our `Payment` isn't `success`) or `not_ours`; refunds carry `recorded`; transfers carry our `payoutId`. Unknown resource `404`; Paystack unreachable `502` |
 | `POST` | `/v1/ops/paystack/sync` | Ops (`finances`) | `{ reference: "adm-pay-…" }` runs `settlePayment` (verifies with Paystack, credits once, `unknown_reference` for a payment we don't have; never creates one) → `{ result }`. `{ refunds: true }` runs the nightly refund import for the last 30 days → `{ imported }`. Audited when it changes something |
 | `POST` | `/v1/ops/paystack/export` | Ops (`finances`) | Optional `{ from, to, status }`. Returns `{ url }`, Paystack's hosted CSV of KES transactions |
-| `GET` | `/v1/ops/payouts?month=YYYY-MM` | Ops (`finances`) | Approved drivers with payout details (method, masked destination) and the month's saved payout per driver, with an estimated transfer fee |
+| `GET` | `/v1/ops/payouts?month=YYYY-MM` | Ops (`finances`) | Approved drivers with payout details (method, masked destination) and the month's saved payout per driver, with an estimated transfer fee, and any payout hold |
 | `POST` | `/v1/ops/payouts` | Ops (`finances`) | Body `{ periodMonth, items: [{ driverProfileId, amountKes }] }`. Saves `pending` payouts; a row already sent is skipped |
-| `POST` | `/v1/ops/payouts/disburse` | Ops (`payouts`) | Body `{ payoutIds }`. Checks the Paystack balance covers amounts plus estimated fees (else `402 { error, balanceKes, requiredKes }`), creates missing transfer recipients, moves rows to `processing`, then sends `POST /transfer/bulk` in chunks of ≤100, ≥5 s apart, reference `adm-payout-<id>-<yyyymm>` |
+| `POST` | `/v1/ops/payouts/disburse` | Ops (`payouts`) | Body `{ payoutIds }`. A driver on hold is skipped ("On hold") and the payout stays as it was. Checks the Paystack balance covers amounts plus estimated fees (else `402 { error, balanceKes, requiredKes }`), creates missing transfer recipients, moves rows to `processing`, then sends `POST /transfer/bulk` in chunks of ≤100, ≥5 s apart, reference `adm-payout-<id>-<yyyymm>` |
 | `POST` | `/v1/ops/payouts/[id]/retry` | Ops (`payouts`) | Resends a `failed` payout with the same reference, or a `reversed` one with a new one (`…-r<time>`), because Paystack never reuses the reference of a transfer that went out |
 | `GET` | `/v1/ops/finance/overview`, `/ledger`, `/payouts` `?range=` | Ops (`finances`) | The Finances tabs, the same functions the ops web reads (`@workspace/ops-queries`). `range` is `7d`, `30d`, `90d` or `all`; absent means `30d`, anything else `400`. Payouts here is the by-status summary for the range; the month's run is `GET /v1/ops/payouts?month=` |
 | `GET` | `/v1/ops/finance/wallets`, `/attention`, `/record-options`, `/tool-costs` | Ops (`finances`) | Per-org balances (`availableKes` is the same figure the advertiser can spend: unspent budgets and finished flight days not charged yet are taken off); payments and payouts needing a person; orgs and campaigns for the Record and Refund forms; monthly KES tool run-rate |
@@ -232,7 +233,7 @@ Delivery reports for the caller's org, behind `reports:read`. They read the deli
 | `GET`, `POST` | `/v1/customer/reports/campaigns/[id]/share-links` | List (`reports:read`) or make (`campaigns:write`) a read-only link to the report. It works for 30 days. The address is in the `POST` answer only; we store its hash. `409` if the campaign isn't approved or the `campaign_reports` flag is off |
 | `DELETE` | `/v1/customer/reports/campaigns/[id]/share-links/[linkId]` | Cancel a link (`campaigns:write`) |
 | `GET`, `PUT` | `/v1/customer/org/report-settings` | Who gets the monthly and campaign reports (`org:manage`). `{ monthly, campaign }` are Clerk user ids of active members, otherwise `400`. Empty means nobody; until the first save, the owner and admins get both |
-| `GET` | `/v1/public/campaign-reports/[token]`, `/v1/public/campaign-reports/[token]/pdf` | Public. What a share link shows: that one campaign, without money, people or linked campaigns. Unknown, expired, cancelled, no longer approved, a deleted organization and the flag off are all `404`. 60 requests a minute per address, and 10 PDFs a minute per link |
+| `GET` | `/v1/public/campaign-reports/[token]`, `/v1/public/campaign-reports/[token]/pdf` | Public. What a share link shows: that one campaign, without money, people or linked campaigns. Unknown, expired, cancelled, no longer approved, a deleted or suspended organization and the flag off are all `404`. 60 requests a minute per address, and 10 PDFs a minute per link |
 | `GET`, `POST` | `/v1/public/campaign-feedback/[token]` | Public. Read or answer a feedback request with `{ score: 1–5, comment? }`. `GET` records nothing. `404` unknown or expired, `409` already answered, `429`. A score of 1 or 2 alerts ops |
 
 Filters: `campaign` (an id), `market`, `format` (`taxi_top` / `delivery_bike`), `daypart`. An unknown value is `400`; another org's campaign is `404`. CSV uses `export=csv` rather than `format=csv`, because `format` is a filter here.
@@ -351,7 +352,7 @@ codepoint rather than substituting one.
 | `PATCH` | `/v1/campaigns/[id]/creative-changes/[changeId]` | Ops `campaigns` | `{ action: "approve" \| "loaded" }` or `{ action: "reject", reason }` (the advertiser sees the reason). Approve and reject need a `pending` change, `loaded` an `approved` one; anything else is `409`. `loaded` swaps the artwork on the campaign. Returns the campaign |
 | `GET` | `/v1/campaigns/[id]/creative-changes/[changeId]/file` | Ops `campaigns` | Stream the new artwork. `404` once the change is closed |
 | `GET` | `/v1/advertiser-orgs` | Ops `campaigns` | Paginated org directory (search by name): counts, live campaigns (approved, not past end date), net wallet balance, last activity, billing email / KRA PIN on file, and the owner's name and Clerk profile photo (null unless uploaded) |
-| `GET` | `/v1/advertiser-orgs/[id]` | Ops `campaigns` | Members, pending invites, campaigns, projected activity |
+| `GET` | `/v1/advertiser-orgs/[id]` | Ops `campaigns` | Members, pending invites, campaigns, projected activity. Admins also get `history` (restrictions, notes, timeline), `roles` and `removedMembers` |
 
 **Ownership mismatch returns 404, not 403** — otherwise campaign ids are enumerable. Flight phase (`scheduled` / `live` / `completed`) is derived from `starts_on` / `ends_on` at read time; there is no stored `live` column.
 
@@ -360,6 +361,25 @@ codepoint rather than substituting one.
 ## Who calls this API
 
 | Client | Base URL env | Auth |
+### Account controls
+
+`[type]` is `customers` or `drivers`, and `[id]` the Clerk user id. What a restriction blocks is in [SECURITY.md §3](../shared/SECURITY.md#bans-suspensions-and-payout-holds). `confirm` is the person's name or email, or the organization's name; capitals don't matter.
+
+| Method | Path | Auth | Notes |
+| --- | --- | --- | --- |
+| `GET` | `/v1/users/[type]/[id]` | Ops admin | `AccountPersonDto`: details, restrictions, notes, timeline, organization (`soleOwner` when nobody else could run it), the same email's other account, and `repeatSignup` when a banned person had the same email or phone. `404` unknown, `502` Clerk can't be reached |
+| `POST` | `/v1/users/[type]/[id]/restrictions` | Ops admin; `payouts` for a payout hold | `{ kind: "ban", reason, publicMessage, confirm }`, `{ kind: "suspend", …, endsOn }` or `{ kind: "payout_hold", reason }` (drivers). `201 { restriction, signedOut }`. `signedOut: false` means blocked but still signed in: use `sign-out` to try again. `400` wrong name or yourself, `409` already in place |
+| `POST` | `/v1/users/[type]/[id]/restrictions/[restrictionId]/lift` | As for placing it | `{ confirm }`, not needed for a payout hold. `409` if it has already ended |
+| `POST` | `/v1/users/[type]/[id]/sign-out` | Ops admin | Ends every session. `{ signedOut }`. `409` while a driver has an open SOS |
+| `POST` | `/v1/users/[type]/[id]/notes` | Ops admin | `{ kind: "note" \| "warning", body }`. A warning is also sent to the person by inbox, push and email |
+| `POST` | `/v1/advertiser-orgs/[id]/restrictions`, `/restrictions/[restrictionId]/lift`, `/notes` | Ops admin | The same for an organization, which can only be suspended; `endsOn` is optional. A warning goes to everyone who manages it |
+| `POST` | `/v1/advertiser-orgs/[id]/members/[memberId]/restore` | Ops admin | `{ roleId }`. Puts a removed member back, never as an owner. `409` if they have joined another organization or deleted their account |
+| `POST` | `/v1/advertiser-orgs/[id]/invitations/[invitationId]/resend` | Ops admin | A new link; the old one stops working. `502` if the email failed, and then the old link still works |
+| `POST` | `/v1/advertiser-orgs/[id]/transfer-ownership` | Ops admin | `{ memberId, reason, confirm }`. They become the only owner; former owners stay as members. Everyone involved is told |
+| `GET` | `/v1/customer/account-status`, `/v1/driver/account-status` | Customer or driver, restricted or not | `{ restriction: { scope, kind, message, endsAt } \| null }`. `503` if it can't be read |
+
+Any other customer or driver route answers a restricted person with `403 { error, code: "account_restricted", restriction }`.
+
 |--------|--------------|------|
 | Web marketing forms | `NEXT_PUBLIC_API_URL` | None (public routes) |
 | Ops console UI | `NEXT_PUBLIC_API_URL` | Ops Clerk session JWT (Bearer) |
@@ -388,6 +408,8 @@ const { access } = auth // access.userId, access.email
 A booking link (`/booking/<token>` in customer-web) is the credential, so it only reaches what that one booking needs. `GET /v1/public/bookings/[token]` returns `PublicBookingDto`: never the contact's email or phone, and never another campaign. A wrong, revoked or long-finished token always gets the same `404`. Payments use the same checkout, webhook and settlement as signed-in advertisers. Payment may come before artwork: the campaign is then funded with status `changes_requested` until the artwork is in and it is sent for review.
 
 Defined in [`apps/api/lib/api-utils.ts`](../../apps/api/lib/api-utils.ts). Use the matching helper for the actor; do not verify a customer/driver token with `CLERK_SECRET_KEY`. Full instance layout: [AUTH.md](../shared/AUTH.md).
+While the organization is suspended a link can still be read, but every write answers `409` without saying why.
+
 
 ## Service-to-service auth
 

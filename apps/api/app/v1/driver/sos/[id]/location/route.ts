@@ -19,7 +19,7 @@ type Params = { params: Promise<{ id: string }> }
  * drown the activity trail for every other action on the platform.
  */
 export async function POST(req: Request, { params }: Params) {
-  const auth = await requireDriverAccess()
+  const auth = await requireDriverAccess({ allow: "restricted" })
   if (auth.error) return auth.error
 
   const limited = await checkRateLimit(req, "sos-location", { limit: 30, windowSeconds: 60, identifier: auth.access.userId })

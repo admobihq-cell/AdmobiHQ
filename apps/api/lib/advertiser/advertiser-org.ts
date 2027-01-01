@@ -12,6 +12,7 @@ import {
   nairobiDay,
 } from "@workspace/ops-contracts"
 
+import { bannedUserIds } from "@/lib/access/restrictions"
 import { closeOpenChanges } from "@/lib/campaigns/campaign-store"
 import { customerClerkClient, getCustomerEmail, getCustomerName } from "@/lib/customer/customer-clerk"
 import type { PrivateResourceType } from "@/lib/storage/private-media"
@@ -48,13 +49,21 @@ export async function countOrgOwners(orgId: number, excludeMemberId?: number): P
  * For a change that takes `memberId` out of the owners: runs `write`, or returns null when they are
  * the org's last one. The org row is locked and their ownership read again, so two owners stepping
  * down at once can't both see the other still there, nor can someone leave while being made owner.
+ * A banned owner can't run the organization, so they don't count as the one who stays, unless the one going is
+ * banned too: that must not keep anyone from leaving or deleting their account.
  */
 export function keepingAnOwner<T>(orgId: number, memberId: number, write: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T | null> {
   return prisma.$transaction(
     async (tx) => {
       await tx.$queryRaw`SELECT id FROM advertiser_orgs WHERE id = ${orgId} FOR UPDATE`
-      const owners = await tx.advertiserMember.findMany({ where: { org_id: orgId, is_owner: true, removed_at: null }, select: { id: true } })
-      return owners.length === 1 && owners[0]!.id === memberId ? null : write(tx)
+      const owners = await tx.advertiserMember.findMany({ where: { org_id: orgId, is_owner: true, removed_at: null }, select: { id: true, clerk_user_id: true } })
+      const going = owners.find((o) => o.id === memberId)
+      const staying = owners.filter((o) => o !== going)
+      if (!going) return write(tx)
+      if (staying.length === 0) return null
+      const banned = await bannedUserIds(owners.map((o) => o.clerk_user_id), tx)
+      const ableStays = staying.some((o) => !banned.has(o.clerk_user_id))
+      return ableStays || banned.has(going.clerk_user_id) ? write(tx) : null
     },
     { maxWait: 10_000, timeout: 20_000 },
   )

@@ -65,6 +65,23 @@ Guards: `requireOpsAccess()` (any staff), `requireOpsPermissionAccess(p)`, `requ
 
 No org concept: every driver route scopes by the verified `clerk_user_id` (profile, documents, notifications, SOS incidents via `loadOwnedIncident`).
 
+### Bans, suspensions and payout holds
+
+Ops admins can ban or suspend an advertiser or driver, and suspend an organization. Someone with `payouts` can hold a driver's payouts. These are our own rows (`account_restrictions`), not Clerk's ban, so people can still sign in and read why. Helpers: [lib/access/restrictions.ts](../../apps/api/lib/access/restrictions.ts). Ops actions: [lib/access/account-controls.ts](../../apps/api/lib/access/account-controls.ts).
+
+- **Refused unless a route says otherwise.** The customer and driver guards answer `403` with `code: "account_restricted"`. A route opts out with `{ allow: "restricted" }` (anyone, and the restriction isn't even read) or `{ allow: "suspended_org" }` (members of a suspended organization, but not someone banned or suspended themselves). A new route is closed by default.
+- **What stays open to everyone:** SOS, support, notifications and their settings, receipts and invoices, refund requests, data export, account and organization deletion, and a driver's payout history. `open-routes.test.ts` holds the exact list. SOS works even when the restrictions can't be read; other routes answer `503` then, never `401`, which would sign people out.
+- **A suspended organization can read, leave, withdraw and decline.** It can't create, submit, pay, upload, invite, change roles or accept a quote. Campaigns already paid for keep running.
+- **Money is checked again under a lock.** Placing an organization's suspension takes the same row lock as settling a payment. A payment page opened earlier can still be paid: the money becomes balance, nothing starts, and finance gets an email. The same happens if the payer was banned.
+- **Payout holds are read three times:** before sending, in the query that claims the payout, and before each batch goes to Paystack. A held payout keeps its status. A transfer already handed to Paystack isn't recalled.
+- **Links anyone can hold** (booking, feedback, shared report, invitation) never mention the suspension. Booking and feedback links stop taking anything in, shared reports are `404`, and nobody can join.
+- **No way round it.** Someone in a suspended organization can't move to another by invitation, and deleting it gives them a new one that is suspended too. A banned owner doesn't count as the owner who stays.
+- **Timing.** Other servers can take up to a minute to notice a block; money, bookings and invitations read the database each time. An open live connection ends within 280 seconds. A suspension ends by its date, with no job.
+- **Signing out** happens after the block is saved. If Clerk fails, the answer is `signedOut: false` ("blocked, still signed in") and ops can try again. A driver with an open SOS is never signed out.
+- **Safeguards.** Ops types the name to confirm. Nobody can ban themselves, by id or email. These routes only reach the advertiser and driver Clerk instances, so they can't touch an ops account. The same person's advertiser and driver accounts are restricted separately.
+- **The private reason** is shown to admins (and, for a payout hold, in the payout run). It is never sent to the person and never written in the audit summary. Every change is in the audit log, in the same transaction.
+- **Repeat sign-ups.** A ban keeps a SHA-256 of the email and phone, only to flag a new account with the same one. It blocks nobody. Phone numbers can be guessed from an unkeyed hash, so treat these columns as personal data.
+
 ---
 
 ## 4. Tenant isolation (IDOR protection)

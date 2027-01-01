@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
 
+import { isRestrictionActive } from "@workspace/ops-contracts"
+
 import { auditFromOpsUser } from "@/lib/audit"
 import { jsonError, parseJsonBody, requireOpsPermissionAccess } from "@/lib/api-utils"
 import { eligibleDriverProfiles, estimateTransferFeeKes, savePayoutRun } from "@/lib/payments/payouts"
@@ -23,6 +25,14 @@ export async function GET(req: Request) {
     eligibleDriverProfiles(),
     prisma.payout.findMany({ where: { period_month: periodMonth, driver_profile_id: { not: null } } }),
   ])
+  const holds = new Map(
+    (
+      await prisma.accountRestriction.findMany({
+        where: { subject_type: "driver", kind: "payout_hold", lifted_at: null, subject_id: { in: profiles.map((p) => p.clerk_user_id) } },
+        select: { id: true, subject_id: true, reason: true, lifted_at: true, ends_at: true },
+      })
+    ).flatMap((h) => (isRestrictionActive(h) ? [[h.subject_id, { id: h.id, reason: h.reason }] as const] : [])),
+  )
   const changes = await prisma.auditEvent.groupBy({
     by: ["entity_id"],
     where: {
@@ -43,6 +53,8 @@ export async function GET(req: Request) {
       const payout = byProfile.get(p.id)
       return {
         driverProfileId: p.id,
+        driverUserId: p.clerk_user_id,
+        hold: holds.get(p.clerk_user_id) ?? null,
         name: p.full_name ?? `Driver #${p.id}`,
         method,
         destinationMasked: mask(method === "mpesa" ? p.payout_mpesa_msisdn : p.payout_bank_account),

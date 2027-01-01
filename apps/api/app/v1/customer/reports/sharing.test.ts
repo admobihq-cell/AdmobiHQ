@@ -222,6 +222,25 @@ describe.skipIf(!testDatabaseUrl())("report links, settings and feedback", { tim
     })
   })
 
+  it("a suspended organization's report links stop, and feedback links take no answer, until it is over", async () => {
+    const link = await newLink()
+    const token = `${tag}-suspended`
+    await prisma.campaignFeedback.create({ data: { campaign_id: campaignA, recipient_key: `${tag}_suspended`, token_hash: hashAccessToken(token), expires_at: day(10) } })
+    const suspension = await prisma.accountRestriction.create({
+      data: { subject_type: "org", subject_id: String(orgA), kind: "suspend", reason: tag, public_message: "Unpaid invoices", created_by_clerk_id: "x", created_by_email: "x" },
+    })
+    try {
+      expect([(await openReport(req(), tokenOf(link.token))).status, (await openPdf(req(), tokenOf(link.token))).status]).toEqual([404, 404])
+      expect((await readFeedback(req(), tokenOf(token))).status).toBe(200)
+      const refused = await answerFeedback(req({ score: 5 }), tokenOf(token))
+      expect([refused.status, await refused.json()]).toEqual([409, { error: "We can't send this in right now. Please contact Admobi." }])
+    } finally {
+      await prisma.accountRestriction.delete({ where: { id: suspension.id } })
+    }
+    expect((await openReport(req(), tokenOf(link.token))).status).toBe(200)
+    expect((await answerFeedback(req({ score: 5 }), tokenOf(token))).status).toBe(200)
+  })
+
   describe("feedback", () => {
     let n = 0
     const request = async (over: object = {}) => {

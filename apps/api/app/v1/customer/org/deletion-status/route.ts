@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma"
 
 /** Whether the current user may delete their Clerk account without orphaning the org. */
 export async function GET() {
-  const auth = await requireCustomerAccess()
+  const auth = await requireCustomerAccess({ allow: "restricted" })
   if (auth.error) return auth.error
 
   const member = await prisma.advertiserMember.findUnique({

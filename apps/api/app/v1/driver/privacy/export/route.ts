@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic"
 
 /** GET /v1/driver/privacy/export?sections=... — the driver's personal data export as a PDF. */
 export async function GET(req: Request) {
-  const auth = await requireDriverAccess()
+  const auth = await requireDriverAccess({ allow: "restricted" })
   if (auth.error) return auth.error
   const { userId } = auth.access
 

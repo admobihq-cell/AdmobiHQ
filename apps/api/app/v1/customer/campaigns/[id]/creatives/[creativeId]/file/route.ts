@@ -11,7 +11,7 @@ type Params = { params: Promise<{ id: string; creativeId: string }> }
  * the browser. 404 (not 403) on mismatch so an advertiser enumerating ids
  * can't tell someone else's creative exists. */
 export async function GET(_req: Request, { params }: Params) {
-  const auth = await requireCustomerPermissionAccess("campaigns:read")
+  const auth = await requireCustomerPermissionAccess("campaigns:read", { allow: "suspended_org" })
   if (auth.error) return auth.error
 
   const { id: rawId, creativeId: rawCreativeId } = await params

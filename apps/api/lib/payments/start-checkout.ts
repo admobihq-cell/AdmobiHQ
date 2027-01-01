@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto"
 
 import type { PaymentStatus, PaymentStatusDto } from "@workspace/ops-contracts"
 
+import { assertOrgMayAct } from "@/lib/access/restrictions"
 import { documentStanding } from "@/lib/billing/documents"
 import { getCustomerEmail } from "@/lib/customer/customer-clerk"
 import { assertNotPaused } from "@/lib/pauses"
@@ -72,6 +73,7 @@ async function claimInvoicePage(input: { orgId: number; documentId: number; amou
 /**
  * Starts (or reuses) a hosted Paystack checkout. The amount is always computed
  * by the caller from our own rows — never taken from the request for a campaign.
+ * Throws AccountRestrictedError for a suspended organization, invoices included.
  */
 export async function startCheckout(input: {
   orgId: number
@@ -85,8 +87,9 @@ export async function startCheckout(input: {
   /** Where Paystack sends them back; the advertiser app's return page by default. */
   callbackUrl?: string
 }): Promise<{ authorizationUrl: string; reference: string; amountKes: number }> {
-  // Above the reuse below, so a paused checkout can't be reopened either.
+  // Above the reuse below, so a paused or suspended checkout can't be reopened either.
   await assertNotPaused("payments")
+  await assertOrgMayAct(input.orgId)
   const callbackUrl = input.callbackUrl ?? process.env.PAYSTACK_CALLBACK_URL?.trim()
   if (!callbackUrl || !/^https?:\/\//.test(callbackUrl)) throw new CheckoutConfigError("PAYSTACK_CALLBACK_URL is not set")
 

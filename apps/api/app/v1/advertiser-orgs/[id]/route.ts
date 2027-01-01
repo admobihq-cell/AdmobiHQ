@@ -8,6 +8,7 @@ import {
   toInvitationDto,
   toMemberDtos,
 } from "@/lib/advertiser/advertiser-org"
+import { orgAdminDetail } from "@/lib/access/org-controls"
 import {
   advertiserActivityWhere,
   toAdvertiserActivityItems,
@@ -20,7 +21,7 @@ type Params = { params: Promise<{ id: string }> }
 const ACTIVITY_LIMIT = 30
 const CAMPAIGN_LIMIT = 50
 
-/** Ops org detail: members, pending invites, campaigns, projected activity. */
+/** Ops org detail: members, pending invites, campaigns, projected activity. Admins also get restrictions, notes, the full history and removed members. */
 export async function GET(_req: Request, { params }: Params) {
   const auth = await requireOpsPermissionAccess("campaigns")
   if (auth.error) return auth.error
@@ -125,6 +126,7 @@ export async function GET(_req: Request, { params }: Params) {
       }
     }),
     activity: await toAdvertiserActivityItems(activityRows, org.id),
+    ...(auth.access.role === "admin" ? await orgAdminDetail(org) : {}),
   }
 
   return NextResponse.json(body)

@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma"
 
 /** Marks every unread notification for the caller as read. */
 export async function PATCH() {
-  const auth = await requireDriverAccess()
+  const auth = await requireDriverAccess({ allow: "restricted" })
   if (auth.error) return auth.error
 
   await prisma.driverNotification.updateMany({

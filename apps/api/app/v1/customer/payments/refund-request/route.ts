@@ -23,7 +23,7 @@ const refundRequestSchema = z.object({
  * support inbox is the queue). No money moves here; ops refunds from Finances.
  */
 export async function POST(req: Request) {
-  const auth = await requireCustomerPermissionAccess("billing:write")
+  const auth = await requireCustomerPermissionAccess("billing:write", { allow: "restricted" })
   if (auth.error) return auth.error
   const { userId, orgId } = auth.access
 

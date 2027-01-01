@@ -10,7 +10,7 @@ type Params = { params: Promise<{ id: string }> }
  * before a signed Cloudinary URL is minted server-side; that URL is fetched
  * here and streamed back, never handed to the browser. */
 export async function GET(_req: Request, { params }: Params) {
-  const auth = await requireCustomerPermissionAccess("media:read")
+  const auth = await requireCustomerPermissionAccess("media:read", { allow: "suspended_org" })
   if (auth.error) return auth.error
 
   const id = parseId((await params).id)

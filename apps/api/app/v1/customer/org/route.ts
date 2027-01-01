@@ -8,7 +8,7 @@ import { toOrgDto } from "@/lib/advertiser/advertiser-org"
 import { prisma } from "@/lib/prisma"
 
 export async function GET() {
-  const auth = await requireCustomerAccess()
+  const auth = await requireCustomerAccess({ allow: "restricted" })
   if (auth.error) return auth.error
 
   const org = await toOrgDto(auth.access.orgId, auth.access.userId)

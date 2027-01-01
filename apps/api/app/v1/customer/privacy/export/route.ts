@@ -26,7 +26,7 @@ export const dynamic = "force-dynamic"
  * can still download everything that is theirs.
  */
 export async function GET(req: Request) {
-  const auth = await requireCustomerAccess()
+  const auth = await requireCustomerAccess({ allow: "restricted" })
   if (auth.error) return auth.error
   const { userId, orgId, isOwner, permissions } = auth.access
 

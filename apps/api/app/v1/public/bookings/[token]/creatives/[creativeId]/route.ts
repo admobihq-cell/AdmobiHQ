@@ -11,7 +11,7 @@ type Params = { params: Promise<{ token: string; creativeId: string }> }
 
 /** Remove a file the customer added from a link. Files ops added stay. */
 export async function DELETE(req: Request, { params }: Params) {
-  const opened = await openBooking(req, params)
+  const opened = await openBooking(req, params, { bucket: "booking-creative-delete", limit: 30, windowSeconds: 3600 })
   if (opened.error) return opened.error
   const { booking } = opened
   const creativeId = parseId((await params).creativeId)

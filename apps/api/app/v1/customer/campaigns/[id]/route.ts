@@ -13,7 +13,7 @@ import { prisma } from "@/lib/prisma"
 type Params = { params: Promise<{ id: string }> }
 
 export async function GET(_req: Request, { params }: Params) {
-  const auth = await requireCustomerPermissionAccess("campaigns:read")
+  const auth = await requireCustomerPermissionAccess("campaigns:read", { allow: "suspended_org" })
   if (auth.error) return auth.error
 
   const id = parseId((await params).id)

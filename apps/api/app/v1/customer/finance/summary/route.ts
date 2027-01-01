@@ -6,7 +6,7 @@ import { requireCustomerPermissionAccess } from "@/lib/api-utils"
 
 /** Funds, spend and funding status for the caller's org. Needs `billing:read`. Read-only. */
 export async function GET(req: Request) {
-  const auth = await requireCustomerPermissionAccess("billing:read")
+  const auth = await requireCustomerPermissionAccess("billing:read", { allow: "restricted" })
   if (auth.error) return auth.error
 
   const parsed = parseReportQuery(new URL(req.url))

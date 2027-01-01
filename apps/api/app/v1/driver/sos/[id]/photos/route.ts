@@ -24,7 +24,7 @@ type Params = { params: Promise<{ id: string }> }
  * never lose the report.
  */
 export async function POST(req: Request, { params }: Params) {
-  const auth = await requireDriverAccess()
+  const auth = await requireDriverAccess({ allow: "restricted" })
   if (auth.error) return auth.error
 
   const limited = await checkRateLimit(req, "sos-photo", { limit: 10, windowSeconds: 60, identifier: auth.access.userId })

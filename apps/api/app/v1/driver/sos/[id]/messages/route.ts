@@ -12,7 +12,7 @@ import { loadOwnedIncident } from "@/lib/safety/safety-incident-store"
 type Params = { params: Promise<{ id: string }> }
 
 export async function POST(req: Request, { params }: Params) {
-  const auth = await requireDriverAccess()
+  const auth = await requireDriverAccess({ allow: "restricted" })
   if (auth.error) return auth.error
 
   const limited = await checkRateLimit(req, "sos-message", { limit: 20, windowSeconds: 60, identifier: auth.access.userId })

@@ -14,7 +14,7 @@ export async function reportRequest(
   req: Request,
   options: { billing?: boolean } = {}
 ): Promise<{ scope: ReportScope; error?: undefined } | { scope?: undefined; error: NextResponse | Response }> {
-  const auth = await requireCustomerPermissionAccess("reports:read")
+  const auth = await requireCustomerPermissionAccess("reports:read", { allow: "suspended_org" })
   if (auth.error) return { error: auth.error }
   const { orgId, isOwner, permissions } = auth.access
   const canSeeMoney = isOwner || permissions.has("billing:read")

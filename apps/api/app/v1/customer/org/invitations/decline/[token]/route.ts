@@ -18,7 +18,7 @@ type Params = { params: Promise<{ token: string }> }
  * Declining never touches the caller's own org.
  */
 export async function POST(req: Request, { params }: Params) {
-  const auth = await requireCustomerIdentityAccess()
+  const auth = await requireCustomerIdentityAccess({ allow: "restricted" })
   if (auth.error) return auth.error
 
   const limited = await checkRateLimit(req, "advertiser-invite-decline", {

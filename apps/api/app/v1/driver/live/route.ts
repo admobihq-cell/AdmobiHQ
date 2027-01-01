@@ -8,7 +8,7 @@ export const maxDuration = 300
 /** SSE stream of the driver's own events (ids only). The token is verified on every connect. */
 export async function GET(req: Request) {
   if (!liveRedis()) return new Response(null, { status: 204 })
-  const auth = await requireDriverAccess()
+  const auth = await requireDriverAccess({ allow: "restricted" })
   if (auth.error) return auth.error
   return liveStreamResponse(req, [liveChannel.user(auth.access.userId)])
 }

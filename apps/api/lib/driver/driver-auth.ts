@@ -1,6 +1,8 @@
 import { verifyToken } from "@clerk/backend"
 import { headers } from "next/headers"
 
+import { refuseRestricted, type AllowRestricted } from "@/lib/access/restrictions"
+
 /**
  * Verifies against the DRIVER Clerk instance (DRIVER_CLERK_SECRET_KEY), a
  * separate instance from the ops Clerk instance apps/api/lib/auth.ts
@@ -37,6 +39,7 @@ async function resolveDriverUserId(): Promise<string | null> {
   }
 }
 
+/** Who is calling. Says nothing about a ban or suspension: to refuse them use requireDriverUser. */
 export async function getDriverAccess(): Promise<DriverAccess> {
   const userId = await resolveDriverUserId()
   if (!userId) {
@@ -45,7 +48,8 @@ export async function getDriverAccess(): Promise<DriverAccess> {
   return { status: "authorized", userId }
 }
 
-export async function requireDriverUser() {
+/** Refuses a banned or suspended driver unless the route allows them. Every SOS route must: see SECURITY.md. */
+export async function requireDriverUser(opts: AllowRestricted = {}) {
   const access = await getDriverAccess()
   if (access.status === "unauthenticated") {
     throw new Response(JSON.stringify({ error: "Unauthorized" }), {
@@ -53,5 +57,6 @@ export async function requireDriverUser() {
       headers: { "Content-Type": "application/json" },
     })
   }
+  if (opts.allow !== "restricted") await refuseRestricted(["driver", access.userId])
   return access
 }

@@ -58,6 +58,9 @@ export class BookingError extends Error {
 }
 const spaceError = (r: SlotRefusal) => new BookingError(refusalMessage(r), r.reason === "no_space" ? 409 : 400, { slots: r })
 
+/** What a booking or feedback link says while its organization is suspended. */
+export const LINK_CLOSED = "We can't send this in right now. Please contact Admobi."
+
 /** In our own words: the message on a suspension is written to the organization, and ops reads this one.
  * A link may be held by anyone, so it isn't told about the suspension. */
 async function assertMayBook(tx: Tx, orgId: number) {
@@ -65,7 +68,7 @@ async function assertMayBook(tx: Tx, orgId: number) {
     await assertOrgMayAct(orgId, tx)
   } catch (error) {
     if (error instanceof AccountRestrictedError) {
-      throw new BookingError("This organization is suspended, so nothing can be booked or sent to review for it.", 409, undefined, "We can't send this in right now. Please contact Admobi.")
+      throw new BookingError("This organization is suspended, so nothing can be booked or sent to review for it.", 409, undefined, LINK_CLOSED)
     }
     throw error
   }

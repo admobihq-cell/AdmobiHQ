@@ -17,7 +17,7 @@ export const maxDuration = 60
  * and the Clerk user deleted last so a failure part-way can be retried.
  */
 export async function DELETE(req: Request) {
-  const auth = await requireDriverAccess()
+  const auth = await requireDriverAccess({ allow: "restricted" })
   if (auth.error) return auth.error
   const { userId } = auth.access
 

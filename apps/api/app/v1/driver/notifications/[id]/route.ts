@@ -7,7 +7,7 @@ type Params = { params: Promise<{ id: string }> }
 
 /** Flip one lifecycle notification's read state. Body: `{ read: boolean }`. */
 export async function PATCH(req: Request, { params }: Params) {
-  const auth = await requireDriverAccess()
+  const auth = await requireDriverAccess({ allow: "restricted" })
   if (auth.error) return auth.error
 
   const { id: rawId } = await params

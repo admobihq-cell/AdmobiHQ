@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 
+import { AccountRestrictedError, restrictedResponse, restrictionNow } from "@/lib/access/restrictions"
 import { jsonError, parseId, requireCustomerPermissionAccess } from "@/lib/api-utils"
 import {
   attachedVideoTooLong,
@@ -49,6 +50,9 @@ export async function POST(_req: Request, { params }: Params) {
   // Before holdSlots: a failed checkout releases the hold, and an earlier payment page may still be open.
   const paused = await pausedResponse("bookings", "payments")
   if (paused) return paused
+  // The guard's answer can be a minute old, and this has to come before holdSlots for the same reason.
+  const suspended = await restrictionNow("org", auth.access.orgId)
+  if (suspended) return restrictedResponse(new AccountRestrictedError(suspended))
 
   // Display-grade read; settlePayment re-checks under the org lock.
   const available = await prisma.$transaction((tx) => availableKes(tx, auth.access.orgId))

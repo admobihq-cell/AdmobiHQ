@@ -7,7 +7,7 @@ type Params = { params: Promise<{ id: string }> }
 
 /** One sent quote or invoice as a PDF. Another org's document or a draft answers 404. Needs `billing:read`. */
 export async function GET(_req: Request, { params }: Params) {
-  const auth = await requireCustomerPermissionAccess("billing:read")
+  const auth = await requireCustomerPermissionAccess("billing:read", { allow: "restricted" })
   if (auth.error) return auth.error
 
   const id = parseId((await params).id)

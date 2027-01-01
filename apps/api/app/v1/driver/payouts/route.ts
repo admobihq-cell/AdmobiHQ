@@ -9,7 +9,7 @@ const roundKes = (value: number) => Math.round(value * 100) / 100
 
 /** The caller's own payouts. Only real payout rows: there is no per-day earnings source yet. */
 export async function GET() {
-  const auth = await requireDriverAccess()
+  const auth = await requireDriverAccess({ allow: "restricted" })
   if (auth.error) return auth.error
 
   const payouts = await prisma.payout.findMany({

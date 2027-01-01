@@ -28,14 +28,14 @@ async function settings(orgId: number): Promise<ReportSettingsDto> {
 
 /** Who gets the monthly and campaign reports. Until someone saves, the owner and admins do. */
 export async function GET() {
-  const auth = await requireCustomerPermissionAccess("org:manage")
+  const auth = await requireCustomerPermissionAccess("org:manage", { allow: "suspended_org" })
   if (auth.error) return auth.error
   return NextResponse.json(await settings(auth.access.orgId))
 }
 
 /** Replaces both lists. Only active members: a report never goes to an outside address. */
 export async function PUT(req: Request) {
-  const auth = await requireCustomerPermissionAccess("org:manage")
+  const auth = await requireCustomerPermissionAccess("org:manage", { allow: "suspended_org" })
   if (auth.error) return auth.error
   const { orgId, userId } = auth.access
   const parsed = await parseJsonBody(req, reportSettingsSchema)

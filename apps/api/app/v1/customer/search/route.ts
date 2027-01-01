@@ -8,7 +8,7 @@ import { searchCustomer } from "@/lib/search/customer-search"
 
 /** Command palette search over the caller's own org. Each group needs the permission its screen needs. */
 export async function GET(req: Request) {
-  const auth = await requireCustomerAccess()
+  const auth = await requireCustomerAccess({ allow: "suspended_org" })
   if (auth.error) return auth.error
 
   const limited = await checkRateLimit(req, "search", { limit: 60, windowSeconds: 60, identifier: auth.access.userId })

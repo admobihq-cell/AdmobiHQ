@@ -2,9 +2,10 @@ import { NextResponse } from "next/server"
 
 import { bookingCheckoutSchema } from "@workspace/ops-contracts"
 
+import { AccountRestrictedError } from "@/lib/access/restrictions"
 import { jsonError, parseJsonBody } from "@/lib/api-utils"
 import { bookingUrl } from "@/lib/bookings/booking-links"
-import { linkCanPay, linkDueKes } from "@/lib/bookings/booking-store"
+import { LINK_CLOSED, linkCanPay, linkDueKes } from "@/lib/bookings/booking-store"
 import { openBooking } from "@/lib/bookings/public-booking"
 import { pausedResponse } from "@/lib/pauses"
 import { checkoutErrorResponse } from "@/lib/payments/checkout-errors"
@@ -52,6 +53,8 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json(checkout)
   } catch (error) {
     await releaseHold(booking.id)
+    // Suspended since the link was opened: startCheckout's answer is written to the organization, not to this reader.
+    if (error instanceof AccountRestrictedError) return jsonError(LINK_CLOSED, 409)
     return checkoutErrorResponse(error)
   }
 }

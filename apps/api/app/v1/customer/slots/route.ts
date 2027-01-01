@@ -23,7 +23,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/
  * with an open checkout doesn't look full to its owner. Display-grade: booking checks again.
  */
 export async function GET(req: Request) {
-  const auth = await requireCustomerPermissionAccess("campaigns:read")
+  const auth = await requireCustomerPermissionAccess("campaigns:read", { allow: "suspended_org" })
   if (auth.error) return auth.error
 
   const query = new URL(req.url).searchParams

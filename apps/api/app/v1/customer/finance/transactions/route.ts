@@ -23,7 +23,7 @@ const MAX_SEARCH_LENGTH = 100
  * Filters: `kind`, `q`, range, `sort`, `page`. Needs `billing:read`. Read-only.
  */
 export async function GET(req: Request) {
-  const auth = await requireCustomerPermissionAccess("billing:read")
+  const auth = await requireCustomerPermissionAccess("billing:read", { allow: "restricted" })
   if (auth.error) return auth.error
 
   const url = new URL(req.url)

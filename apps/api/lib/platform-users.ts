@@ -1,6 +1,7 @@
 import type { User } from "@clerk/backend"
 import type { PlatformUserDto, PlatformUserListDto, PlatformUserType } from "@workspace/ops-contracts"
 
+import { restrictionKinds } from "@/lib/access/account-controls"
 import { getOrgNamesForClerkUsers } from "@/lib/advertiser/advertiser-org-name"
 import { customerClerkClient } from "@/lib/customer/customer-clerk"
 import { driverClerkClient } from "@/lib/driver/driver-clerk"
@@ -72,10 +73,13 @@ export async function listPlatformUsers(
       ? await getOrgNamesForClerkUsers(result.data.map((u) => u.id))
       : new Map<string, string | null>()
 
+  const restrictions = await restrictionKinds(params.type === "drivers" ? "driver" : "customer", result.data.map((u) => u.id))
+
   return {
-    users: result.data.map((user) =>
-      toPlatformUserDto(user, companyByUserId.get(user.id) ?? null),
-    ),
+    users: result.data.map((user) => ({
+      ...toPlatformUserDto(user, companyByUserId.get(user.id) ?? null),
+      restriction: restrictions.get(user.id) ?? null,
+    })),
     total: result.totalCount,
     hasMore: offset + result.data.length < result.totalCount,
   }

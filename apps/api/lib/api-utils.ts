@@ -11,6 +11,7 @@ import {
   type PaginationParams,
 } from "@workspace/ops-contracts"
 
+import type { AllowRestricted } from "@/lib/access/restrictions"
 import { requireOpsAdmin, requireOpsPermission, requireOpsUser } from "@/lib/auth"
 import { requireDriverUser } from "@/lib/driver/driver-auth"
 import {
@@ -84,12 +85,12 @@ export async function requireOpsPermissionAccess(
 
 /** Same shape as requireOpsAccess, but for the driver-facing routes under
  * /v1/driver/* — any authenticated driver-Clerk user, no org/role concept. */
-export async function requireDriverAccess(): Promise<
+export async function requireDriverAccess(opts: AllowRestricted = {}): Promise<
   | { access: Awaited<ReturnType<typeof requireDriverUser>>; error?: undefined }
   | { access?: undefined; error: NextResponse }
 > {
   try {
-    const access = await requireDriverUser()
+    const access = await requireDriverUser(opts)
     return { access }
   } catch (e) {
     if (e instanceof Response) return { error: logDenied(e) as NextResponse }
@@ -99,12 +100,12 @@ export async function requireDriverAccess(): Promise<
 
 /** Same shape as requireDriverAccess, but for the customer-facing routes —
  * any authenticated customer-Clerk user, no org/role concept. */
-export async function requireCustomerAccess(): Promise<
+export async function requireCustomerAccess(opts: AllowRestricted = {}): Promise<
   | { access: Awaited<ReturnType<typeof requireCustomerUser>>; error?: undefined }
   | { access?: undefined; error: NextResponse }
 > {
   try {
-    const access = await requireCustomerUser()
+    const access = await requireCustomerUser(opts)
     return { access }
   } catch (e) {
     if (e instanceof Response) return { error: logDenied(e) as NextResponse }
@@ -117,12 +118,13 @@ export async function requireCustomerAccess(): Promise<
  * requireCustomerPermission itself. */
 export async function requireCustomerPermissionAccess(
   permission: AdvertiserPermission,
+  opts: AllowRestricted = {},
 ): Promise<
   | { access: Awaited<ReturnType<typeof requireCustomerPermission>>; error?: undefined }
   | { access?: undefined; error: NextResponse }
 > {
   try {
-    const access = await requireCustomerPermission(permission)
+    const access = await requireCustomerPermission(permission, opts)
     return { access }
   } catch (e) {
     if (e instanceof Response) return { error: logDenied(e) as NextResponse }
@@ -131,12 +133,12 @@ export async function requireCustomerPermissionAccess(
 }
 
 /** Bearer identity only — no org bootstrap. For invite accept. */
-export async function requireCustomerIdentityAccess(): Promise<
+export async function requireCustomerIdentityAccess(opts: AllowRestricted = {}): Promise<
   | { access: Awaited<ReturnType<typeof requireCustomerIdentity>>; error?: undefined }
   | { access?: undefined; error: NextResponse }
 > {
   try {
-    const access = await requireCustomerIdentity()
+    const access = await requireCustomerIdentity(opts)
     return { access }
   } catch (e) {
     if (e instanceof Response) return { error: logDenied(e) as NextResponse }

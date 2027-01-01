@@ -55,6 +55,15 @@ export async function readLiveOrgId(userId: string): Promise<number | null> {
   }
 }
 
+/** After a ban, or a move to another organization: the next connect is checked against the database again. */
+export async function forgetLiveOrgId(userId: string): Promise<void> {
+  try {
+    await liveRedis()?.del(`live:org:${userId}`)
+  } catch {
+    // It runs out by itself.
+  }
+}
+
 export async function writeLiveOrgId(userId: string, orgId: number): Promise<void> {
   try {
     await liveRedis()?.set(`live:org:${userId}`, orgId, { ex: LIVE_ORG_TTL_S })

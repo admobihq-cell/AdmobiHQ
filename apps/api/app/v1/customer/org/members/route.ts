@@ -31,7 +31,7 @@ import { prisma } from "@/lib/prisma"
 const MAX_ROSTER_ROWS = 200
 
 export async function GET() {
-  const auth = await requireCustomerPermissionAccess("team:manage")
+  const auth = await requireCustomerPermissionAccess("team:manage", { allow: "suspended_org" })
   if (auth.error) return auth.error
 
   const [members, inviteRows] = await Promise.all([

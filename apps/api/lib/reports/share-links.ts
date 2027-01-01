@@ -2,6 +2,7 @@ import type { NextResponse } from "next/server"
 
 import { SHARE_LINK_DAYS, toDayIso, type PublicCampaignReportDto, type ReportShareLinkCreatedDto, type ReportShareLinkDto } from "@workspace/ops-contracts"
 
+import { restrictionNow } from "@/lib/access/restrictions"
 import { resolveCustomerIdentities } from "@/lib/advertiser/advertiser-org"
 import { jsonError } from "@/lib/api-utils"
 import { flagLaunchedAt } from "@/lib/platform-flags"
@@ -57,7 +58,8 @@ type Opened = { data: CampaignReportData; orgName: string; expiresAt: Date; erro
 
 /**
  * The guard of both public report routes: the link is the credential, and it opens one campaign, without money and
- * without the campaigns linked to it. Unknown, expired, cancelled and deleted all get the same 404.
+ * without the campaigns linked to it. Unknown, expired, cancelled and deleted all get the same 404, and so does any while
+ * the organization is suspended. The link works again after.
  */
 export async function openSharedReport(req: Request, token: string, { pdf }: { pdf: boolean }): Promise<Opened> {
   const limited = await checkRateLimit(req, "report-link", { limit: 60, windowSeconds: 60 })
@@ -76,6 +78,7 @@ export async function openSharedReport(req: Request, token: string, { pdf }: { p
     return { error: gone() }
   }
   if (!(await flagLaunchedAt("campaign_reports"))) return { error: gone() }
+  if (await restrictionNow("org", link.org_id)) return { error: gone() }
   if (pdf) {
     // Making a PDF is slow, so each link has its own limit.
     const capped = await checkRateLimit(req, "report-link-pdf", { limit: 10, windowSeconds: 60, identifier: hash })

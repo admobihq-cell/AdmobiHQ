@@ -9,7 +9,7 @@ type Params = { params: Promise<{ id: string }> }
 /** Stars belong to the person, not the org, so `media:read` is enough: nobody
  * else's library changes. Both verbs are safe to repeat. */
 export async function PUT(_req: Request, { params }: Params) {
-  const auth = await requireCustomerPermissionAccess("media:read")
+  const auth = await requireCustomerPermissionAccess("media:read", { allow: "suspended_org" })
   if (auth.error) return auth.error
 
   const id = parseId((await params).id)
@@ -29,7 +29,7 @@ export async function PUT(_req: Request, { params }: Params) {
 }
 
 export async function DELETE(_req: Request, { params }: Params) {
-  const auth = await requireCustomerPermissionAccess("media:read")
+  const auth = await requireCustomerPermissionAccess("media:read", { allow: "suspended_org" })
   if (auth.error) return auth.error
 
   const id = parseId((await params).id)

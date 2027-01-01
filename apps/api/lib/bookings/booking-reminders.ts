@@ -2,6 +2,7 @@ import type { Campaign } from "@prisma/client"
 
 import { formatKes, nairobiDay, toDayIso } from "@workspace/ops-contracts"
 
+import { suspendedOrgIds } from "@/lib/access/restrictions"
 import { mintBookingLink } from "@/lib/bookings/booking-links"
 import { alertOpsBooking, holdLabel, tellBookingContact } from "@/lib/bookings/booking-notify"
 import { artworkNeeded } from "@/lib/campaigns/campaign-store"
@@ -39,7 +40,9 @@ export async function runBookingReminders(now: Date = new Date()) {
     return null
   })
 
-  const unpaid = { booked_by_ops_id: { not: null }, status: "draft", funded_at: null }
+  // Left unstamped: they hear from us once the suspension is over, if it still matters.
+  const notSuspended = { org_id: { notIn: await suspendedOrgIds() } }
+  const unpaid = { booked_by_ops_id: { not: null }, status: "draft", funded_at: null, ...notSuspended }
 
   const reminded = await eachOnce(
     await prisma.campaign.findMany({
@@ -77,6 +80,7 @@ export async function runBookingReminders(now: Date = new Date()) {
   const waiting = await prisma.campaign.findMany({
     where: {
       booked_by_ops_id: { not: null },
+      ...notSuspended,
       status: "changes_requested",
       funded_at: { not: null },
       artwork_reminded_at: null,

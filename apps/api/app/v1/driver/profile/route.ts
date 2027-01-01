@@ -8,7 +8,7 @@ import { toDriverProfileDto } from "@/lib/driver/driver-profile-dto"
 import { notifyPayoutDetailsChanged } from "@/lib/payments/money-notify"
 
 export async function GET() {
-  const auth = await requireDriverAccess()
+  const auth = await requireDriverAccess({ allow: "restricted" })
   if (auth.error) return auth.error
 
   const profile = await getOrCreateDriverProfile(auth.access.userId)

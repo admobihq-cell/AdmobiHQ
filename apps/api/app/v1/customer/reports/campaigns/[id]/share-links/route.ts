@@ -16,7 +16,7 @@ const findCampaign = async (orgId: number, rawId: string) => {
 
 /** The links to one campaign's report: who made each, and whether it still works. Never the address. */
 export async function GET(_req: Request, { params }: Params) {
-  const auth = await requireCustomerPermissionAccess("reports:read")
+  const auth = await requireCustomerPermissionAccess("reports:read", { allow: "suspended_org" })
   if (auth.error) return auth.error
   const { orgId } = auth.access
   const campaign = await findCampaign(orgId, (await params).id)

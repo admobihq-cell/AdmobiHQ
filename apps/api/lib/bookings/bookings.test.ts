@@ -392,6 +392,52 @@ describe.skipIf(!databaseUrl)("campaigns ops books for a caller", { timeout: 120
     expect((await (await opsSubmit(json(), idp(b.id))).json()).error).toMatch(/suspended/)
   })
 
+  const suspendOrgOf = async (id: number) => {
+    const { org_id } = await row(id)
+    return db.accountRestriction.create({
+      data: { subject_type: "org", subject_id: String(org_id), kind: "suspend", reason: run, public_message: "Unpaid invoices", created_by_clerk_id: "x", created_by_email: "x" },
+    })
+  }
+
+  it("stays readable while the organization is suspended, and takes nothing in", async () => {
+    const b = await book()
+    expect((await upload(b.token)).status).toBe(201)
+    const open = (await (await checkout(json({}), tok(b.token))).json()) as { reference: string }
+    const held = await row(b.id)
+    const [file] = (await db.campaignCreative.findMany({ where: { campaign_id: b.id } })) as { id: number }[]
+    const suspension = await suspendOrgOf(b.id)
+    const writes = [
+      await checkout(json({}), tok(b.token)),
+      await send(json(), tok(b.token)),
+      await account(json(), tok(b.token)),
+      await ticket(json({ contentType: "image/png", sizeBytes: 1000 }), tok(b.token)),
+      await addArtwork(json({ uploadId: "x", resourceType: "image", filename: "ad.png", slot: "all" }), tok(b.token)),
+      await removeArtwork(json(undefined, "DELETE"), { params: Promise.resolve({ token: b.token, creativeId: String(file!.id) }) }),
+    ]
+    for (const res of writes) {
+      expect(res.status).toBe(409)
+      expect(await res.json()).toEqual({ error: "We can't send this in right now. Please contact Admobi." })
+    }
+    // The payment page opened earlier still has its space, and the link still shows what happened to it.
+    expect((await row(b.id)).ops_hold_until).toEqual(held.ops_hold_until)
+    expect((await page(json(undefined, "GET"), tok(b.token))).status).toBe(200)
+    expect((await paymentStatus(json(undefined, "GET"), { params: Promise.resolve({ token: b.token, reference: open.reference }) })).status).toBe(200)
+    expect(await db.campaignCreative.count({ where: { campaign_id: b.id } })).toBe(1)
+    await db.accountRestriction.update({ where: { id: suspension.id }, data: { ends_at: new Date(Date.now() - 1000) } })
+    expect((await checkout(json({}), tok(b.token))).status).toBe(200)
+  })
+
+  it("isn't chased for payment or artwork while the organization is suspended, and is afterwards", async () => {
+    const unpaid = await book({ holdDays: 1 })
+    const suspension = await suspendOrgOf(unpaid.id)
+    mail.length = 0
+    await runBookingReminders()
+    expect(mailTo(email())).toEqual([])
+    await db.accountRestriction.delete({ where: { id: suspension.id } })
+    await runBookingReminders()
+    expect(mailTo(email())).toHaveLength(1)
+  })
+
   describe("space", () => {
     it("is refused to a second booking while the first is held, and saves nothing", async () => {
       await book()

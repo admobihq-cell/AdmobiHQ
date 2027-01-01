@@ -14,7 +14,7 @@ import { prisma } from "@/lib/prisma"
  * load the team roster.
  */
 export async function POST() {
-  const auth = await requireCustomerAccess()
+  const auth = await requireCustomerAccess({ allow: "suspended_org" })
   if (auth.error) return auth.error
 
   const member = await prisma.advertiserMember.findFirst({

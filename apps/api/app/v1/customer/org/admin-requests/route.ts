@@ -22,7 +22,7 @@ const MAX_ROWS = 100
  * more access.
  */
 export async function GET() {
-  const auth = await requireCustomerAccess()
+  const auth = await requireCustomerAccess({ allow: "suspended_org" })
   if (auth.error) return auth.error
 
   const canReview = auth.access.isOwner || auth.access.permissions.has("team:manage")
