@@ -67,16 +67,20 @@ export function PlaceholderChips({ onInsert, id }: { onInsert: (token: string) =
 export function ChannelPicker({
   value,
   onChange,
+  pushHint,
 }: {
   value: OutreachChannel[]
   onChange: (next: OutreachChannel[]) => void
+  /** When phones other than advertisers' get it too. */
+  pushHint?: string
 }) {
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-2 text-sm font-medium">Channels</legend>
       <div className="grid gap-2 sm:grid-cols-3">
         {OUTREACH_CHANNELS.map((channel) => {
-          const { label, hint, Icon } = CHANNEL_OPTIONS[channel]
+          const { label, Icon } = CHANNEL_OPTIONS[channel]
+          const hint = channel === "push" && pushHint ? pushHint : CHANNEL_OPTIONS[channel].hint
           const checked = value.includes(channel)
           return (
             <label

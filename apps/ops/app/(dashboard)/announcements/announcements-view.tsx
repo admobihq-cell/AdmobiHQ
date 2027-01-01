@@ -56,6 +56,7 @@ import {
   type AnnouncementFormValues,
   type OrgFormValues,
 } from "./announcement-form-dialog"
+import { HolidaysPanel } from "./holidays-panel"
 import { describeAudience, describeChannels } from "./outreach-fields"
 
 type Paginated<T> = {
@@ -83,19 +84,22 @@ type AnnouncementsViewProps = {
   /** From the Advertisers dashboard's Message buttons: open the composer on these organizations. */
   initialOrgIds?: number[]
   initialIntent?: OutreachIntent | null
+  /** From a link to one of the tabs, such as a reminder to confirm a holiday. */
+  initialView?: string
 }
 
 const VIEWS = [
   { value: "sent", label: "Sent" },
   { value: "templates", label: "Templates" },
+  { value: "holidays", label: "Holidays" },
 ]
 
-export function AnnouncementsView({ initialData, initialOrgIds = [], initialIntent = null }: AnnouncementsViewProps) {
+export function AnnouncementsView({ initialData, initialOrgIds = [], initialIntent = null, initialView }: AnnouncementsViewProps) {
   const client = useOpsClient()
   const queryClient = useQueryClient()
   const list = useListParams("announcements", { sortable: ["created_at"] })
   const { page, pageSize, sorting, filters } = list
-  const [view, setView] = useState("sent")
+  const [view, setView] = useState(VIEWS.some((v) => v.value === initialView) ? initialView! : "sent")
   const router = useRouter()
   // The dashboard's Message buttons arrive with orgs and an intent in the URL. They apply to that one
   // opening only: closing or finishing clears them, so "New announcement" afterwards starts blank.
@@ -354,7 +358,7 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
               </TooltipTrigger>
               <TooltipContent>View</TooltipContent>
             </Tooltip>
-            {announcement.audience === "orgs" ? null : (
+            {(announcement.audience ?? "apps") !== "apps" ? null : (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
@@ -370,7 +374,7 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
                 <TooltipContent>Resend</TooltipContent>
               </Tooltip>
             )}
-            {announcement.deleted_at ? null : (
+            {announcement.deleted_at || announcement.audience === "holiday" ? null : (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
@@ -413,6 +417,8 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
 
       {view === "templates" ? (
         <AnnouncementTemplatesPanel />
+      ) : view === "holidays" ? (
+        <HolidaysPanel />
       ) : (
       <>
       <ListToolbar

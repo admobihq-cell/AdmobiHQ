@@ -12,7 +12,7 @@ import { requireOpsPermission } from "@/lib/auth"
 export default async function AnnouncementsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ orgs?: string; intent?: string }>
+  searchParams: Promise<{ orgs?: string; intent?: string; view?: string }>
 }) {
   try {
     await requireOpsPermission("announcements")
@@ -20,14 +20,15 @@ export default async function AnnouncementsPage({
     redirect("/overview")
   }
 
+  const params = await searchParams
   return (
     <Suspense fallback={<EntityPageChrome {...ANNOUNCEMENTS_PAGE} loading />}>
-      <AnnouncementsPageContent prefill={parseOutreachParams(await searchParams)} />
+      <AnnouncementsPageContent prefill={parseOutreachParams(params)} view={params.view} />
     </Suspense>
   )
 }
 
-async function AnnouncementsPageContent({ prefill }: { prefill: ReturnType<typeof parseOutreachParams> }) {
+async function AnnouncementsPageContent({ prefill, view }: { prefill: ReturnType<typeof parseOutreachParams>; view?: string }) {
   const initialData = await listAnnouncementBroadcasts()
-  return <AnnouncementsView initialData={initialData} initialOrgIds={prefill.orgIds} initialIntent={prefill.intent} />
+  return <AnnouncementsView initialData={initialData} initialOrgIds={prefill.orgIds} initialIntent={prefill.intent} initialView={view} />
 }

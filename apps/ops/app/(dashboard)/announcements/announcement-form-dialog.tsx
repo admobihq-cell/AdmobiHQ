@@ -250,8 +250,10 @@ export function AnnouncementFormDialog({
 
   const orgIds = orgs.map((o) => o.id)
   const preview = useQuery({
-    queryKey: ["ops-outreach-preview", orgIds, scope],
-    queryFn: () => client.notifications.previewOrgBroadcast({ org_ids: orgIds, member_scope: scope }),
+    queryKey: ["ops-outreach-preview", orgIds, scope, channels],
+    // Someone who turned emails off isn't reached by an email-only message. With no channel ticked, count everyone.
+    queryFn: () =>
+      client.notifications.previewOrgBroadcast({ org_ids: orgIds, member_scope: scope, ...(channels.length > 0 ? { channels } : {}) }),
     enabled: open && audience === "orgs" && orgIds.length > 0,
   })
 

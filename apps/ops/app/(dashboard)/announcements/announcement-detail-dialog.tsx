@@ -35,6 +35,8 @@ function plural(n: number, word: string) {
 }
 
 function Delivery({ announcement }: { announcement: AnnouncementDto }) {
+  // A greeting counts people, not phones: nobody is waited for.
+  const greeting = announcement.audience === "holiday"
   const target = announcement.target_count
   const delivered = Math.min(announcement.delivered_count, target)
   const invalid = Math.min(announcement.invalid_count, target - delivered)
@@ -45,7 +47,7 @@ function Delivery({ announcement }: { announcement: AnnouncementDto }) {
     return (
       <div className="flex flex-col gap-1">
         <p className="text-sm font-medium">Delivery</p>
-        <p className="text-sm text-muted-foreground">No one had the selected apps installed.</p>
+        <p className="text-sm text-muted-foreground">{greeting ? "Nobody has been greeted yet." : "No one had the selected apps installed."}</p>
       </div>
     )
   }
@@ -83,10 +85,17 @@ function Delivery({ announcement }: { announcement: AnnouncementDto }) {
         {unconfirmed > 0 ? (
           <li className="flex items-center gap-2">
             <span className="size-2 rounded-full bg-muted-foreground/30" aria-hidden />
-            {plural(unconfirmed, "push")} awaiting a receipt
+            {greeting ? `${plural(unconfirmed, "recipient")} not reached` : `${unconfirmed.toLocaleString()} ${unconfirmed === 1 ? "push" : "pushes"} awaiting a receipt`}
           </li>
         ) : null}
       </ul>
+      {greeting || (unconfirmed > 0 && (!announcement.channels?.length || announcement.channels.includes("push"))) ? (
+        <p className="text-xs text-muted-foreground">
+          {greeting
+            ? "People who turned greetings off only get the inbox note."
+            : "People who turned these off only get the inbox note, so some receipts may never come."}
+        </p>
+      ) : null}
     </div>
   )
 }
@@ -174,7 +183,7 @@ export function AnnouncementDetailDialog({
                   </Row>
                   <Row label="Type">{CATEGORY_LABELS[a.category] ?? a.category}</Row>
                   <Row label="Sent to">{describeAudience(a)}</Row>
-                  {a.audience === "orgs" ? (
+                  {(a.audience ?? "apps") !== "apps" ? (
                     <>
                       <Row label="Channels">{describeChannels(a.channels ?? [])}</Row>
                       {a.channels?.includes("email") ? (
@@ -193,7 +202,7 @@ export function AnnouncementDetailDialog({
             </div>
 
             <SheetFooter className={SHEET_FOOTER}>
-              {a.deleted_at ? null : (
+              {a.deleted_at || a.audience === "holiday" ? null : (
                 <Button
                   type="button"
                   variant="ghost"
@@ -208,7 +217,7 @@ export function AnnouncementDetailDialog({
               <Button type="button" variant="outline" onClick={onClose}>
                 Close
               </Button>
-              {a.audience === "orgs" ? null : (
+              {(a.audience ?? "apps") !== "apps" ? null : (
                 <Button type="button" disabled={saving} onClick={() => onResend(a)}>
                   <RotateCcw data-icon="inline-start" />
                   Resend
