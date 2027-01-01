@@ -19,6 +19,8 @@ vi.mock("@clerk/backend", () => {
 })
 vi.mock("@/lib/email/send-email", () => ({ sendEmail }))
 vi.mock("@/lib/audit", () => ({ auditFromCustomerUser: async () => undefined }))
+// The real one calls Upstash over the internet, and the email waits for it.
+vi.mock("@/lib/realtime", async (original) => ({ ...(await original<typeof import("@/lib/realtime")>()), publishLive: async () => undefined }))
 
 import { DELETE, PATCH } from "@/app/v1/customer/org/members/[id]/route"
 import { PATCH as CUSTOMIZE } from "@/app/v1/customer/org/roles/[roleId]/route"

@@ -12,6 +12,15 @@ vi.mock("@clerk/backend", () => ({
   verifyToken: vi.fn(async () => ({ sub: currentTestUserId })),
 }))
 
+let blockMs = 0
+vi.mock("@/lib/notifications/account-notices", () => ({
+  // Stands in for loading the email code, which holds up the whole process.
+  sendWelcome: vi.fn(() => {
+    const end = performance.now() + blockMs
+    while (performance.now() < end);
+  }),
+}))
+
 import { testDatabaseUrl } from "@/lib/test-database-url"
 
 let currentTestUserId = ""
@@ -75,6 +84,32 @@ describe.skipIf(!databaseUrl)("customer-auth org bootstrap", () => {
         where: { clerk_user_id: currentTestUserId },
       })
       expect(memberCount).toBe(1)
+    },
+    30_000,
+  )
+
+  it(
+    "lets the second of two first requests in when the first one's welcome holds up the process",
+    async () => {
+      currentTestUserId = `auth-test-blocked-${Date.now()}`
+      createdUserIds.push(currentTestUserId)
+      const name = `Blocked ${currentTestUserId}`
+      const { getCustomerCompanyName } = await import("@/lib/customer/customer-clerk")
+      vi.mocked(getCustomerCompanyName).mockResolvedValueOnce(name).mockResolvedValueOnce(name)
+
+      const { getCustomerAccess } = await import("./customer-auth")
+      // Idle connections close after 5 s, so the second request has to open one while the process is held up.
+      await new Promise((resolve) => setTimeout(resolve, 6_000))
+      blockMs = 2_300 // longer than the 2 s Prisma waits to start an interactive transaction
+      try {
+        const [first, second] = await Promise.all([getCustomerAccess(), getCustomerAccess()])
+        if (first.status !== "authorized" || second.status !== "authorized") throw new Error("unreachable")
+        expect(second.orgId).toBe(first.orgId)
+      } finally {
+        blockMs = 0
+      }
+      // The request that lost the race left no empty organization behind.
+      expect(await prisma.advertiserOrg.count({ where: { name } })).toBe(1)
     },
     30_000,
   )

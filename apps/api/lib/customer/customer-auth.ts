@@ -119,11 +119,10 @@ async function bootstrapOrGetMembership(
   const companyName = (await getCustomerCompanyName(clerkUserId)) ?? (await defaultOrgName(clerkUserId))
 
   try {
-    const member = await prisma.$transaction(async (tx) => {
-      const org = await tx.advertiserOrg.create({ data: { name: companyName } })
-      return tx.advertiserMember.create({
-        data: { org_id: org.id, clerk_user_id: clerkUserId, is_owner: true },
-      })
+    // One nested write, still all or nothing. `$transaction(async …)` gives up if it can't start within 2 s,
+    // which happens when something else, such as loading the email code, holds up this process.
+    const member = await prisma.advertiserMember.create({
+      data: { clerk_user_id: clerkUserId, is_owner: true, org: { create: { name: companyName } } },
     })
     sendWelcome("customer", clerkUserId)
     return { kind: "ok", orgId: member.org_id, isOwner: member.is_owner, roleId: member.role_id }

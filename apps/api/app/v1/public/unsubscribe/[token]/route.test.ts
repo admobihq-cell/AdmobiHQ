@@ -9,6 +9,9 @@ vi.mock("@/lib/api-utils", async () => ({
   requireDriverAccess: async () => (userIds.driver ? { access: { userId: userIds.driver } } : { error: new Response("{}", { status: 401 }) }),
 }))
 
+const checkRateLimit = vi.hoisted(() => vi.fn())
+vi.mock("@/lib/rate-limit", () => ({ checkRateLimit }))
+
 import * as customer from "@/app/v1/customer/notification-preferences/route"
 import * as driver from "@/app/v1/driver/notification-preferences/route"
 import { unsubscribePageUrl, unsubscribeToken } from "@/lib/notifications/unsubscribe"
@@ -30,6 +33,7 @@ const patch = (route: typeof customer | typeof driver, body: unknown) => route.P
 
 describe.skipIf(!testDatabaseUrl())("notification choices", { timeout: 30_000 }, () => {
   beforeEach(() => {
+    checkRateLimit.mockReset().mockResolvedValue(null)
     vi.stubEnv("UNSUBSCRIBE_SECRET", "test-secret")
     n += 1
     user = `${tag}_${n}`
@@ -68,6 +72,19 @@ describe.skipIf(!testDatabaseUrl())("notification choices", { timeout: 30_000 },
 
     it("shows one that is off unless chosen as off", async () => {
       expect(await (await open(token("weekly_summary"))).json()).toMatchObject({ subscribed: false })
+    })
+
+    it("limits each link by itself, whatever address it is pressed from, and changes nothing over the limit", async () => {
+      const busy = `customer:${user}:win_back`
+      checkRateLimit.mockImplementation(async (_req: Request, _bucket: string, { identifier }: { identifier?: string }) =>
+        identifier === busy ? Response.json({ error: "Too many requests" }, { status: 429 }) : null,
+      )
+      expect([(await open(token())).status, (await press(token())).status]).toEqual([429, 429])
+      expect(await saved()).toEqual([])
+
+      const driverLink = unsubscribeToken({ audience: "driver", clerkUserId: user, type: "product_news" })!
+      for (const other of [token("weekly_summary"), driverLink]) expect((await press(other)).status).toBe(200)
+      expect(checkRateLimit.mock.calls.map(([, , rule]) => rule.identifier)).toEqual([busy, busy, `customer:${user}:weekly_summary`, `driver:${user}:product_news`])
     })
 
     it("is not found when we didn't make it", async () => {

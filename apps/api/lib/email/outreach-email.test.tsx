@@ -11,11 +11,13 @@ describe("OutreachMessage", () => {
     const html = await renderTemplate(OutreachMessage, {
       orgName: "Sunrise Foods",
       body: "Hi Ann,\n\nWe can help.\n\nThe Admobi team",
+      unsubscribeUrl: "https://app.admobihq.com/unsubscribe/abc",
     })
     expect(html).toContain("Hi Ann,")
     expect(html).toContain("We can help.")
     expect(html).toContain("The Admobi team")
     expect(html).toContain("owner or admin of Sunrise Foods")
+    expect(html).toMatch(/href="https:\/\/app\.admobihq\.com\/unsubscribe\/abc"[^>]*>Turn off these emails</)
   })
 })
 

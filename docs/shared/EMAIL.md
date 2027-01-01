@@ -49,7 +49,7 @@ Anything a job sends, and any notice that must not repeat, goes through `sendNot
 
 ### Unsubscribe links
 
-Every optional email gets a "Turn off these emails" line and `List-Unsubscribe` headers, added by `sendNotices`, so templates don't include one. The link is signed with `UNSUBSCRIBE_SECRET` (API only, any long random string) and never expires. Changing the secret breaks the links in emails already sent.
+Every optional email gets a "Turn off these emails" line and `List-Unsubscribe` headers, added by `sendNotices`, so templates don't include one. The link is signed with `UNSUBSCRIBE_SECRET` (API only, any long random string) and never expires. Changing the secret breaks the links in emails already sent. While it is not set, an announcement that includes email is refused (409) before anything is sent or saved.
 
 **Without the secret, optional emails are held back**, not recorded as sent. The job summary shows how many as `emailsHeldNoUnsubscribeSecret`, and they go out on the next run after it is set, if they are still due.
 

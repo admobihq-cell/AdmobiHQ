@@ -5,6 +5,7 @@ import { orgBroadcastCreateSchema } from "@workspace/ops-contracts"
 import { auditFromOpsUser } from "@/lib/audit"
 import { jsonError, parseJsonBody } from "@/lib/api-utils"
 import { requireOpsPermission } from "@/lib/auth"
+import { canUnsubscribe } from "@/lib/notifications/unsubscribe"
 import { broadcastToOrgs } from "@/lib/push/broadcast-orgs"
 
 // Email goes out in batches of 100 and renders per recipient; give a big send room.
@@ -23,6 +24,10 @@ export async function POST(req: Request) {
 
   const parsed = await parseJsonBody(req, orgBroadcastCreateSchema)
   if ("error" in parsed) return parsed.error
+  // 409, not 5xx: the ops screens read a 5xx as "may already be sent".
+  if (parsed.data.channels.includes("email") && !canUnsubscribe()) {
+    return jsonError("Email can't be sent yet because unsubscribe links aren't set up. Untick Email, or ask an admin to set UNSUBSCRIBE_SECRET.", 409)
+  }
 
   try {
     const broadcast = await broadcastToOrgs(parsed.data, { clerkUserId: access.userId, email: access.email })
