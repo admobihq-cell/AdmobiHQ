@@ -238,6 +238,21 @@ describe.skipIf(!testDatabaseUrl())("report emails", { timeout: 60_000 }, () => 
       expect((await runReportsDaily(at("2031-03-14"))).failedSteps).toEqual(["1 campaign report waiting (spend isn't written)"])
     })
 
+    it("doesn't call a report late that everyone has had, and does while one person is still waiting", async () => {
+      const admin = await member("admin", ["reports:read"], "Admin")
+      await campaign("2031-03-01", "2031-03-12")
+      email.mockImplementation(async (to: string) => {
+        if (to.startsWith(admin)) throw new Error("no")
+        return { success: true }
+      })
+      await runReportsDaily(at("2031-03-13"))
+      // Something else the organization ran isn't charged yet.
+      await campaign("2031-03-01", "2031-03-13", { funded_at: date("2031-02-01"), budget_kes: 1300 })
+      expect((await runReportsDaily(at("2031-03-14"))).failedSteps).toEqual(["1 campaign report waiting (spend isn't written)"])
+      await prisma.notificationSend.updateMany({ where: { org_id: org, clerk_user_id: admin }, data: { status: "sent" } })
+      expect((await runReportsDaily(at("2031-03-14"))).failedSteps).toEqual([])
+    })
+
     it("respects an empty list, a removed member, an opt-out, a deleted organization and sample data", async () => {
       const gone = await member("gone", ["billing:read"])
       await choose([], [gone])

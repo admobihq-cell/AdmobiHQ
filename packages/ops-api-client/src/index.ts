@@ -768,10 +768,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
     },
     documents: {
       export: (body: DocumentExportRequest) =>
-        requestBlob(`${apiPrefix}/ops/documents/export`, {
-          method: "POST",
-          body: JSON.stringify(body),
-        }),
+        requestBlob(`${apiPrefix}/ops/documents/export`, { method: "POST", body: JSON.stringify(body) }, SLOW_TIMEOUT_MS),
     },
     exports: {
       list: (body) => requestBlob(`${apiPrefix}/ops/exports`, { method: "POST", body: JSON.stringify(body) }, SLOW_TIMEOUT_MS),

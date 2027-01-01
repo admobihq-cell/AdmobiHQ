@@ -52,7 +52,10 @@ async function userRows(f: ListFilters, take: number): Promise<PlatformUserDto[]
   throw new ListChangedError()
 }
 
-/** One read per list, so no row can repeat or go missing halfway. */
+/**
+ * One read per list, so no row can repeat or go missing halfway. Except campaigns, oldest first: their count and two
+ * groups are separate reads (`campaignPage`), so one that changes group in between can.
+ */
 const ROWS: { [K in OpsListKey]: (f: ListFilters, take: number) => Promise<OpsListRow<K>[] | null> } = {
   leads: async (f, take) => serializeEntityDates(await prisma.lead.findMany({ where: leadWhere(f), orderBy: inOrder(), take })),
   fleet: async (f, take) => serializeEntityDates(await prisma.fleetPartner.findMany({ where: fleetWhere(f), orderBy: inOrder(), take })),

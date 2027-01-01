@@ -402,7 +402,7 @@ Fills the dashboards (Overview, Finance & Billing, Reports, the ops dashboards) 
 | `npm run lint` | Before PR |
 | `npm run format -w web` | Optional formatting |
 
-**API tests can't reach live services.** `apps/api/vitest.config.ts` blanks the live keys (`lib/test-live-keys.ts`), and `vitest.setup.ts` refuses every connection except this computer and the test database. A test that needs a key sets a fake one and mocks the call. Add any new service key to the list. The database is not covered: set `DATABASE_URL` to a local one, because without it tests use the shared development database.
+**API tests can't reach live services.** `apps/api/vitest.config.ts` blanks the live keys (`lib/test-live-keys.ts`), and `vitest.setup.ts` refuses every connection except this computer. A test that needs a key sets a fake one and mocks the call. Add any new service key to the list. Database tests need a local database: from `apps/api`, `DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:5432/<name>" npx vitest run <files>`. With a URL of any other computer, also one read from `.env.local`, they stop and say what to set (`lib/test-database-url.ts`). With no URL at all, as in CI, they skip.
 
 ### AI SEO static files
 

@@ -136,6 +136,19 @@ export function sendKey(notice: Pick<Notice, "kind" | "subject" | "clerkUserId" 
   return `${notice.kind}:${notice.subject}:${recipient}:${channel}`
 }
 
+/** Which of these emails need nothing more: sent, not allowed, or given up on after the last attempt. */
+export async function finishedEmails<T extends Parameters<typeof sendKey>[0]>(notices: T[]): Promise<Set<T>> {
+  const rows = await prisma.notificationSend.findMany({
+    where: {
+      dedupe_key: { in: notices.map((notice) => sendKey(notice, "email")) },
+      OR: [{ status: { in: ["sent", "skipped"] } }, { status: "failed", attempts: { gte: MAX_ATTEMPTS } }],
+    },
+    select: { dedupe_key: true },
+  })
+  const done = new Set(rows.map((row) => row.dedupe_key))
+  return new Set(notices.filter((notice) => done.has(sendKey(notice, "email"))))
+}
+
 type Job = { notice: Notice; channel: OutreachChannel; key: string; blocked: string | null }
 type Claimed = Job & { attempt: number }
 

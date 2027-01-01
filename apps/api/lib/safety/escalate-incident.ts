@@ -121,8 +121,9 @@ async function claim(id: number, stage: SosEscalationStage, claimedAt: Date, las
  *
  * Throws, with the claim released, when it has to be tried again: nobody could be alerted, or at the
  * admins stage the email wasn't accepted, no admin phone was reached though some are registered, or the
- * admins couldn't be looked up. Phones that could be reached ring again next time; the same email isn't
- * sent twice. On `lastTry` an accepted email is enough.
+ * admins couldn't be looked up. Phones that could be reached ring again next time. The same email isn't
+ * sent twice, with one exception: when Resend's answers never arrive, the third try of each run can add
+ * one more. On `lastTry` an accepted email is enough.
  *
  * It also throws before the stage is due. Vercel keeps the queue's route private, but @vercel/queue
  * doesn't check who is calling: if someone did reach it, they could only do what the timer is about to do.

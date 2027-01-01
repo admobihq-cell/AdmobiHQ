@@ -145,7 +145,9 @@ export async function reviewCampaign(
     const copy = NOTIFICATION_COPY[decision]
     // One message for both: a second one about the artwork would only repeat this.
     const artworkToo = closedChanges > 0 ? " The new artwork you sent was cancelled too. Add it again if you still want it." : ""
-    const body = copy.body(updated.name, updated.review_reason) + artworkToo
+    // Ops may leave out the full stop.
+    const withArtwork = (text: string) => (artworkToo && !/[.!?…]["'”’)]*$/.test(text.trim()) ? `${text.trim()}.` : text) + artworkToo
+    const body = withArtwork(copy.body(updated.name, updated.review_reason))
 
     await fanOutCustomerCampaignNotice({
       orgId: updated.org_id,
@@ -164,7 +166,7 @@ export async function reviewCampaign(
         campaignName: updated.name,
         campaignId: id,
         decision,
-        reason: updated.review_reason && updated.review_reason + artworkToo,
+        reason: updated.review_reason && withArtwork(updated.review_reason),
         url: updated.booked_by_ops_id ? await mintBookingLink(id) : undefined,
         booking: updated.booked_by_ops_id ? { id, name: updated.name } : undefined,
       })

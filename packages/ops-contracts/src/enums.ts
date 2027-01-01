@@ -290,6 +290,11 @@ export const AUDIT_ACTIONS = [
   "export",
   /** An approved driver changed where their payouts go. */
   "payout_change",
+  "billing_document.created",
+  "billing_document.updated",
+  "billing_document.status_changed",
+  "billing_document.converted",
+  "billing_document.payment_recorded",
 ] as const
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]
 

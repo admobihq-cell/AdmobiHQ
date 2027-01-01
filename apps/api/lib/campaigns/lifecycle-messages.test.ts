@@ -321,6 +321,35 @@ describe.skipIf(!testDatabaseUrl())("lifecycle messages", { timeout: 60_000 }, (
     const book = (address: string) =>
       campaign("2031-03-01", "2031-03-12", { clerk_user_id: null, booked_by_ops_id: "ops_1", contact_email: address, contact_name: "Brian" })
 
+    it("doesn't ask again about a contact who has had the message", async () => {
+      await book(`${tag}.done@contact.example`)
+      await runLifecycleDaily(at("2031-03-01"))
+      expect(emailsTo()).toContain(`${tag}.done@contact.example`)
+      clerkUsers.mockClear()
+      clerkUsers.mockRejectedValue(new Error("Clerk is down"))
+      expect((await runLifecycleDaily(at("2031-03-02"))).failedSteps).toEqual([])
+      expect(clerkUsers).not.toHaveBeenCalled()
+    })
+
+    it("stops asking one by one after a minute", async () => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => {})
+      for (let i = 0; i < 8; i += 1) await book(`${tag}.${i}@contact.example`)
+      let now = Date.now()
+      const clock = vi.spyOn(Date, "now").mockImplementation(() => now)
+      // Slow answers, not refusals, so three failures in a row never stop it.
+      clerkUsers.mockImplementation(async ({ emailAddress }: { emailAddress: string[] }) => {
+        if (emailAddress.length > 1) throw new Error("no")
+        now += 20_000
+        return { data: [] }
+      })
+      const run = await runLifecycleDaily(at("2031-03-01")).finally(() => {
+        clock.mockRestore()
+        log.mockRestore()
+      })
+      expect(clerkUsers).toHaveBeenCalledTimes(1 + 3)
+      expect(run.failedSteps).toEqual(["5 booking contacts couldn't be checked"])
+    })
+
     it("holds back only the refused one, and logs the campaign, never the address", async () => {
       const log = vi.spyOn(console, "error").mockImplementation(() => {})
       const bad = await book(`${tag}.bad@contact.example`)

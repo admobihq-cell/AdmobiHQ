@@ -22,6 +22,20 @@ const file = (name: string, bytes: Uint8Array): EmailAttachment => ({ filename: 
 
 /* ---- After each campaign ---- */
 
+type Finished = { id: number; orgId: number; endsOn: string }
+/** What makes one report the same message as before. */
+const reportKey = (c: Finished, clerkUserId: string) => ({ kind: "campaign_wrap_up" as const, subject: `campaign:${c.id}:${c.endsOn}`, clerkUserId })
+
+/** How many of these somebody hasn't had the report of yet. */
+async function countWithoutReport(campaigns: Finished[]): Promise<number> {
+  if (campaigns.length === 0) return 0
+  const recipients = await reportRecipients([...new Set(campaigns.map((c) => c.orgId))], "campaign")
+  const reports = campaigns.flatMap((c) => (recipients.get(c.orgId) ?? []).map((m) => ({ ...reportKey(c, m.clerkUserId), id: c.id })))
+  const { finishedEmails } = await import("@/lib/notifications/send-once")
+  const done = await finishedEmails(reports)
+  return new Set(reports.filter((report) => !done.has(report)).map((report) => report.id)).size
+}
+
 /** Approved campaigns that ended in the last week, on or after the launch day, without those whose last days aren't charged yet. */
 async function finishedCampaigns(today: string, launchDay: string, now: Date, orgIds?: number[]) {
   const rows = await prisma.campaign.findMany({
@@ -40,19 +54,19 @@ async function finishedCampaigns(today: string, launchDay: string, now: Date, or
   const ids = [...new Set(ran.map((c) => c.org_id!))]
   const skip = await sampleLedgerOrgs(ids)
   let waiting = 0
-  let late = 0
+  const late: Finished[] = []
   for (const id of ids) {
     if (!skip.has(id) && (await unwrittenSpendKes(prisma, id, now)) > 0) {
       skip.add(id)
       waiting += 1
       // Waiting for one night is normal. Longer, and the report may never go.
-      late += ran.filter((c) => c.org_id === id && toDayIso(c.ends_on!) <= addDays(today, -2)).length
+      late.push(...ran.filter((c) => c.org_id === id && toDayIso(c.ends_on!) <= addDays(today, -2)).map((c) => ({ id: c.id, orgId: id, endsOn: toDayIso(c.ends_on!) })))
     }
   }
   const campaigns = ran.flatMap((c) =>
     skip.has(c.org_id!) ? [] : { id: c.id, orgId: c.org_id!, name: c.name, areas: c.market ?? "", startsOn: toDayIso(c.starts_on!), endsOn: toDayIso(c.ends_on!) },
   )
-  return { campaigns, waiting, late }
+  return { campaigns, waiting, late: await countWithoutReport(late) }
 }
 
 async function campaignReportNotices(today: string, launchDay: string, now: Date, orgIds?: number[]): Promise<{ notices: Notice[]; waiting: number; late: number }> {
@@ -80,7 +94,7 @@ async function campaignReportNotices(today: string, launchDay: string, now: Date
 
   const notices = campaigns.flatMap((c) =>
     (recipients.get(c.orgId) ?? []).map(({ clerkUserId }): Notice => ({
-      kind: "campaign_wrap_up", subject: `campaign:${c.id}:${c.endsOn}`, audience: "customer", clerkUserId, orgId: c.orgId, campaignId: c.id,
+      ...reportKey(c, clerkUserId), audience: "customer", orgId: c.orgId, campaignId: c.id,
       email: {
         replyTo: getSupportEmail(),
         build: async (to) => {

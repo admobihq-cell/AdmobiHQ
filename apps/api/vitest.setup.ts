@@ -1,14 +1,10 @@
 import { Socket, isIP } from "node:net"
 
-import { testDatabaseUrl } from "./lib/test-database-url"
-
 /*
- * Tests may reach this machine and the test database, and nothing else. Blank keys
+ * Tests may reach this machine, and nothing else. The test database is on it (lib/test-database-url.ts). Blank keys
  * (vitest.config.ts) stop most services; this also stops the ones that need no key, like Expo push.
  */
-const hostOf = (url?: string) => (url && URL.canParse(url) ? new URL(url).hostname : undefined)
-// Read before any test replaces DATABASE_URL with a made-up one.
-const allowed = new Set([hostOf(process.env.DATABASE_URL), hostOf(testDatabaseUrl()), "localhost", "127.0.0.1", "::1"])
+const allowed = new Set(["localhost", "127.0.0.1", "::1"])
 
 const connect = Socket.prototype.connect
 Socket.prototype.connect = function (this: Socket, ...args: unknown[]) {

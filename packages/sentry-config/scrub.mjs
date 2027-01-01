@@ -58,22 +58,55 @@ export function scrub(payload) {
   return payload
 }
 
-/** A copy with its own strings cleaned. What is deeper stays the same object, because it can belong to the app. */
-function cleanCopy(value) {
-  const copy = { ...value }
-  for (const key of Object.keys(copy)) {
-    if (typeof copy[key] === "string") copy[key] = SECRET_KEYS.has(key) ? "[token]" : scrubText(copy[key])
+/**
+ * A copy with its own strings cleaned. What is deeper stays the same object, because it can belong to the app.
+ * The keys in `without` are left out, and never read.
+ */
+function cleanCopy(value, without = []) {
+  const copy = {}
+  for (const key of Object.keys(value)) {
+    if (without.includes(key)) continue
+    const inner = value[key]
+    copy[key] = typeof inner === "string" ? (SECRET_KEYS.has(key) ? "[token]" : scrubText(inner)) : inner
   }
   return copy
 }
 
-/** An error we can't clean is still worth having, so it goes without the part that always holds the address. */
-function scrubEvent(event) {
+/** What can hold an address too deep to reach, in an event we couldn't clean. */
+const UNSAFE_PARTS = ["request", "contexts", "breadcrumbs", "spans", "extra", "sdkProcessingMetadata"]
+
+function cleanException({ stacktrace, ...rest }) {
+  const clean = cleanCopy(rest)
+  return stacktrace?.frames ? { ...clean, stacktrace: { ...stacktrace, frames: stacktrace.frames.map((frame) => cleanCopy(frame)) } } : clean
+}
+
+/** An error we can't clean is still worth having: it keeps its message, stack trace, tags and release. */
+function scrubError(event) {
   try {
     return scrub(event)
   } catch {
-    const { request: _, ...rest } = event
-    return cleanCopy(rest)
+    const error = cleanCopy(event, UNSAFE_PARTS)
+    if (error.tags) error.tags = cleanCopy(error.tags)
+    if (error.exception?.values) error.exception = { ...error.exception, values: error.exception.values.map(cleanException) }
+    return error
+  }
+}
+
+/** One transaction is a sample among many, so one we can't clean isn't sent. */
+function scrubTransaction(event) {
+  try {
+    return scrub(event)
+  } catch {
+    return null
+  }
+}
+
+/** A throw here would lose the whole transaction, and returning null would send the span as it was. */
+function scrubSpan(span) {
+  try {
+    return scrub(span)
+  } catch {
+    return { ...cleanCopy(span, ["data", "links"]), data: {} }
   }
 }
 
@@ -90,11 +123,11 @@ function scrubBreadcrumb({ data, ...rest }) {
 /** Spread into every `Sentry.init`. The generics keep each hook's own event type. */
 export const scrubOptions = {
   /** @template T @param {T} event @returns {T} */
-  beforeSend: (event) => /** @type {T} */ (scrubEvent(event)),
-  /** @template T @param {T} event @returns {T} */
-  beforeSendTransaction: (event) => /** @type {T} */ (scrubEvent(event)),
+  beforeSend: (event) => /** @type {T} */ (scrubError(event)),
+  /** @template T @param {T} event @returns {T | null} */
+  beforeSendTransaction: (event) => scrubTransaction(event),
   /** Browsers send some spans on their own, outside a transaction. @template T @param {T} span @returns {T} */
-  beforeSendSpan: (span) => scrub(span),
+  beforeSendSpan: (span) => /** @type {T} */ (scrubSpan(span)),
   /** @template T @param {T} breadcrumb @returns {T} */
   beforeBreadcrumb: (breadcrumb) => /** @type {T} */ (scrubBreadcrumb(breadcrumb)),
 }

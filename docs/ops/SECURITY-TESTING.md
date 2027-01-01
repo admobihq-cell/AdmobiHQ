@@ -28,8 +28,8 @@ thousands of times. Get this wrong and you corrupt real data.
   ```
   Prod Neon lives in `.env.production.local` — it must **never** appear in
   `.env.local`. (This project has had staging point at prod before. Check first.)
-- **Automated suite (layer 1)** runs against the shared **dev** DB — fine, it
-  seeds uniquely-named rows and cleans up. **ZAP active scan (layer 3)** must run
+- **Automated suite (layer 1)** runs only against a database on this computer, and
+  refuses any other. Give it with `DATABASE_URL` on the same line as the command. **ZAP active scan (layer 3)** must run
   against a **throwaway DB** (a fresh Neon branch you can delete), never dev.
 - **Use Paystack test keys and a dev Clerk instance.** Never point tooling at
   `api.admobihq.com` or any live third party (Clerk, Paystack, Cloudinary, Neon).
@@ -45,7 +45,7 @@ reads/writes/PDF requests at the real handlers against a real DB, asserting
 
 ```bash
 cd apps/api            # uppercase drive letter on Windows, or every test errors
-npx vitest run \
+DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:5432/<name>" npx vitest run \
   app/v1/customer/finance/finance.test.ts \
   app/v1/customer/reports/reports.test.ts \
   app/v1/customer/org/org.test.ts \
@@ -57,9 +57,9 @@ npx vitest run \
 ```
 
 Green = the cross-org/authz/payment defenses hold today. `route-guard-coverage`
-fails the moment someone adds a `/v1` route without a guard. Takes ~7 min (Neon
-is slow and these run serially). If a suite says "skipped", your `DATABASE_URL`
-isn't visible — see §0.
+fails the moment someone adds a `/v1` route without a guard. These run
+serially. If a suite says "skipped" or that it only runs on a database on this
+computer, set `DATABASE_URL` as above.
 
 ---
 

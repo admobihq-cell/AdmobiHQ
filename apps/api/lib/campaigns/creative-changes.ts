@@ -5,6 +5,7 @@ import {
   CREATIVE_CHANGE_LABELS,
   nairobiDay,
   panelForCreative,
+  toDayIso,
   type CampaignFormat,
   type CreativeChangeCreateInput,
   type CreativeChangeDto,
@@ -358,18 +359,27 @@ async function tellClosed(where: Prisma.CampaignCreativeChangeWhereInput): Promi
   try {
     const closed = await prisma.campaignCreativeChange.findMany({
       where: { AND: [where, { status: "cancelled", review_reason: { not: null } }] },
-      include: { campaign: { select: { id: true, name: true, org_id: true, clerk_user_id: true } } },
+      include: { campaign: { select: { id: true, name: true, org_id: true, clerk_user_id: true, ends_on: true } } },
     })
     if (closed.length === 0) return
     const notices: Notice[] = []
     for (const { id, new_name, review_reason, campaign } of closed) {
       const members = campaign.org_id == null ? [] : await listOrgMemberIdsWithPermission(campaign.org_id, "campaigns:read")
+      // This one is tried again for a week, and when it closed isn't saved. Who joined after the last day has no use for it.
+      const newcomers =
+        review_reason === FLIGHT_OVER && campaign.ends_on
+          ? await prisma.advertiserMember.findMany({
+              where: { clerk_user_id: { in: members }, created_at: { gte: new Date(`${toDayIso(campaign.ends_on)}T24:00:00+03:00`) } },
+              select: { clerk_user_id: true },
+            })
+          : []
+      const isNew = new Set(newcomers.map((m) => m.clerk_user_id))
       const text = {
         title: "New artwork cancelled",
         body: `We cancelled the new artwork "${new_name}" for "${campaign.name}". ${review_reason} The file is still in your Media Manager.`,
         href: `/campaigns/${campaign.id}`,
       }
-      for (const clerkUserId of members.length > 0 ? members : campaign.clerk_user_id ? [campaign.clerk_user_id] : []) {
+      for (const clerkUserId of members.length > 0 ? members.filter((id) => !isNew.has(id)) : campaign.clerk_user_id ? [campaign.clerk_user_id] : []) {
         notices.push({
           kind: "campaign_artwork_closed", subject: `change:${id}`, audience: "customer", clerkUserId,
           orgId: campaign.org_id, campaignId: campaign.id, inbox: text, push: text,

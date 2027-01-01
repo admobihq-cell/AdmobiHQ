@@ -299,7 +299,11 @@ async function alertPayoutFailed(payment: Payment, item: PaystackRefund, { dispu
     await alertOpsFinance({
       title,
       body: isKnown
-        ? `Paystack refund ${item.id} was to pay out dispute ${d.id}, which we lost, and it failed. ${heldKes} KES stays off ${from} for the dispute. The next refund of ${kes} KES on this payment counts as the new payout and isn't taken off again. If you refund the customer that amount for another reason, take it off by hand.`
+        ? `Paystack refund ${item.id} was to pay out dispute ${d.id}, which we lost, and it failed. ${heldKes} KES stays off ${from} for the dispute. ${
+            d.refund_amount
+              ? `The next refund of ${kes} KES on this payment counts as the new payout and isn't taken off again. If you refund the customer that amount for another reason, take it off by hand.`
+              : `Paystack named no amount for that dispute, so the next refund of ${kes} KES on this payment may be taken off as well, even if it is the new payout. Compare them in the Paystack dashboard. If the same money came off twice, give it back by hand.`
+          }`
         : `Paystack refund ${item.id} failed, and Paystack archived dispute ${d.id} without telling us how it ended. If we lost the dispute, that refund was its payout and ${kes} KES is still owed, but only ${heldKes} KES is off ${from} for it. See in the Paystack dashboard how the dispute ended.`,
       email: true,
     })

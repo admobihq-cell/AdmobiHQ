@@ -340,11 +340,32 @@ describe.skipIf(!testDatabaseUrl())("new artwork for an approved campaign", { ti
     expect(await told(live)).toEqual([])
   })
 
+  it("doesn't tell someone who joined after the campaign ended", async () => {
+    const c = await campaign()
+    await opened(c)
+    await prisma.campaign.update({ where: { id: c.id }, data: { ends_on: day(-2) } })
+    const join = (who: string, created_at: Date) =>
+      prisma.advertiserMember.create({ data: { org_id: mine, clerk_user_id: `${tag}-${who}`, is_owner: true, created_at } })
+    await join("before", day(-3))
+    await join("after", day(-1))
+    try {
+      await closeEndedChanges()
+      expect((await told(c)).map((n) => n.clerk_user_id)).toEqual([`${tag}-before`])
+    } finally {
+      await prisma.advertiserMember.deleteMany({ where: { org_id: mine } })
+      await prisma.notificationSend.deleteMany({ where: { clerk_user_id: { startsWith: tag } } })
+    }
+  })
+
   it("puts the closed change in the message about the unapproval, not in a second one", async () => {
     const c = await campaign()
     await opened(c)
     await reviewCampaignRoute(json({ decision: "changes_requested", reason: "Wrong logo." }, "PATCH"), idp(c.id))
     expect(await told(c)).toMatchObject([{ type: "campaign_changes_requested", body: expect.stringMatching(/^Wrong logo\. .*new artwork.*cancelled/) }])
+    const noStop = await campaign()
+    await opened(noStop)
+    await reviewCampaignRoute(json({ decision: "changes_requested", reason: "Wrong logo" }, "PATCH"), idp(noStop.id))
+    expect(await told(noStop)).toMatchObject([{ body: expect.stringMatching(/^Wrong logo\. The new artwork/) }])
     // The note ops wrote stays as it was.
     expect((await prisma.campaign.findUniqueOrThrow({ where: { id: c.id } })).review_reason).toBe("Wrong logo.")
     const plain = await campaign()

@@ -1,36 +1,17 @@
-import { existsSync, readFileSync } from "node:fs"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
+import { testDatabaseUrl } from "@/lib/test-database-url"
+
 /**
- * Full campaign lifecycle against the live database, with auth, Cloudinary and
+ * Full campaign lifecycle against a real database, with auth, Cloudinary and
  * all outbound notifications stubbed. Covers the state machine the four UI
  * surfaces depend on: who may edit when, what submit refuses, and how a
  * decision lands.
  *
- * CI deliberately does not inject DATABASE_URL (waking Neon on every PR). When
- * no URL is available this suite skips — run it locally after `env:pull`.
+ * Skips when there is no DATABASE_URL, as in CI.
  */
 
-/** Prefer an already-exported URL; otherwise read apps/web/.env.local (cwd = apps/api). */
-function resolveDatabaseUrl(): string | undefined {
-  const fromEnv = process.env.DATABASE_URL?.trim()
-  if (fromEnv) return fromEnv
-
-  const envPath = "../web/.env.local"
-  if (!existsSync(envPath)) return undefined
-
-  const line = readFileSync(envPath, "utf8")
-    .split(/\r?\n/)
-    .find((l) => /^\s*DATABASE_URL\s*=/.test(l))
-  if (!line) return undefined
-
-  return line
-    .replace(/^\s*DATABASE_URL\s*=\s*/, "")
-    .replace(/^["']|["']$/g, "")
-    .trim()
-}
-
-const databaseUrl = resolveDatabaseUrl()
+const databaseUrl = testDatabaseUrl()
 
 /** Relative to the run date, so the flight stays ahead of it and the phase
  * assertions can't expire. */

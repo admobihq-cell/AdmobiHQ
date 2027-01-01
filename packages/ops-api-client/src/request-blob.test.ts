@@ -1,4 +1,4 @@
-import { expect, it } from "vitest"
+import { afterEach, expect, it, vi } from "vitest"
 
 import { createOpsClient } from "./index"
 
@@ -13,7 +13,16 @@ const stalled = async (_url: unknown, init?: RequestInit) =>
     }),
   )
 
-it("ends a download that stalls halfway with an error", async () => {
-  const client = createOpsClient({ baseUrl: "http://x", getToken: async () => null, fetch: stalled as typeof fetch, requestTimeoutMs: 50 })
-  await expect(client.documents.export({ entity: "leads", title: "T", headers: ["A"], rows: [["1"]] })).rejects.toMatchObject({ status: 408 })
-}, 2_000)
+afterEach(() => void vi.useRealTimers())
+
+it("gives a file the long limit, and ends a download that stalls halfway with an error", async () => {
+  vi.useFakeTimers()
+  const client = createOpsClient({ baseUrl: "http://x", getToken: async () => null, fetch: stalled as typeof fetch })
+  const ended = vi.fn()
+  const file = client.documents.export({ entity: "leads", title: "T", headers: ["A"], rows: [["1"]] }).catch(ended)
+  await vi.advanceTimersByTimeAsync(300_000)
+  expect(ended).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(10_000)
+  await file
+  expect(ended).toHaveBeenCalledWith(expect.objectContaining({ status: 408 }))
+})

@@ -31,6 +31,8 @@ const CLERK_BATCH = 100
 /** After this many refusals in a row Clerk is down, not one address bad. */
 const CLERK_GIVE_UP_AFTER = 3
 const CLERK_TIMEOUT_MS = 10_000
+/** Asking one by one stops after this long, or slow answers would use up the time for sending. */
+const CLERK_SINGLES_FOR_MS = 60_000
 
 type Context = {
   now: Date
@@ -152,25 +154,44 @@ async function askClerk(emails: string[], addresses: Context["addresses"]): Prom
   }
 }
 
-/** One bad address fails its whole batch, so a failed batch is asked again one by one. */
+/** One bad address fails its whole batch, so a failed batch is asked again one by one, for a minute in all. */
 async function lookUpAddresses(campaigns: Due[], { addresses }: Context): Promise<void> {
   const emailOf = (c: Due) => c.contact!.email.toLowerCase()
   const emails = [...new Set(campaigns.map(emailOf))].filter((email) => !addresses.has(email))
   let refused = 0
+  let singlesMs = 0
   for (let i = 0; i < emails.length; i += CLERK_BATCH) {
     const batch = emails.slice(i, i + CLERK_BATCH)
     if (refused < CLERK_GIVE_UP_AFTER && (await askClerk(batch, addresses))) continue
+    const startedAt = Date.now()
     for (const email of batch) {
-      if (refused < CLERK_GIVE_UP_AFTER && (await askClerk([email], addresses))) refused = 0
+      const hasTime = singlesMs + Date.now() - startedAt < CLERK_SINGLES_FOR_MS
+      if (hasTime && refused < CLERK_GIVE_UP_AFTER && (await askClerk([email], addresses))) refused = 0
       else {
         refused += 1
         addresses.set(email, null)
       }
     }
+    singlesMs += Date.now() - startedAt
   }
   const held = campaigns.filter((c) => emails.includes(emailOf(c)) && addresses.get(emailOf(c)) === null)
   // Clerk's own message can repeat the address, so it isn't logged.
   if (held.length > 0) console.error(`[lifecycle] Clerk couldn't check the contacts of campaigns ${held.map((c) => c.id).join(", ")}; they wait for the next run`)
+}
+
+const liveSubject = (c: Due) => `campaign:${c.id}:${c.startsOn}`
+const finishedSubject = (c: Due) => `campaign:${c.id}:${c.endsOn}`
+
+/** Those whose booking contact hasn't had the message. The others aren't looked up again: if Clerk refused one, the run would fail for nothing. */
+async function contactsToWrite(live: Due[], finished: Due[]): Promise<Due[]> {
+  const messages = [
+    ...live.map((c) => ({ c, kind: "campaign_live" as const, subject: liveSubject(c) })),
+    ...finished.map((c) => ({ c, kind: "campaign_wrap_up" as const, subject: finishedSubject(c) })),
+  ].flatMap((m) => (m.c.contact ? { ...m, clerkUserId: null, emailTo: m.c.contact.email } : []))
+  if (messages.length === 0) return []
+  const { finishedEmails } = await import("@/lib/notifications/send-once")
+  const done = await finishedEmails(messages)
+  return messages.filter((m) => !done.has(m)).map((m) => m.c)
 }
 
 /** The customers ops booked for who have no account. One Clerk can't check is left out, so nobody is written to twice. */
@@ -219,7 +240,7 @@ const campaignNotices: Planner = async (ctx, orgIds) => {
   const finished = due(wrapUpDue, { last: false })
   const feedback = due(feedbackDue, { last: true })
 
-  const noAccount = await contactsWithoutAccount([...live, ...finished], ctx)
+  const noAccount = await contactsWithoutAccount(await contactsToWrite(live, finished), ctx)
 
   const replyTo = getSupportEmail()
   const notices: Notice[] = []
@@ -245,7 +266,7 @@ const campaignNotices: Planner = async (ctx, orgIds) => {
     const startsToday = c.firstRun === today
     const title = startsToday ? "Your campaign starts today" : "Your campaign is live"
     const note = { title, body: `${c.name} runs ${c.startsOn === c.endsOn ? "on " : ""}${flightRange(c.startsOn, c.endsOn)}${c.areas ? ` in ${c.areas}` : ""}.`, href: `/campaigns/${c.id}` }
-    const subject = `campaign:${c.id}:${c.startsOn}`
+    const subject = liveSubject(c)
     const html = async (name: string, more: object = {}) =>
       render(async () => (await import("@/lib/email/templates/CampaignLive")).CampaignLive, {
         name, campaignName: c.name, campaignId: c.id, startsToday, areas: c.areas, dates: flightRange(c.startsOn, c.endsOn),
@@ -280,7 +301,7 @@ const campaignNotices: Planner = async (ctx, orgIds) => {
   }
 
   for (const c of finished) {
-    const subject = `campaign:${c.id}:${c.endsOn}`
+    const subject = finishedSubject(c)
     // Members get the email from `reports_daily`, with the report attached.
     toMembers(c, "campaigns:read", (clerkUserId, canReport) => {
       const note = { title: "Your campaign has finished", body: `${c.name} has finished its run.`, href: canReport ? `/reports/campaigns/${c.id}` : `/campaigns/${c.id}` }

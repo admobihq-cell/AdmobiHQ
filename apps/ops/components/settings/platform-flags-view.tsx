@@ -17,11 +17,11 @@ const FLAG_COPY: Record<PlatformFlagKey, { label: string; description: string }>
   lifecycle_messages: {
     label: "Campaign messages",
     description:
-      "Tells advertisers when a campaign starts, is about to end and has ended, and sends feedback requests, weekly summaries and reminders to advertise again. Nothing goes out about campaigns that ended before you first switch it on.",
+      "Tells advertisers when a campaign starts, is about to end and has ended, and sends feedback requests, weekly summaries and reminders to advertise again. Nothing goes out about campaigns that ended before you first switch it on, but the first weekly summary can list them.",
   },
   campaign_reports: {
     label: "Automatic reports",
-    description: "Emails organizations a monthly report and a report after each campaign, and lets them share a campaign report by link.",
+    description: "Emails organizations a monthly report and a report after each campaign, and lets them share a campaign report by link. The first monthly report can list campaigns that ended before you switch it on.",
   },
   invoice_payments: {
     label: "Pay invoices online",

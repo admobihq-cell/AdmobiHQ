@@ -22,7 +22,7 @@ export async function GET(req: Request) {
   // Left out, an unknown value would show every row as if it were the answer.
   const given = Object.fromEntries([...searchParams].filter(([name]) => name in OPS_LISTS.activity.filters))
   const filters = cleanFilters("activity", given)
-  const unknown = Object.keys(given).filter((name) => given[name]!.trim() && name !== "search" && !filters[name])
+  const unknown = Object.keys(given).filter((name) => given[name] && name !== "search" && !filters[name])
   if (unknown.length > 0) return jsonError(`This list has no such ${unknown.join(", ")}`, 400)
   const where = activityWhere(filters)
 

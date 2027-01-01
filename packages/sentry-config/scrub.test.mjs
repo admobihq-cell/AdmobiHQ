@@ -118,12 +118,42 @@ describe("what leaves for Sentry", () => {
     expect(scrubOptions.beforeBreadcrumb({ message: `/report/${TOKEN}`, data })).toEqual({ message: "/report/[token]" })
   })
 
-  it("still sends an event it couldn't clean, without the request", () => {
-    for (const hook of [scrubOptions.beforeSend, scrubOptions.beforeSendTransaction]) {
-      const event = Object.freeze({ message: "broken", transaction: `/report/${TOKEN}`, request: { url: `/report/${TOKEN}` } })
-      expect(hook(event)).toMatchObject({ message: "broken", transaction: "/report/[token]" })
-      expect(hook(event)).not.toHaveProperty("request")
-    }
+  /** Reading or changing it throws, so the full clean does too. */
+  const broken = () => Object.freeze({ url: `/report/${TOKEN}`, get no() { throw new Error("no") } })
+
+  it("still sends an error it couldn't clean, without the parts that may hold an address", () => {
+    const frame = { filename: `https://app.test/report/${TOKEN}`, function: "load", lineno: 3 }
+    const sent = scrubOptions.beforeSend(
+      Object.freeze({
+        message: "broken",
+        transaction: `/report/${TOKEN}`,
+        release: "r1",
+        tags: { app: "api", page: `/booking/${TOKEN}` },
+        exception: { values: [{ type: "TypeError", value: `Failed on /invitations/${TOKEN}`, stacktrace: { frames: [frame] } }, { type: "Error" }] },
+        request: broken(), contexts: { a: broken() }, breadcrumbs: [broken()], spans: [broken()], extra: broken(), sdkProcessingMetadata: broken(),
+      }),
+    )
+    expect(sent).toEqual({
+      message: "broken",
+      transaction: "/report/[token]",
+      release: "r1",
+      tags: { app: "api", page: "/booking/[token]" },
+      exception: {
+        values: [
+          { type: "TypeError", value: "Failed on /invitations/[token]", stacktrace: { frames: [{ filename: "https://app.test/report/[token]", function: "load", lineno: 3 }] } },
+          { type: "Error" },
+        ],
+      },
+    })
+  })
+
+  it("drops a transaction it couldn't clean", () => {
+    expect(scrubOptions.beforeSendTransaction({ type: "transaction", transaction: `/report/${TOKEN}`, contexts: { a: broken() } })).toBeNull()
+  })
+
+  it("keeps a span it couldn't clean, without its data", () => {
+    const span = Object.freeze({ span_id: "s", trace_id: "t", start_timestamp: 1, op: "http.client", description: `GET /booking/${TOKEN}`, data: broken(), links: [broken()] })
+    expect(scrubOptions.beforeSendSpan(span)).toEqual({ span_id: "s", trace_id: "t", start_timestamp: 1, op: "http.client", description: "GET /booking/[token]", data: {} })
   })
 
   it("has no secret in a span sent on its own", () => {

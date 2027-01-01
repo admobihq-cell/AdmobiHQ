@@ -546,6 +546,27 @@ describe.skipIf(!databaseUrl).each(["wallet", "invoice"] as const)("one payment'
     expect(await left()).toBe(700)
   })
 
+  it.each([[true], [false]])("P1: when the dispute named no amount, the alert says the next refund may come off too (names its dispute: %s)", async (linked) => {
+    const d = dispute(300)
+    await hearDispute(d)
+    const over = linked ? { dispute: d.id } : {}
+    const payout = refund(300, { status: "pending", ...over })
+    lose(d, null)
+    await hearDispute(d)
+    await nightly()
+    payout.status = "failed"
+    await hearRefund()
+    const failed = alerts("Check this chargeback: its payout failed")
+    expect(failed).toHaveLength(1)
+    expect(failed[0]).not.toContain("isn't taken off again")
+    expect(failed[0]).toContain("named no amount")
+    const before = await left()
+    refund(300, over)
+    await hearRefund()
+    await nightly()
+    expect([before, await left()]).toEqual([700, linked ? 400 : 700])
+  })
+
   it.each([[true], [false]])("P1: when we never held anything for the dispute, ops is told its payout failed (heard while it was pending: %s)", async (heard) => {
     const d = dispute(300)
     lose(d, 300)

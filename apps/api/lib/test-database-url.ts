@@ -1,20 +1,22 @@
 import { existsSync, readFileSync } from "node:fs"
 
 /**
- * Database URL for the DB-backed suites. Prefers an exported env var, then
- * falls back to reading apps/web/.env.local off disk (cwd = apps/api).
- *
- * The fallback matters: Vitest does not load .env files into process.env here,
- * so suites that only read `process.env.DATABASE_URL` skip silently on a
- * developer machine that has the URL sitting in .env.local.
- *
- * CI deliberately does not inject the URL — waking Neon on every PR — so these
- * suites still skip there, by design.
+ * Database URL for the DB-backed suites: `DATABASE_URL`, or the one in .env.local (cwd = apps/api). These suites write
+ * and delete rows, so a URL of any other computer is refused, above all the shared development database that .env.local
+ * normally holds. Without any URL they skip: CI gives none, by design.
  */
 export function testDatabaseUrl(): string | undefined {
-  const fromEnv = process.env.DATABASE_URL?.trim()
-  if (fromEnv) return fromEnv
+  const url = process.env.DATABASE_URL?.trim() || urlFromFile()
+  if (!url) return undefined
+  const host = URL.canParse(url) ? new URL(url).hostname : "an address that can't be read"
+  if (["localhost", "127.0.0.1", "[::1]"].includes(host)) return url
+  throw new Error(
+    `Database tests only run on a database on this computer, not on ${host}. ` +
+      'Set DATABASE_URL on the same line, from apps/api: DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:5432/<name>" npx vitest run <files>',
+  )
+}
 
+function urlFromFile(): string | undefined {
   for (const envPath of ["../web/.env.local", ".env.local"]) {
     if (!existsSync(envPath)) continue
 

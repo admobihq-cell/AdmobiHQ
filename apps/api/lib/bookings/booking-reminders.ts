@@ -95,7 +95,7 @@ export async function runBookingReminders(now: Date = new Date()) {
     async (c) => {
       const starts = toDayIso(c.starts_on!)
       const needed = artworkNeeded(c).join(", ")
-      await alertOpsBooking(c.id, `No artwork yet: ${c.name}`, `It's paid for and starts on ${starts}, but it still needs artwork: ${needed}. Chase the customer, move the dates or refund it.`)
+      await alertOpsBooking(c.id, `Artwork needed: ${c.name}`, `It's paid for and starts on ${starts}, but it still needs artwork: ${needed}. Chase the customer, move the dates or refund it.`)
       if (c.contact_email) {
         await tellBookingContact(c, {
           title: "We still need your artwork",

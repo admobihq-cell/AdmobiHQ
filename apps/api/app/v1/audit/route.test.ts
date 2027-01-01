@@ -3,7 +3,7 @@ import { join } from "node:path"
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
-import { AUDIT_ENTITY_TYPES } from "@workspace/ops-contracts"
+import { AUDIT_ACTIONS, AUDIT_APPS, AUDIT_ENTITY_TYPES, SUPPORT_CHANNELS } from "@workspace/ops-contracts"
 
 import { testDatabaseUrl } from "@/lib/test-database-url"
 
@@ -12,17 +12,26 @@ vi.mock("@/lib/api-utils", async () => ({
   requireOpsPermissionAccess: vi.fn(async () => ({ access: { userId: "ops_audit", email: "a@admobihq.com" } })),
 }))
 
-it("knows every kind of record the API writes to the log", () => {
+it.each([
+  ["kind of record", /entity_?[tT]ype:\s*"(\w+)"/g, AUDIT_ENTITY_TYPES, 20],
+  // The next two skip types, like `action: "updateStatus"; ids: number[]`.
+  ["action", /\baction:\s*"([\w.]+)"(?!\s*;)/g, AUDIT_ACTIONS, 5],
+  ["app", /\bapp:\s*"([\w-]+)"(?!\s*\|)/g, AUDIT_APPS, 1],
+] as const)("knows every %s the API writes to the log", (_, pattern, known, atLeast) => {
   const written = new Set<string>()
   for (const root of ["app", "lib"]) {
     for (const file of readdirSync(join(process.cwd(), root), { recursive: true, encoding: "utf8" })) {
       if (!/\.tsx?$/.test(file) || /\.test\./.test(file)) continue
       const source = readFileSync(join(process.cwd(), root, file), "utf8")
-      for (const [, type] of source.matchAll(/entity_?[tT]ype:\s*"(\w+)"/g)) written.add(type!)
+      for (const [, type] of source.matchAll(pattern)) written.add(type!)
     }
   }
-  expect(written.size).toBeGreaterThan(20)
-  expect([...written].filter((type) => !AUDIT_ENTITY_TYPES.includes(type as never))).toEqual([])
+  expect(written.size).toBeGreaterThan(atLeast)
+  expect([...written].filter((value) => !known.includes(value as never))).toEqual([])
+})
+
+it("knows every channel of a support case, which is written as its app", () => {
+  expect(SUPPORT_CHANNELS.filter((channel) => !AUDIT_APPS.includes(channel))).toEqual([])
 })
 
 describe.skipIf(!testDatabaseUrl())("GET /v1/audit", () => {
@@ -50,7 +59,7 @@ describe.skipIf(!testDatabaseUrl())("GET /v1/audit", () => {
   })
 
   it("refuses a filter value it doesn't know, rather than showing everything", async () => {
-    for (const query of ["entity_type=nope", "action=nope", "app=nope"]) {
+    for (const query of ["entity_type=nope", "action=nope", "app=nope", "entity_type=%20%20"]) {
       const res = await get(`search=${TAG}&${query}`)
       expect([query, res.status]).toEqual([query, 400])
     }

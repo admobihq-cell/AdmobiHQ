@@ -71,7 +71,7 @@ The images are only reachable once `apps/web` is deployed with these files, so d
 
 ## Campaign life messages and reports
 
-Welcomes go once per person, after the request that creates their organization or driver profile. `DriverPayout` goes when a payout is paid. The rest go from two daily jobs, each behind a flag in ops → Platform flags. Both are off by default, and nothing goes out about a campaign that ended before the day its flag was first switched on. One already running that day gets no late "live", but does get ending soon, finished, feedback and its report. The weekly summary is the exception: people ask for it, and it lists every campaign that ran last week, so the list matches the spend. Days are Nairobi days, and every message is once per person.
+Welcomes go once per person, after the request that creates their organization or driver profile. `DriverPayout` goes when a payout is paid. The rest go from two daily jobs, each behind a flag in ops → Platform flags. Both are off by default, and nothing goes out about a campaign that ended before the day its flag was first switched on. One already running that day gets no late "live", but does get ending soon, finished, feedback and its report. The weekly summary and the monthly report are the exception: they list every campaign that ran in that week or month, so the list matches the spend. So the monthly report for the launch month, and the first weekly summary, can list campaigns that ended before launch. Days are Nairobi days, and every message is once per person.
 
 `lifecycle_daily` (08:30 Nairobi, flag `lifecycle_messages`, `lib/campaigns/lifecycle-messages.ts`):
 
