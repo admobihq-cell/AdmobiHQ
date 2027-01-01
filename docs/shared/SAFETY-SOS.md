@@ -83,10 +83,14 @@ replies to the driver or resolves it, or the driver cancels. The times are in
   back. After 300 seconds (the longest the route can run), or on the last try, it
   takes over. Someone may be alerted twice; nobody is missed.
 - **What counts as done.** At 3 minutes, one phone or one email. At 10 minutes the
-  email to the admins must be accepted; an admin without the app gets only that. A
-  failed email is tried 3 times in the run. Otherwise the column is cleared and the
-  queue tries again, up to 10 times over at least 7 minutes, and whoever could be
-  reached is alerted each time.
+  email to the admins must be accepted, and Expo must accept the alert for at least
+  one admin phone if any is registered. A failed email is tried 3 times in the run,
+  unless someone answers in between. Otherwise the column is cleared and the queue
+  tries again, up to 10 times over at least 7 minutes. Phones that could be reached
+  ring each time; the same email to the same people goes out once. On the last try
+  the email is enough, and the log says `NO ADMIN PHONE REACHED`.
+- **If the last try crashes**, the queue delivers it up to 2 more times
+  (`maxDeliveries` in `vercel.json` is 12), and each of those counts as a last try.
 - **Admins can't be looked up** (Clerk is down): every ops phone and the shared
   inbox are alerted on each try, and it keeps trying. On the last try that counts
   as done, and the log says `ADMINS NOT FOUND`.
@@ -110,8 +114,8 @@ sent. On a deployed preview or staging, before production:
 1. File an SOS and answer nothing. Ops phones ring again after about 3 minutes;
    every admin gets a phone alert and an email after about 10. Ops shows both times.
 2. File another and acknowledge it within 3 minutes. Nothing more arrives.
-3. Look in the API logs for `ESCALATION TIMER NOT SET`, `ESCALATION GAVE UP` and
-   `ADMINS NOT FOUND`. None should be there. Each is worth a log alert in production.
+3. Look in the API logs for `ESCALATION TIMER NOT SET`, `ESCALATION GAVE UP`,
+   `ADMINS NOT FOUND` and `NO ADMIN PHONE REACHED`. None should be there. Each is worth a log alert in production.
 4. Send a plain `POST` to `/api/queues/sos-escalation`. It must not reach the
    handler: Vercel should keep a function with a queue trigger private.
 

@@ -19,7 +19,10 @@ const receive = handleCallback(
   },
   {
     retry: (error, { deliveryCount }) => {
-      if (deliveryCount < MAX_ESCALATION_TRIES) return { afterSeconds: escalationRetrySeconds(deliveryCount) }
+      if (deliveryCount < MAX_ESCALATION_TRIES) {
+        console.warn(`[sos] Escalation try ${deliveryCount} failed, trying again:`, error)
+        return { afterSeconds: escalationRetrySeconds(deliveryCount) }
+      }
       console.error(`[sos] ESCALATION GAVE UP after ${deliveryCount} tries:`, error)
       return { acknowledge: true }
     },

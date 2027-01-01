@@ -8,7 +8,7 @@
           "type": "queue/v2beta",
           "topic": "sos-escalation",
           "retryAfterSeconds": 30,
-          "maxDeliveries": 10
+          "maxDeliveries": 12
         }
       ]
     }

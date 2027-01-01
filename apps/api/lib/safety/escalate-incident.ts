@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto"
+
 import type { SafetyIncident } from "@prisma/client"
 
 import { SAFETY_TERMINAL_STATUSES, SOS_ESCALATION_SECONDS, formatLabel, type SosEscalationMessage, type SosEscalationStage } from "@workspace/ops-contracts"
@@ -39,7 +41,7 @@ async function within<T>(work: Promise<T>, what: string): Promise<T> {
 }
 
 /** Runs one way of alerting. A failure counts as nobody reached. */
-async function reached(what: string, id: number, work: () => Promise<number>): Promise<number> {
+async function reached<T>(what: string, id: number, work: () => Promise<T>): Promise<T | 0> {
   try {
     return await work()
   } catch (error) {
@@ -62,8 +64,8 @@ async function findAdmins(): Promise<OpsStaff[] | null> {
 
 const EMAIL_TRIES = 3
 
-/** `send` must use one idempotency key, so a try that did arrive isn't sent twice. */
-async function emailWithRetries(send: () => ReturnType<typeof sendEmail>): Promise<number> {
+/** `send` must use one idempotency key, so a try that did arrive isn't sent twice. Null when it stopped because `waiting` said no. */
+async function emailWithRetries(send: () => ReturnType<typeof sendEmail>, waiting: () => Promise<boolean>): Promise<number | null> {
   for (let attempt = 1; ; attempt++) {
     try {
       const sent = await within(send(), "Email")
@@ -71,9 +73,14 @@ async function emailWithRetries(send: () => ReturnType<typeof sendEmail>): Promi
     } catch (error) {
       if (attempt === EMAIL_TRIES) throw error
       await new Promise((resolve) => setTimeout(resolve, attempt * 1000))
+      if (!(await waiting())) return null
     }
   }
 }
+
+const clockTime = (at: Date) => at.toLocaleTimeString("en-GB", { timeZone: "Africa/Nairobi", hour: "2-digit", minute: "2-digit" })
+/** A report nobody has answered. A driver's cancel never sets acknowledged_at, so the status is checked too. */
+const stillWaiting = (id: number) => ({ id, acknowledged_at: null, status: { notIn: [...SAFETY_TERMINAL_STATUSES] } })
 
 /**
  * Marks the stage as being sent by this run, only on a report still waiting. False when there is
@@ -81,8 +88,7 @@ async function emailWithRetries(send: () => ReturnType<typeof sendEmail>): Promi
  */
 async function claim(id: number, stage: SosEscalationStage, claimedAt: Date, lastTry: boolean): Promise<boolean> {
   const column = STAGE_COLUMN[stage]
-  // A driver's cancel never sets acknowledged_at, so the status is checked too.
-  const waiting = { id, acknowledged_at: null, status: { notIn: [...SAFETY_TERMINAL_STATUSES] } }
+  const waiting = stillWaiting(id)
   const due = new Date(claimedAt.getTime() - SOS_ESCALATION_SECONDS[stage] * 1000 + CLOCK_SLACK_MS)
   const take = (from: Date | null) =>
     prisma.safetyIncident.updateMany({ where: { ...waiting, [column]: from, created_at: { lte: due } }, data: { [column]: claimedAt } })
@@ -113,9 +119,9 @@ async function claim(id: number, stage: SosEscalationStage, claimedAt: Date, las
  * still waiting.
  *
  * Throws, with the claim released, when it has to be tried again: nobody could be alerted, or at the
- * admins stage the email wasn't accepted or the admins couldn't be looked up. Whoever could be reached
- * has been alerted by then, and is alerted again next time. On `lastTry` a failed lookup is accepted,
- * because every phone and the shared inbox were alerted instead.
+ * admins stage the email wasn't accepted, no admin phone was reached though some are registered, or the
+ * admins couldn't be looked up. Phones that could be reached ring again next time; the same email isn't
+ * sent twice. On `lastTry` an accepted email is enough.
  *
  * It also throws before the stage is due. Vercel keeps the queue's route private, but @vercel/queue
  * doesn't check who is calling: if someone did reach it, they could only do what the timer is about to do.
@@ -127,16 +133,20 @@ export async function escalateIncident(
   const column = STAGE_COLUMN[stage]
   const claimedAt = new Date()
   if (!(await claim(id, stage, claimedAt, lastTry))) return "stopped"
+  const release = () =>
+    prisma.safetyIncident
+      .updateMany({ where: { id, [column]: claimedAt }, data: { [column]: null } })
+      .catch((error) => console.error(`[sos] Couldn't release the ${stage} claim on SOS #${id}:`, error))
 
   try {
     const incident = await prisma.safetyIncident.findUniqueOrThrow({ where: { id } })
     const driverName = incident.driver_name ?? "A driver"
     // Someone may answer while this is being sent, so it says when it was true.
-    const asOf = claimedAt.toLocaleTimeString("en-GB", { timeZone: "Africa/Nairobi", hour: "2-digit", minute: "2-digit" })
+    const asOf = clockTime(claimedAt)
     const title = `🚨 SOS still waiting: ${formatLabel(incident.type)}`
     const admins = stage === "admins" ? await findAdmins() : null
 
-    const [phones, emails] = await Promise.all([
+    const [phones, sent] = await Promise.all([
       reached("Phone alert", id, () =>
         within(
           notifyOpsStaffAlert({
@@ -153,17 +163,27 @@ export async function escalateIncident(
         ),
       ),
       reached("Email", id, async () => {
+        // The time the stage was due, not now: every run must write the very same email, see the key below.
+        const dueAt = clockTime(new Date(incident.created_at.getTime() + SOS_ESCALATION_SECONDS[stage] * 1000))
         const people = stage === "admins" ? (admins ?? []).flatMap((person) => person.email ?? []) : await within(staffEmailsFor("safety"), "Staff lookup")
-        const html = await incidentEmail(incident, asOf)
-        return emailWithRetries(() =>
-          sendEmail([...getAdminEmails(), ...people], `🚨 SOS #${id} still waiting as of ${asOf}: ${formatLabel(incident.type)} — ${driverName}`, html, {
-            // New for each run: a key from a run that failed, or from a report with this number in another
-            // environment, would make Resend drop this one.
-            idempotencyKey: `sos-${id}-${stage}-${claimedAt.getTime()}`,
-          }),
+        const to = [...new Set([...getAdminEmails(), ...people])].sort()
+        const subject = `🚨 SOS #${id} still waiting as of ${dueAt}: ${formatLabel(incident.type)} — ${driverName}`
+        const html = await incidentEmail(incident, dueAt)
+        // The same for every run, so a run repeated for the phones doesn't email again. Made from the content
+        // too: under an old key, Resend would drop an email that now goes to more people.
+        const content = createHash("sha256").update(JSON.stringify([to, subject, html])).digest("hex").slice(0, 32)
+        return emailWithRetries(
+          () => sendEmail(to, subject, html, { idempotencyKey: `sos-${id}-${incident.created_at.getTime()}-${stage}-${content}` }),
+          // If that can't be read, send: an extra email is better than a missed one.
+          () => prisma.safetyIncident.count({ where: stillWaiting(id) }).then((count) => count > 0, () => true),
         )
       }),
     ])
+    if (sent === null) {
+      await release()
+      return "stopped"
+    }
+    const emails = sent
     if (phones + emails === 0) throw new Error(`Nobody could be alerted about SOS #${id} (${stage})`)
     if (stage === "admins") {
       // Every admin, by phone and by email. An admin without the app has only the email.
@@ -171,6 +191,13 @@ export async function escalateIncident(
       if (!admins) {
         if (!lastTry) throw new Error(`The admins couldn't be looked up for SOS #${id}`)
         console.error(`[sos] ADMINS NOT FOUND for SOS #${id}. Alerted every ops phone and the shared inbox instead.`)
+      } else if (phones === 0) {
+        // Counted after sending, which removes the phones Expo says are gone.
+        const registered = await prisma.opsPushToken.count({ where: { clerk_user_id: { in: admins.map((person) => person.userId) } } })
+        if (registered > 0) {
+          if (!lastTry) throw new Error(`No admin phone could be reached about SOS #${id}`)
+          console.error(`[sos] NO ADMIN PHONE REACHED for SOS #${id}, though ${registered} are registered. The email was accepted.`)
+        }
       }
     }
     if (phones === 0 || emails === 0) console.error(`[sos] SOS #${id} (${stage}) reached ${phones} phone(s) and ${emails} email address(es)`)
@@ -184,9 +211,7 @@ export async function escalateIncident(
     await publishLive([liveChannel.ops], { topic: "sos", id })
     return "alerted"
   } catch (error) {
-    await prisma.safetyIncident
-      .updateMany({ where: { id, [column]: claimedAt }, data: { [column]: null } })
-      .catch((releaseError) => console.error(`[sos] Couldn't release the ${stage} claim on SOS #${id}:`, releaseError))
+    await release()
     throw error
   }
 }

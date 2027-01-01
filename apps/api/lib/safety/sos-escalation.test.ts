@@ -47,8 +47,8 @@ it("vercel.json connects the topic to a consumer that exists", () => {
   const [file, config] = Object.entries(functions)[0]!
   expect(existsSync(file)).toBe(true)
   expect(config.experimentalTriggers[0]!.topic).toBe(SOS_ESCALATION_TOPIC)
-  // The consumer does something else on its last delivery, so both must agree which one that is.
-  expect(config.experimentalTriggers[0]!.maxDeliveries).toBe(MAX_ESCALATION_TRIES)
+  // A crash on our last try must still get another delivery.
+  expect(config.experimentalTriggers[0]!.maxDeliveries).toBeGreaterThan(MAX_ESCALATION_TRIES)
   expect(typeof consume).toBe("function")
 })
 
@@ -122,6 +122,7 @@ describe.skipIf(!process.env.DATABASE_URL)("SOS", () => {
   })
   // Alerts run on past the answer: let them finish inside the test that started them.
   afterEach(async () => {
+    vi.useRealTimers()
     await settle()
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
@@ -255,6 +256,55 @@ describe.skipIf(!process.env.DATABASE_URL)("SOS", () => {
       expect(emailKeys).toHaveLength(4)
       expect(new Set(emailKeys).size).toBe(1)
     }, 20_000)
+
+    it("at 10 minutes the email alone isn't enough when admins have phones, and isn't sent twice", async () => {
+      const id = await report()
+      pushWorks = false
+      await expect(escalateIncident({ incidentId: id, stage: "admins" })).rejects.toThrow("phone")
+      expect((await read(id)).admins_alerted_at).toBeNull()
+      pushWorks = true
+      // A minute later, as the queue would.
+      vi.setSystemTime(Date.now() + 61_000)
+      expect(await escalateIncident({ incidentId: id, stage: "admins" })).toBe("alerted")
+      expect(rang()).toEqual(["ann", "bob"])
+      // Resend sends one email per key, and refuses a key that comes with different content.
+      expect(new Set(emailKeys).size).toBe(1)
+      expect(emails[1]).toEqual(emails[0])
+    })
+
+    it("uses a new key when the email goes to other people, so the admins aren't skipped", async () => {
+      const id = await report()
+      memberships.mockRejectedValueOnce(new Error("clerk down"))
+      await expect(escalateIncident({ incidentId: id, stage: "admins" })).rejects.toThrow("looked up")
+      expect(await escalateIncident({ incidentId: id, stage: "admins" })).toBe("alerted")
+      expect(new Set(emailKeys).size).toBe(2)
+    })
+
+    it.each([MAX_ESCALATION_TRIES, MAX_ESCALATION_TRIES + 1])("on delivery %i the email is enough, and the log says no phone was reached", async (delivery) => {
+      const id = await report()
+      pushWorks = false
+      await consume(forged({ incidentId: id, stage: "admins" }, { "ce-vqsdeliverycount": String(delivery) }))
+      expect((await read(id)).admins_alerted_at).not.toBeNull()
+      expect(console.error).toHaveBeenCalledWith(expect.stringContaining("NO ADMIN PHONE REACHED"))
+    })
+
+    it("stops trying the email once somebody answers", async () => {
+      const id = await report()
+      emailWorks = false
+      const run = escalateIncident({ incidentId: id, stage: "admins" })
+      await vi.waitFor(() => expect(emailKeys.length).toBeGreaterThan(0))
+      await prisma.safetyIncident.update({ where: { id }, data: { acknowledged_at: new Date(), status: "acknowledged" } })
+      emailWorks = true
+      expect(await run).toBe("stopped")
+      expect(emails).toEqual([])
+      expect((await read(id)).admins_alerted_at).toBeNull()
+    })
+
+    it("says why every time a try fails, not only the last", async () => {
+      const id = await report({ created_at: new Date() })
+      await consume(forged({ incidentId: id, stage: "staff" }, { "ce-vqsdeliverycount": "1" }))
+      expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("try 1"), expect.objectContaining({ message: expect.stringContaining("isn't due") }))
+    })
 
     it("at 10 minutes the email is enough when no admin has the app", async () => {
       await prisma.opsPushToken.deleteMany({ where: { clerk_user_id: { in: [`${tag}-ann`, `${tag}-bob`] } } })

@@ -4,7 +4,7 @@ import { SOS_ESCALATION_SECONDS, SOS_ESCALATION_STAGES, type SosEscalationMessag
 
 /** Also in vercel.json, where it connects the queue to app/api/queues/sos-escalation. */
 export const SOS_ESCALATION_TOPIC = "sos-escalation"
-/** After this many tries at one stage, stop. About 8 minutes with the waits below. */
+/** After this many tries at one stage, stop. About 8 minutes with the waits below. vercel.json allows 2 more, for a last try that crashes. */
 export const MAX_ESCALATION_TRIES = 10
 export const escalationRetrySeconds = (tries: number) => Math.min(60, 5 * 2 ** tries)
 
