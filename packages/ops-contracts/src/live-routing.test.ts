@@ -72,6 +72,7 @@ describe("opsKeysForEvent", () => {
   it("refreshes the lists an ops event touches", () => {
     expect(opsKeysForEvent({ topic: "sos", id: 1 })).toContainEqual(["safety"])
     expect(opsKeysForEvent({ topic: "payment" })).toContainEqual(["ops-unseen-payments"])
+    expect(opsKeysForEvent({ topic: "billing-document", id: 5 })).toEqual([["billing-documents"], ["ops-finance"], ["ops-action-queue"]])
     expect(opsKeysForEvent({ topic: "submission", type: "driver-lead" })).toEqual([["entities", "drivers"], ["stats"]])
     expect(opsKeysForEvent({ topic: "submission", type: "media-kit" })).toContainEqual(["entities", "mediaKit"])
   })

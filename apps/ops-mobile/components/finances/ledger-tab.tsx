@@ -61,7 +61,7 @@ export function LedgerTab({ range, onRange }: { range: DateRangeKey; onRange: (r
             <RangeToolbar value={range} onChange={onRange} />
             {data ? (
               <StatGrid>
-                <StatCard label="Top-ups" value={formatKes(data.totals.topUpsKes)} note="Money in" />
+                <StatCard label="Top-ups" value={formatKes(data.totals.topUpsKes)} note="Paid into wallets" />
                 <StatCard label="Spend" value={formatKes(data.totals.spendKes)} note="Charged to campaigns" />
                 <StatCard label="Refunds" value={formatKes(data.totals.refundsKes)} note="Back to wallets" />
                 <StatCard label="Net" value={formatKes(data.totals.netKes)} note="Change in funds held" />

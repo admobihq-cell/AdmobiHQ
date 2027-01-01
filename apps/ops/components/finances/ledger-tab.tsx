@@ -108,7 +108,7 @@ export function LedgerTab({ data, options }: { data: FinanceLedgerDto; options: 
       title="Ledger"
       description="Every wallet transaction in the period, newest first"
       summary={[
-        { label: "Top-ups", value: formatKes(totals.topUpsKes), note: "Money in" },
+        { label: "Top-ups", value: formatKes(totals.topUpsKes), note: "Paid into wallets" },
         { label: "Spend", value: formatKes(totals.spendKes), note: "Charged to campaigns" },
         { label: "Refunds", value: formatKes(totals.refundsKes), note: "Returned to wallets" },
         { label: "Net", value: <SignedKes value={totals.netKes} animate />, note: "Change in funds held" },

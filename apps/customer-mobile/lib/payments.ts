@@ -4,7 +4,7 @@ import type { Href, Router } from "expo-router"
 import { useEffect, useRef, useState } from "react"
 import { AppState, Linking } from "react-native"
 import type { CustomerBillingDocumentDto, DocumentDecisionInput } from "@workspace/ops-contracts"
-import type { DocumentCheck } from "@workspace/ops-contracts/billing-format"
+import { assertCheckoutAmount, type DocumentCheck } from "@workspace/ops-contracts/billing-format"
 
 import { ANALYTICS_QUERY_KEY } from "@/lib/analytics-client"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
@@ -114,9 +114,13 @@ export function usePayment(reference: string | undefined) {
     }
   }, [paid, queryClient])
 
+  // When it was first seen paid: only what is read after that includes the payment.
+  const [paidSeenAt, setPaidSeenAt] = useState<number | null>(null)
+  if (paidSeenAt === null && paid) setPaidSeenAt(query.dataUpdatedAt)
+
   const lastCheck = Math.max(query.dataUpdatedAt, query.errorUpdatedAt)
   const gaveUp = query.data?.status === "pending" && lastCheck - since >= POLL_FOR_MS
-  return { ...query, gaveUp, checkAgain }
+  return { ...query, gaveUp, checkAgain, paidSeenAt }
 }
 
 /** Opens a billing support case for ops; the money moves once they approve it. */
@@ -163,9 +167,13 @@ export function useDocumentActions(doc: Pick<CustomerBillingDocumentDto, "id">, 
   }
   const pay = useMutation({
     ...shared,
-    mutationFn: async (): Promise<CheckoutStart> =>
-      (await authedFetch(getToken, `/v1/customer/finance/documents/${doc.id}/checkout`, { method: "POST" })).json(),
-    onSuccess: onCheckout,
+    mutationFn: async (saidKes: number): Promise<CheckoutStart> => {
+      const start: CheckoutStart = await (
+        await authedFetch(getToken, `/v1/customer/finance/documents/${doc.id}/checkout`, { method: "POST" })
+      ).json()
+      assertCheckoutAmount(start, saidKes)
+      return start
+    },
   })
   const answer = useMutation({
     ...shared,
@@ -187,11 +195,13 @@ export function useDocumentActions(doc: Pick<CustomerBillingDocumentDto, "id">, 
     busy,
     paying: pay.isPending || pay.isSuccess,
     answering: answer.isPending,
-    pay: () => {
+    /** `saidKes` is the amount on the button. */
+    pay: (saidKes: number) => {
       // Read at the press, not at the last render, so a fast second tap finds the first.
       if (busy || queryClient.isMutating({ mutationKey })) return
       answer.reset()
-      pay.mutate()
+      // Given here, not to useMutation: it must not run once the sheet is closed, which says they changed their mind.
+      pay.mutate(saidKes, { onSuccess: onCheckout })
     },
     answer: (input: DocumentDecisionInput, onDone: () => void) => {
       if (busy || queryClient.isMutating({ mutationKey })) return

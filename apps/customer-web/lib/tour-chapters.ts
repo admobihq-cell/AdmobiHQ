@@ -323,7 +323,7 @@ export const customerTourChapters: TourChapter[] = [
         route: "/billing?tab=invoices",
         title: "Invoices and quotes",
         description:
-          "Every top-up receipt and every invoice or quote our team sends you, newest first, each with its status: Unpaid, Overdue, Part-paid or Paid. Click one to open or download it.",
+          "Every top-up receipt and every invoice or quote our team sends you, newest first, each with its status: Unpaid, Overdue, Part-paid or Paid. Click one to open it. Each has its PDF.",
         selector: 'main [data-tour-id="ledger"], main [data-tour-id="tabs"]',
       },
       {

@@ -92,8 +92,9 @@ export default function PaymentScreen() {
   const { can, isLoading: orgLoading } = useOrgPermissions()
   const canRead = can("billing:read")
   const documents = useBillingDocuments({ enabled: paid && forInvoice && canRead })
-  // While it reloads, the copy we have may be from before the payment.
-  const doc = documents.isFetching ? undefined : documents.data?.find((d) => d.id === view?.billingDocumentId)
+  // A copy read before the payment would still call it owed.
+  const readSince = payment.paidSeenAt !== null && documents.dataUpdatedAt > payment.paidSeenAt
+  const doc = readSince ? documents.data?.find((d) => d.id === view?.billingDocumentId) : undefined
   const toInvoice = (view?.billingDocumentId ? `/billing?tab=invoices&document=${view.billingDocumentId}` : "/billing?tab=invoices") as Href
   // Invoice payments are only shown to people who can see billing.
   const hidden = isNotFound(payment.error) && !view && !orgLoading && !canRead

@@ -1,6 +1,6 @@
 import { nairobiDay } from "./analytics"
 import type { FinanceSummaryDto, InvoiceStatus, StatusTone, WalletTransactionKind } from "./analytics"
-import { MIN_ONLINE_PAYMENT_KES } from "./billing-answers"
+import { MIN_ONLINE_PAYMENT_KES, type CheckoutStartDto } from "./billing-answers"
 import { BILLING_PAYMENT_METHOD_LABELS } from "./billing-document"
 import type {
   BillingDocumentDto,
@@ -154,6 +154,15 @@ export function documentProblem(error: unknown, kind: BillingDocumentKind, check
   return `We lost the connection and couldn't check the ${kind} yet. Try again when you're back online.`
 }
 
+/**
+ * Call before opening Paystack. The page can be for another amount than the button said, when a payment or refund
+ * landed since the invoice was read. Throws, so the invoice is read again and nobody pays an amount they didn't see.
+ */
+export function assertCheckoutAmount(start: CheckoutStartDto, saidKes: number): void {
+  if (Math.round(start.amountKes * 100) === Math.round(saidKes * 100)) return
+  throw Object.assign(new Error(`The amount to pay is now ${exactKes(start.amountKes)}. Check it, then press Pay again.`), { status: 409 })
+}
+
 /** What a customer should know about a document beyond its figures. `payOnline`: the `invoice_payments` flag. */
 export function customerDocumentNotes(
   doc: CustomerBillingDocumentDto,
@@ -176,7 +185,7 @@ export function customerDocumentNotes(
   if (payOnline && doc.balanceKes > 0 && doc.balanceKes < MIN_ONLINE_PAYMENT_KES) {
     notes.push(`${exactKes(doc.balanceKes)} is too small to pay online. Use the payment details on the invoice.`)
   }
-  if (payOnline && doc.campaignName) {
+  if (doc.campaignName) {
     notes.push(`Paying this invoice doesn't pay for the campaign ${doc.campaignName}. The campaign is paid for separately.`)
   }
   return notes
@@ -184,8 +193,8 @@ export function customerDocumentNotes(
 
 /** Where an invoice stands after a payment on it landed. */
 export function invoiceStanding(doc: CustomerBillingDocumentDto): string {
-  const [problem] = customerDocumentNotes(doc, false)
-  return problem ?? (doc.balanceKes > 0 ? `${exactKes(doc.balanceKes)} is still owed.` : "It's fully paid.")
+  if (doc.status === "void" || doc.overpaidKes) return customerDocumentNotes(doc, false)[0]!
+  return doc.balanceKes > 0 ? `${exactKes(doc.balanceKes)} is still owed.` : "It's fully paid."
 }
 
 /** What the page after Paystack says about an invoice. Its money is never balance, so nothing here may say so. */

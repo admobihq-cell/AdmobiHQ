@@ -5,7 +5,7 @@ import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/
 import { useState } from "react"
 import { toast } from "sonner"
 import type { CheckoutStartDto, CustomerBillingDocumentDto, DocumentDecisionInput } from "@workspace/ops-contracts"
-import type { DocumentCheck } from "@workspace/ops-contracts/billing-format"
+import { assertCheckoutAmount, type DocumentCheck } from "@workspace/ops-contracts/billing-format"
 
 import { ANALYTICS_QUERY_KEY } from "@/lib/analytics-client"
 import { authedFetch, jsonInit, type CheckoutStart } from "@/lib/campaigns-client"
@@ -71,7 +71,10 @@ export function usePaymentStatus(reference: string | null) {
   })
   // Polling stopped with the payment still pending: the webhook or the nightly cron will finish it.
   const gaveUp = query.data?.status === "pending" && query.dataUpdatedAt - startedAt >= POLL_FOR_MS
-  return { ...query, gaveUp }
+  // When it was first seen paid: only what is read after that includes the payment.
+  const [paidSeenAt, setPaidSeenAt] = useState<number | null>(null)
+  if (paidSeenAt === null && query.data?.status === "success") setPaidSeenAt(query.dataUpdatedAt)
+  return { ...query, gaveUp, paidSeenAt }
 }
 
 /** "Request refund": opens a billing support case for ops. */
@@ -111,9 +114,13 @@ export function useDocumentActions(id: number) {
   }
   const pay = useMutation({
     ...shared,
-    mutationFn: async (): Promise<CheckoutStartDto> =>
-      (await authedFetch(getToken, `/v1/customer/finance/documents/${id}/checkout`, { method: "POST" })).json(),
-    onSuccess: ({ authorizationUrl }) => window.location.assign(authorizationUrl),
+    mutationFn: async (saidKes: number): Promise<CheckoutStartDto> => {
+      const start: CheckoutStartDto = await (
+        await authedFetch(getToken, `/v1/customer/finance/documents/${id}/checkout`, { method: "POST" })
+      ).json()
+      assertCheckoutAmount(start, saidKes)
+      return start
+    },
   })
   const answer = useMutation({
     ...shared,
@@ -136,11 +143,13 @@ export function useDocumentActions(id: number) {
     busy,
     paying: pay.isPending || pay.isSuccess,
     answering: answer.isPending,
-    pay: () => {
+    /** `saidKes` is the amount on the button. */
+    pay: (saidKes: number) => {
       // Read at the press, not at the last render, so a fast second click finds the first.
       if (busy || queryClient.isMutating({ mutationKey })) return
       answer.reset()
-      pay.mutate()
+      // Given here, not to useMutation: it must not run once the sheet is closed, which says they changed their mind.
+      pay.mutate(saidKes, { onSuccess: ({ authorizationUrl }) => window.location.assign(authorizationUrl) })
     },
     answer: (input: DocumentDecisionInput, onDone: () => void) => {
       if (busy || queryClient.isMutating({ mutationKey })) return

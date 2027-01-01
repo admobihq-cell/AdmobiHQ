@@ -102,7 +102,9 @@ export function PaymentReturnView() {
     )
   }
 
-  if (view?.billingDocumentId) return <InvoiceReceipt view={view} documentId={view.billingDocumentId} gaveUp={status.gaveUp} />
+  if (view?.billingDocumentId) return (
+    <InvoiceReceipt view={view} documentId={view.billingDocumentId} gaveUp={status.gaveUp} paidSeenAt={status.paidSeenAt} />
+  )
 
   return <PrintedReceipt view={view} reference={reference} gaveUp={status.gaveUp} />
 }
@@ -154,12 +156,23 @@ function PrintedReceipt({ view, reference, gaveUp }: { view?: PaymentStatusView;
 }
 
 /** The same printer for an invoice ops sent: what was paid on it, and where that leaves it. */
-function InvoiceReceipt({ view, documentId, gaveUp }: { view: PaymentStatusView; documentId: number; gaveUp: boolean }) {
+function InvoiceReceipt({
+  view,
+  documentId,
+  gaveUp,
+  paidSeenAt,
+}: {
+  view: PaymentStatusView
+  documentId: number
+  gaveUp: boolean
+  paidSeenAt: number | null
+}) {
   const paid = view.status === "success"
   const stage = useReceiptPrinterStage(paid)
   const documents = useBillingDocuments({ enabled: paid })
-  // While it reloads, the copy we have may be from before the payment.
-  const doc = documents.isFetching ? undefined : documents.data?.find((d) => d.id === documentId)
+  // A copy read before the payment would still call it owed.
+  const readSince = paidSeenAt !== null && documents.dataUpdatedAt > paidSeenAt
+  const doc = readSince ? documents.data?.find((d) => d.id === documentId) : undefined
   const number = view.documentNumber ?? "your invoice"
 
   return (

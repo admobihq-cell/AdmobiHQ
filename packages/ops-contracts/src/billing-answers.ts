@@ -18,12 +18,13 @@ export type CheckoutStartDto = { authorizationUrl: string; reference: string; am
 
 /** What a customer can do with a document now, given the permission and the `invoice_payments` flag. The API enforces the same rules. */
 export function customerDocumentActions(
-  doc: Pick<CustomerBillingDocumentDto, "kind" | "status" | "balanceKes" | "dueDate" | "converted">,
+  doc: Pick<CustomerBillingDocumentDto, "kind" | "status" | "totalKes" | "balanceKes" | "dueDate" | "converted">,
   today: string = nairobiDay(new Date()),
-): { pay: boolean; answer: boolean } {
+): { pay: boolean; /** What paying charges: never more than the invoice. */ payKes: number; answer: boolean } {
   const sent = doc.status === "sent"
   return {
     pay: doc.kind === "invoice" && sent && doc.balanceKes >= MIN_ONLINE_PAYMENT_KES,
+    payKes: Math.min(doc.balanceKes, doc.totalKes),
     answer: doc.kind === "quote" && sent && !doc.converted && doc.dueDate >= today,
   }
 }

@@ -75,6 +75,9 @@ export function opsKeysForEvent(event: LiveEvent): unknown[][] {
       return [["campaigns"], queue]
     case "payment":
       return [["ops-finance"], ["ops-unseen-payments"], queue]
+    // A customer paid an invoice or answered a quote.
+    case "billing-document":
+      return [["billing-documents"], ["ops-finance"], queue]
     case "support":
       return [["support"], queue]
     case "application":

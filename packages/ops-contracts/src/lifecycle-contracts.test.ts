@@ -76,12 +76,12 @@ it("takes one source for new artwork, and a reason to reject it", () => {
 })
 
 it("offers payment from KES 3 and an answer until the quote expires", () => {
-  const invoice = { kind: "invoice", status: "sent", balanceKes: 3, dueDate: "2027-01-01", converted: false } as const
-  expect(customerDocumentActions(invoice, "2027-02-01")).toEqual({ pay: true, answer: false })
+  const invoice = { kind: "invoice", status: "sent", totalKes: 3, balanceKes: 3, dueDate: "2027-01-01", converted: false } as const
+  expect(customerDocumentActions(invoice, "2027-02-01")).toEqual({ pay: true, payKes: 3, answer: false })
   expect(customerDocumentActions({ ...invoice, balanceKes: 2.99 }, "2027-01-01").pay).toBe(false)
   expect(customerDocumentActions({ ...invoice, status: "void" }, "2027-01-01").pay).toBe(false)
   const quote = { ...invoice, kind: "quote" } as const
-  expect(customerDocumentActions(quote, "2027-01-01")).toEqual({ pay: false, answer: true })
+  expect(customerDocumentActions(quote, "2027-01-01")).toEqual({ pay: false, payKes: 3, answer: true })
   expect(customerDocumentActions({ ...quote, converted: true }, "2027-01-01").answer).toBe(false)
   expect(customerDocumentActions(quote, "2027-01-02").answer).toBe(false)
   expect(documentDecisionSchema.safeParse({ decision: "accepted", amountKes: 1 }).success).toBe(false)

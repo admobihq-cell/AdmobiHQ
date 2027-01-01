@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { View } from "react-native"
 import { Button, Card, Divided, InfoRow, Notice, Pill, Sheet, Text, type, useUi } from "@workspace/mobile-ui"
 import { customerDocumentActions, type CustomerBillingDocumentDto } from "@workspace/ops-contracts"
@@ -8,6 +8,9 @@ import { billingDocumentStatus, customerDocumentNotes, documentProblem, exactKes
 import { Field } from "@/components/ui/field"
 import { uiTone } from "@/lib/campaign-view"
 import { openCheckout, useDocumentActions } from "@/lib/payments"
+
+/** A quick second tap on Accept or Decline lands on the button that replaces it, and that answer is final. */
+const DOUBLE_TAP_MS = 500
 
 /** A quote or invoice from the account manager: where it stands, and paying or answering it. Mount it with the document's id as `key`. */
 export function DocumentSheet({
@@ -44,6 +47,12 @@ export function DocumentSheet({
   const step = canAnswer ? answering : null
   const status = billingDocumentStatus(doc)
   const done = () => setAnswering(null)
+  const stepOpenedAt = useRef(0)
+  function openStep(next: "accepted" | "declined") {
+    stepOpenedAt.current = Date.now()
+    setAnswering(next)
+  }
+  const doubleTap = () => Date.now() - stepOpenedAt.current < DOUBLE_TAP_MS
 
   const save = <Button kind={canPay || canAnswer ? "text" : "primary"} icon="download" label="Download PDF" onPress={onDownload} />
   const footer =
@@ -53,17 +62,18 @@ export function DocumentSheet({
           label={step === "accepted" ? "Accept quote" : "Decline quote"}
           disabled={actions.busy}
           loading={actions.answering}
-          onPress={() =>
+          onPress={() => {
+            if (doubleTap()) return
             actions.answer(step === "accepted" ? { decision: "accepted" } : { decision: "declined", reason: reason.trim() || undefined }, done)
-          }
+          }}
         />
         <Button kind="text" label="Back" disabled={actions.busy} onPress={done} />
       </>
     ) : canAnswer ? (
       <>
         <View style={{ flexDirection: "row", gap: 8 }}>
-          <Button kind="secondary" label="Decline" style={{ flex: 1 }} disabled={actions.busy} onPress={() => setAnswering("declined")} />
-          <Button label="Accept" style={{ flex: 1 }} disabled={actions.busy} onPress={() => setAnswering("accepted")} />
+          <Button kind="secondary" label="Decline" style={{ flex: 1 }} disabled={actions.busy} onPress={() => openStep("declined")} />
+          <Button label="Accept" style={{ flex: 1 }} disabled={actions.busy} onPress={() => openStep("accepted")} />
         </View>
         {save}
       </>
@@ -71,12 +81,11 @@ export function DocumentSheet({
       <>
         {canPay ? (
           <Button
-            // What the API charges: never more than the invoice.
-            label={`Pay ${exactKes(Math.min(doc.balanceKes, doc.totalKes))}`}
+            label={`Pay ${exactKes(can.payKes)}`}
             accessibilityHint="Opens Paystack's secure page"
             disabled={actions.busy}
             loading={actions.paying}
-            onPress={actions.pay}
+            onPress={() => actions.pay(can.payKes)}
           />
         ) : null}
         {save}

@@ -7,7 +7,6 @@ import { useSearchParams } from "next/navigation"
 import { FileDown } from "lucide-react"
 import {
   exportFileName,
-  formatKes,
   type CustomerBillingDocumentDto,
   type InvoiceDto,
 } from "@workspace/ops-contracts"
@@ -19,7 +18,7 @@ import { AlertStrip } from "@workspace/ui/components/dashboard/notes"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
 import { DocumentSheet } from "@/components/billing/document-sheet"
 import { InvoiceSheet } from "@/components/billing/invoice-sheet"
-import { INVOICE_STATUS, billingDocumentStatus, formatDate } from "@workspace/ops-contracts/billing-format"
+import { INVOICE_STATUS, billingDocumentStatus, exactKes, formatDate } from "@workspace/ops-contracts/billing-format"
 import { useBillingDocuments, useInvoices } from "@/lib/use-analytics"
 import { useDownloadPdf } from "@/lib/use-campaigns"
 import { useOrgPermissions } from "@/lib/use-org"
@@ -66,9 +65,6 @@ export function InvoicesTab({ payOnline }: { /** The `invoice_payments` flag. */
   const paidThisYear = invoices.filter((i) => i.status === "paid" && (i.paidAt ?? i.issuedOn).startsWith(year))
   const paidDocsThisYear = documents.filter((d) => d.paymentState === "paid" && d.issueDate.startsWith(year))
 
-  // With online payment off there is nothing to do with an invoice but read it, so its row downloads it.
-  const opensSheet = (row: BillingRow) => row.source === "document" && (payOnline || row.doc.kind === "quote")
-
   const downloadRow = (row: BillingRow) => {
     if (row.source === "receipt") {
       download.mutate({
@@ -88,7 +84,7 @@ export function InvoicesTab({ payOnline }: { /** The `invoice_payments` flag. */
       key: "number",
       header: "Number",
       render: (row) =>
-        row.source === "document" && opensSheet(row) ? (
+        row.source === "document" ? (
           // The row itself can't be reached with a keyboard.
           <Button
             variant="link"
@@ -102,7 +98,7 @@ export function InvoicesTab({ payOnline }: { /** The `invoice_payments` flag. */
             {row.doc.number}
           </Button>
         ) : (
-          <span className="font-medium tabular-nums">{row.source === "receipt" ? row.invoice.number : row.doc.number}</span>
+          <span className="font-medium tabular-nums">{row.invoice.number}</span>
         ),
     },
     {
@@ -129,13 +125,13 @@ export function InvoicesTab({ payOnline }: { /** The `invoice_payments` flag. */
       key: "amount",
       header: "Amount",
       align: "right",
-      render: (row) => formatKes(row.source === "receipt" ? row.invoice.totalKes : row.doc.totalKes),
+      render: (row) => exactKes(row.source === "receipt" ? row.invoice.totalKes : row.doc.totalKes),
     },
     {
       key: "tax",
       header: "Tax",
       align: "right",
-      render: (row) => (row.source === "receipt" ? formatKes(row.invoice.taxKes) : "—"),
+      render: (row) => (row.source === "receipt" ? exactKes(row.invoice.taxKes) : "—"),
     },
     {
       key: "due",
@@ -213,17 +209,17 @@ export function InvoicesTab({ payOnline }: { /** The `invoice_payments` flag. */
         summary={[
           {
             label: "Open",
-            value: formatKes(sum(openReceipts) + owed(openDocs)),
+            value: exactKes(sum(openReceipts) + owed(openDocs)),
             note: `${openReceipts.length + openDocs.length} awaiting payment`,
           },
           {
             label: "Overdue",
-            value: formatKes(sum(overdueReceipts) + owed(overdueDocs)),
+            value: exactKes(sum(overdueReceipts) + owed(overdueDocs)),
             note: `${overdueReceipts.length + overdueDocs.length} past due`,
           },
           {
             label: "Paid this year",
-            value: formatKes(sum(paidThisYear) + paidDocsThisYear.reduce((t, d) => t + d.totalKes, 0)),
+            value: exactKes(sum(paidThisYear) + paidDocsThisYear.reduce((t, d) => t + d.totalKes, 0)),
             note: `${paidThisYear.length + paidDocsThisYear.length} paid`,
           },
         ]}
@@ -232,8 +228,7 @@ export function InvoicesTab({ payOnline }: { /** The `invoice_payments` flag. */
         rowKey={rowKey}
         onRowClick={(row) => {
           if (row.source === "receipt") setSelected(row.invoice)
-          else if (opensSheet(row)) setDocumentId(row.doc.id)
-          else downloadRow(row)
+          else setDocumentId(row.doc.id)
         }}
         empty="Invoices appear here once your account manager issues one."
       />

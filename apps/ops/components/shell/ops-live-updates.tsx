@@ -26,6 +26,9 @@ const SOS_NEWS: Record<string, string> = {
   cancelled: "A driver cancelled their SOS",
 }
 
+/** A payment on an invoice is two events, in either order, and only the other one names the invoice. */
+const PAIR_MS = 1000
+
 /** What each ops event refreshes, and the toast a viewer with the permission sees. */
 const ROUTES: Partial<Record<LiveTopic, Route>> = {
   sos: {
@@ -76,14 +79,17 @@ const ROUTES: Partial<Record<LiveTopic, Route>> = {
   payment: {
     permission: "finances",
     keys: [],
-    toast: () => ({
+    // `id` is the invoice it paid, added below. Invoice money isn't in the ledger.
+    toast: ({ id }) => ({
       title: "Payment received",
       tone: "success",
       icon: Wallet,
       sound: "ping",
-      action: { label: "Ledger", href: "/finances?tab=ledger" },
+      action: id ? { label: "Open invoice", href: `/finances/documents/${id}` } : { label: "Ledger", href: "/finances?tab=ledger" },
     }),
   },
+  // A customer paid an invoice (a `payment` event comes with it) or answered a quote.
+  "billing-document": { permission: "finances", keys: [["billing-documents"]] },
   support: {
     permission: "support",
     keys: [["ops-notifications", "support"], ["ops-support"], ["ops-support-case"]],
@@ -137,6 +143,7 @@ export function OpsLiveUpdates({ role, permissions }: { role: OpsRole; permissio
   const queryClient = useQueryClient()
   const router = useRouter()
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const lastDocument = useRef<{ id: number; at: number } | null>(null)
 
   useEffect(() => () => clearTimeout(refreshTimer.current), [])
 
@@ -154,20 +161,30 @@ export function OpsLiveUpdates({ role, permissions }: { role: OpsRole; permissio
     (event: LiveEvent) => {
       const route = event.topic === "submission" ? SUBMISSIONS[event.type ?? ""] : ROUTES[event.topic]
       if (!route) return
+      if (event.topic === "billing-document" && event.id) lastDocument.current = { id: event.id, at: Date.now() }
       for (const key of route.keys) void queryClient.invalidateQueries({ queryKey: key })
       refreshSidebar()
       // Your own action refreshes the screen without toasting you about it.
       if (event.actor && event.actor === userId) return
       if (role !== "admin" && !permissions.includes(route.permission)) return
-      const toast = route.toast?.(event)
-      // The publisher's nonce is the same in every open tab, so only one of them plays the sound.
-      if (toast) liveToast({ ...toast, key: event.nonce ?? `${event.topic}:${event.id}`, overflowHref: "/notifications" })
+      const show = (shown: LiveEvent) => {
+        const toast = route.toast?.(shown)
+        // The publisher's nonce is the same in every open tab, so only one of them plays the sound.
+        if (toast) liveToast({ ...toast, key: event.nonce ?? `${event.topic}:${event.id}`, overflowHref: "/notifications" })
+      }
+      if (event.topic !== "payment") return show(event)
+      const since = Date.now() - PAIR_MS
+      setTimeout(() => {
+        const paired = lastDocument.current
+        lastDocument.current = null
+        show(paired && paired.at >= since ? { ...event, id: paired.id } : event)
+      }, PAIR_MS)
     },
     [permissions, queryClient, refreshSidebar, role, userId]
   )
 
   const onReconnect = useCallback(() => {
-    for (const key of ["ops-notifications", "ops-campaigns", "ops-driver-applications", "ops-entity", "ops-sos", "ops-support", "ops-support-case"]) {
+    for (const key of ["billing-documents", "ops-notifications", "ops-campaigns", "ops-driver-applications", "ops-entity", "ops-sos", "ops-support", "ops-support-case"]) {
       void queryClient.invalidateQueries({ queryKey: [key] })
     }
     refreshSidebar()

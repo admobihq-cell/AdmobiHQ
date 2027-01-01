@@ -51,11 +51,15 @@ export function DocumentSheet({
   )
 }
 
+/** For the question before a final answer. On the submit button, the Enter that opened the step would press it too. */
+const focusOnMount = (element: HTMLElement | null) => element?.focus()
+
 function DocumentBody({ doc, payOnline, canWrite }: { doc: CustomerBillingDocumentDto; payOnline: boolean; canWrite: boolean }) {
   const download = useDownloadPdf()
   const actions = useDocumentActions(doc.id)
   const [answering, setAnswering] = useState<"accepted" | "declined" | null>(null)
   const [reason, setReason] = useState("")
+  const [answered, setAnswered] = useState("")
 
   const isQuote = doc.kind === "quote"
   const can = customerDocumentActions(doc)
@@ -63,8 +67,6 @@ function DocumentBody({ doc, payOnline, canWrite }: { doc: CustomerBillingDocume
   const canAnswer = can.answer && canWrite
   const pill = billingDocumentStatus(doc)
   const notes = customerDocumentNotes(doc, payOnline)
-  // What the API charges: never more than the invoice.
-  const dueKes = Math.min(doc.balanceKes, doc.totalKes)
 
   const facts = [
     { label: "Issued", value: formatDate(doc.issueDate) },
@@ -126,6 +128,9 @@ function DocumentBody({ doc, payOnline, canWrite }: { doc: CustomerBillingDocume
           </p>
         ) : null}
 
+        <p role="status" className="sr-only">
+          {answered}
+        </p>
         {actions.error ? (
           <p role="alert" className="rounded-lg border bg-muted/50 px-3 py-2.5 text-sm wrap-anywhere">
             {documentProblem(actions.error, doc.kind, actions.check)}
@@ -140,9 +145,9 @@ function DocumentBody({ doc, payOnline, canWrite }: { doc: CustomerBillingDocume
               disabled={actions.busy}
               loading={actions.paying}
               loadingText="Opening Paystack…"
-              onClick={actions.pay}
+              onClick={() => actions.pay(can.payKes)}
             >
-              Pay {exactKes(dueKes)}
+              Pay {exactKes(can.payKes)}
             </Button>
             <p className="text-xs text-muted-foreground">
               Paystack&apos;s secure page opens next. Pay by M-Pesa or card. M-Pesa caps each payment; use a card for large amounts.
@@ -166,23 +171,27 @@ function DocumentBody({ doc, payOnline, canWrite }: { doc: CustomerBillingDocume
             className="grid gap-3 rounded-lg border p-3"
             onSubmit={(event) => {
               event.preventDefault()
-              const done = () => setAnswering(null)
+              const done = () => {
+                setAnswering(null)
+                setAnswered(answering === "accepted" ? "Quote accepted." : "Quote declined.")
+              }
               if (answering === "accepted") actions.answer({ decision: "accepted" }, done)
               else actions.answer({ decision: "declined", reason: reason.trim() || undefined }, done)
             }}
           >
             {answering === "accepted" ? (
-              <p className="text-sm">
+              <p ref={focusOnMount} tabIndex={-1} className="text-sm outline-none">
                 Accept this quote for {exactKes(doc.totalKes)}? We&apos;ll send you an invoice. You can&apos;t change your answer
                 here afterwards.
               </p>
             ) : (
               <div className="grid gap-2">
-                <p className="text-sm">Decline this quote? You can&apos;t change your answer here afterwards.</p>
+                <p ref={focusOnMount} tabIndex={-1} className="text-sm outline-none">
+                  Decline this quote? You can&apos;t change your answer here afterwards.
+                </p>
                 <Label htmlFor="decline-reason">Reason (optional)</Label>
                 <Textarea
                   id="decline-reason"
-                  autoFocus
                   value={reason}
                   maxLength={1000}
                   disabled={actions.answering}
@@ -197,7 +206,6 @@ function DocumentBody({ doc, payOnline, canWrite }: { doc: CustomerBillingDocume
               <Button
                 type="submit"
                 className="h-10"
-                autoFocus={answering === "accepted"}
                 disabled={actions.busy}
                 loading={actions.answering}
                 loadingText="Sending…"

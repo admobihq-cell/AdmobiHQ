@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest"
 
 import type { FinanceSummaryDto } from "./analytics"
+import { customerDocumentActions } from "./billing-answers"
 import type { CustomerBillingDocumentDto } from "./billing-document"
 import {
+  assertCheckoutAmount,
   customerDocumentNotes,
   documentPaymentLabel,
   documentProblem,
@@ -97,6 +99,35 @@ describe("documentProblem", () => {
   })
 })
 
+describe("paying an invoice", () => {
+  it("asks for what is left, and never more than the invoice", () => {
+    expect(customerDocumentActions({ ...invoice, balanceKes: 750.5 }, TODAY)).toMatchObject({ pay: true, payKes: 750.5 })
+    // A refund larger than what was paid leaves more owing than the invoice is for.
+    expect(customerDocumentActions({ ...invoice, balanceKes: 1200 }, TODAY).payKes).toBe(1000)
+  })
+
+  it("stops when the payment page is for another amount than the button said", () => {
+    const start = { authorizationUrl: "https://x", reference: "r", amountKes: 750.5 }
+    expect(() => assertCheckoutAmount(start, 750.5)).not.toThrow()
+    expect(() => assertCheckoutAmount({ ...start, amountKes: 0.3 }, 0.1 + 0.2)).not.toThrow()
+    try {
+      assertCheckoutAmount(start, 1000)
+      expect.unreachable()
+    } catch (error) {
+      // Said as it is, never as a lost connection.
+      expect(documentProblem(error, "invoice", "checked")).toBe("The amount to pay is now KES 750.50. Check it, then press Pay again.")
+    }
+  })
+})
+
+describe("invoiceStanding, for an invoice linked to a campaign", () => {
+  it("still says where the invoice stands", () => {
+    const linked = { ...invoice, campaignName: "Jamhuri sale" }
+    expect(invoiceStanding({ ...linked, paidKes: 1000, balanceKes: 0 })).toBe("It's fully paid.")
+    expect(invoiceStanding(linked)).toBe("KES 1,000 is still owed.")
+  })
+})
+
 describe("customerDocumentNotes", () => {
   const notes = (doc: CustomerBillingDocumentDto, payOnline = true) => customerDocumentNotes(doc, payOnline, TODAY)
 
@@ -106,10 +137,10 @@ describe("customerDocumentNotes", () => {
     expect(notes({ ...quote, dueDate: TODAY })).toEqual([])
   })
 
-  it("says that an invoice for a campaign doesn't pay for the campaign, only when it can be paid online", () => {
+  it("says that an invoice for a campaign doesn't pay for the campaign, whether or not it can be paid online", () => {
     const linked = { ...invoice, campaignName: "Jamhuri sale" }
     expect(notes(linked)).toEqual(["Paying this invoice doesn't pay for the campaign Jamhuri sale. The campaign is paid for separately."])
-    expect(notes(linked, false)).toEqual([])
+    expect(notes(linked, false)).toEqual(notes(linked))
     expect(notes({ ...quote, campaignName: "Jamhuri sale" })).toEqual([])
   })
 

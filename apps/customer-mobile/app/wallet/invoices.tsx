@@ -20,10 +20,10 @@ import {
   useUi,
 } from "@workspace/mobile-ui"
 import { exportFileName, formatKes, type CustomerBillingDocumentDto, type InvoiceDto } from "@workspace/ops-contracts"
-import { INVOICE_STATUS, billingDocumentStatus, formatDate } from "@workspace/ops-contracts/billing-format"
+import { INVOICE_STATUS, billingDocumentStatus, exactKes, formatDate } from "@workspace/ops-contracts/billing-format"
 
 import { DocumentSheet } from "@/components/wallet/document-sheet"
-import { plainKes, uiTone } from "@/lib/campaign-view"
+import { uiTone } from "@/lib/campaign-view"
 import { usePlatformFlag } from "@/lib/flags"
 import { useBillingDocuments, useInvoices } from "@/lib/use-analytics"
 import { formatCampaignError, useDownloadFile } from "@/lib/use-campaigns"
@@ -131,9 +131,9 @@ export default function InvoicesScreen() {
         {entries.length > 0 ? (
           <Card flush>
             <Divided>
-              <InfoRow label="Open" value={formatKes(open)} />
-              <InfoRow label="Overdue" value={formatKes(overdue)} tone={overdue > 0 ? "bad" : undefined} />
-              <InfoRow label="Paid this year" value={formatKes(paid)} />
+              <InfoRow label="Open" value={exactKes(open)} />
+              <InfoRow label="Overdue" value={exactKes(overdue)} tone={overdue > 0 ? "bad" : undefined} />
+              <InfoRow label="Paid this year" value={exactKes(paid)} />
             </Divided>
           </Card>
         ) : null}
@@ -159,7 +159,8 @@ export default function InvoicesScreen() {
                     title={l.number}
                     detail={`${l.status.label} · ${formatDate(issued(e))}`}
                     detailTone={uiTone(l.status.tone)}
-                    value={plainKes(l.total)}
+                    // Without "KES", so the number beside it stays on one line.
+                    value={exactKes(l.total).replace("KES ", "")}
                     onPress={() => (e.source === "receipt" ? setSelected(e.invoice) : setDocumentId(e.doc.id))}
                   />
                 )
