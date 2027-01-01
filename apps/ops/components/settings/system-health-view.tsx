@@ -212,7 +212,7 @@ function LastRun({ run }: { run: JobRunDto }) {
         <dl className="flex flex-wrap gap-x-6 gap-y-1 text-xs">
           {counts.map(([name, value]) => (
             <div key={name} className="flex gap-1.5">
-              <dt className="text-muted-foreground">{name}</dt>
+              <dt className="shrink-0 text-muted-foreground">{name}</dt>
               <dd className="font-medium tabular-nums">{value}</dd>
             </div>
           ))}
@@ -225,12 +225,13 @@ function LastRun({ run }: { run: JobRunDto }) {
   )
 }
 
-/** The counts a job returned that aren't zero, as "payments settled: 3". */
+/** The counts a job returned that aren't zero, as "payments settled: 3", and its notes. What failed is shown above them. */
 function flatten(value: unknown, prefix = ""): [string, string][] {
   if (typeof value === "number") return value === 0 ? [] : [[prefix, value.toLocaleString("en-KE")]]
-  if (!value || typeof value !== "object" || Array.isArray(value)) return []
+  if (Array.isArray(value)) return value.length > 0 && value.every((note) => typeof note === "string") ? [[prefix, value.join("; ")]] : []
+  if (!value || typeof value !== "object") return []
   return Object.entries(value).flatMap(([key, inner]) =>
-    flatten(inner, `${prefix} ${key.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()}`.trim()),
+    key === "failedSteps" ? [] : flatten(inner, `${prefix} ${key.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()}`.trim()),
   )
 }
 

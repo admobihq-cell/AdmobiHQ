@@ -55,10 +55,10 @@ The page at `/` (`apps/api/app/page.tsx`) lists every route, grouped by who may 
 | `GET /v1/notifications/broadcast-orgs/orgs` | Ops Clerk JWT (`announcements`) | Organizations for the picker: `?q=` name search or `?ids=1,2` |
 | `GET/POST /v1/ops/announcement-templates` | Ops Clerk JWT (`announcements`) | List (`?includeArchived=1`) or create reusable outreach templates |
 | `PATCH/DELETE /v1/ops/announcement-templates/[id]` | Ops Clerk JWT (`announcements`) | Edit, or archive (DELETE never removes the row) |
-| `GET/POST /v1/ops/holidays` | Ops Clerk JWT (`announcements`) | `{ items, greetings_on }`: the holiday greetings of the coming 12 months (and the last three days), or add one that isn't on the list. `409` when it is there already |
-| `PATCH /v1/ops/holidays/[id]` | Ops Clerk JWT (`announcements`) | Change on/off, channels, audiences and wording; name and date only for a holiday the team added. `409` once it is sending, sent, skipped or past, or when it changed meanwhile |
+| `GET/POST /v1/ops/holidays` | Ops Clerk JWT (`announcements`) | `{ items, greetings_on, to_add }`: the holiday greetings of the coming 12 months (and the last three days), or add one that isn't on the list (`repeats_yearly` for every year). `to_add` names Muslim holidays that fall a second time in a year. `409` when nearly the same name is there within three days |
+| `PATCH /v1/ops/holidays/[id]` | Ops Clerk JWT (`announcements`) | Change on/off, channels, audiences and wording; name, date and `repeats_yearly` only for a holiday the team added. `409` once it is sending, sent, failed, skipped or past, when it changed meanwhile, or when the new name or date matches another. `{ repeats_yearly }` alone is allowed at any time; `false` also deletes later greetings nobody has changed |
 | `POST /v1/ops/holidays/[id]/confirm` · `/skip` | Ops Clerk JWT (`announcements`) | Confirm `{ date }` (at most 3 days from the expected date; today starts sending at once, after the answer), or skip this year |
-| `GET /v1/ops/holidays/[id]/preview` | Ops Clerk JWT (`announcements`) | `{ people, email_html }` for the saved greeting; sends nothing |
+| `GET /v1/ops/holidays/[id]/preview` | Ops Clerk JWT (`announcements`) | `{ people, email_html, emails_held }` for the saved greeting; sends nothing. `emails_held` means `UNSUBSCRIBE_SECRET` is missing |
 | `/v1/customer/announcements`, `/v1/customer/mobile-announcements` | Customer Clerk JWT | Advertiser announcement inboxes. `PATCH …/read` marks all read; `PATCH …/[id]` `{ read }` flips one |
 | `/v1/customer/notifications`, `/v1/customer/notifications/read`, `/v1/customer/notifications/[id]` | Customer Clerk JWT | Campaign lifecycle inbox (merged client-side with announcements) |
 | `/v1/customer/campaigns` (+ `[id]`, `submit`, `creatives`, creative `file`, `creative-changes`, `duplicate`) | Customer Clerk JWT | Advertiser campaign CRUD, submit-for-review, creative upload/proxy, new artwork for an approved campaign, copies |
@@ -79,7 +79,7 @@ The page at `/` (`apps/api/app/page.tsx`) lists every route, grouped by who may 
 | `GET/POST /v1/cron/privacy-retention` | Ops JWT with the **admin role**, **or** `CRON_SECRET` | Weekly (Sunday 01:00 UTC): delete documents on driver applications abandoned or rejected 12+ months ago, and photos/GPS/phone on safety incidents closed 36+ months ago, and clear unpaid ops bookings nobody claimed after 90 days. Report-only until `PRIVACY_RETENTION_ENFORCE=true` — see [DATA-PROTECTION.md](../shared/DATA-PROTECTION.md#retention-cron) |
 | `GET/POST /v1/cron/booking-reminders` | Ops JWT with the **admin role**, **or** `CRON_SECRET` | Daily at 09:00 Nairobi (`0 6 * * *` UTC): one reminder before a hold ends, one notice when it has ended, and one when artwork is still missing close to the start. Also closes artwork changes whose campaign has ended |
 | `GET/POST /v1/cron/lifecycle-daily` | Ops JWT with the **admin role**, **or** `CRON_SECRET` | Daily at 08:30 Nairobi (`30 5 * * *` UTC): campaign live, ending soon and finished messages, feedback requests, weekly summaries and win-back. Answers `{ off: true }` while the `lifecycle_messages` flag is off. Who gets what: [EMAIL.md](../shared/EMAIL.md#campaign-life-messages-and-reports) |
-| `GET/POST /v1/cron/holiday-greetings` | Ops JWT with the **admin role**, **or** `CRON_SECRET` | Daily at 08:00 Nairobi (`0 5 * * *` UTC): today's holiday greetings, and reminders to confirm a date. Answers `{ off: true }` while the `holiday_greetings` flag is off. Safe to run again the same day; a missed day is never sent late |
+| `GET/POST /v1/cron/holiday-greetings` | Ops JWT with the **admin role**, **or** `CRON_SECRET` | At 08:00, 11:00, 14:00 and 17:00 Nairobi (`0 5`, `0 8`, `0 11` and `0 14 * * *` UTC, one entry each): today's holiday greetings, and reminders to confirm a date. Later runs send only what is left. Answers `{ off: true }` while the `holiday_greetings` flag is off, after closing what an earlier day left open. Safe to run again the same day; a missed day is never sent late |
 | `GET/POST /v1/cron/reports-daily` | Ops JWT with the **admin role**, **or** `CRON_SECRET` | Daily at 09:30 Nairobi (`30 6 * * *` UTC): a report after each campaign and the monthly report, with PDFs. Answers `{ off: true }` while the `campaign_reports` flag is off |
 | `POST /v1/payments/paystack/webhook` | `x-paystack-signature` (HMAC-SHA512 of the raw body, `PAYSTACK_SECRET_KEY`) | `charge.success` → `settlePayment` (payer receipt, plus an ops push and admin email "Payment received: KES … from {org}"); `refund.*` and `charge.dispute.*` → `syncPaymentMoney` (see [Refunds and chargebacks on one payment](#refunds-and-chargebacks-on-one-payment)). For refunds (the webhook payload has no refund id or merchant note, only `transaction_reference`): a known refund is matched by Paystack id or by the `adm-refund-<id>` in its merchant note and gets its status (a failure writes a reversing adjustment); an unknown one was made in the Paystack dashboard and is imported as a `Refund` plus a `cash_refund` debit, both referenced `ps-refund-<paystack id>`, so the advertiser can't spend credit that went back to them (a dashboard refund that already failed is skipped; a refund that changes after it finished only alerts ops). For disputes (chargebacks): when one opens, it writes an `adjustment` debit of the disputed amount (`ps-dispute-<payment ref>-<dispute id>`, never more than the payment minus its live refunds and other disputes, worked out again on every event and every night) so the advertiser can't spend or get refunded money the bank may claw back, and emails ops; a dispute `resolved` as `declined` (we won) writes the matching `-reversal` credit back, one accepted for less credits the difference, one opened again debits again (`-<n>`), and any other outcome keeps the debit; a payment that was never credited is skipped, and money the bank took back is never refunded a second time; a payment for an invoice ops sent (`billing_document_id`) never touches the wallet: settling, refunds and disputes write `billing_document_payments` rows on that invoice instead (see [Paying an invoice online](#paying-an-invoice-online)); `transfer.*` → payout status. Bad signature `401`; handler error `500` so Paystack retries. Every handler re-reads our rows and re-verifies; nothing in the payload is trusted beyond the reference |
 
@@ -358,9 +358,6 @@ codepoint rather than substituting one.
 
 **Payload CMS REST** stays on the web app: `admobihq.com/api/*` (catch-all under `app/(payload)/api/`).
 
-## Who calls this API
-
-| Client | Base URL env | Auth |
 ### Account controls
 
 `[type]` is `customers` or `drivers`, and `[id]` the Clerk user id. What a restriction blocks is in [SECURITY.md §3](../shared/SECURITY.md#bans-suspensions-and-payout-holds). `confirm` is the person's name or email, or the organization's name; capitals don't matter.
@@ -380,6 +377,9 @@ codepoint rather than substituting one.
 
 Any other customer or driver route answers a restricted person with `403 { error, code: "account_restricted", restriction }`.
 
+## Who calls this API
+
+| Client | Base URL env | Auth |
 |--------|--------------|------|
 | Web marketing forms | `NEXT_PUBLIC_API_URL` | None (public routes) |
 | Ops console UI | `NEXT_PUBLIC_API_URL` | Ops Clerk session JWT (Bearer) |
@@ -405,11 +405,11 @@ const { access } = auth // access.userId, access.email
 
 ### Booking links
 
+While the organization is suspended a link can still be read, but every write answers `409` without saying why.
+
 A booking link (`/booking/<token>` in customer-web) is the credential, so it only reaches what that one booking needs. `GET /v1/public/bookings/[token]` returns `PublicBookingDto`: never the contact's email or phone, and never another campaign. A wrong, revoked or long-finished token always gets the same `404`. Payments use the same checkout, webhook and settlement as signed-in advertisers. Payment may come before artwork: the campaign is then funded with status `changes_requested` until the artwork is in and it is sent for review.
 
 Defined in [`apps/api/lib/api-utils.ts`](../../apps/api/lib/api-utils.ts). Use the matching helper for the actor; do not verify a customer/driver token with `CLERK_SECRET_KEY`. Full instance layout: [AUTH.md](../shared/AUTH.md).
-While the organization is suspended a link can still be read, but every write answers `409` without saying why.
-
 
 ## Service-to-service auth
 
@@ -422,7 +422,7 @@ Some routes accept `Authorization: Bearer $CRON_SECRET` as an alternative to a l
 | `GET/POST /v1/cron/privacy-retention` | Vercel Cron (weekly, `apps/api/vercel.json`) |
 | `GET/POST /v1/cron/booking-reminders` | Vercel Cron (daily, `apps/api/vercel.json`) |
 | `GET/POST /v1/cron/lifecycle-daily` | Vercel Cron (daily, `apps/api/vercel.json`) |
-| `GET/POST /v1/cron/holiday-greetings` | Vercel Cron (daily, `apps/api/vercel.json`) |
+| `GET/POST /v1/cron/holiday-greetings` | Vercel Cron (four times a day, `apps/api/vercel.json`) |
 | `GET/POST /v1/cron/reports-daily` | Vercel Cron (daily, `apps/api/vercel.json`) |
 
 Comparison is constant-time (`timingSafeEqual` in `lib/api-utils.ts`) — do not swap back to `===` on a new route using this pattern. System-triggered broadcasts are attributed to `release-bot@admobihq.com` in the audit log (`actor_type: "system"`), distinguishing them from staff-sent announcements.

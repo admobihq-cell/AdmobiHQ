@@ -45,9 +45,11 @@ beforeEach(() => {
 
 it("matches the schedules Vercel runs", () => {
   const { crons } = JSON.parse(readFileSync(path.resolve(__dirname, "../vercel.json"), "utf8")) as { crons: { path: string; schedule: string }[] }
-  const ours = JOB_KEYS.map((key) => ({ path: JOBS[key].path, schedule: JOBS[key].schedule }))
-  const byPath = (a: { path: string }, b: { path: string }) => a.path.localeCompare(b.path)
-  expect(ours.sort(byPath)).toEqual(crons.sort(byPath))
+  const ours = JOB_KEYS.flatMap((key) => JOBS[key].schedules.map((schedule) => ({ path: JOBS[key].path, schedule })))
+  const text = (jobs: { path: string; schedule: string }[]) => jobs.map((job) => `${job.path} ${job.schedule}`).sort()
+  expect(text(ours)).toEqual(text(crons))
+  // Vercel's Hobby plan refuses a deployment with a job that runs more than once a day.
+  for (const { schedule } of crons) expect(schedule).toMatch(/^\d+ \d+ \* \* (\*|\d)$/)
 })
 
 it("runs for the scheduler or an admin, and nobody else", async () => {

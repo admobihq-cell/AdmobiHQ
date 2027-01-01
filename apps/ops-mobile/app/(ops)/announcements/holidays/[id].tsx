@@ -7,6 +7,7 @@ import {
   formatDate,
   holidayIsOpen,
   holidayNote,
+  holidayRepeats,
   holidayState,
   nairobiDay,
   type HolidayGreetingDto,
@@ -61,21 +62,33 @@ export default function HolidayScreen() {
   )
 }
 
-/** Sent, sending, skipped or missed: nothing here can change. */
+/** Sent, sending, skipped or missed: nothing here can change but whether it comes back next year. */
 function ClosedHoliday({ holiday: h }: { holiday: HolidayGreetingDto }) {
   const today = nairobiDay(new Date())
   const note = holidayNote(h, today)
+  const repeats = holidayRepeats(h)
+  const client = useOpsClient()
+  const queryClient = useQueryClient()
+  const change = useMutation({
+    mutationFn: () => client.holidays.update(h.id, { repeats_yearly: !h.repeats_yearly }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: HOLIDAYS_KEY }),
+  })
   return (
     <Screen>
+      {change.isError ? <Notice title={formatOpsError(change.error, API_URL)} /> : null}
       {note ? <Notice tone="neutral" title={note} /> : null}
       <Card flush>
         <Divided>
           <InfoRow label="Status" value={HOLIDAY_STATE_LABELS[holidayState(h, today)]} />
           <InfoRow label="Date" value={formatDate(h.date)} />
           <InfoRow label="Who gets it" value={describeHolidayAudience(h.audiences)} />
+          {repeats ? <InfoRow label="Repeats" value={repeats} /> : null}
         </Divided>
       </Card>
       <AnnouncementPreview title={h.title} body={h.body} targetApps={h.audiences} />
+      {repeats ? (
+        <Button kind="secondary" label={h.repeats_yearly ? "Stop repeating" : "Repeat every year"} loading={change.isPending} disabled={change.isPending} onPress={() => change.mutate()} />
+      ) : null}
     </Screen>
   )
 }
@@ -92,7 +105,7 @@ function HolidayForm({ holiday, greetingsOn = false }: { holiday: HolidayGreetin
   const own = !before || before.holiday_key.startsWith("custom_")
   const [name, setName] = useState(before?.name ?? "")
   const [date, setDate] = useState(before?.date ?? "")
-  const [enabled, setEnabled] = useState(before?.enabled ?? true)
+  const [repeats, setRepeats] = useState(before?.repeats_yearly ?? false)
   const [audiences, setAudiences] = useState<NotificationAudience[]>(before?.audiences ?? [...NOTIFICATION_AUDIENCES])
   const [channels, setChannels] = useState<OutreachChannel[]>(before?.channels ?? ["in_app", "push"])
   const [message, setMessage] = useState<Message>({
@@ -137,8 +150,7 @@ function HolidayForm({ holiday, greetingsOn = false }: { holiday: HolidayGreetin
   const save = useMutation({
     mutationFn: async () => {
       const values = {
-        ...(own ? { name: name.trim(), date } : {}),
-        enabled,
+        ...(own ? { name: name.trim(), date, repeats_yearly: repeats } : {}),
         audiences,
         channels,
         title: message.title.trim(),
@@ -236,18 +248,22 @@ function HolidayForm({ holiday, greetingsOn = false }: { holiday: HolidayGreetin
               <Field value={name} onChangeText={edit(setName)} placeholder="Founders' Day" accessibilityLabel="Name" autoCapitalize="words" maxLength={80} editable={!busy} />
             </View>
             <DateField label="Date" value={date} min={addDays(today, 1)} onChange={edit(setDate)} disabled={busy} />
+            <Card flush>
+              <CheckRow
+                label="Repeat every year"
+                detail={
+                  date.endsWith("-02-29")
+                    ? "Next year's greeting is the same. It goes on 28 February when there is no 29th."
+                    : "Next year's greeting is the same, on the same day and month."
+                }
+                checked={repeats}
+                disabled={busy}
+                onPress={() => edit(setRepeats)(!repeats)}
+              />
+            </Card>
           </>
         ) : null}
 
-        <Card flush>
-          <CheckRow
-            label="Send this greeting"
-            detail={own ? "Untick to keep it here without sending it." : "Untick to stop it, next year too."}
-            checked={enabled}
-            disabled={busy}
-            onPress={() => edit(setEnabled)(!enabled)}
-          />
-        </Card>
         <View>
           <Label>Who gets it</Label>
           <Card flush>
@@ -285,7 +301,7 @@ function HolidayForm({ holiday, greetingsOn = false }: { holiday: HolidayGreetin
               ? "Holiday greetings are switched off, so nothing is sent until they are turned on."
               : !holiday?.enabled
                 ? "This greeting is off, so nothing is sent unless you turn it on."
-                : `The greeting goes to ${who} at 8 am that day.`
+                : `The greeting goes to ${who} soon after 8 am that day.`
         }
         confirmLabel={confirm.isPending ? "Confirming…" : sendsNow ? "Confirm and send now" : "Confirm date"}
         onConfirm={answer}
@@ -296,7 +312,7 @@ function HolidayForm({ holiday, greetingsOn = false }: { holiday: HolidayGreetin
       <ConfirmDialog
         visible={asking === "skip"}
         title={`Skip ${before?.name} ${before?.year}?`}
-        message={own ? "No greeting goes out for it. You can't undo this." : "No greeting goes out this year. Next year's is planned as usual. You can't undo this."}
+        message={!before?.repeats_yearly ? "No greeting goes out for it. You can't undo this." : "No greeting goes out this year. Next year's is planned as usual. You can't undo this."}
         confirmLabel={skip.isPending ? "Skipping…" : "Skip"}
         destructive
         onConfirm={answer}
@@ -308,21 +324,42 @@ function HolidayForm({ holiday, greetingsOn = false }: { holiday: HolidayGreetin
   )
 }
 
-/** How many people the saved greeting would reach. */
+/** How many people the saved greeting would reach. Counting looks everyone up, so only when asked. */
 function Reach({ holiday }: { holiday: HolidayGreetingDto }) {
   const ui = useUi()
   const client = useOpsClient()
-  const preview = useQuery({ queryKey: [...HOLIDAYS_KEY, "preview", holiday.id, holiday.updated_at], queryFn: () => client.holidays.preview(holiday.id) })
+  const [asked, setAsked] = useState(false)
+  const preview = useQuery({
+    queryKey: [...HOLIDAYS_KEY, "preview", holiday.id, holiday.updated_at],
+    queryFn: () => client.holidays.preview(holiday.id),
+    enabled: asked,
+  })
   const people = preview.data?.people
+  if (!asked || preview.isError) {
+    return (
+      <View style={{ gap: 8 }}>
+        {preview.isError ? <Text style={{ ...typeScale.meta, color: ui.muted }}>Couldn&apos;t count who this reaches.</Text> : null}
+        <Button
+          kind="secondary"
+          label={preview.isError ? "Try again" : "Count who gets it"}
+          loading={preview.isFetching}
+          onPress={() => {
+            setAsked(true)
+            if (asked) void preview.refetch()
+          }}
+        />
+      </View>
+    )
+  }
   return (
     <Text style={{ ...typeScale.meta, color: ui.muted }}>
       {people
         ? `As saved, it would reach ${holiday.audiences
             .map((a) => (a === "customer" ? `${people.customer.toLocaleString()} advertiser${people.customer === 1 ? "" : "s"}` : `${people.driver.toLocaleString()} driver${people.driver === 1 ? "" : "s"}`))
-            .join(" and ")} today.${preview.data?.email_html ? " See the full email in the ops console." : ""}`
-        : preview.isError
-          ? "Couldn't count who this reaches."
-          : "Counting who this reaches…"}
+            .join(" and ")} today.${preview.data?.email_html ? " See the full email in the ops console." : ""}${
+            preview.data?.emails_held ? " Emails can't go out yet: UNSUBSCRIBE_SECRET isn't set on the server." : ""
+          }`
+        : "Counting who this reaches…"}
     </Text>
   )
 }

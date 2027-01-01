@@ -202,7 +202,7 @@ The magnifier at the top of every tab opens `/(ops)/search`, on the same `GET /v
 
 Sending waits up to 310 seconds, because a large send takes minutes. If no answer comes back, the screen says so and points to the list instead of offering to send again. Wording, limits and rules shared with the web are in `@workspace/ops-contracts` (`announcement-ui.ts`, `outreach.ts`).
 
-**Holidays** lists the automatic greetings of the coming 12 months. Open one to confirm its date, change or skip it, and **Add a holiday** for one that isn't listed. Confirming today sends at once, so it asks first. A reminder to confirm a date opens this tab. The rules are in [OPS-ADMIN.md](./OPS-ADMIN.md#announcements). The full email preview is on the web only.
+**Holidays** lists the automatic greetings of the coming 12 months. Each has a switch that saves at once. Open one to confirm its date, change or skip it, and **Add a holiday** for one that isn't listed, this year only or every year. Confirming today sends at once, and turning on one that is due today can send it at the next run, so both ask first. **Count who gets it** looks everyone up, so it waits for a tap. A reminder to confirm a date opens this tab. The rules are in [OPS-ADMIN.md](./OPS-ADMIN.md#announcements). The full email preview is on the web only.
 
 ## Shared list, record and form screens
 

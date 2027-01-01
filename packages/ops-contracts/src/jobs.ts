@@ -1,4 +1,6 @@
-/** The API's scheduled jobs. `schedule` is UTC and must match apps/api/vercel.json (tested there). */
+import { nairobiDay } from "./analytics"
+
+/** The API's scheduled jobs. `schedules` are UTC and must match apps/api/vercel.json (tested there). */
 export const JOB_KEYS = [
   "finance_daily",
   "push_receipts",
@@ -10,56 +12,57 @@ export const JOB_KEYS = [
 ] as const
 export type JobKey = (typeof JOB_KEYS)[number]
 
-type Job = { label: string; does: string; path: string; schedule: string; when: string }
+type Job = { label: string; does: string; path: string; schedules: readonly string[]; when: string }
 
 export const JOBS: Record<JobKey, Job> = {
   finance_daily: {
     label: "Nightly finance",
     does: "Checks unfinished payments, records ad spend and looks for refunds and disputes.",
     path: "/v1/cron/finance-daily",
-    schedule: "30 21 * * *",
+    schedules: ["30 21 * * *"],
     when: "Every day at 00:30",
   },
   push_receipts: {
     label: "Push receipts",
     does: "Checks which phone notifications arrived.",
     path: "/v1/push-receipts/check",
-    schedule: "0 3 * * *",
+    schedules: ["0 3 * * *"],
     when: "Every day at 06:00",
   },
   holiday_greetings: {
     label: "Holiday greetings",
     does: "Sends today's holiday greeting, and reminds ops to confirm dates that depend on the moon.",
     path: "/v1/cron/holiday-greetings",
-    schedule: "0 5 * * *",
-    when: "Every day at 08:00",
+    // Each finishes what the one before couldn't, or does its work if it never ran.
+    schedules: ["0 5 * * *", "0 8 * * *", "0 11 * * *", "0 14 * * *"],
+    when: "Every day at 08:00, 11:00, 14:00 and 17:00",
   },
   lifecycle_daily: {
     label: "Campaign messages",
     does: "Tells customers when a campaign starts, is about to end or has ended, and asks for feedback.",
     path: "/v1/cron/lifecycle-daily",
-    schedule: "30 5 * * *",
+    schedules: ["30 5 * * *"],
     when: "Every day at 08:30",
   },
   booking_reminders: {
     label: "Booking reminders",
     does: "Reminds customers to pay or send artwork.",
     path: "/v1/cron/booking-reminders",
-    schedule: "0 6 * * *",
+    schedules: ["0 6 * * *"],
     when: "Every day at 09:00",
   },
   reports_daily: {
     label: "Automatic reports",
     does: "Emails the monthly and end-of-campaign reports that are due.",
     path: "/v1/cron/reports-daily",
-    schedule: "30 6 * * *",
+    schedules: ["30 6 * * *"],
     when: "Every day at 09:30",
   },
   privacy_retention: {
     label: "Privacy clean-up",
     does: "Removes old personal data the privacy policy says we don't keep.",
     path: "/v1/cron/privacy-retention",
-    schedule: "0 1 * * 0",
+    schedules: ["0 1 * * 0"],
     when: "Sundays at 04:00",
   },
 }
@@ -111,8 +114,19 @@ export function jobStatus(key: JobKey, runs: readonly JobRunDto[], now: Date = n
   if (!latest) return "none"
   const outcome = runOutcome(latest, now)
   if (outcome !== "ok") return outcome
-  const due = lastDueAt(JOBS[key].schedule, now)
-  return new Date(latest.started_at) < due && now.getTime() > due.getTime() + LATE_AFTER_MS ? "late" : "ok"
+  // The last time it should surely have started by now. A job with several times a day is late for any of them.
+  const surely = new Date(now.getTime() - LATE_AFTER_MS)
+  return JOBS[key].schedules.some((schedule) => new Date(latest.started_at) < lastDueAt(schedule, surely)) ? "late" : "ok"
+}
+
+/** Whether a job is scheduled again later today, in Nairobi. A start within an hour of a due time is that run: Vercel may be late. */
+export function jobRunsAgainToday(key: JobKey, now: Date): boolean {
+  return JOBS[key].schedules.some((schedule) => {
+    const next = new Date(now)
+    next.setUTCHours(Number(schedule.split(" ")[1]), 0, 0, 0)
+    if (next <= now) next.setUTCDate(next.getUTCDate() + 1)
+    return nairobiDay(next) === nairobiDay(now)
+  })
 }
 
 export const jobNeedsAttention = (status: JobStatus) => status === "failed" || status === "late"

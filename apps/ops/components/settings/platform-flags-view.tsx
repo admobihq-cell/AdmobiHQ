@@ -72,7 +72,7 @@ export function FlagSwitch({
       disabled={disabled}
       onClick={onChange}
       className={`inline-flex h-6 w-11 shrink-0 items-center rounded-full border-2 border-transparent transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-        checked ? "bg-primary" : "bg-muted"
+        checked ? "bg-primary" : "bg-muted-foreground/40"
       }`}
     >
       <span

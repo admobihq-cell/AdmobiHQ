@@ -12,9 +12,12 @@ import {
   HOLIDAY_STATE_LABELS,
   holidayIsOpen,
   holidayNote,
+  holidayRepeats,
   holidayState,
+  holidayTurnOnQuestion,
   nairobiDay,
   type HolidayGreetingDto,
+  type HolidayListDto,
   type HolidayUpdateInput,
   type StatusTone,
 } from "@workspace/ops-contracts"
@@ -39,6 +42,7 @@ import { Skeleton } from "@workspace/ui/components/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@workspace/ui/components/tooltip"
 import { useConfirmStep } from "@workspace/ui/hooks/use-confirm-step"
 
+import { FlagSwitch } from "@/components/settings/platform-flags-view"
 import { formatDate } from "@/lib/format"
 import { useOpsClient } from "@/lib/ops-client"
 
@@ -55,6 +59,7 @@ const TONES: Record<ReturnType<typeof holidayState>, StatusTone> = {
   skipped: "neutral",
   sending: "good",
   sent: "good",
+  failed: "serious",
   missed: "serious",
 }
 
@@ -100,9 +105,12 @@ export function HolidaysPanel() {
       toast.success(form.holiday ? "Greeting saved" : "Holiday added")
       setForm((now) => ({ ...now, open: false }))
     },
-    onError,
     onSettled: refresh,
   })
+  const openForm = (holiday: HolidayGreetingDto | null) => {
+    save.reset()
+    setForm({ open: true, holiday })
+  }
   const skip = useMutation({
     mutationFn: (h: HolidayGreetingDto) => client.holidays.skip(h.id),
     onSuccess: (h) => toast.success(`${h.name} is skipped this year`),
@@ -117,10 +125,10 @@ export function HolidaysPanel() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="max-w-2xl text-sm text-muted-foreground">
-          Greetings that go out by themselves at 8 am on the day, to advertisers and drivers. Wording you change is kept for next
-          year.
+          Greetings that go out by themselves soon after 8 am on the day, to advertisers and drivers. Turn off any you don&apos;t
+          want. Wording you change is kept for next year.
         </p>
-        <Button size="sm" onClick={() => setForm({ open: true, holiday: null })}>
+        <Button size="sm" onClick={() => openForm(null)}>
           <Plus data-icon="inline-start" />
           Add a holiday
         </Button>
@@ -128,13 +136,19 @@ export function HolidaysPanel() {
 
       {holidays.data && !holidays.data.greetings_on ? (
         <p className="rounded-lg border bg-muted/40 px-4 py-3 text-sm">
-          Holiday greetings are switched off, so nothing is sent.{" "}
+          Holiday greetings are switched off, so nothing goes out until an admin turns them on in{" "}
           <Link href="/settings/flags" className="font-medium underline underline-offset-2">
-            Turn them on in Flags
+            Flags
           </Link>
-          .
+          . The switches below are still saved.
         </p>
       ) : null}
+      {holidays.data?.to_add.map((h) => (
+        <p key={`${h.name} ${h.date}`} className="rounded-lg border bg-muted/40 px-4 py-3 text-sm">
+          {h.name} also falls around {formatDate(h.date)}, for the second time that year. Add it with Add a holiday, once the date is
+          announced.
+        </p>
+      ))}
 
       <div className="overflow-hidden rounded-lg border bg-card">
         {holidays.isPending ? (
@@ -157,9 +171,11 @@ export function HolidaysPanel() {
                 key={h.id}
                 holiday={h}
                 today={today}
+                greetingsOn={holidays.data.greetings_on}
+                onSettled={refresh}
                 onConfirm={() => setConfirming(h)}
                 onPreview={() => setPreviewing(h)}
-                onEdit={() => setForm({ open: true, holiday: h })}
+                onEdit={() => openForm(h)}
                 onSkip={() => setSkipping(h)}
               />
             ))}
@@ -173,6 +189,7 @@ export function HolidaysPanel() {
         holiday={form.holiday}
         days={{ min: addDays(today, 1), max: addDays(today, 364) }}
         saving={save.isPending}
+        error={save.isError ? formatApiError(save.error) : null}
         onSubmit={(values) => save.mutate(values)}
       />
 
@@ -188,7 +205,7 @@ export function HolidaysPanel() {
               Skip {skipping?.name} {skipping?.year}?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              No greeting goes out {skipping?.holiday_key.startsWith("custom_") ? "for it" : "this year. Next year's is planned as usual"}. You
+              No greeting goes out {!skipping?.repeats_yearly ? "for it" : "this year. Next year's is planned as usual"}. You
               can&apos;t undo this.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -213,6 +230,8 @@ export function HolidaysPanel() {
 function HolidayRow({
   holiday: h,
   today,
+  greetingsOn,
+  onSettled,
   onConfirm,
   onPreview,
   onEdit,
@@ -220,11 +239,34 @@ function HolidayRow({
 }: {
   holiday: HolidayGreetingDto
   today: string
+  greetingsOn: boolean
+  onSettled: () => void
   onConfirm: () => void
   onPreview: () => void
   onEdit: () => void
   onSkip: () => void
 }) {
+  const client = useOpsClient()
+  const queryClient = useQueryClient()
+  const step = useConfirmStep()
+  const [question, setQuestion] = useState<string | null>(null)
+  const change = useMutation({
+    mutationFn: (next: Pick<HolidayUpdateInput, "enabled" | "repeats_yearly">) => client.holidays.update(h.id, next),
+    onSuccess: (saved) => {
+      queryClient.setQueryData<HolidayListDto>(QUERY_KEY, (now) => now && { ...now, items: now.items.map((i) => (i.id === saved.id ? saved : i)) })
+    },
+    onSettled: () => {
+      setQuestion(null)
+      onSettled()
+    },
+  })
+  const enabled = (change.isPending ? change.variables.enabled : undefined) ?? h.enabled
+  const flip = () => {
+    const ask = holidayTurnOnQuestion(h, greetingsOn, new Date())
+    if (ask) setQuestion(ask)
+    else change.mutate({ enabled: !h.enabled })
+  }
+  const repeats = holidayRepeats(h)
   const state = holidayState(h, today)
   const open = holidayIsOpen(h, today)
   const note = holidayNote(h, today)
@@ -247,29 +289,64 @@ function HolidayRow({
           </span>
           {" · "}
           {describeHolidayAudience(h.audiences)} · {describeChannels(h.channels)}
+          {repeats ? ` · ${repeats}` : ""}
         </p>
         {note ? <p className="mt-1 text-xs text-muted-foreground">{note}</p> : null}
+        {change.isError ? (
+          <p role="alert" className="mt-1 text-xs text-destructive">
+            That wasn&apos;t saved. {formatApiError(change.error)}
+          </p>
+        ) : null}
       </div>
-      {open ? (
       <div className="flex shrink-0 items-center gap-1 sm:justify-end">
-        {h.needs_confirmation ? (
+        {open && h.needs_confirmation ? (
           <Button size="sm" variant={state === "confirm" ? "default" : "outline"} className="mr-1" onClick={onConfirm}>
             <CalendarCheck data-icon="inline-start" />
             {h.date_confirmed ? "Change date" : "Confirm date"}
           </Button>
         ) : null}
-        {actions.map(({ label, Icon, onClick }) => (
-          <Tooltip key={label}>
-            <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon-sm" aria-label={`${label}: ${h.name}`} onClick={onClick}>
-                <Icon />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{label}</TooltipContent>
-          </Tooltip>
-        ))}
+        {open
+          ? actions.map(({ label, Icon, onClick }) => (
+              <Tooltip key={label}>
+                <TooltipTrigger asChild>
+                  <Button variant="ghost" size="icon-sm" aria-label={`${label}: ${h.name}`} onClick={onClick}>
+                    <Icon />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{label}</TooltipContent>
+              </Tooltip>
+            ))
+          : null}
+        {!open && repeats ? (
+          <Button variant="outline" size="sm" disabled={change.isPending} onClick={() => change.mutate({ repeats_yearly: !h.repeats_yearly })}>
+            {h.repeats_yearly ? "Stop repeating" : "Repeat every year"}
+          </Button>
+        ) : null}
+        <div className="ml-auto flex pl-2 sm:ml-0">
+          <FlagSwitch checked={enabled} disabled={!open || change.isPending} onChange={flip} label={`Send the ${h.name} ${h.year} greeting`} />
+        </div>
       </div>
-      ) : null}
+
+      <AlertDialog open={question !== null} onOpenChange={(next) => !next && !change.isPending && setQuestion(null)}>
+        <AlertDialogContent {...step.contentProps}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Turn on {h.name}?</AlertDialogTitle>
+            <AlertDialogDescription>{question}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={change.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={change.isPending}
+              onClick={(e) => {
+                e.preventDefault()
+                if (!step.tooSoon()) change.mutate({ enabled: true })
+              }}
+            >
+              {change.isPending ? "Turning on…" : "Turn on"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </li>
   )
 }
@@ -343,7 +420,7 @@ function ConfirmDateDialog({
                   ? "Holiday greetings are switched off, so nothing is sent until they are turned on."
                   : !h.enabled
                     ? "This greeting is off, so nothing is sent unless you turn it on."
-                    : "The greeting goes out at 8 am that day."}
+                    : "The greeting goes out soon after 8 am that day."}
               </span>
             )}
           </p>
@@ -398,6 +475,11 @@ function PreviewDialog({ holiday: h, onClose }: { holiday: HolidayGreetingDto; o
           </DialogDescription>
         </DialogHeader>
         <AnnouncementPreview title={h.title} body={h.body} targetApps={h.audiences} />
+        {preview.data?.emails_held ? (
+          <p role="alert" className="text-sm text-destructive">
+            Emails can&apos;t go out yet: UNSUBSCRIBE_SECRET isn&apos;t set on the server. Ask whoever runs it to add it.
+          </p>
+        ) : null}
         {preview.isError ? (
           <Button variant="outline" size="sm" className="self-start" onClick={() => void preview.refetch()}>
             Try again

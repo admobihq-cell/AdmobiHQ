@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Button, Notice, Segmented, TourTarget } from "@workspace/mobile-ui"
 import {
   HOLIDAY_STATE_LABELS,
@@ -10,12 +10,19 @@ import {
   formatDateTime,
   formatLabel,
   formatRelativeTime,
+  holidayIsOpen,
+  holidayRepeats,
   holidayState,
+  holidayTurnOnQuestion,
   nairobiDay,
   type AnnouncementDto,
+  type HolidayGreetingDto,
+  type HolidayListDto,
 } from "@workspace/ops-contracts"
+import { SECOND_PRESS_MS } from "@workspace/ops-contracts/campaign-change-format"
 import { useLocalSearchParams, useRouter } from "expo-router"
-import { useState } from "react"
+import { useRef, useState } from "react"
+import { Alert, Switch, View as Box } from "react-native"
 
 import { AnnouncementDetailSheet } from "@/components/announcements/announcement-detail-sheet"
 import { ListExportButton } from "@/components/app/export-button"
@@ -23,13 +30,15 @@ import { FilterMenus, useOldestFirst } from "@/components/app/filter-menus"
 import { ListRow } from "@/components/app/list-row"
 import { pagedSource, RecordList } from "@/components/app/record-list"
 import { SkeletonListRows } from "@/components/app/skeleton"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { SearchBox } from "@/components/ui/search-box"
 import type { ExportColumn } from "@/lib/export-list"
-import { useOpsClient } from "@/lib/ops-client"
+import { formatOpsError } from "@/lib/format-error"
+import { API_URL, useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
 import { sentence } from "@/lib/sentence"
 import { useAnnouncementTemplates } from "@/lib/use-announcement-templates"
-import { holidaysQuery } from "@/lib/use-holidays"
+import { HOLIDAYS_KEY, holidaysQuery } from "@/lib/use-holidays"
 import { useSearch } from "@/lib/use-search"
 
 type View = "sent" | "templates" | "holidays"
@@ -143,7 +152,6 @@ function Templates({ tabs }: { tabs: React.ReactElement }) {
 function Holidays({ tabs }: { tabs: React.ReactElement }) {
   const router = useRouter()
   const query = useQuery(holidaysQuery(useOpsClient()))
-  const today = nairobiDay(new Date())
   return (
     <RecordList
       inset={14}
@@ -153,25 +161,81 @@ function Holidays({ tabs }: { tabs: React.ReactElement }) {
         <>
           {tabs}
           {query.data && !query.data.greetings_on ? (
-            <Notice tone="neutral" title="Holiday greetings are switched off" detail="Nothing is sent until an admin turns them on in Account, under Flags." />
+            <Notice tone="neutral" title="Holiday greetings are switched off" detail="Nothing goes out until an admin turns them on in Account, under Flags. The switches below are still saved." />
           ) : null}
+          {query.data?.to_add.map((h) => (
+            <Notice
+              key={`${h.name} ${h.date}`}
+              tone="neutral"
+              title={`${h.name} falls twice that year`}
+              detail={`The second time is around ${formatDate(h.date)}. Add it with Add a holiday, once the date is announced.`}
+            />
+          ))}
           <Button kind="secondary" icon="plus" label="Add a holiday" onPress={() => router.push("/(ops)/announcements/holidays/new" as never)} />
         </>
       }
       empty={{ icon: "calendar", title: "No holidays planned", detail: "Add one to greet advertisers and drivers on the day." }}
-      renderRow={(h) => {
-        const state = holidayState(h, today)
-        return (
-          <ListRow
-            title={h.name}
-            subtitle={`${h.needs_confirmation && !h.date_confirmed ? "About " : ""}${formatDate(h.date)}`}
-            meta={h.audiences.length > 1 ? describeChannels(h.channels) : `${describeHolidayAudience(h.audiences)} · ${describeChannels(h.channels)}`}
-            statusLabel={HOLIDAY_STATE_LABELS[state]}
-            statusVariant={state === "confirm" || state === "missed" ? "attention" : "muted"}
-            onPress={() => router.push(`/(ops)/announcements/holidays/${h.id}` as never)}
-          />
-        )
-      }}
+      renderRow={(h) => <HolidayRow holiday={h} greetingsOn={query.data?.greetings_on ?? false} />}
     />
+  )
+}
+
+/** A greeting with its switch beside it, not in it: a screen reader can't reach a control inside a button. */
+function HolidayRow({ holiday: h, greetingsOn }: { holiday: HolidayGreetingDto; greetingsOn: boolean }) {
+  const router = useRouter()
+  const client = useOpsClient()
+  const queryClient = useQueryClient()
+  const [question, setQuestion] = useState<string | null>(null)
+  const askedAt = useRef(0)
+  const change = useMutation({
+    mutationFn: (enabled: boolean) => client.holidays.update(h.id, { enabled }),
+    onSuccess: (saved) => {
+      queryClient.setQueryData<HolidayListDto>(HOLIDAYS_KEY, (now) => now && { ...now, items: now.items.map((i) => (i.id === saved.id ? saved : i)) })
+    },
+    onError: (error) => Alert.alert(`${h.name} wasn't changed`, formatOpsError(error, API_URL)),
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: HOLIDAYS_KEY }),
+  })
+  const today = nairobiDay(new Date())
+  const state = holidayState(h, today)
+  const flip = () => {
+    const ask = holidayTurnOnQuestion(h, greetingsOn, new Date())
+    if (!ask) return change.mutate(!h.enabled)
+    askedAt.current = Date.now()
+    setQuestion(ask)
+  }
+  const day = `${h.needs_confirmation && !h.date_confirmed ? "About " : ""}${formatDate(h.date)}`
+  return (
+    <Box style={{ flexDirection: "row", alignItems: "center", paddingRight: 14 }}>
+      <Box style={{ flex: 1, minWidth: 0 }}>
+        <ListRow
+          title={h.name}
+          subtitle={[day, holidayRepeats(h)].filter(Boolean).join(" · ")}
+          meta={h.audiences.length > 1 ? describeChannels(h.channels) : `${describeHolidayAudience(h.audiences)} · ${describeChannels(h.channels)}`}
+          statusLabel={HOLIDAY_STATE_LABELS[state]}
+          statusVariant={state === "confirm" || state === "missed" || state === "failed" ? "attention" : "muted"}
+          onPress={() => router.push(`/(ops)/announcements/holidays/${h.id}` as never)}
+          showChevron={false}
+        />
+      </Box>
+      <Switch
+        value={change.isPending ? change.variables : h.enabled}
+        onValueChange={flip}
+        disabled={change.isPending || !holidayIsOpen(h, today)}
+        accessibilityLabel={`Send the ${h.name} ${h.year} greeting`}
+      />
+      <ConfirmDialog
+        visible={question !== null}
+        title={`Turn on ${h.name}?`}
+        message={question ?? ""}
+        confirmLabel="Turn on"
+        onConfirm={() => {
+          // A quick second tap on the switch lands here.
+          if (Date.now() - askedAt.current < SECOND_PRESS_MS) return
+          setQuestion(null)
+          change.mutate(true)
+        }}
+        onCancel={() => setQuestion(null)}
+      />
+    </Box>
   )
 }

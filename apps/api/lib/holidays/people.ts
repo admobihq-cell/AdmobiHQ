@@ -14,11 +14,11 @@ export type GreetingPerson = {
   turnedOff: ("push" | "email")[]
 }
 
-/** Who has an account now: members of an organization, or drivers, whatever their application's status. */
+/** Who has an account now: members of an organization, or approved drivers. */
 async function accounts(audience: NotificationAudience, only?: string[]): Promise<Map<string, string | undefined>> {
   const ids = only ? { in: only } : undefined
   if (audience === "driver") {
-    const rows = await prisma.driverProfile.findMany({ where: { status: { not: "deleted" }, clerk_user_id: ids }, select: { clerk_user_id: true } })
+    const rows = await prisma.driverProfile.findMany({ where: { status: "approved", clerk_user_id: ids }, select: { clerk_user_id: true } })
     return new Map(rows.map((r) => [r.clerk_user_id, undefined]))
   }
   const rows = await prisma.advertiserMember.findMany({
@@ -52,7 +52,7 @@ async function lookUp(audience: NotificationAudience, ids: string[]): Promise<{ 
  * `started` (who an earlier run of this greeting already took) says it began with their driver account.
  *
  * Nobody banned or suspended, nor anyone in a suspended organization, gets it, on either account. `unchecked` counts
- * drivers left out because their address, or an advertiser's, couldn't be looked up: they could be greeted twice.
+ * people left out because an address couldn't be looked up: they could be greeted twice, or be somebody banned.
  */
 export async function greetingPeople(
   audiences: NotificationAudience[],
@@ -63,12 +63,16 @@ export async function greetingPeople(
   const found: { audience: NotificationAudience; id: string; orgName?: string; contact?: Contact; unsure: boolean }[] = []
   const blocked = new Set<string>()
   const failed = { customer: false, driver: false }
+  const banned = { customer: 0, driver: 0 }
+  const bannedUnknown = { customer: false, driver: false }
 
   for (const audience of NOTIFICATION_AUDIENCES) {
     const restricted = await restrictedUserIds(audience)
     const all = audiences.includes(audience) ? await accounts(audience) : new Map<string, string | undefined>()
     const { contacts, failed: unknown } = await lookUp(audience, [...new Set([...all.keys(), ...restricted])])
     failed[audience] = unknown.size > 0
+    banned[audience] = restricted.size
+    bannedUnknown[audience] = [...restricted].some((id) => unknown.has(id))
     for (const id of restricted) {
       const email = addressOf(contacts.get(id))
       if (email) blocked.add(email)
@@ -84,9 +88,11 @@ export async function greetingPeople(
   for (const person of found) {
     const email = addressOf(person.contact)
     if (email && blocked.has(email)) continue
-    if (person.audience === "driver" && audiences.includes("customer") && (person.unsure || failed.customer) && !started.has(key("driver", person.id))) {
-      unchecked += 1
-    } else if (email) byAddress.set(email, [...(byAddress.get(email) ?? []), person])
+    const other = person.audience === "driver" ? "customer" : "driver"
+    const maybeBanned = bannedUnknown[other] || (person.unsure && banned[other] > 0)
+    const maybeTwice = person.audience === "driver" && audiences.includes("customer") && (person.unsure || failed.customer) && !started.has(key("driver", person.id))
+    if (maybeBanned || maybeTwice) unchecked += 1
+    else if (email) byAddress.set(email, [...(byAddress.get(email) ?? []), person])
     else alone.push(person)
   }
 
@@ -108,15 +114,17 @@ export async function greetingPeople(
     }
   }
 
-  let people: GreetingPerson[] = [...pairs.map((p) => p.keep), ...alone].map(({ audience, id, orgName, contact }) => ({
+  const emailOnly = channels.every((channel) => channel === "email")
+  // No inbox note to fall back on, so someone without an address or emails gets nothing and isn't counted.
+  const reachable = [...pairs.map((p) => p.keep), ...alone].filter((p) => !emailOnly || p.unsure || addressOf(p.contact))
+  let people: GreetingPerson[] = reachable.map(({ audience, id, orgName, contact }) => ({
     audience,
     clerkUserId: id,
     firstName: contact?.firstName,
     orgName,
     turnedOff: turnedOff.get(key(audience, id)) ?? [],
   }))
-  if (channels.every((channel) => channel === "email")) {
-    // No inbox note to fall back on, so someone without emails gets nothing and isn't counted.
+  if (emailOnly) {
     const wanting = new Set<string>()
     for (const audience of audiences) {
       const ids = people.flatMap((p) => (p.audience === audience ? p.clerkUserId : []))

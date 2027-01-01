@@ -45,7 +45,7 @@ The Infisical/Vercel team is **Hobby**: **4 Active CPU hours/month shared across
 | Flags | `GET /v1/public/config` — 5 min in-memory cache, skip rate-limit on hit, `Cache-Control: s-maxage=300`. Customer/driver fetch `revalidate: 300`. Ops stats and driver profile caches are also 300s. |
 | Images | `images.minimumCacheTTL` 31 days on marketing; long Cache-Control on static icons. |
 
-Hobby still has one Vercel Cron per day (the API push-receipts job). That cron is not the CPU problem.
+The scheduled jobs are the `crons` in `apps/api/vercel.json`, all on the API project. Hobby allows 100 per project, each at most once a day and started some time within its hour, and a missed or failed one isn't tried again. A job that must run several times a day therefore has several entries with the same path (holiday greetings has four). The crons are not the CPU problem.
 
 ---
 

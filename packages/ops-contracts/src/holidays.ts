@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { nairobiDay } from "./analytics"
 import { slugifyForFilename } from "./format"
 import { NOTIFICATION_AUDIENCES, type NotificationAudience } from "./notification-types"
 import { outreachFields, type OutreachChannel } from "./outreach"
@@ -194,19 +195,19 @@ export function easterSunday(year: number): string {
 }
 
 /**
- * The first day of `year` with this Hijri month and day. For the server: phones may not have this calendar, so
- * they read dates from the API.
- * ponytail: a Hijri holiday can fall twice in one year (Ramadan in 2030, Eid al-Fitr in 2033). Only the first is
- * planned, as a holiday has one row a year; ops can add the second by hand.
+ * The days of `year` with this Hijri month and day. For the server: phones may not have this calendar, so they read
+ * dates from the API. There can be two (Ramadan in 2030, Eid al-Fitr in 2033). Only the first is planned, as a holiday
+ * has one row a year; the list tells ops to add the second.
  */
-function hijriDate(year: number, month: number, day: number): string | null {
+function hijriDates(year: number, month: number, day: number): string[] {
+  const found: string[] = []
   const format = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", { month: "numeric", day: "numeric", timeZone: "UTC" })
   for (let at = Date.UTC(year, 0, 1); at < Date.UTC(year + 1, 0, 1); at += 86_400_000) {
     const parts = format.formatToParts(at)
     const value = (type: "month" | "day") => Number(parts.find((p) => p.type === type)?.value)
-    if (value("month") === month && value("day") === day) return new Date(at).toISOString().slice(0, 10)
+    if (value("month") === month && value("day") === day) found.push(new Date(at).toISOString().slice(0, 10))
   }
-  return null
+  return found
 }
 
 /** When a holiday is expected that year, `YYYY-MM-DD`. Null when it isn't known. */
@@ -215,7 +216,30 @@ export function expectedHolidayDate(key: HolidayKey, year: number): string | nul
   if ("month" in rule) return isoDay(year, rule.month, rule.day)
   if ("easter" in rule) return easterSunday(year)
   if ("dates" in rule) return rule.dates[year] ?? null
-  return hijriDate(year, rule.hijriMonth, rule.hijriDay)
+  return hijriDates(year, rule.hijriMonth, rule.hijriDay)[0] ?? null
+}
+
+/** The second time a Muslim holiday falls in that year, which nobody plans for ops. Usually null. */
+export function secondHolidayDate(key: HolidayKey, year: number): string | null {
+  const { rule } = HOLIDAYS[key]
+  return "hijriMonth" in rule ? (hijriDates(year, rule.hijriMonth, rule.hijriDay)[1] ?? null) : null
+}
+
+/** Names that are the same holiday to a person: "Christmas", "christmas day". */
+export function sameHolidayName(a: string, b: string): boolean {
+  const plain = (name: string) => slugifyForFilename(name).split("-").filter((word) => word !== "day").join("")
+  return plain(a) !== "" && plain(a) === plain(b)
+}
+
+/** A repeated holiday keeps its day and month. 29 February is 28 February in a year without one. */
+export function sameDayIn(year: number, monthAndDay: string): string {
+  const leap = new Date(Date.UTC(year, 1, 29)).getUTCMonth() === 1
+  return `${year}-${monthAndDay === "02-29" && !leap ? "02-28" : monthAndDay}`
+}
+
+/** What ops should weigh before confirming a date, by key and year. */
+const DATE_ADVICE: Record<string, string> = {
+  "diwali:2027": "We expect 28 October in Nairobi, but many calendars show 29 October. Ask a local temple before you confirm.",
 }
 
 /** Nothing goes out for these until ops confirms the date. */
@@ -230,7 +254,7 @@ export const defaultHolidayChannels = (key: HolidayKey): OutreachChannel[] => (H
 /** The key for a holiday ops adds. The same name in the same year is refused by the unique index. */
 export const customHolidayKey = (name: string): string => `custom_${slugifyForFilename(name) || "holiday"}`
 
-export const HOLIDAY_STATUSES = ["planned", "sending", "sent", "skipped"] as const
+export const HOLIDAY_STATUSES = ["planned", "sending", "sent", "failed", "skipped"] as const
 export type HolidayStatus = (typeof HOLIDAY_STATUSES)[number]
 
 const fields = {
@@ -247,6 +271,8 @@ const fields = {
   body: outreachFields.body,
   email_subject: outreachFields.emailSubject.nullable(),
   email_body: outreachFields.emailBody.nullable(),
+  /** Only for a holiday ops added. The listed ones always repeat. */
+  repeats_yearly: z.boolean(),
 }
 
 /** Everything a holiday needs to be sent. An edit must pass this too, once merged with the saved row. */
@@ -256,6 +282,7 @@ export const holidayCreateSchema = z
     enabled: fields.enabled.default(true),
     email_subject: fields.email_subject.default(null),
     email_body: fields.email_body.default(null),
+    repeats_yearly: fields.repeats_yearly.default(false),
   })
   .refine((v) => !v.channels.includes("email") || (v.email_subject && v.email_body), {
     message: "Add an email subject and message, or untick Email.",
@@ -305,6 +332,8 @@ export type HolidayGreetingDto = {
   body: string
   email_subject: string | null
   email_body: string | null
+  /** Always true for a listed holiday. */
+  repeats_yearly: boolean
   status: HolidayStatus
   sent_at: string | null
   broadcast_id: number | null
@@ -315,9 +344,14 @@ export type HolidayGreetingDto = {
 }
 
 /** `greetings_on` is the `holiday_greetings` flag: while it is off nothing is sent. */
-export type HolidayListDto = { items: HolidayGreetingDto[]; greetings_on: boolean }
+export type HolidayListDto = {
+  items: HolidayGreetingDto[]
+  greetings_on: boolean
+  /** Holidays that fall a second time this year, for ops to add by hand. */
+  to_add: { name: string; date: string }[]
+}
 
-type HolidayState = "confirm" | "today" | "planned" | "off" | "skipped" | "sending" | "sent" | "missed"
+type HolidayState = "confirm" | "today" | "planned" | "off" | "skipped" | "sending" | "sent" | "failed" | "missed"
 
 /** Where a greeting stands on `today` (a Nairobi day), for both ops apps. */
 export function holidayState(
@@ -340,17 +374,19 @@ export const HOLIDAY_STATE_LABELS: Record<HolidayState, string> = {
   skipped: "Skipped",
   sending: "Sending",
   sent: "Sent",
+  failed: "Failed",
   missed: "Not sent",
 }
 
 /** What someone in ops should know about where it stands, if anything. */
-export function holidayNote(h: Parameters<typeof holidayState>[0] & Pick<HolidayGreetingDto, "inbox_only_for">, today: string): string | null {
+export function holidayNote(h: Parameters<typeof holidayState>[0] & Pick<HolidayGreetingDto, "inbox_only_for" | "holiday_key" | "year">, today: string): string | null {
   const state = holidayState(h, today)
   const inboxOnly = h.inbox_only_for ? `Inbox only, because ${h.inbox_only_for} is within a day and goes out in full.` : null
   const own = {
-    confirm: "This is the expected day. Nothing goes out until someone confirms it.",
-    today: "Goes out at 8 am. If 8 am has passed, run Holiday greetings in Settings, under Health.",
-    sending: "Going out now. If this doesn't change, some messages failed. Run Holiday greetings again today in Settings, under Health.",
+    confirm: ["This is the expected day. Nothing goes out until someone confirms it.", DATE_ADVICE[`${h.holiday_key}:${h.year}`]].filter(Boolean).join(" "),
+    today: "Goes out soon after 8 am. If it couldn't, it is tried again at 11 am, 2 pm and 5 pm.",
+    sending: "Going out now. Anything left is sent at the next run today: 11 am, 2 pm or 5 pm.",
+    failed: "It started but reached nobody. Nothing is sent late.",
     missed: "The day passed without a greeting. Nothing is sent late.",
     planned: null,
     off: null,
@@ -359,6 +395,24 @@ export function holidayNote(h: Parameters<typeof holidayState>[0] & Pick<Holiday
   }[state]
   return [own, state === "confirm" || state === "today" || state === "planned" ? inboxOnly : null].filter(Boolean).join(" ") || null
 }
+
+/** The hour, in Nairobi, from which a greeting that hasn't started stays unsent: nobody is greeted in the evening. */
+export const LAST_GREETING_HOUR = 18
+
+/** Nairobi is three hours ahead of UTC all year. */
+export const nairobiHour = (now: Date) => (now.getUTCHours() + 3) % 24
+
+/** What to ask before switching a greeting on, when that can send it today. Null when there is nothing to ask. */
+export function holidayTurnOnQuestion(h: HolidayGreetingDto, greetingsOn: boolean, now: Date): string | null {
+  const today = nairobiDay(now)
+  if (h.enabled || !greetingsOn || holidayState({ ...h, enabled: true }, today) !== "today") return null
+  if (nairobiHour(now) >= LAST_GREETING_HOUR) return `${h.name} is today, but the last run has passed. No greeting goes out this year.`
+  return `${h.name} is today, so the greeting goes to ${describeHolidayAudience(h.audiences).toLowerCase()} at the next run today. It can't be called back.`
+}
+
+/** "Every year" or "This year only", for a holiday ops added. Null for a listed one, which always repeats. */
+export const holidayRepeats = (h: Pick<HolidayGreetingDto, "holiday_key" | "repeats_yearly">): string | null =>
+  h.holiday_key.startsWith("custom_") ? (h.repeats_yearly ? "Every year" : "This year only") : null
 
 /** Who gets it, in words. */
 export const describeHolidayAudience = (audiences: readonly NotificationAudience[]): string =>
@@ -369,4 +423,9 @@ export const holidayIsOpen = (h: Parameters<typeof holidayState>[0], today: stri
   h.status === "planned" && (h.needs_confirmation && !h.date_confirmed ? h.confirm_range !== null : h.date >= today)
 
 /** The saved greeting as it would go out now, and to how many people. */
-export type HolidayPreviewDto = { people: Record<NotificationAudience, number>; email_html: string | null }
+export type HolidayPreviewDto = {
+  people: Record<NotificationAudience, number>
+  email_html: string | null
+  /** It has an email, but emails can't go until the server has UNSUBSCRIBE_SECRET. */
+  emails_held: boolean
+}

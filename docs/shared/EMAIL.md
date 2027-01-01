@@ -102,6 +102,12 @@ Welcomes go once per person, after the request that creates their organization o
 - **No secret:** without `UNSUBSCRIBE_SECRET` no feedback requests go out, because their links are signed with it.
 - **When something is lost** the job is marked failed, which emails the team, with how many: messages that failed or weren't reached in time, emails held or feedback requests skipped for the missing secret, contacts Clerk couldn't check, and reports or weekly summaries still waiting for the finance job. Campaign and monthly reports may wait one day, and weekly summaries from Monday to Tuesday, before that counts.
 
+## Holiday greetings
+
+`HolidayGreeting` is the email of an automatic greeting, sent by the `holiday_greetings` job (four times a day, flag `holiday_greetings`, `lib/holidays/send-greetings.ts`). It is only the title and the message ops wrote: `{{first_name}}` and `{{org_name}}` are filled in per person, and a blank line starts a new paragraph. By default only New Year, Easter, the two Eids, Jamhuri Day and Christmas have one.
+
+It is an optional email: it has the "Turn off these emails" line, replies go to support, and without `UNSUBSCRIBE_SECRET` it is held back and the preview in ops says so. Each person gets it once per holiday and year, even with both an advertiser and a driver account at the same address. Who gets it and when is in [OPS-ADMIN.md](../ops/OPS-ADMIN.md#announcements).
+
 ## Booking emails
 
 Emails about a campaign ops booked come from `bookings@mail.admobihq.com`, and replies go to `bookings@admobihq.com` (`BOOKING_MAIL` in `apps/api/lib/email/config.ts`): `mail.admobihq.com` can only send. The footer (`templates/BookingQuestions.tsx`) tells the customer to reply, or to send a support request at admobihq.com/help/contact with the campaign's ID or name.

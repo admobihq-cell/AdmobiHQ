@@ -9,9 +9,13 @@ import {
   holidayNeedsConfirmation,
   HOLIDAYS,
   NOTIFICATION_AUDIENCES,
+  sameDayIn,
+  sameHolidayName,
+  secondHolidayDate,
   toDayIso,
   type HolidayGreetingDto,
   type HolidayKey,
+  type HolidayListDto,
   type HolidayStatus,
   type NotificationAudience,
   type OutreachChannel,
@@ -25,7 +29,8 @@ export const HOLIDAY_FLAG = "holiday_greetings"
 /** The last day the list covers, counted from today. */
 export const lastPlannedDay = (today: string) => addDays(today, 364)
 
-const isKnown = (key: string): key is HolidayKey => (HOLIDAY_KEYS as readonly string[]).includes(key)
+/** Whether it is one of ours. Any other is a holiday ops added. */
+export const isKnown = (key: string): key is HolidayKey => (HOLIDAY_KEYS as readonly string[]).includes(key)
 
 /** The day it is worked out or published for, whatever ops confirmed. A holiday ops added is on the day they chose. */
 const expectedDay = (row: Pick<HolidayGreeting, "holiday_key" | "year" | "date">) =>
@@ -35,18 +40,31 @@ const expectedDay = (row: Pick<HolidayGreeting, "holiday_key" | "year" | "date">
 export const dateIsSure = (row: Pick<HolidayGreeting, "holiday_key" | "date_confirmed_at">) =>
   !holidayNeedsConfirmation(row.holiday_key) || row.date_confirmed_at !== null
 
+/** What next year's greeting takes from this year's. */
+const copied = (row: HolidayGreeting) => ({
+  enabled: row.enabled,
+  channels: row.channels,
+  audiences: row.audiences,
+  title: row.title,
+  body: row.body,
+  email_subject: row.email_subject,
+  email_body: row.email_body,
+})
+
 /**
- * Adds the known holidays of the coming 12 months that aren't in the table yet. Each copies the one from the year
- * before, so what ops changed stays changed. It waits until that one is over, or a late edit would be lost.
+ * Adds the holidays of the coming 12 months that aren't in the table yet: ours, and the ones ops added that repeat.
+ * Each copies the one from the year before, so what ops changed stays changed. It waits until that one is over, or a
+ * late edit would be lost.
  */
 export async function planHolidays(today: string): Promise<void> {
-  const rows = await prisma.holidayGreeting.findMany({ where: { holiday_key: { in: [...HOLIDAY_KEYS] } }, orderBy: { year: "desc" } })
+  const rows = await prisma.holidayGreeting.findMany({ orderBy: { year: "desc" } })
   const thisYear = Number(today.slice(0, 4))
+  const coming = (day: string) => day >= today && day <= lastPlannedDay(today)
   const missing: Prisma.HolidayGreetingCreateManyInput[] = []
   for (const key of HOLIDAY_KEYS) {
     for (const year of [thisYear, thisYear + 1]) {
       const day = expectedHolidayDate(key, year)
-      if (!day || day < today || day > lastPlannedDay(today) || rows.some((r) => r.holiday_key === key && r.year === year)) continue
+      if (!day || !coming(day) || rows.some((r) => r.holiday_key === key && r.year === year)) continue
       const before = rows.find((r) => r.holiday_key === key && r.year < year)
       if (before && ["planned", "sending"].includes(before.status) && toDayIso(before.date) >= addDays(today, -HOLIDAY_CONFIRM_DAYS)) continue
       const { name, title, body, email, onByDefault } = HOLIDAYS[key]
@@ -56,15 +74,7 @@ export async function planHolidays(today: string): Promise<void> {
         name,
         date: dayDate(day),
         ...(before
-          ? {
-              enabled: before.enabled,
-              channels: before.channels,
-              audiences: before.audiences,
-              title: before.title,
-              body: before.body,
-              email_subject: before.email_subject,
-              email_body: before.email_body,
-            }
+          ? copied(before)
           : {
               enabled: onByDefault,
               channels: defaultHolidayChannels(key),
@@ -77,6 +87,19 @@ export async function planHolidays(today: string): Promise<void> {
       })
     }
   }
+  for (const key of new Set(rows.flatMap((r) => (isKnown(r.holiday_key) ? [] : r.holiday_key)))) {
+    const all = rows.filter((r) => r.holiday_key === key)
+    const last = all[0]!
+    if (!last.repeats_yearly) continue
+    const monthAndDay = toDayIso(last.date).slice(5)
+    // Only a year without a 29 February moved it to the 28th.
+    const leap = monthAndDay === "02-28" && all.some((r) => toDayIso(r.date).endsWith("02-29"))
+    for (const year of [thisYear, thisYear + 1]) {
+      const day = sameDayIn(year, leap ? "02-29" : monthAndDay)
+      // The year before isn't over until its day has passed, which is also when the next one comes into the 12 months.
+      if (year > last.year && coming(day)) missing.push({ holiday_key: key, year, name: last.name, date: dayDate(day), repeats_yearly: true, ...copied(last) })
+    }
+  }
   if (missing.length > 0) await prisma.holidayGreeting.createMany({ data: missing, skipDuplicates: true })
 }
 
@@ -87,21 +110,24 @@ const reachesOut = (channels: string[]) => channels.includes("push") || channels
 
 /**
  * Two greetings a day apart or less are one too many, so only one of them goes by phone and email. The other reaches
- * inboxes only. What already went comes first, then the ones with an email, then the earlier. Returns the quiet ones,
- * each with the name of the one that goes instead.
+ * inboxes only, but never if that would leave out someone the first one doesn't go to. Our own holidays come before the
+ * ones ops added, then the ones with an email, then what already went, then the earlier. Returns the quiet ones, each
+ * with the name of the one that goes instead.
  */
 export function inboxOnly(rows: HolidayRow[], today: string): Map<number, string> {
   const quiet = new Map<number, string>()
   const went = (r: HolidayRow) => r.status === "sent" || r.status === "sending"
+  const goesBy = (r: HolidayRow) => (went(r) ? (r.broadcast?.channels ?? []) : r.channels)
   const rank = (r: HolidayRow) => [
+    isKnown(r.holiday_key) ? 0 : 1,
+    goesBy(r).includes("email") ? 0 : 1,
     went(r) ? 0 : 1,
-    r.channels.includes("email") ? 0 : 1,
     r.date.getTime(),
     isKnown(r.holiday_key) ? HOLIDAY_KEYS.indexOf(r.holiday_key) : HOLIDAY_KEYS.length,
     r.id,
   ]
   const going = rows
-    .filter((r) => (went(r) ? reachesOut(r.broadcast?.channels ?? []) : r.status === "planned" && r.enabled && dateIsSure(r) && toDayIso(r.date) >= today && reachesOut(r.channels)))
+    .filter((r) => reachesOut(goesBy(r)) && (went(r) || (r.status === "planned" && r.enabled && dateIsSure(r) && toDayIso(r.date) >= today)))
     .sort((a, b) => {
       const [x, y] = [rank(a), rank(b)]
       const at = x.findIndex((value, i) => value !== y[i])
@@ -109,7 +135,7 @@ export function inboxOnly(rows: HolidayRow[], today: string): Map<number, string
     })
   const full: HolidayRow[] = []
   for (const row of going) {
-    const other = full.find((f) => Math.abs(daysBetween(toDayIso(f.date), toDayIso(row.date))) <= 1 && f.audiences.some((a) => row.audiences.includes(a)))
+    const other = full.find((f) => Math.abs(daysBetween(toDayIso(f.date), toDayIso(row.date))) <= 1 && row.audiences.every((a) => f.audiences.includes(a)))
     if (other && !went(row)) quiet.set(row.id, other.name)
     else full.push(row)
   }
@@ -123,6 +149,32 @@ export function loadHolidays(today: string): Promise<HolidayRow[]> {
     orderBy: [{ date: "asc" }, { id: "asc" }],
     include: WITH_SENT,
   })
+}
+
+/** One with nearly the same name within a few days: anyone could add Christmas by hand, and everybody would be greeted twice. */
+export async function sameHolidayNear(name: string, date: string, exceptId?: number): Promise<HolidayGreeting | null> {
+  const near = await prisma.holidayGreeting.findMany({
+    where: {
+      id: { not: exceptId },
+      status: { not: "skipped" },
+      date: { gte: dayDate(addDays(date, -HOLIDAY_CONFIRM_DAYS)), lte: dayDate(addDays(date, HOLIDAY_CONFIRM_DAYS)) },
+    },
+  })
+  return near.find((row) => sameHolidayName(name, row.name) || (isKnown(row.holiday_key) && sameHolidayName(name, HOLIDAYS[row.holiday_key].name))) ?? null
+}
+
+/** Muslim holidays that fall a second time in a year. A holiday has one row a year, so ops adds these by hand. */
+export function holidaysToAdd(rows: HolidayRow[], today: string): HolidayListDto["to_add"] {
+  const thisYear = Number(today.slice(0, 4))
+  return HOLIDAY_KEYS.flatMap((key) =>
+    [thisYear, thisYear + 1].flatMap((year) => {
+      const date = secondHolidayDate(key, year)
+      if (!date || date < today || date > lastPlannedDay(today)) return []
+      const { name } = HOLIDAYS[key]
+      const added = rows.some((row) => sameHolidayName(row.name, name) && Math.abs(daysBetween(toDayIso(row.date), date)) <= HOLIDAY_CONFIRM_DAYS)
+      return added ? [] : [{ name, date }]
+    }),
+  )
 }
 
 export function toHolidayDto(row: HolidayGreeting, today: string, quiet: Map<number, string>): HolidayGreetingDto {
@@ -144,6 +196,7 @@ export function toHolidayDto(row: HolidayGreeting, today: string, quiet: Map<num
     body: row.body,
     email_subject: row.email_subject,
     email_body: row.email_body,
+    repeats_yearly: isKnown(row.holiday_key) || row.repeats_yearly,
     status: row.status as HolidayStatus,
     sent_at: row.sent_at?.toISOString() ?? null,
     broadcast_id: row.broadcast_id,

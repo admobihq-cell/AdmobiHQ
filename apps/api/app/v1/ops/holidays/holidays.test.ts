@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { AUDIT_ENTITY_TYPES, expectedHolidayDate, type HolidayGreetingDto } from "@workspace/ops-contracts"
+import { AUDIT_ENTITY_TYPES, expectedHolidayDate, type HolidayGreetingDto, type HolidayListDto } from "@workspace/ops-contracts"
 
 import { testDatabaseUrl } from "@/lib/test-database-url"
 
@@ -34,7 +34,7 @@ describe.skipIf(!testDatabaseUrl())("ops holidays", { timeout: 60_000 }, () => {
   const on = (day: string, time = "09:00") => vi.setSystemTime(new Date(`${day}T${time}:00Z`))
   const req = (body?: unknown) => new Request("http://localhost/v1/ops/holidays", { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) })
   const at = (id: number | string) => ({ params: Promise.resolve({ id: String(id) }) })
-  const list = async () => (await (await GET()).json()) as { items: HolidayGreetingDto[]; greetings_on: boolean }
+  const list = async () => (await (await GET()).json()) as HolidayListDto
   const find = async (key: string) => (await list()).items.find((h) => h.holiday_key === key)!
   const flag = (enabled: boolean) =>
     prisma.platformFlag.upsert({
@@ -202,5 +202,73 @@ describe.skipIf(!testDatabaseUrl())("ops holidays", { timeout: 60_000 }, () => {
     expect(preview.email_html).toContain("Hi Jordan,")
     expect((await (await PREVIEW(req(), at((await find("ramadan")).id))).json()).email_html).toBeNull()
     expect(email).not.toHaveBeenCalled()
+  })
+
+  it("switches one off and on with an audit entry, without confirming its date, and not once it is sent", async () => {
+    const eid = await find("eid_al_fitr")
+    expect(await (await PATCH(req({ enabled: false }), at(eid.id))).json()).toMatchObject({ enabled: false })
+    expect(await (await PATCH(req({ enabled: true }), at(eid.id))).json()).toMatchObject({ enabled: true, date_confirmed: false })
+    expect(audit.mock.calls.map((c) => c[1].summary)).toEqual([expect.stringMatching(/^Turned the Eid al-Fitr 2091 greeting off$/), expect.stringMatching(/ on$/)])
+    for (const status of ["sending", "sent", "failed", "skipped"]) {
+      await prisma.holidayGreeting.update({ where: { id: eid.id }, data: { status } })
+      expect((await PATCH(req({ enabled: false }), at(eid.id))).status, status).toBe(409)
+    }
+  })
+
+  it("repeats an added holiday every year only when asked, and stops when asked", async () => {
+    const once = (await (await POST(req(custom))).json()) as HolidayGreetingDto
+    expect(once.repeats_yearly).toBe(false)
+    expect(await (await PATCH(req({ repeats_yearly: true }), at(once.id))).json()).toMatchObject({ repeats_yearly: true })
+    expect((await PATCH(req({ repeats_yearly: false }), at((await find("christmas")).id))).status).toBe(400)
+    expect(await find("christmas")).toMatchObject({ repeats_yearly: true })
+
+    // Sent, and next year's planned. Stopping takes that one away.
+    await prisma.holidayGreeting.update({ where: { id: once.id }, data: { status: "sent" } })
+    on(addDays(custom.date, 2))
+    const both = (await list()).items.filter((h) => h.holiday_key === once.holiday_key)
+    expect(both.map((h) => h.year)).toEqual([once.year, once.year + 1])
+    audit.mockClear()
+    expect((await PATCH(req({ repeats_yearly: false }), at(once.id))).status).toBe(200)
+    expect(audit).toHaveBeenCalledTimes(1)
+    expect((await list()).items.filter((h) => h.holiday_key === once.holiday_key)).toHaveLength(1)
+
+    // One the team has changed stays.
+    await PATCH(req({ repeats_yearly: true }), at(once.id))
+    const next = (await list()).items.find((h) => h.holiday_key === once.holiday_key && h.year === once.year + 1)!
+    await PATCH(req({ title: "Kept" }), at(next.id))
+    await PATCH(req({ repeats_yearly: false }), at(once.id))
+    expect((await list()).items.find((h) => h.id === next.id)).toMatchObject({ title: "Kept", repeats_yearly: false })
+  })
+
+  it("refuses a second holiday by nearly the same name, when adding, renaming or moving", async () => {
+    await list()
+    const add = async (body: object) => POST(req({ ...custom, ...body }))
+    expect((await add({ name: "Christmas", date: "2091-12-25" })).status).toBe(409)
+    expect((await add({ name: "eid al fitr", date: addDays(EID, 2) })).status).toBe(409)
+    const row = (await (await add({ name: "Party", date: "2091-12-25" })).json()) as HolidayGreetingDto
+    expect((await PATCH(req({ name: "Christmas  day" }), at(row.id))).status).toBe(409)
+    const far = (await (await add({ name: "Christmas", date: "2091-07-25" })).json()) as HolidayGreetingDto
+    expect((await PATCH(req({ date: "2091-12-26" }), at(far.id))).status).toBe(409)
+    expect((await PATCH(req({ title: "Same name, same day" }), at(far.id))).status).toBe(200)
+  })
+
+  it("asks for the second Ramadan of a year until someone adds it", async () => {
+    vi.spyOn(prisma.holidayGreeting, "createMany").mockResolvedValue({ count: 0 })
+    try {
+      on("2030-02-01")
+      expect((await list()).to_add).toEqual([{ name: "Ramadan", date: "2030-12-26" }])
+      const row = await prisma.holidayGreeting.create({ data: { ...custom, holiday_key: "custom_ramadan", name: "Ramadan", year: 2030, date: new Date("2030-12-27T00:00:00Z") } })
+      expect((await list()).to_add).toEqual([])
+      await prisma.holidayGreeting.delete({ where: { id: row.id } })
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
+
+  it("says in the preview when emails can't go", async () => {
+    const eid = await find("eid_al_fitr")
+    expect((await (await PREVIEW(req(), at(eid.id))).json()).emails_held).toBe(false)
+    vi.stubEnv("UNSUBSCRIBE_SECRET", "")
+    expect((await (await PREVIEW(req(), at(eid.id))).json()).emails_held).toBe(true)
   })
 })

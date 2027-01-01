@@ -20,6 +20,7 @@ export async function openHoliday(
   const [row, dto] = [await prisma.holidayGreeting.findUnique({ where: { id } }), await holidayDto(id, today)]
   if (!row || !dto) return { error: jsonError("Holiday not found", 404) }
   if (row.status === "sending" || row.status === "sent") return { error: jsonError("This greeting has already started sending, so it can't be changed.", 409) }
+  if (row.status === "failed") return { error: jsonError("This greeting's day is over, and it reached nobody. Nothing is sent late.", 409) }
   if (row.status === "skipped") return { error: jsonError("This greeting is skipped this year.", 409) }
   if (!holidayIsOpen(dto, today)) return { error: jsonError("This day has passed, so the greeting can't be changed.", 409) }
   return { row, dto, today }

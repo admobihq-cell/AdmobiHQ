@@ -24,12 +24,13 @@ import { Textarea } from "@workspace/ui/components/textarea"
 import { AnnouncementPreview } from "./announcement-preview"
 import { ChannelPicker, CharCount, PlaceholderChips, useTokenInsertion } from "./outreach-fields"
 
-export type HolidayFormValues = Required<HolidayCreateInput>
+/** Whether it is on is a switch in the list. */
+export type HolidayFormValues = Omit<Required<HolidayCreateInput>, "enabled">
 
 type Form = {
   name: string
   date: string
-  enabled: boolean
+  repeats_yearly: boolean
   channels: OutreachChannel[]
   audiences: NotificationAudience[]
   title: string
@@ -41,7 +42,7 @@ type Form = {
 const initial = (h: HolidayGreetingDto | null): Form => ({
   name: h?.name ?? "",
   date: h?.date ?? "",
-  enabled: h?.enabled ?? true,
+  repeats_yearly: h?.repeats_yearly ?? false,
   channels: h?.channels ?? ["in_app", "push"],
   audiences: h?.audiences ?? [...NOTIFICATION_AUDIENCES],
   title: h?.title ?? "",
@@ -65,6 +66,8 @@ export function HolidayDialog({
   /** The days a holiday the team adds can fall on. */
   days: { min: string; max: string }
   saving: boolean
+  /** Why the last save failed. */
+  error: string | null
   onSubmit: (values: HolidayFormValues) => void
 }) {
   return (
@@ -81,12 +84,14 @@ function HolidayForm({
   holiday,
   days,
   saving,
+  error,
   onSubmit,
   onCancel,
 }: {
   holiday: HolidayGreetingDto | null
   days: { min: string; max: string }
   saving: boolean
+  error: string | null
   onSubmit: (values: HolidayFormValues) => void
   onCancel: () => void
 }) {
@@ -121,8 +126,8 @@ function HolidayForm({
         <DialogTitle>{holiday ? `${holiday.name} ${holiday.year}` : "Add a holiday"}</DialogTitle>
         <DialogDescription>
           {own
-            ? "Everyone you choose gets this greeting once, at 8 am on the day. It doesn't repeat next year."
-            : "Everyone you choose gets this greeting once, at 8 am on the day. Your changes are kept for next year."}
+            ? "Everyone you choose gets this greeting once, soon after 8 am on the day."
+            : "Everyone you choose gets this greeting once, soon after 8 am on the day. Your changes are kept for next year."}
         </DialogDescription>
       </DialogHeader>
 
@@ -156,15 +161,19 @@ function HolidayForm({
               </div>
             ) : null}
 
-            <label className={CHECK_CARD}>
-              <Checkbox checked={values.enabled} onCheckedChange={(next) => set("enabled")(next === true)} />
-              <span>
-                <span className="block text-sm font-medium">Send this greeting</span>
-                <span className="block text-xs text-muted-foreground">
-                  {own ? "Untick to keep it here without sending it." : "Untick to stop it, next year too. To miss only this year, use Skip."}
+            {own ? (
+              <label className={CHECK_CARD}>
+                <Checkbox checked={values.repeats_yearly} onCheckedChange={(next) => set("repeats_yearly")(next === true)} />
+                <span>
+                  <span className="block text-sm font-medium">Repeat every year</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {values.date.endsWith("-02-29")
+                      ? "Next year's greeting is the same. It goes on 28 February when there is no 29th."
+                      : "Next year's greeting is the same, on the same day and month."}
+                  </span>
                 </span>
-              </span>
-            </label>
+              </label>
+            ) : null}
 
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-2 text-sm font-medium">Who gets it</legend>
@@ -268,6 +277,11 @@ function HolidayForm({
           </div>
         </div>
 
+        {error ? (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        ) : null}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onCancel}>
             Cancel

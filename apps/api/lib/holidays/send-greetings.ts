@@ -3,7 +3,11 @@ import type { HolidayGreeting } from "@prisma/client"
 import {
   ANNOUNCEMENT_TARGET_APPS,
   formatDate,
+  HOLIDAY_CONFIRM_DAYS,
+  jobRunsAgainToday,
+  LAST_GREETING_HOUR,
   nairobiDay,
+  nairobiHour,
   opsAllows,
   renderAnnouncementTemplate,
   toDayIso,
@@ -70,29 +74,27 @@ export async function claimHoliday(id: number, today: string): Promise<boolean> 
   })
 }
 
-/** Counts from the ledger what reached people, for the announcement history. `done` closes it. */
-async function recordResult(row: HolidayGreeting, done: boolean, people?: number): Promise<void> {
+/** What the ledger says reached people. `claimed` are in doubt: a run took them and hasn't said how it went. */
+async function tally(row: HolidayGreeting) {
   const rows = await prisma.notificationSend.groupBy({ by: ["channel", "status"], where: ledgerOf(row), _count: { _all: true } })
-  const count = (channel: OutreachChannel, status: string) => rows.find((r) => r.channel === channel && r.status === status)?._count._all ?? 0
-  const reached = count("in_app", "sent") || count("email", "sent")
-  if (row.broadcast_id) {
-    const target = people === undefined ? {} : { target_count: Math.max(people, reached) }
-    await prisma.announcementBroadcast.update({
-      where: { id: row.broadcast_id },
-      data: {
-        ...target,
-        delivered_count: reached,
-        email_sent_count: count("email", "sent"),
-        email_failed_count: count("email", "failed"),
-        status: !done ? "sending" : reached === 0 && (rows.length > 0 || (people ?? 0) > 0) ? "failed" : "sent",
-      },
-    })
+  const count = (status: string, channel?: OutreachChannel) =>
+    rows.reduce((sum, r) => sum + (r.status === status && (!channel || r.channel === channel) ? r._count._all : 0), 0)
+  return {
+    people: count("sent", "in_app") || count("sent", "email"),
+    emails: count("sent", "email"),
+    emailsFailed: count("failed", "email"),
+    emailsClaimed: count("claimed", "email"),
+    failed: count("failed"),
+    claimed: count("claimed"),
   }
-  await prisma.holidayGreeting.updateMany({
-    where: { id: row.id, status: { in: ["sending", "sent"] } },
-    data: done ? { status: "sent", sent_at: new Date() } : { status: "sending" },
-  })
 }
+
+/** Shows in the announcement history how it went. */
+const recordCounts = (row: HolidayGreeting, counts: Awaited<ReturnType<typeof tally>>, status: "sending" | "sent" | "failed") =>
+  prisma.announcementBroadcast.updateMany({
+    where: { id: row.broadcast_id ?? -1 },
+    data: { delivered_count: counts.people, email_sent_count: counts.emails, email_failed_count: counts.emailsFailed, status },
+  })
 
 async function render(title: string, body: string): Promise<string> {
   const [{ renderTemplate }, { HolidayGreeting }] = await Promise.all([import("@/lib/email/render-template"), import("@/lib/email/templates/HolidayGreeting")])
@@ -104,7 +106,8 @@ const PREVIEW_VARS = { firstName: "Jordan", orgName: "Acme Ads" }
 export const previewEmail = (row: Pick<HolidayGreeting, "title" | "email_body">) =>
   render(renderAnnouncementTemplate(row.title, PREVIEW_VARS), renderAnnouncementTemplate(row.email_body ?? "", PREVIEW_VARS))
 
-type Result = { summary: SendSummary; failed: string[] }
+/** `later` is what the next run today sends by itself; `failed` is what somebody should know about now. */
+type Result = { summary: SendSummary; failed: string[]; later: string[]; dayOver: boolean }
 
 /**
  * Sends a claimed greeting to everyone who hasn't had it. Safe to run again, or twice at once. It stops at midnight in
@@ -121,6 +124,9 @@ export async function sendHoliday(id: number, { stopAt, clock = () => new Date()
     channels,
     new Set(began.map((b) => `${b.audience}:${b.clerk_user_id}`)),
   )
+
+  // Before the first message, so a run that is killed still leaves behind how many people there were.
+  if (row.broadcast_id) await prisma.announcementBroadcast.update({ where: { id: row.broadcast_id }, data: { target_count: Math.max(people.length, began.length) } })
 
   const notices = people.map((person): Notice => {
     const fill = (text: string) => renderAnnouncementTemplate(text, { firstName: person.firstName, orgName: person.orgName })
@@ -147,15 +153,57 @@ export async function sendHoliday(id: number, { stopAt, clock = () => new Date()
       return chunk.filter((n) => here.has(`${n.audience}:${n.clerkUserId}`))
     },
   })
-  const failed = [
-    ...lostMessages(summary),
-    ...(unchecked > 0 ? [`${counted(unchecked, "driver")} left out because addresses couldn't be checked`] : []),
+  const dayOver = nairobiDay(clock()) !== day
+  const counts = await tally(row)
+  const named = (problems: string[]) => problems.map((problem) => `${row.name}: ${problem}`)
+  const failed = named([
+    ...lostMessages({ ...summary, notReached: 0 }),
+    ...(unchecked > 0 ? [`${counted(unchecked, "person", "people")} left out because addresses couldn't be checked`] : []),
     // Cut short by the recheck, which counts nobody.
     ...(people.length > 0 && !(await flagLaunchedAt(HOLIDAY_FLAG)) ? ["switched off while sending"] : []),
-    ...(nairobiDay(clock()) !== day ? ["stopped at midnight"] : []),
-  ].map((problem) => `${row.name}: ${problem}`)
-  await recordResult(row, failed.length === 0, people.length)
-  return { summary, failed }
+    ...(dayOver ? ["stopped at midnight, and the rest isn't sent late"] : []),
+  ])
+  const later = named([
+    ...lostMessages({ ...summary, failed: 0, emailsHeldNoUnsubscribeSecret: 0 }),
+    ...(counts.claimed > 0 ? [`${counted(counts.claimed, "message")} unfinished`] : []),
+  ])
+
+  if (failed.length + later.length > 0) {
+    // A run that overlapped may have called it done. Only losing something opens it again.
+    const { count } = await prisma.holidayGreeting.updateMany({
+      where: { id, status: failed.length > 0 ? { in: ["sending", "sent"] } : "sending" },
+      data: { status: "sending", sent_at: null },
+    })
+    if (count > 0) await recordCounts(row, counts, "sending")
+  } else {
+    const nobody = people.length > 0 && counts.people === 0
+    await recordCounts(row, counts, nobody ? "failed" : "sent")
+    await prisma.holidayGreeting.updateMany({ where: { id, status: "sending" }, data: nobody ? { status: "failed" } : { status: "sent", sent_at: new Date() } })
+    if (nobody) failed.push(`${row.name}: it reached nobody`)
+  }
+  return { summary, failed, later, dayOver }
+}
+
+/** Closes what an earlier day left open, and says what is known about it: that day's run was cut off and told nobody. */
+async function closeEarlierDays(today: string): Promise<string[]> {
+  const told: string[] = []
+  for (const row of await prisma.holidayGreeting.findMany({ where: { status: "sending", date: { lt: dayDate(today) } }, include: { broadcast: { select: { channels: true, target_count: true } } } })) {
+    const counts = await tally(row)
+    const status = counts.people > 0 ? "sent" : "failed"
+    const { count } = await prisma.holidayGreeting.updateMany({ where: { id: row.id, status: "sending" }, data: { status, sent_at: counts.people > 0 ? new Date() : null } })
+    if (count === 0) continue
+    // Nobody will find out any more how the ones in doubt went.
+    await recordCounts(row, { ...counts, emailsFailed: counts.emailsFailed + counts.emailsClaimed }, status)
+    const day = toDayIso(row.date)
+    const lost = counts.failed + counts.claimed
+    const reached = [
+      `It reached ${counts.people} of ${counted(Math.max(row.broadcast?.target_count ?? 0, counts.people), "person", "people")}`,
+      ...(row.broadcast?.channels.includes("email") ? [`${counts.emails} by email`] : []),
+      ...(lost > 0 ? [`${counted(lost, "message")} failed`] : []),
+    ].join(", ")
+    told.push(`${row.name}: not finished ${daysBetween(day, today) === 1 ? "yesterday" : `on ${formatDate(day)}`}. ${counts.people > 0 ? reached : "It reached nobody"}`)
+  }
+  return told
 }
 
 /* ---- Reminders ---- */
@@ -166,7 +214,7 @@ async function remindOps(row: HolidayGreeting, today: string): Promise<void> {
   const left = daysBetween(today, day)
   const when = left > 1 ? `in ${left} days` : left === 1 ? "tomorrow" : left === 0 ? "today" : "already past"
   const title = `Confirm the date of ${row.name}`
-  const body = `${row.name} is expected ${when}, on ${formatDate(day)}. The greeting won't go out until someone confirms the date in Announcements, under Holidays.`
+  const body = `${row.name} is expected ${when}, on ${formatDate(day)}. The greeting won't go out until someone confirms the date in Announcements, under Holidays.${left === 0 ? " Confirming today sends it at once." : ""}`
   const [{ sendAdminEmail }, { renderTemplate }, { MoneyUpdate }, { notifyOpsStaffAlert }, { loadOpsStaff }] = await Promise.all([
     import("@/lib/email/send-email"),
     import("@/lib/email/render-template"),
@@ -187,8 +235,10 @@ async function remindOps(row: HolidayGreeting, today: string): Promise<void> {
   }
 }
 
-/** Once in the week before, and once from the day before. Stamped first, so two runs can't both remind. */
-async function sendReminders(today: string): Promise<{ reminded: number; failed: string[] }> {
+/** Once in the week before, once the day before and once on the day. Stamped first, so two runs can't both remind. */
+async function sendReminders(now: Date): Promise<{ reminded: number; failed: string[] }> {
+  const today = nairobiDay(now)
+  const startOfToday = new Date(`${today}T00:00:00+03:00`)
   const rows = await prisma.holidayGreeting.findMany({
     where: { status: "planned", enabled: true, date_confirmed_at: null, date: { gte: dayDate(today), lte: dayDate(addDays(today, REMIND_DAYS_AHEAD)) } },
     orderBy: { date: "asc" },
@@ -197,10 +247,13 @@ async function sendReminders(today: string): Promise<{ reminded: number; failed:
   const failed: string[] = []
   for (const row of rows) {
     if (dateIsSure(row)) continue
-    const stamp = daysBetween(today, toDayIso(row.date)) <= 1 ? "reminded_day_at" : "reminded_week_at"
+    const left = daysBetween(today, toDayIso(row.date))
+    const stamp = left <= 1 ? "reminded_day_at" : "reminded_week_at"
+    // On the day itself, yesterday's reminder doesn't count.
+    const due = left === 0 ? { OR: [{ [stamp]: null }, { [stamp]: { lt: startOfToday } }] } : { [stamp]: null }
     const { count } = await prisma.holidayGreeting.updateMany({
-      where: { id: row.id, [stamp]: null, date_confirmed_at: null, status: "planned", enabled: true },
-      data: { [stamp]: new Date() },
+      where: { id: row.id, ...due, date_confirmed_at: null, status: "planned", enabled: true },
+      data: { [stamp]: now },
     })
     if (count === 0) continue
     try {
@@ -215,24 +268,35 @@ async function sendReminders(today: string): Promise<{ reminded: number; failed:
   return { reminded, failed }
 }
 
-/* ---- The daily job ---- */
+/** Greetings that could be confirmed until yesterday, and weren't. */
+async function missedUnconfirmed(today: string): Promise<string[]> {
+  const rows = await prisma.holidayGreeting.findMany({
+    where: { status: "planned", enabled: true, date_confirmed_at: null, date: dayDate(addDays(today, -HOLIDAY_CONFIRM_DAYS - 1)) },
+  })
+  return rows.filter((row) => !dateIsSure(row)).map((row) => `${row.name}: nobody confirmed the date, so no greeting went out`)
+}
+
+/* ---- The job ---- */
 
 /**
  * Plans the coming holidays, reminds ops about dates to confirm, and sends today's greetings. Only today's: a missed
- * day is never sent late, and switching the feature on sends nothing from before.
+ * day is never sent late, and switching the feature on sends nothing from before. It runs several times a day, and a
+ * later run sends only what is left.
  */
 export async function runHolidayGreetings(clock: () => Date = () => new Date()) {
   const stopAt = Date.now() + SEND_FOR_MS
-  if (!(await flagLaunchedAt(HOLIDAY_FLAG))) return { off: true as const }
-  const today = nairobiDay(clock())
+  const now = clock()
+  const today = nairobiDay(now)
+  const failedSteps = await closeEarlierDays(today)
+  if (!(await flagLaunchedAt(HOLIDAY_FLAG))) return { off: true as const, ...(failedSteps.length > 0 ? { failedSteps } : {}) }
   await planHolidays(today)
-  const failedSteps: string[] = []
 
-  // What an earlier day's run left open is over now.
-  for (const row of await prisma.holidayGreeting.findMany({ where: { status: "sending", date: { lt: dayDate(today) } } })) await recordResult(row, true)
-
-  for (const row of await prisma.holidayGreeting.findMany({ where: { status: "planned", date: dayDate(today) }, orderBy: { id: "asc" } })) await claimHoliday(row.id, today)
+  for (const row of await prisma.holidayGreeting.findMany({ where: { status: "planned", enabled: true, date: dayDate(today) }, orderBy: { id: "asc" } })) {
+    if (nairobiHour(now) < LAST_GREETING_HOUR) await claimHoliday(row.id, today)
+    else if (dateIsSure(row)) failedSteps.push(`${row.name}: not sent, as it is too late in the day to start`)
+  }
   const sent: string[] = []
+  const later: string[] = []
   const due = await prisma.holidayGreeting.findMany({ where: { status: "sending", date: dayDate(today) }, orderBy: { id: "asc" }, include: { broadcast: { select: { channels: true } } } })
   // Emails take the longest, so the greetings without any go first.
   const slow = (row: (typeof due)[number]) => Number(row.broadcast?.channels.includes("email") ?? false)
@@ -243,21 +307,35 @@ export async function runHolidayGreetings(clock: () => Date = () => new Date()) 
       const { inbox, push, email } = result.summary
       sent.push(`${row.name}: ${inbox} inbox, ${push} phone, ${email} email`)
       failedSteps.push(...result.failed)
+      later.push(...result.later)
     } catch (error) {
       console.error(`[holidays] ${row.name} failed:`, error)
       failedSteps.push(row.name)
     }
   }
 
-  const reminders = await sendReminders(today)
-  return { sent, reminded: reminders.reminded, failedSteps: [...failedSteps, ...reminders.failed] }
+  const reminders = await sendReminders(now)
+  const missed = await missedUnconfirmed(today)
+  // Another run today sends the rest, so the team hears about it only when there is none.
+  const again = jobRunsAgainToday("holiday_greetings", now)
+  return {
+    sent,
+    reminded: reminders.reminded,
+    ...(missed.length > 0 ? { missed } : {}),
+    ...(again && later.length > 0 ? { leftForLaterToday: later } : {}),
+    failedSteps: [...failedSteps, ...(again ? [] : later), ...reminders.failed],
+  }
 }
 
 /** Finishes a greeting that started when ops confirmed today. Nobody is watching a job, so losses are emailed to the team. */
 export async function sendConfirmedHoliday(id: number): Promise<void> {
   let problems: string[]
+  let dayOver = false
+  const again = jobRunsAgainToday("holiday_greetings", new Date())
   try {
-    problems = (await sendHoliday(id, { stopAt: Date.now() + SEND_FOR_MS }))?.failed ?? []
+    const result = await sendHoliday(id, { stopAt: Date.now() + SEND_FOR_MS })
+    problems = result ? [...result.failed, ...(again ? [] : result.later)] : []
+    dayOver = result?.dayOver ?? false
   } catch (error) {
     console.error(`[holidays] #${id} failed:`, error)
     problems = [error instanceof Error ? error.message : String(error)]
@@ -270,7 +348,8 @@ export async function sendConfirmedHoliday(id: number): Promise<void> {
       import("@/lib/email/templates/MoneyUpdate"),
     ])
     const title = "Some holiday greetings didn't go out"
-    const body = `${problems.join(". ").slice(0, 500)}. Run Holiday greetings again today from Settings → Health to send the rest. Nobody gets it twice.`
+    const next = again ? "The next run today tries the rest again" : "Run Holiday greetings again today from Settings → Health to send the rest"
+    const body = `${problems.join(". ").slice(0, 500)}.${dayOver ? "" : ` ${next}. Nobody gets it twice.`}`
     await sendAdminEmail(title, await renderTemplate(MoneyUpdate, { title, body }), "system")
   } catch (error) {
     console.error("[holidays] Couldn't email the team:", error)

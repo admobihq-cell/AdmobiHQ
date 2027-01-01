@@ -26,7 +26,8 @@ vi.mock("@/lib/realtime", async () => ({ ...(await vi.importActual<object>("@/li
 import { forgetRestrictions } from "@/lib/access/restrictions"
 import { prisma } from "@/lib/prisma"
 
-import { planHolidays } from "./holidays"
+import { inboxOnly, planHolidays, type HolidayRow } from "./holidays"
+import { greetingPeople } from "./people"
 import { claimHoliday, runHolidayGreetings, sendConfirmedHoliday } from "./send-greetings"
 
 const tag = `hol${Date.now()}`
@@ -155,7 +156,7 @@ describe.skipIf(!testDatabaseUrl())("holiday greetings", { timeout: 60_000 }, ()
     expect(await prisma.announcementBroadcast.count({ where: { audience: "holiday" } })).toBe(1)
   })
 
-  it("never sends on a date nobody confirmed, and reminds ops a week and a day before", async () => {
+  it("never sends on a date nobody confirmed, and reminds ops a week before, a day before and on the day", async () => {
     const h = await holiday("eid_al_fitr", "2090-07-10")
     await runHolidayGreetings(at("2090-07-02"))
     expect(adminEmail).not.toHaveBeenCalled()
@@ -165,9 +166,14 @@ describe.skipIf(!testDatabaseUrl())("holiday greetings", { timeout: 60_000 }, ()
     expect(staffAlert).toHaveBeenCalledWith(expect.objectContaining({ onlyUserIds: ["staff_yes"] }))
     await runHolidayGreetings(at("2090-07-09"))
     expect(adminEmail).toHaveBeenCalledTimes(2)
+    // On the day itself once, in the first run.
     await runHolidayGreetings(at("2090-07-10"))
+    await runHolidayGreetings(at("2090-07-10", "08:00"))
     await runHolidayGreetings(at("2090-07-11"))
-    expect(adminEmail).toHaveBeenCalledTimes(2)
+    expect(adminEmail).toHaveBeenCalledTimes(3)
+    // It could still be confirmed until the 13th. After that it was missed, and the job says so.
+    expect(await runHolidayGreetings(at("2090-07-13"))).not.toHaveProperty("missed")
+    expect(await runHolidayGreetings(at("2090-07-14"))).toMatchObject({ missed: ["eid_al_fitr: nobody confirmed the date, so no greeting went out"], failedSteps: [] })
     expect((await row(h.id)).status).toBe("planned")
     expect(await got(owner)).toEqual([])
     expect(await claimHoliday(h.id, "2090-07-10")).toBe(false)
@@ -200,6 +206,7 @@ describe.skipIf(!testDatabaseUrl())("holiday greetings", { timeout: 60_000 }, ()
 
   it("stops at midnight, and the next day only closes it", async () => {
     const h = await holiday("christmas", "2090-12-25")
+    await claimHoliday(h.id, "2090-12-25")
     let calls = 0
     // Midnight passes after the inbox and phones, before the emails.
     const clock = () => (++calls <= 2 ? at("2090-12-25", "20:59")() : at("2090-12-25", "21:01")())
@@ -362,5 +369,165 @@ describe.skipIf(!testDatabaseUrl())("holiday greetings", { timeout: 60_000 }, ()
     await prisma.holidayGreeting.update({ where: { id: h.id }, data: { title: "Edited last" } })
     await planHolidays("2091-03-30")
     expect((await prisma.holidayGreeting.findFirst({ where: { holiday_key: "eid_al_fitr", year: 2092 } }))?.title).toBe("Edited last")
+  })
+
+  const ledger = { kind: "holiday_greeting" }
+  const old = new Date(Date.now() - 20 * 60_000)
+
+  it("leaves what it couldn't reach to the next run, and tells the team only after the last one", async () => {
+    const h = await holiday("christmas", "2090-12-25")
+    const clock = vi.spyOn(Date, "now")
+    // Time runs out after the phones, before the emails.
+    let late = 0
+    clock.mockImplementation(() => new Date().getTime() + late)
+    expo.mockImplementation(async (messages: { to: string }[]) => {
+      late = 10 * 60_000
+      return { outcomes: messages.map((m) => ({ status: "queued", token: m.to, ticketId: `t_${Math.random()}` })), invalidTokens: [] }
+    })
+    try {
+      const first = await runHolidayGreetings(at("2090-12-25"))
+      expect(first).toMatchObject({ failedSteps: [], leftForLaterToday: [expect.stringContaining("not reached in time")] })
+      expect((await row(h.id)).status).toBe("sending")
+      await prisma.notificationSend.updateMany({ where: { ...ledger, channel: "push" }, data: { status: "failed", attempts: 1 } })
+      late = 0
+      const last = await runHolidayGreetings(at("2090-12-25", "14:10"))
+      expect(last).toMatchObject({ failedSteps: [expect.stringContaining("not reached in time")] })
+      expect(last).not.toHaveProperty("leftForLaterToday")
+    } finally {
+      clock.mockRestore()
+    }
+    await runHolidayGreetings(at("2090-12-25", "14:30"))
+    expect(await got(owner)).toEqual(["in_app", "push", "email"])
+    expect(await prisma.customerNotification.count({ where: { clerk_user_id: owner } })).toBe(1)
+  })
+
+  it("starts no greeting in the evening, but finishes one that began", async () => {
+    const h = await holiday("christmas", "2090-12-25")
+    await runHolidayGreetings(at("2090-12-25", "15:00"))
+    expect((await row(h.id)).status).toBe("planned")
+    await claimHoliday(h.id, "2090-12-25")
+    await runHolidayGreetings(at("2090-12-25", "15:30"))
+    expect((await row(h.id)).status).toBe("sent")
+  })
+
+  it("says so the next day when a run died before the first message, and calls it failed", async () => {
+    const h = await holiday("christmas", "2090-12-25")
+    await claimHoliday(h.id, "2090-12-25")
+    expect(await runHolidayGreetings(at("2090-12-26"))).toMatchObject({ failedSteps: ["christmas: not finished yesterday. It reached nobody"] })
+    expect(await row(h.id)).toMatchObject({ status: "failed", broadcast: { status: "failed" } })
+    expect(await runHolidayGreetings(at("2090-12-26", "08:00"))).toMatchObject({ failedSteps: [] })
+  })
+
+  it("says so the next day when a run died halfway, even with greetings switched off since", async () => {
+    const h = await holiday("christmas", "2090-12-25")
+    await runHolidayGreetings(at("2090-12-25"))
+    const { target_count: people, email_sent_count: emails } = (await row(h.id)).broadcast!
+    await prisma.holidayGreeting.update({ where: { id: h.id }, data: { status: "sending", sent_at: null } })
+    await prisma.notificationSend.updateMany({ where: { ...ledger, clerk_user_id: owner, channel: "email" }, data: { status: "claimed", claimed_at: old, sent_at: null } })
+    await flag(false)
+    const run = await runHolidayGreetings(at("2090-12-26"))
+    expect(run).toMatchObject({ off: true, failedSteps: [`christmas: not finished yesterday. It reached ${people} of ${people} people, ${emails - 1} by email, 1 message failed`] })
+    expect(await row(h.id)).toMatchObject({ status: "sent", broadcast: { email_failed_count: 1 } })
+  })
+
+  it("isn't done while a message from a run that just crashed is in doubt", async () => {
+    const h = await holiday("christmas", "2090-12-25")
+    await runHolidayGreetings(at("2090-12-25"))
+    await prisma.holidayGreeting.update({ where: { id: h.id }, data: { status: "sending", sent_at: null } })
+    const doubt = { ...ledger, clerk_user_id: owner, channel: "email" }
+    await prisma.notificationSend.updateMany({ where: doubt, data: { status: "claimed", claimed_at: new Date(), sent_at: null } })
+    email.mockClear()
+    expect(await runHolidayGreetings(at("2090-12-25", "05:10"))).toMatchObject({ failedSteps: [], leftForLaterToday: ["christmas: 1 message unfinished"] })
+    expect(email).not.toHaveBeenCalled()
+    expect((await row(h.id)).status).toBe("sending")
+    await prisma.notificationSend.updateMany({ where: doubt, data: { claimed_at: old } })
+    await runHolidayGreetings(at("2090-12-25", "08:00"))
+    expect(email.mock.calls.map((c) => c[0])).toEqual([`${owner}@example.com`])
+    expect((await row(h.id)).status).toBe("sent")
+  })
+
+  it("lets a greeting silence only what it outranks and fully covers", () => {
+    let id = 0
+    const make = (holiday_key: string, day: string, over: Partial<HolidayRow> = {}) =>
+      ({
+        id: ++id, holiday_key, name: holiday_key, year: 2090, date: date(day), enabled: true, status: "planned", date_confirmed_at: new Date(),
+        channels: ["in_app", "push"], audiences: ["customer", "driver"], broadcast: null, ...over,
+      }) as HolidayRow
+    const mail = { channels: ["in_app", "push", "email"] }
+    const went = (channels: string[]) => ({ status: "sent", broadcast: { channels } })
+    const quiet = (...rows: HolidayRow[]) => rows.filter((r) => inboxOnly(rows, "2090-01-01").has(r.id)).map((r) => r.holiday_key)
+    // A day the team added never silences a listed one, emailed, earlier or already sent.
+    expect(quiet(make("custom_x", "2090-12-24", mail), make("christmas", "2090-12-25", mail))).toEqual(["custom_x"])
+    expect(quiet(make("custom_x", "2090-12-24", { ...mail, ...went(mail.channels) }), make("christmas", "2090-12-25", mail))).toEqual([])
+    expect(quiet(make("custom_x", "2090-04-30", mail), make("labour_day", "2090-05-01"))).toEqual(["custom_x"])
+    // For one audience only, it can't take the greeting from the other.
+    expect(quiet(make("custom_x", "2090-12-25", { ...mail, audiences: ["driver"] }), make("custom_y", "2090-12-26", mail))).toEqual([])
+    expect(quiet(make("christmas", "2090-12-25", { ...mail, audiences: ["driver"] }), make("boxing_day", "2090-12-26"))).toEqual([])
+    expect(quiet(make("christmas", "2090-12-25", mail), make("custom_x", "2090-12-26", { audiences: ["driver"] }))).toEqual(["custom_x"])
+    // Madaraka Day, already sent to phones, doesn't keep Eid from going out in full.
+    expect(quiet(make("madaraka_day", "2090-06-01", went(["in_app", "push"])), make("eid_al_adha", "2090-06-02", mail))).toEqual([])
+    expect(quiet(make("madaraka_day", "2090-06-02"), make("eid_al_adha", "2090-06-01", mail))).toEqual(["madaraka_day"])
+    expect(quiet(make("eid_al_adha", "2090-06-01", { ...mail, ...went(mail.channels) }), make("madaraka_day", "2090-06-02"))).toEqual(["madaraka_day"])
+    expect(quiet(make("christmas", "2090-12-25", mail), make("boxing_day", "2090-12-27"))).toEqual([])
+  })
+
+  it("greets approved drivers only", async () => {
+    for (const status of ["draft", "submitted", "rejected", "changes_requested", "deleted"]) {
+      await prisma.driverProfile.update({ where: { clerk_user_id: driver }, data: { status } })
+      const { people } = await greetingPeople(["driver"], ["in_app"])
+      expect(people.some((p) => p.clerkUserId === driver), status).toBe(false)
+    }
+    await prisma.driverProfile.update({ where: { clerk_user_id: driver }, data: { status: "approved" } })
+    expect((await greetingPeople(["driver"], ["in_app"])).people.some((p) => p.clerkUserId === driver)).toBe(true)
+  })
+
+  it("holds an advertiser back while a banned driver's address can't be read, as they could be the same person", async () => {
+    await restrict("driver", driver, "ban")
+    const working = contacts.getMockImplementation()!
+    contacts.mockImplementation(async (audience: string, ids: string[]) => (audience === "driver" ? { contacts: new Map(), failed: new Set(ids) } : working(audience, ids)))
+    const held = await greetingPeople(["customer"], ["in_app"])
+    expect(held.people).toEqual([])
+    expect(held.unchecked).toBeGreaterThan(0)
+    // Their own address unreadable, with somebody banned: the same doubt.
+    contacts.mockImplementation(async (audience: string, ids: string[]) => (audience === "customer" ? { contacts: new Map(), failed: new Set(ids) } : working(audience, ids)))
+    expect((await greetingPeople(["customer"], ["in_app"])).people.some((p) => p.clerkUserId === owner)).toBe(false)
+    contacts.mockImplementation(working)
+    expect((await greetingPeople(["customer"], ["in_app"])).people.some((p) => p.clerkUserId === owner)).toBe(true)
+    await prisma.accountRestriction.deleteMany({ where: { reason: tag } })
+    forgetRestrictions()
+  })
+
+  it("counts nobody without an address for a greeting that only goes by email", async () => {
+    contacts.mockImplementation(async (_a: string, ids: string[]) => ({ contacts: new Map(ids.map((id) => [id, id === owner ? {} : { email: `${id}@example.com` }])), failed: new Set() }))
+    const ids = (await greetingPeople(["customer", "driver"], ["email"])).people.map((p) => p.clerkUserId)
+    expect(ids).toContain(driver)
+    expect(ids).not.toContain(owner)
+  })
+
+  it("plans a holiday the team added again each year, only while it repeats, and never twice in one year", async () => {
+    const changed = { channels: ["in_app"], audiences: ["driver"], title: "Our day", enabled: false }
+    await holiday("custom_ours", "2090-07-10", { ...changed, repeats_yearly: true, status: "sent" })
+    await holiday("custom_once", "2090-07-10", { status: "sent" })
+    await planHolidays("2090-07-09")
+    expect(await prisma.holidayGreeting.count({ where: { holiday_key: "custom_ours" } })).toBe(1)
+    await Promise.all([planHolidays("2090-07-12"), planHolidays("2090-07-12")])
+    await planHolidays("2090-07-13")
+    const next = await prisma.holidayGreeting.findMany({ where: { holiday_key: { in: ["custom_ours", "custom_once"] }, year: 2091 } })
+    expect(next).toHaveLength(1)
+    expect(next[0]).toMatchObject({ ...changed, holiday_key: "custom_ours", name: "custom_ours", date: date("2091-07-10"), repeats_yearly: true, status: "planned", updated_by_email: null })
+    // Moved within its year, it still doesn't come twice.
+    await prisma.holidayGreeting.update({ where: { id: next[0]!.id }, data: { date: date("2091-12-30") } })
+    await planHolidays("2091-08-01")
+    expect(await prisma.holidayGreeting.count({ where: { holiday_key: "custom_ours" } })).toBe(2)
+  })
+
+  it("plans 29 February as the 28th, and as the 29th again in a leap year", async () => {
+    await holiday("custom_leap", "2092-02-29", { repeats_yearly: true, status: "sent" })
+    for (const year of [2093, 2094, 2095, 2096]) {
+      await planHolidays(`${year - 1}-03-05`)
+      const day = year === 2096 ? "29" : "28"
+      expect((await prisma.holidayGreeting.findFirst({ where: { holiday_key: "custom_leap", year } }))?.date, String(year)).toEqual(date(`${year}-02-${day}`))
+      await prisma.holidayGreeting.updateMany({ where: { holiday_key: "custom_leap", year }, data: { status: "sent" } })
+    }
   })
 })

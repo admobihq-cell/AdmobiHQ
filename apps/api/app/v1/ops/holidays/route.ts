@@ -1,14 +1,14 @@
 import { Prisma } from "@prisma/client"
 import { NextResponse } from "next/server"
 
-import { customHolidayKey, holidayCreateSchema, HOLIDAYS, nairobiDay, slugifyForFilename, toDayIso, type HolidayListDto } from "@workspace/ops-contracts"
+import { customHolidayKey, holidayCreateSchema, nairobiDay, toDayIso, type HolidayListDto } from "@workspace/ops-contracts"
 
 import { jsonError, parseJsonBody, requireOpsPermissionAccess } from "@/lib/api-utils"
 import { auditFromOpsUser } from "@/lib/audit"
-import { HOLIDAY_FLAG, holidayDto, inboxOnly, lastPlannedDay, loadHolidays, planHolidays, toHolidayDto } from "@/lib/holidays/holidays"
+import { HOLIDAY_FLAG, holidayDto, holidaysToAdd, inboxOnly, lastPlannedDay, loadHolidays, planHolidays, sameHolidayNear, toHolidayDto } from "@/lib/holidays/holidays"
 import { flagLaunchedAt } from "@/lib/platform-flags"
 import { prisma } from "@/lib/prisma"
-import { addDays, dayDate } from "@/lib/reports/period"
+import { dayDate } from "@/lib/reports/period"
 
 export async function GET() {
   const auth = await requireOpsPermissionAccess("announcements")
@@ -19,7 +19,11 @@ export async function GET() {
     await planHolidays(today)
     const rows = await loadHolidays(today)
     const quiet = inboxOnly(rows, today)
-    const body: HolidayListDto = { items: rows.map((row) => toHolidayDto(row, today, quiet)), greetings_on: (await flagLaunchedAt(HOLIDAY_FLAG)) !== null }
+    const body: HolidayListDto = {
+      items: rows.map((row) => toHolidayDto(row, today, quiet)),
+      greetings_on: (await flagLaunchedAt(HOLIDAY_FLAG)) !== null,
+      to_add: holidaysToAdd(rows, today),
+    }
     return NextResponse.json(body)
   } catch (error) {
     console.error("[ops/holidays GET]", error)
@@ -27,7 +31,7 @@ export async function GET() {
   }
 }
 
-/** A holiday ops adds goes out on its date, this once. */
+/** A holiday ops adds goes out on its date, this once or every year. */
 export async function POST(req: Request) {
   const auth = await requireOpsPermissionAccess("announcements")
   if (auth.error) return auth.error
@@ -41,12 +45,7 @@ export async function POST(req: Request) {
   if (date <= today || date > lastPlannedDay(today)) return jsonError("Choose a day from tomorrow to 12 months ahead.", 400)
 
   try {
-    // Anyone could add Christmas by hand, and everybody would be greeted twice.
-    const near = await prisma.holidayGreeting.findMany({
-      where: { status: { not: "skipped" }, date: { gte: dayDate(addDays(date, -1)), lte: dayDate(addDays(date, 1)) } },
-    })
-    const names = (row: (typeof near)[number]) => [row.name, HOLIDAYS[row.holiday_key as keyof typeof HOLIDAYS]?.name ?? ""].map((name) => slugifyForFilename(name))
-    const same = near.find((row) => slugifyForFilename(input.name) !== "" && names(row).includes(slugifyForFilename(input.name)))
+    const same = await sameHolidayNear(input.name, date)
     if (same) return jsonError(`${same.name} is already on the list, on ${toDayIso(same.date)}.`, 409)
 
     const row = await prisma.holidayGreeting.create({

@@ -11,7 +11,7 @@ import {
   holidayCreateSchema,
   holidayIsOpen,
   holidayNeedsConfirmation,
-  describeHolidayAudience, holidayNote, holidayState,
+  describeHolidayAudience, holidayNote, holidayRepeats, holidayState, holidayTurnOnQuestion, sameDayIn, sameHolidayName, secondHolidayDate, type HolidayGreetingDto,
   holidayUpdateSchema,
 } from "./holidays"
 
@@ -129,7 +129,8 @@ it("refuses email without an email to send, a date that doesn't exist and unknow
 
 describe("what ops reads about a greeting", () => {
   const day = (date: string, over = {}) => ({
-    status: "planned" as const, enabled: true, date, needs_confirmation: false, date_confirmed: false, confirm_range: null, inbox_only_for: null, ...over,
+    status: "planned" as const, enabled: true, date, needs_confirmation: false, date_confirmed: false, confirm_range: null, inbox_only_for: null,
+    holiday_key: "christmas", year: 2027, ...over,
   })
 
   it("explains what happens next, and only then", () => {
@@ -144,4 +145,49 @@ describe("what ops reads about a greeting", () => {
     expect(describeHolidayAudience(["customer", "driver"])).toBe("Advertisers and drivers")
     expect(describeHolidayAudience(["driver"])).toBe("Drivers")
   })
+})
+
+it("knows when a Muslim holiday falls twice in a year", () => {
+  expect([expectedHolidayDate("ramadan", 2030), secondHolidayDate("ramadan", 2030)]).toEqual(["2030-01-05", "2030-12-26"])
+  expect([expectedHolidayDate("eid_al_fitr", 2033), secondHolidayDate("eid_al_fitr", 2033)]).toEqual(["2033-01-03", "2033-12-23"])
+  expect(secondHolidayDate("eid_al_fitr", 2030)).toBeNull()
+  expect(secondHolidayDate("christmas", 2030)).toBeNull()
+})
+
+it("says many calendars show another day for Diwali 2027, until it is confirmed", () => {
+  const diwali = {
+    status: "planned" as const, enabled: true, date: "2027-10-28", needs_confirmation: true, date_confirmed: false,
+    confirm_range: { min: "2027-10-25", max: "2027-10-31" }, inbox_only_for: null, holiday_key: "diwali", year: 2027,
+  }
+  expect(holidayNote(diwali, "2027-10-20")).toContain("29 October")
+  expect(holidayNote({ ...diwali, date_confirmed: true }, "2027-10-20")).toBeNull()
+  expect(holidayNote({ ...diwali, year: 2028 }, "2027-10-20")).not.toContain("29 October")
+})
+
+it("knows one holiday by two names", () => {
+  expect(sameHolidayName("Christmas", "christmas  DAY")).toBe(true)
+  expect(sameHolidayName("Boxing Day", "Labour Day")).toBe(false)
+  expect(sameHolidayName("Day", "Day")).toBe(false)
+})
+
+it("keeps the day and month of a repeated holiday", () => {
+  expect(sameDayIn(2029, "02-29")).toBe("2029-02-28")
+  expect(sameDayIn(2032, "02-29")).toBe("2032-02-29")
+  expect(sameDayIn(2029, "07-10")).toBe("2029-07-10")
+  expect(holidayRepeats({ holiday_key: "custom_x", repeats_yearly: false })).toBe("This year only")
+  expect(holidayRepeats({ holiday_key: "christmas", repeats_yearly: true })).toBeNull()
+})
+
+it("asks before a greeting is switched on only when that sends it today", () => {
+  const h = {
+    name: "Christmas Day", holiday_key: "christmas", year: 2027, status: "planned", enabled: false, date: "2027-12-25", needs_confirmation: false,
+    date_confirmed: false, confirm_range: null, inbox_only_for: null, audiences: ["customer", "driver"],
+  } as unknown as HolidayGreetingDto
+  const at = (iso: string) => new Date(iso)
+  expect(holidayTurnOnQuestion(h, true, at("2027-12-25T07:00:00Z"))).toContain("next run today")
+  expect(holidayTurnOnQuestion(h, true, at("2027-12-25T15:00:00Z"))).toContain("last run has passed")
+  expect(holidayTurnOnQuestion(h, false, at("2027-12-25T07:00:00Z"))).toBeNull()
+  expect(holidayTurnOnQuestion(h, true, at("2027-12-24T07:00:00Z"))).toBeNull()
+  // An unconfirmed day still waits for someone to confirm it.
+  expect(holidayTurnOnQuestion({ ...h, needs_confirmation: true, confirm_range: { min: "2027-12-25", max: "2027-12-28" } }, true, at("2027-12-25T07:00:00Z"))).toBeNull()
 })
