@@ -181,6 +181,7 @@ model AnnouncementBroadcast {
   body             String
   category         String    @default("announcement")
   image_url        String?
+  image_alt        String?
   sent_by_clerk_id String
   sent_by_email    String
   target_apps      String[]  @default(["customer-mobile"])
@@ -257,6 +258,7 @@ model AnnouncementDelivery {
   title         String
   body          String
   image_url     String?
+  image_alt     String?
   category      String
   read_at       DateTime?
   created_at    DateTime              @default(now())
@@ -1665,6 +1667,11 @@ model HolidayGreeting {
   /// Needed only when channels has email.
   email_subject     String?
   email_body        String?
+  image_url         String?
+  /// What the picture shows, for people who can't see it.
+  image_alt         String?
+  /// Only for a holiday ops added (custom_<name>). Listed holidays always repeat.
+  repeats_yearly    Boolean   @default(false)
   /// Stamped before ops is reminded to confirm the date, 7 days and 1 day ahead.
   reminded_week_at  DateTime?
   reminded_day_at   DateTime?
@@ -1681,4 +1688,27 @@ model HolidayGreeting {
   @@index([status, date])
   @@index([broadcast_id])
   @@map("holiday_greetings")
+}
+
+/// The ops team's own pictures for announcements and holiday greetings. Never an advertiser's file:
+/// those are MediaAsset. Removing one only hides it, because sent messages still show it.
+model OpsMediaAsset {
+  id                Int       @id @default(autoincrement())
+  name              String
+  alt               String
+  /// Public Vercel Blob address.
+  url               String    @unique
+  content_type      String
+  size_bytes        Int
+  width             Int
+  height            Int
+  /// Staff email.
+  created_by_email  String
+  archived_at       DateTime?
+  archived_by_email String?
+  created_at        DateTime  @default(now())
+  updated_at        DateTime  @updatedAt
+
+  @@index([archived_at, created_at])
+  @@map("ops_media_assets")
 }
