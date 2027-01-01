@@ -15,6 +15,7 @@ import {
 import { toast } from "sonner"
 
 import {
+  escalationNote,
   ACK_TARGET_SECONDS,
   SAFETY_TERMINAL_STATUSES,
   formatDateTime,
@@ -34,7 +35,6 @@ import { cn } from "@workspace/ui/lib/utils"
 
 import { ImageLightbox } from "@workspace/ui/components/image-lightbox"
 
-import { escalationNote } from "@/components/sos/escalation-note"
 import { IncidentTypeIcon } from "@/components/sos/incident-type-icon"
 import { SosDetailSkeleton } from "@/components/sos/sos-detail-skeleton"
 import { StatusBadge } from "@/components/entity/status-badge"

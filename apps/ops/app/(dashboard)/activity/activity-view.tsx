@@ -6,6 +6,7 @@ import { History, Loader2, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 
 import {
+  auditEntityLabel,
   formatLabel,
   type AuditEventDto,
 } from "@workspace/ops-contracts"
@@ -73,7 +74,7 @@ const columns: ColumnDef<AuditEventDto, any>[] = [
       <div className="flex flex-col items-start gap-1">
         <Badge variant="secondary">{formatLabel(row.original.action)}</Badge>
         <span className="text-xs">
-          {formatLabel(row.original.entity_type)}
+          {auditEntityLabel(row.original.entity_type)}
           {row.original.entity_id ? (
             <span className="text-muted-foreground"> #{row.original.entity_id}</span>
           ) : null}

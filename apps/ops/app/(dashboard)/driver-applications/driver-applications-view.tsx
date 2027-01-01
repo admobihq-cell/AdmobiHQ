@@ -105,7 +105,7 @@ export function DriverApplicationsView({
         pageSize,
         ...filters,
       }),
-    initialData: list.untouched ? initialData : undefined,
+    initialData: list.fresh ? initialData : undefined,
     placeholderData: keepPreviousData,
   })
   // Until an answer for these filters arrives there is nothing to show: never the unfiltered first page.

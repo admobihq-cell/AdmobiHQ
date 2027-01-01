@@ -1,7 +1,6 @@
 import type { Metadata } from "next"
 import { ClerkProvider } from "@clerk/nextjs"
 import { shadcn } from "@clerk/ui/themes"
-import { Analytics } from "@vercel/analytics/next"
 import { Geist, Geist_Mono } from "next/font/google"
 
 import { ThemeProvider } from "@workspace/ui/components/theme-provider"
@@ -10,6 +9,7 @@ import { Toaster } from "@workspace/ui/components/sonner"
 import { TooltipProvider } from "@workspace/ui/components/tooltip"
 import { cn } from "@workspace/ui/lib/utils"
 import { ThemeScript } from "@workspace/ui/components/theme-script"
+import { PageAnalytics } from "@/components/page-analytics"
 
 import "@clerk/ui/themes/shadcn.css"
 import "@workspace/ui/globals.css"
@@ -56,7 +56,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </TooltipProvider>
           </ClerkProvider>
         </ThemeProvider>
-        <Analytics />
+        <PageAnalytics />
       </body>
     </html>
   )

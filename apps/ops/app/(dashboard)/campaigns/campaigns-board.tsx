@@ -9,6 +9,8 @@ import {
   CAMPAIGN_STAGE_LABELS,
   nairobiDay,
   type CampaignBoardItemDto,
+  type CampaignListItemDto,
+  OPS_CREATIVE_CHANGE_LABELS,
   type CampaignStage,
 } from "@workspace/ops-contracts"
 import { formatApiError } from "@workspace/ops-api-client"
@@ -168,6 +170,16 @@ function StageBody({ item, stage }: { item: CampaignBoardItemDto; stage: Campaig
   }
 }
 
+/** What needs a look besides the review itself. */
+export function CampaignFlags({ item }: { item: CampaignListItemDto }) {
+  return (
+    <>
+      {item.artwork_change ? <StatusPill tone="warning">{OPS_CREATIVE_CHANGE_LABELS[item.artwork_change]}</StatusPill> : null}
+      {item.status === "submitted" && item.adds_budget ? <StatusPill tone="neutral">Adds budget</StatusPill> : null}
+    </>
+  )
+}
+
 function BoardCard({
   item,
   stage,
@@ -202,6 +214,11 @@ function BoardCard({
       <p className="line-clamp-2 text-xs text-muted-foreground">
         {[item.advertiser_org_name ?? item.contact_email, item.market, formatLabel(item.format)].filter(Boolean).join(" · ")}
       </p>
+      {item.artwork_change || (item.status === "submitted" && item.adds_budget) ? (
+        <div className="flex flex-wrap gap-1">
+          <CampaignFlags item={item} />
+        </div>
+      ) : null}
       <StageBody item={item} stage={stage} />
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
         <span>{kes(item.budget_kes)}</span>

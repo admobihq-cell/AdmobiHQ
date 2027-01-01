@@ -8,6 +8,7 @@ import { Loader2, MapPin, RefreshCw, ShieldCheck, TriangleAlert } from "lucide-r
 import {
   ACK_TARGET_SECONDS,
   SAFETY_TERMINAL_STATUSES,
+  escalationNote,
   formatLabel,
   type SafetyIncidentDto,
 } from "@workspace/ops-contracts"
@@ -23,7 +24,6 @@ import {
   DataTableSortHeader,
   type ColumnDef,
 } from "@/components/ui/data-table"
-import { escalationNote } from "@/components/sos/escalation-note"
 import { IncidentTypeIcon } from "@/components/sos/incident-type-icon"
 import { LogSosDialog } from "@/components/sos/log-sos-dialog"
 import { PageHero } from "@/components/ui/page-hero"
@@ -31,24 +31,11 @@ import { StatusBadge } from "@/components/entity/status-badge"
 import { TablePagination } from "@/components/ui/table-pagination"
 import { ListToolbar } from "@/components/entity/list-toolbar"
 import { BulkBar } from "@/components/ui/table-toolbar"
-import { exportTableRows, type ExportColumn, type ExportFormat } from "@/lib/table-export"
+import { exportListRows } from "@/lib/table-export"
 import { useListParams } from "@/lib/use-list-params"
 import { useRowSelection } from "@/lib/use-row-selection"
-import { formatDateTime } from "@/lib/format"
 import { useOpsClient } from "@/lib/ops-client"
 
-const exportColumns: ExportColumn<SafetyIncidentDto>[] = [
-  { key: "reported", header: "Reported", value: (r) => formatDateTime(r.created_at) },
-  { key: "driver", header: "Driver", value: (r) => r.driver_name },
-  { key: "phone", header: "Phone", value: (r) => r.driver_phone },
-  { key: "type", header: "Type", value: (r) => formatLabel(r.type) },
-  { key: "severity", header: "Severity", value: (r) => formatLabel(r.severity) },
-  { key: "status", header: "Status", value: (r) => formatLabel(r.status) },
-  { key: "description", header: "Description", value: (r) => r.description },
-  { key: "place", header: "Place given", value: (r) => r.reported_place ?? null },
-  { key: "logged_by", header: "Logged by", value: (r) => r.logged_by_name ?? null },
-  { key: "escalation", header: "Escalated", value: (r) => escalationNote(r) },
-]
 const TERMINAL = new Set<string>(SAFETY_TERMINAL_STATUSES)
 
 /** Unacknowledged and still open — the only rows that matter in the first
@@ -299,29 +286,17 @@ export function SosView() {
     })
   }, [data])
 
-  // Filters, a default view or a later page can leave a new report off the screen: count those separately.
-  const partial = list.filtered || page > 1
+  // Filters, sorting or a small page can leave a new report off the screen, so they are always counted on their own.
   const waitingQuery = useQuery({
     queryKey: ["ops-sos", "waiting"],
     queryFn: () => client.safety.list({ page: 1, pageSize: 1, status: "new" }),
-    enabled: partial,
     refetchInterval: 15_000,
   })
   const shownUnacked = rows.filter(isAwaitingAck).length
-  const unackedCount = Math.max(shownUnacked, partial ? (waitingQuery.data?.total ?? 0) : 0)
+  const unackedCount = Math.max(shownUnacked, waitingQuery.data?.total ?? 0)
+  const showingNew = filters.status === "new" && Object.keys(filters).length === 1 && sorting.length === 0 && page === 1
 
   const selection = useRowSelection(rows, list.rowsKey)
-  const exportRows = (format: ExportFormat, incidents: SafetyIncidentDto[], scope: "selected" | null) =>
-    void exportTableRows({
-      format,
-      title: "SOS",
-      scope,
-      columns: exportColumns,
-      rows: incidents,
-      entity: "safety",
-      client,
-    })
-
   return (
     <div className="flex flex-1 flex-col gap-6">
       <PageHero
@@ -337,12 +312,19 @@ export function SosView() {
         >
           <TriangleAlert className="size-4 shrink-0" aria-hidden />
           {unackedCount} unacknowledged {unackedCount === 1 ? "report" : "reports"} — respond now.
-          {unackedCount > shownUnacked ? (
-            <Button variant="outline" size="sm" className="ml-auto" onClick={list.clearFilters}>
-              Show all reports
+          {unackedCount > shownUnacked && !showingNew ? (
+            <Button variant="outline" size="sm" className="ml-auto" onClick={() => list.openFilters({ status: "new" })}>
+              Show new reports
             </Button>
           ) : null}
         </div>
+      ) : null}
+
+      {waitingQuery.isError ? (
+        <ApiErrorBanner
+          message="We couldn't check for new reports. There may be some that aren't shown here."
+          onRetry={() => void waitingQuery.refetch()}
+        />
       ) : null}
 
       <ListToolbar
@@ -352,7 +334,6 @@ export function SosView() {
         total={data?.total ?? 0}
         stale={sosQuery.isPlaceholderData}
         placeholder="Search driver, phone, description…"
-        onExportPage={(format) => exportRows(format, rows, null)}
         actions={
           <Button
             variant="outline"
@@ -370,7 +351,9 @@ export function SosView() {
 
       <BulkBar
         count={selection.count}
-        onExport={(format) => exportRows(format, selection.selectedRows, "selected")}
+        onExport={(format) =>
+          void exportListRows({ list: "safety", filters, format, rows: selection.selectedRows, scope: "selected", client })
+        }
         onClear={selection.clear}
       />
 
@@ -387,7 +370,7 @@ export function SosView() {
         ) : rows.length === 0 ? (
           <div className="flex h-40 flex-col items-center justify-center gap-1.5 text-center">
             <ShieldCheck className="size-5 text-muted-foreground" />
-            <p className="text-sm font-medium text-foreground">{list.filtered ? "No reports match these filters." : "No incidents. Good."}</p>
+            <p className="text-sm font-medium text-foreground">{list.filtered ? "No reports match these filters." : waitingQuery.isError ? "No reports loaded." : "No incidents. Good."}</p>
             {list.filtered ? null : <p className="text-xs text-muted-foreground">SOS reports appear here immediately.</p>}
           </div>
         ) : (

@@ -6,7 +6,7 @@ import { Bookmark, Check, ChevronDown, Pencil, Star, Trash2 } from "lucide-react
 import { toast } from "sonner"
 
 import { formatApiError } from "@workspace/ops-api-client"
-import { readListFilters, type ListFilters, type SavedViewDto, type SavedViewUpdateInput } from "@workspace/ops-contracts"
+import { mayHaveDefaultView, readListFilters, type ListFilters, type SavedViewDto, type SavedViewUpdateInput } from "@workspace/ops-contracts"
 import { Button } from "@workspace/ui/components/button"
 import { Checkbox } from "@workspace/ui/components/checkbox"
 import {
@@ -31,6 +31,7 @@ import { useOpsClient } from "@/lib/ops-client"
 import type { ListParams } from "@/lib/use-list-params"
 
 const NAME_MAX = 60
+const SHARED_DEFAULT = "Drivers and customers share one default, so setting one here clears it for the other."
 const same = (a: ListFilters, b: ListFilters) =>
   Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([name, value]) => b[name] === value)
 
@@ -44,7 +45,8 @@ export function SavedViews({ list, canSave = true }: { list: ListParams; canSave
   // Two pages can share a list key (customers and drivers): each shows its own views.
   const views = (query.data?.items ?? []).filter((view) => Object.entries(list.fixed).every(([name, value]) => view.query[name] === value))
 
-  const usual = views.find((view) => view.isDefault)
+  const mayHaveDefault = mayHaveDefaultView(list.key)
+  const usual = mayHaveDefault ? views.find((view) => view.isDefault) : undefined
   const { bare, openFilters } = list
   useEffect(() => {
     if (bare && usual) openFilters(usual.query, "replace")
@@ -96,7 +98,7 @@ export function SavedViews({ list, canSave = true }: { list: ListParams; canSave
                     {view.name}
                   </span>
                   {open ? <span className="sr-only">, open now</span> : null}
-                  {view.isDefault ? <span className="text-xs text-muted-foreground">Default</span> : null}
+                  {view === usual ? <span className="text-xs text-muted-foreground">Default</span> : null}
                 </DropdownMenuItem>
               )
             })
@@ -105,7 +107,7 @@ export function SavedViews({ list, canSave = true }: { list: ListParams; canSave
           <DropdownMenuItem disabled={!canSave || !list.filtered} onSelect={() => setDialog("save")}>
             {list.filtered && canSave ? "Save these filters…" : "Choose a filter to save a view"}
           </DropdownMenuItem>
-          {views.length > 0 ? <DropdownMenuItem onSelect={() => setDialog("manage")}>Rename, delete or set default…</DropdownMenuItem> : null}
+          {views.length > 0 ? <DropdownMenuItem onSelect={() => setDialog("manage")}>{mayHaveDefault ? "Rename, delete or set default…" : "Rename or delete…"}</DropdownMenuItem> : null}
         </DropdownMenuContent>
       </DropdownMenu>
 
@@ -144,10 +146,13 @@ export function SavedViews({ list, canSave = true }: { list: ListParams; canSave
                 aria-describedby={save.isError ? "view-error" : undefined}
               />
             </div>
-            <Label className="font-normal">
-              <Checkbox name="default" />
-              Open this list with these filters
-            </Label>
+            {mayHaveDefault ? (
+              <Label className="font-normal">
+                <Checkbox name="default" />
+                Open this list with these filters
+              </Label>
+            ) : null}
+            {mayHaveDefault && list.key === "users" ? <p className="text-sm text-muted-foreground">{SHARED_DEFAULT}</p> : null}
             {save.isError ? (
               <p id="view-error" role="alert" className="text-sm text-destructive">
                 {formatApiError(save.error)}
@@ -169,12 +174,15 @@ export function SavedViews({ list, canSave = true }: { list: ListParams; canSave
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Your views</DialogTitle>
-            <DialogDescription>The default opens by itself when you come to this list.</DialogDescription>
+            <DialogDescription>
+              {mayHaveDefault ? "The default opens by itself when you come to this list." : "This list always opens with every report."}
+              {list.key === "users" ? ` ${SHARED_DEFAULT}` : ""}
+            </DialogDescription>
           </DialogHeader>
           <ul className="max-h-[60dvh] divide-y overflow-y-auto">
             {views.map((view) => (
               // Your default must not replace the list you are looking at now, so the address is marked first.
-              <ViewRow key={view.id} view={view} onChanging={() => bare && list.stay()} onChanged={refresh} />
+              <ViewRow key={view.id} view={view} mayHaveDefault={mayHaveDefault} onChanging={() => bare && list.stay()} onChanged={refresh} />
             ))}
             {views.length === 0 ? <li className="py-3 text-sm text-muted-foreground">No saved views left.</li> : null}
           </ul>
@@ -184,7 +192,17 @@ export function SavedViews({ list, canSave = true }: { list: ListParams; canSave
   )
 }
 
-function ViewRow({ view, onChanging, onChanged }: { view: SavedViewDto; onChanging: () => void; onChanged: () => Promise<void> }) {
+function ViewRow({
+  view,
+  mayHaveDefault,
+  onChanging,
+  onChanged,
+}: {
+  view: SavedViewDto
+  mayHaveDefault: boolean
+  onChanging: () => void
+  onChanged: () => Promise<void>
+}) {
   const client = useOpsClient()
   const [mode, setMode] = useState<"rename" | "delete" | null>(null)
   const change = useMutation({
@@ -245,17 +263,19 @@ function ViewRow({ view, onChanging, onChanged }: { view: SavedViewDto; onChangi
         </>
       ) : (
         <>
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-pressed={view.isDefault}
-            aria-label={`Default view: ${view.name}`}
-            disabled={busy}
-            onClick={() => change.mutate({ isDefault: !view.isDefault })}
-          >
-            <Star aria-hidden className={view.isDefault ? "fill-current" : undefined} />
-            {view.isDefault ? "Default" : "Set default"}
-          </Button>
+          {mayHaveDefault ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-pressed={view.isDefault}
+              aria-label={`Default view: ${view.name}`}
+              disabled={busy}
+              onClick={() => change.mutate({ isDefault: !view.isDefault })}
+            >
+              <Star aria-hidden className={view.isDefault ? "fill-current" : undefined} />
+              {view.isDefault ? "Default" : "Set default"}
+            </Button>
+          ) : null}
           <Button size="icon-sm" variant="ghost" aria-label={`Rename ${view.name}`} disabled={busy} onClick={() => setMode("rename")}>
             <Pencil aria-hidden />
           </Button>

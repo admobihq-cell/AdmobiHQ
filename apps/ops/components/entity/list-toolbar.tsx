@@ -4,6 +4,8 @@ import { useState } from "react"
 import { X } from "lucide-react"
 
 import {
+  AUDIT_ENTITY_TYPES,
+  auditEntityLabel,
   OPS_CREATIVE_CHANGE_LABELS,
   OPS_LISTS,
   type OpsListRow,
@@ -44,6 +46,7 @@ const VALUES: Record<string, string> = {
   "artworkChange:pending": OPS_CREATIVE_CHANGE_LABELS.pending,
   "artworkChange:approved": OPS_CREATIVE_CHANGE_LABELS.approved,
   "sort:oldest": "Longest wait first",
+  ...Object.fromEntries(AUDIT_ENTITY_TYPES.map((type) => [`entity_type:${type}`, auditEntityLabel(type)])),
 }
 /** Offered only when already in the address: the usual list leaves these out on purpose. */
 const QUIET: Partial<Record<OpsListKey, string[]>> = { driver_applications: ["draft", "deleted"] }
@@ -58,7 +61,6 @@ export function ListToolbar<K extends OpsListKey>({
   placeholder,
   actions,
   views = true,
-  onExportPage,
 }: {
   list: ListParams
   /** Same as `list.key`; gives `rows` its type. */
@@ -72,8 +74,6 @@ export function ListToolbar<K extends OpsListKey>({
   actions?: React.ReactNode
   /** False when the page shows saved views somewhere else. */
   views?: boolean
-  /** For a page whose own export has columns `LIST_EXPORT_COLUMNS` doesn't. */
-  onExportPage?: (format: ExportFormat) => void
 }) {
   const client = useOpsClient()
   const [exporting, setExporting] = useState(false)
@@ -123,9 +123,17 @@ export function ListToolbar<K extends OpsListKey>({
             {views ? <SavedViews list={list} /> : null}
           </>
         }
-        onExport={onExportPage ?? ((format) => void exportListRows({ list: listKey, filters: list.filters, format, rows, scope: null, client }))}
+        onExport={(format) => void exportListRows({ list: listKey, filters: list.filters, format, rows, scope: null, client })}
         exportDisabled={stale || exporting || !rows.length}
-        exportAll={total > rows.length ? { total, onExport: (format) => void exportAll(format) } : undefined}
+        exportAll={
+          total > rows.length
+            ? {
+                total,
+                order: list.filters.sort === "oldest" ? VALUES["sort:oldest"]! : "Newest first",
+                onExport: (format) => void exportAll(format),
+              }
+            : undefined
+        }
         actions={actions}
       />
       {list.dropped.length > 0 ? (

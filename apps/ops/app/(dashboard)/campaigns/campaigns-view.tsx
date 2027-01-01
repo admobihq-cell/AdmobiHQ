@@ -26,7 +26,7 @@ import { useRowSelection } from "@/lib/use-row-selection"
 import { useOpsClient } from "@/lib/ops-client"
 import { CAMPAIGNS_PAGE } from "@/lib/entity-pages"
 import { CampaignsCalendar } from "./campaigns-calendar"
-import { CampaignsBoard, OPS_CAMPAIGNS_MODES, OpsCampaignsModeToggle, useOpsCampaignsMode, type OpsCampaignsMode } from "./campaigns-board"
+import { CampaignFlags, CampaignsBoard, OPS_CAMPAIGNS_MODES, OpsCampaignsModeToggle, useOpsCampaignsMode, type OpsCampaignsMode } from "./campaigns-board"
 
 function CampaignLink({
   id,
@@ -130,7 +130,12 @@ const columns: ColumnDef<CampaignListItemDto, any>[] = [
     header: "Status",
     // Ops sees the raw review status; the advertiser-facing apps translate
     // "submitted" to "In queue". A reviewer wants the real column value.
-    cell: ({ row }) => <StatusBadge status={row.original.status} />,
+    cell: ({ row }) => (
+      <div className="flex flex-wrap items-center gap-1">
+        <StatusBadge status={row.original.status} />
+        <CampaignFlags item={row.original} />
+      </div>
+    ),
   },
 ]
 
@@ -157,7 +162,7 @@ export function CampaignsView({
         pageSize,
         ...(filters as CampaignListQueryParams),
       }),
-    initialData: list.untouched ? initialData : undefined,
+    initialData: list.fresh ? initialData : undefined,
     placeholderData: keepPreviousData,
   })
   // Until an answer for these filters arrives there is nothing to show: never the unfiltered first page.

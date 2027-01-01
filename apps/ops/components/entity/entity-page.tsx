@@ -174,7 +174,7 @@ export function EntityPage<T extends { id: number }>({
         pageSize,
         ...filters,
       }) as unknown as Promise<Paginated<T>>,
-    initialData: list.untouched ? initialData : undefined,
+    initialData: list.fresh ? initialData : undefined,
     placeholderData: keepPreviousData,
   })
 

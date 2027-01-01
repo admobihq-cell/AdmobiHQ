@@ -31,7 +31,12 @@ const FORMATS: { value: ExportFormat; label: string }[] = [
 ]
 
 /** Export of every row that matches, beside the rows on screen. */
-type ExportAll = { total: number; onExport: (format: ExportFormat) => void }
+type ExportAll = {
+  total: number
+  /** The order in the file, which column sorting doesn't change. */
+  order: string
+  onExport: (format: ExportFormat) => void
+}
 
 function ExportMenu({
   label,
@@ -67,7 +72,10 @@ function ExportMenu({
           <>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuLabel>All {count(all.total)} matching</DropdownMenuLabel>
+              <DropdownMenuLabel>
+                All {count(all.total)} matching
+                <span className="block font-normal">{all.order}</span>
+              </DropdownMenuLabel>
               {FORMATS.map((format) => {
                 const max = LIST_EXPORT_MAX_ROWS[format.value]
                 const tooMany = all.total > max

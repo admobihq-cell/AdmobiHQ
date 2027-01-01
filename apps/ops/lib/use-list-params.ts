@@ -127,6 +127,10 @@ export function useListParams(
   const rawSort = params.get("sortBy") ?? ""
   const sorting: SortingState = sortable.includes(rawSort) ? [{ id: rawSort, desc: params.get("sortDir") !== "asc" }] : []
 
+  const untouched = Object.keys(chosen).length === 0 && page === 1 && pageSize === defaultSize && sorting.length === 0
+  const [fresh, setFresh] = useState(untouched)
+  if (fresh && !untouched) setFresh(false)
+
   const names = Object.keys(OPS_LISTS[key].filters)
   /** Back to page 1, and without the values that meant nothing. */
   const restart = (next: URLSearchParams) => {
@@ -155,8 +159,11 @@ export function useListParams(
     sorting,
     /** Somebody chose a filter. */
     filtered: Object.keys(chosen).length > 0,
-    /** The first page as the server sent it: nothing chosen, no other page, size or order. */
-    untouched: Object.keys(chosen).length === 0 && page === 1 && pageSize === defaultSize && sorting.length === 0,
+    /**
+     * Nothing was chosen since the page opened, so the rows the server sent with it still are this list. Coming
+     * back to the bare list later must ask again: by then those rows are old.
+     */
+    fresh: fresh && untouched,
     /** Nothing in the address at all: the only time a default view opens by itself. */
     bare: params.toString() === "",
     /** Changes when the rows on screen do. */
@@ -175,7 +182,7 @@ export function useListParams(
       const wanted = readListFilters(key, query)
       search.set(wanted.filters.search ?? "")
       writeList((next) => {
-        for (const name of [...names, "page", "layout"]) next.delete(name)
+        for (const name of [...names, "page", "layout", "sortBy", "sortDir"]) next.delete(name)
         for (const [name, value] of Object.entries(wanted.filters)) if (!(name in fixed)) next.set(name, value)
       }, mode)
       const held = Object.fromEntries(Object.entries(wanted.filters).filter(([name]) => !(name in fixed)))
