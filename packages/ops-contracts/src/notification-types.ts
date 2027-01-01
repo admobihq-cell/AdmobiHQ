@@ -157,6 +157,8 @@ export const NOTIFICATION_SENDS = {
   role_changed: null,
   member_removed: null,
   ownership_transferred: null,
+  /** Written by staff to one person or organization. */
+  account_warning: null,
 } as const satisfies Record<string, OptionalNotificationType | null>
 export type NotificationSendKind = keyof typeof NOTIFICATION_SENDS
 
