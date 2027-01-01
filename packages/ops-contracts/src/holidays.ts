@@ -27,7 +27,7 @@ type HolidayRule =
   /** The same day every year. */
   | { month: number; day: number }
   | { easter: true }
-  /** Depends on the moon being seen, so ops confirms it. */
+  /** Depends on the moon being seen, so ops confirms it. Expected from Saudi Arabia's Umm al-Qura calendar; Kenya can be a day later. */
   | { hijriMonth: number; hijriDay: number }
   /** Published dates, `YYYY-MM-DD` by year. */
   | { dates: Record<number, string> }
@@ -134,8 +134,14 @@ export const HOLIDAYS: Record<HolidayKey, Holiday> = {
   },
   diwali: {
     name: "Diwali",
-    // Add a year once its date is published; without one it isn't planned.
-    rule: { dates: { 2027: "2027-10-29", 2028: "2028-10-17" } },
+    // Lakshmi Puja as calculated for Nairobi by drikpanchang.com (geoname-id 184745), read on 1 Jan 2027. In 2027 it is a
+    // day later in New Delhi. A year that isn't listed isn't planned.
+    rule: {
+      dates: {
+        2027: "2027-10-28", 2028: "2028-10-17", 2029: "2029-11-05", 2030: "2030-10-26", 2031: "2031-11-14",
+        2032: "2032-11-02", 2033: "2033-10-22", 2034: "2034-11-10", 2035: "2035-10-30",
+      },
+    },
     onByDefault: true,
     title: "Happy Diwali",
     body: "To everyone celebrating Diwali, we wish you light and happiness.",
@@ -268,6 +274,18 @@ export type HolidayUpdateInput = z.infer<typeof holidayUpdateSchema>
 export const holidayConfirmSchema = z.strictObject({ date: z.iso.date() })
 export type HolidayConfirmInput = z.infer<typeof holidayConfirmSchema>
 
+/** Far enough for any moon sighting, near enough to stop a slip of the finger: an accidental date would be sent on. */
+export const HOLIDAY_CONFIRM_DAYS = 3
+
+const shiftDay = (day: string, n: number) => new Date(Date.parse(day) + n * 86_400_000).toISOString().slice(0, 10)
+
+/** The days ops may confirm for a holiday expected on `expected`, or null once they have all passed. */
+export function holidayConfirmRange(expected: string, today: string): { min: string; max: string } | null {
+  const first = shiftDay(expected, -HOLIDAY_CONFIRM_DAYS)
+  const max = shiftDay(expected, HOLIDAY_CONFIRM_DAYS)
+  return max < today ? null : { min: first > today ? first : today, max }
+}
+
 export type HolidayGreetingDto = {
   id: number
   holiday_key: string
@@ -276,6 +294,8 @@ export type HolidayGreetingDto = {
   /** `YYYY-MM-DD`. Only expected until `date_confirmed` when `needs_confirmation`. */
   date: string
   needs_confirmation: boolean
+  /** The days that can be confirmed now. Null when there is nothing to confirm. */
+  confirm_range: { min: string; max: string } | null
   date_confirmed: boolean
   date_confirmed_by: string | null
   enabled: boolean
@@ -288,9 +308,65 @@ export type HolidayGreetingDto = {
   status: HolidayStatus
   sent_at: string | null
   broadcast_id: number | null
+  /** The holiday a day away or less that goes by phone and email instead. This one only reaches inboxes. */
+  inbox_only_for: string | null
   updated_by_email: string | null
   updated_at: string
 }
+
+/** `greetings_on` is the `holiday_greetings` flag: while it is off nothing is sent. */
+export type HolidayListDto = { items: HolidayGreetingDto[]; greetings_on: boolean }
+
+type HolidayState = "confirm" | "today" | "planned" | "off" | "skipped" | "sending" | "sent" | "missed"
+
+/** Where a greeting stands on `today` (a Nairobi day), for both ops apps. */
+export function holidayState(
+  h: Pick<HolidayGreetingDto, "status" | "enabled" | "date" | "needs_confirmation" | "date_confirmed" | "confirm_range">,
+  today: string,
+): HolidayState {
+  if (h.status !== "planned") return h.status
+  const unconfirmed = h.needs_confirmation && !h.date_confirmed
+  if (unconfirmed ? !h.confirm_range : h.date < today) return h.enabled ? "missed" : "off"
+  if (!h.enabled) return "off"
+  if (unconfirmed) return "confirm"
+  return h.date === today ? "today" : "planned"
+}
+
+export const HOLIDAY_STATE_LABELS: Record<HolidayState, string> = {
+  confirm: "Confirm the date",
+  today: "Goes today",
+  planned: "Planned",
+  off: "Off",
+  skipped: "Skipped",
+  sending: "Sending",
+  sent: "Sent",
+  missed: "Not sent",
+}
+
+/** What someone in ops should know about where it stands, if anything. */
+export function holidayNote(h: Parameters<typeof holidayState>[0] & Pick<HolidayGreetingDto, "inbox_only_for">, today: string): string | null {
+  const state = holidayState(h, today)
+  const inboxOnly = h.inbox_only_for ? `Inbox only, because ${h.inbox_only_for} is within a day and goes out in full.` : null
+  const own = {
+    confirm: "This is the expected day. Nothing goes out until someone confirms it.",
+    today: "Goes out at 8 am. If 8 am has passed, run Holiday greetings in Settings, under Health.",
+    sending: "Going out now. If this doesn't change, some messages failed. Run Holiday greetings again today in Settings, under Health.",
+    missed: "The day passed without a greeting. Nothing is sent late.",
+    planned: null,
+    off: null,
+    skipped: null,
+    sent: null,
+  }[state]
+  return [own, state === "confirm" || state === "today" || state === "planned" ? inboxOnly : null].filter(Boolean).join(" ") || null
+}
+
+/** Who gets it, in words. */
+export const describeHolidayAudience = (audiences: readonly NotificationAudience[]): string =>
+  [audiences.includes("customer") ? "advertisers" : "", audiences.includes("driver") ? "drivers" : ""].filter(Boolean).join(" and ").replace(/^./, (c) => c.toUpperCase())
+
+/** Whether it can still be changed, confirmed or skipped. */
+export const holidayIsOpen = (h: Parameters<typeof holidayState>[0], today: string): boolean =>
+  h.status === "planned" && (h.needs_confirmation && !h.date_confirmed ? h.confirm_range !== null : h.date >= today)
 
 /** The saved greeting as it would go out now, and to how many people. */
 export type HolidayPreviewDto = { people: Record<NotificationAudience, number>; email_html: string | null }

@@ -72,7 +72,12 @@ const orgIds = z.array(z.number().int().positive()).min(1, "Pick at least one or
 const memberScope = z.enum(OUTREACH_MEMBER_SCOPES)
 
 /** What the composer asks for before sending: who would this reach? Sends nothing. */
-export const orgBroadcastPreviewSchema = z.object({ org_ids: orgIds, member_scope: memberScope })
+export const orgBroadcastPreviewSchema = z.object({
+  org_ids: orgIds,
+  member_scope: memberScope,
+  /** Left out by older apps. An email-only send leaves out people who turned these emails off. */
+  channels: channels.optional(),
+})
 export type OrgBroadcastPreviewInput = z.infer<typeof orgBroadcastPreviewSchema>
 
 export const orgBroadcastCreateSchema = z
@@ -184,6 +189,11 @@ export function describeChannels(channels: readonly string[]): string {
 
 /** Who a past send went to: apps for a whole-app send, organizations for outreach. */
 export function describeAudience(a: Pick<AnnouncementDto, "audience" | "org_ids" | "member_scope" | "target_apps">): string {
+  // An automatic holiday greeting.
+  if (a.audience === "holiday") {
+    const who = [["customer", "advertisers"], ["driver", "drivers"]].flatMap(([app, label]) => (a.target_apps.some((t) => t.startsWith(app!)) ? label! : []))
+    return `All ${who.join(" and ")}`
+  }
   if (a.audience !== "orgs") return describeAnnouncementTargets(a.target_apps)
   const count = a.org_ids?.length ?? 0
   const who = a.member_scope === "everyone" ? "everyone" : "owners & admins"

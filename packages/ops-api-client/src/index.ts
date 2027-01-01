@@ -55,6 +55,7 @@ import {
   type HolidayConfirmInput,
   type HolidayCreateInput,
   type HolidayGreetingDto,
+  type HolidayListDto,
   type HolidayPreviewDto,
   type HolidayUpdateInput,
   type BulkReviewInput,
@@ -229,10 +230,10 @@ export type OpsClient = {
   /** Announcements → Holidays. All need `announcements`. */
   holidays: {
     /** The coming 12 months, soonest first. */
-    list: () => Promise<{ items: HolidayGreetingDto[] }>
+    list: () => Promise<HolidayListDto>
     create: (body: HolidayCreateInput) => Promise<HolidayGreetingDto>
     update: (id: number, body: HolidayUpdateInput) => Promise<HolidayGreetingDto>
-    /** Confirming today sends at once, so this can take minutes. */
+    /** Confirming today starts sending at once; the answer doesn't wait for it to finish. */
     confirmDate: (id: number, body: HolidayConfirmInput) => Promise<HolidayGreetingDto>
     skip: (id: number) => Promise<HolidayGreetingDto>
     /** Sends nothing. */
@@ -784,7 +785,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
       confirmDate: (id, body) =>
         request(`${apiPrefix}/ops/holidays/${id}/confirm`, { method: "POST", body: JSON.stringify(body) }, SLOW_TIMEOUT_MS),
       skip: (id) => request(`${apiPrefix}/ops/holidays/${id}/skip`, { method: "POST" }),
-      preview: (id) => request(`${apiPrefix}/ops/holidays/${id}/preview`),
+      preview: (id) => request(`${apiPrefix}/ops/holidays/${id}/preview`, {}, SLOW_TIMEOUT_MS),
     },
     leads: createEntityResource(`${apiPrefix}/leads`),
     fleet: createEntityResource(`${apiPrefix}/fleet`),
