@@ -11,7 +11,7 @@ import { prisma } from "@/lib/prisma"
 import { appUrl } from "@/lib/reports/app-url"
 import { addDays, campaignsThatRan, dayDate, firstRunDay, monthName, NOT_SAMPLE, playsBookedBetween, sampleLedgerOrgs, spendWrittenBefore } from "@/lib/reports/period"
 import { memberCan, memberNow, reportRecipients } from "@/lib/reports/recipients"
-import { keepForGroup, SEND_FOR_MS, sendTwice } from "@/lib/reports/send-twice"
+import { counted, keepForGroup, lostMessages, SEND_FOR_MS, sendTwice } from "@/lib/reports/send-twice"
 
 /** A missed run is made up for this many days after a campaign ends. */
 const CAMPAIGN_REPORT_FOR_DAYS = 7
@@ -22,7 +22,7 @@ const file = (name: string, bytes: Uint8Array): EmailAttachment => ({ filename: 
 
 /* ---- After each campaign ---- */
 
-/** Approved campaigns that ended in the last week, without those whose last days aren't charged yet. */
+/** Approved campaigns that ended in the last week, on or after the launch day, without those whose last days aren't charged yet. */
 async function finishedCampaigns(today: string, launchDay: string, now: Date, orgIds?: number[]) {
   const rows = await prisma.campaign.findMany({
     where: {
@@ -30,8 +30,8 @@ async function finishedCampaigns(today: string, launchDay: string, now: Date, or
       status: "approved",
       org_id: orgIds ? { in: orgIds } : { not: null },
       org: { deleted_at: null },
-      starts_on: { gte: dayDate(launchDay) },
-      ends_on: { gte: dayDate(addDays(today, -CAMPAIGN_REPORT_FOR_DAYS)), lt: dayDate(today) },
+      starts_on: { not: null },
+      ends_on: { gte: dayDate([addDays(today, -CAMPAIGN_REPORT_FOR_DAYS), launchDay].sort()[1]!), lt: dayDate(today) },
     },
     orderBy: [{ org_id: "asc" }, { id: "asc" }],
     select: { id: true, org_id: true, name: true, market: true, starts_on: true, ends_on: true, reviewed_at: true },
@@ -40,20 +40,23 @@ async function finishedCampaigns(today: string, launchDay: string, now: Date, or
   const ids = [...new Set(ran.map((c) => c.org_id!))]
   const skip = await sampleLedgerOrgs(ids)
   let waiting = 0
+  let late = 0
   for (const id of ids) {
     if (!skip.has(id) && (await unwrittenSpendKes(prisma, id, now)) > 0) {
       skip.add(id)
       waiting += 1
+      // Waiting for one night is normal. Longer, and the report may never go.
+      late += ran.filter((c) => c.org_id === id && toDayIso(c.ends_on!) <= addDays(today, -2)).length
     }
   }
   const campaigns = ran.flatMap((c) =>
     skip.has(c.org_id!) ? [] : { id: c.id, orgId: c.org_id!, name: c.name, areas: c.market ?? "", startsOn: toDayIso(c.starts_on!), endsOn: toDayIso(c.ends_on!) },
   )
-  return { campaigns, waiting }
+  return { campaigns, waiting, late }
 }
 
-async function campaignReportNotices(today: string, launchDay: string, now: Date, orgIds?: number[]): Promise<{ notices: Notice[]; waiting: number }> {
-  const { campaigns, waiting } = await finishedCampaigns(today, launchDay, now, orgIds)
+async function campaignReportNotices(today: string, launchDay: string, now: Date, orgIds?: number[]): Promise<{ notices: Notice[]; waiting: number; late: number }> {
+  const { campaigns, waiting, late } = await finishedCampaigns(today, launchDay, now, orgIds)
   const recipients = await reportRecipients([...new Set(campaigns.map((c) => c.orgId))], "campaign")
   const keep = keepForGroup<{ props: Record<string, unknown>; attachment: EmailAttachment }>()
 
@@ -97,7 +100,7 @@ async function campaignReportNotices(today: string, launchDay: string, now: Date
       },
     })),
   )
-  return { notices, waiting }
+  return { notices, waiting, late }
 }
 
 /* ---- Monthly ---- */
@@ -204,6 +207,7 @@ export async function runReportsDaily(now: Date = new Date()): Promise<ReportsSu
     const due = await campaignReportNotices(today, launchDay, now)
     notices.push(...due.notices)
     waitingForSpend = due.waiting
+    if (due.late > 0) failedSteps.push(`${counted(due.late, "campaign report")} waiting (spend isn't written)`)
   } catch (error) {
     console.error("[reports] campaign reports failed:", error)
     failedSteps.push("campaign reports")
@@ -215,10 +219,11 @@ export async function runReportsDaily(now: Date = new Date()): Promise<ReportsSu
   let monthlyWaiting = false
   if (dayOfMonth <= MONTHLY_UNTIL_DAY && month >= launchDay.slice(0, 7)) {
     try {
-      if (await spendWrittenBefore(firstOfMonth)) notices.push(...(await monthlyNotices(month)))
+      const monthly = await monthlyNotices(month)
+      if (await spendWrittenBefore(firstOfMonth)) notices.push(...monthly)
       else {
         monthlyWaiting = true
-        if (dayOfMonth === MONTHLY_UNTIL_DAY) failedSteps.push("monthly reports (the finance job hasn't run this month)")
+        if (dayOfMonth > 1 && monthly.length > 0) failedSteps.push(`${counted(monthly.length, "monthly report")} waiting (the finance job hasn't run this month)`)
       }
     } catch (error) {
       console.error("[reports] monthly reports failed:", error)
@@ -242,5 +247,5 @@ export async function runReportsDaily(now: Date = new Date()): Promise<ReportsSu
       return chunk.filter((n) => still.has(`${n.subject}|${n.clerkUserId}`))
     },
   })
-  return { ...sent, waitingForSpend, monthlyWaiting, failedSteps }
+  return { ...sent, waitingForSpend, monthlyWaiting, failedSteps: [...failedSteps, ...lostMessages(sent)] }
 }

@@ -13,7 +13,7 @@ import { flagLaunchedAt } from "@/lib/platform-flags"
 import { prisma } from "@/lib/prisma"
 import { addDays, campaignsThatRan, dayDate, daysBetween, firstRunDay, NOT_SAMPLE, playsBookedBetween, sampleLedgerOrgs, spendWrittenBefore } from "@/lib/reports/period"
 import { activeMembers, memberCan, memberNow } from "@/lib/reports/recipients"
-import { SEND_FOR_MS, sendTwice } from "@/lib/reports/send-twice"
+import { counted, lostMessages, SEND_FOR_MS, sendTwice } from "@/lib/reports/send-twice"
 import { hashAccessToken } from "@/lib/support/support-token"
 
 /** A missed run is made up for this many days; after that the message is stale. */
@@ -28,8 +28,21 @@ const WIN_BACK_AFTER_DAYS = 60
 const WIN_BACK_EVERY_DAYS = 90
 /** Clerk's cap per request. */
 const CLERK_BATCH = 100
+/** After this many refusals in a row Clerk is down, not one address bad. */
+const CLERK_GIVE_UP_AFTER = 3
+const CLERK_TIMEOUT_MS = 10_000
 
-type Context = { now: Date; today: string; /** Campaigns that started before this day get nothing. */ launchDay: string; failedSteps: Set<string> }
+type Context = {
+  now: Date
+  today: string
+  /** A campaign that started before this day gets no "live", and one that ended before it gets nothing of its own. */
+  launchDay: string
+  failedSteps: Set<string>
+  /** Lower-case address to the Clerk users who have it; null when Clerk couldn't say. Asked once a run. */
+  addresses: Map<string, string[] | null>
+  /** Feedback requests that can't be made without UNSUBSCRIBE_SECRET. */
+  noFeedbackLink: Set<string>
+}
 /** Reads only: each also runs just before sending, for the organizations of that group, to see what is still due. */
 type Planner = (ctx: Context, orgIds?: number[]) => Promise<Notice[]>
 
@@ -56,8 +69,8 @@ async function startedCampaigns({ today, launchDay }: Context, orgIds?: number[]
       status: "approved",
       org_id: orgIds ? { in: orgIds } : { not: null },
       org: { deleted_at: null },
-      starts_on: { gte: dayDate(launchDay), lte: dayDate(today) },
-      ends_on: { gte: dayDate(addDays(today, -WRAP_UP_FOR_DAYS)) },
+      starts_on: { lte: dayDate(today) },
+      ends_on: { gte: dayDate([addDays(today, -WRAP_UP_FOR_DAYS), launchDay].sort()[1]!) },
     },
     orderBy: { id: "asc" },
     select: SELECT,
@@ -80,14 +93,28 @@ async function startedCampaigns({ today, launchDay }: Context, orgIds?: number[]
   })
 }
 
-/** Approved late, "live" and "ending soon" are due together: only "live" goes. */
-const liveDue = (c: Due, today: string) => c.firstRun <= today && today <= c.endsOn && daysBetween(c.firstRun, today) <= LIVE_FOR_DAYS
+const liveDue = (c: Due, { today, launchDay }: Context) =>
+  c.startsOn >= launchDay && c.firstRun <= today && today <= c.endsOn && daysBetween(c.firstRun, today) <= LIVE_FOR_DAYS
 const endingDue = (c: Due, today: string) => {
   const left = daysBetween(today, c.endsOn)
-  return left >= 1 && left <= ENDING_NOTICE_DAYS && daysBetween(c.startsOn, c.endsOn) + 1 >= ENDING_MIN_FLIGHT_DAYS && !liveDue(c, today)
+  return left >= 1 && left <= ENDING_NOTICE_DAYS && daysBetween(c.startsOn, c.endsOn) + 1 >= ENDING_MIN_FLIGHT_DAYS
 }
 const wrapUpDue = (c: Due, today: string) => c.endsOn < today
 const feedbackDue = (c: Due, today: string) => daysBetween(c.endsOn, today) >= FEEDBACK_AFTER_DAYS
+
+/**
+ * Of these, the ones whose "live" goes today. Approved late, "ending soon" is due with it, and only "live" goes that
+ * day. One whose "live" went earlier, for the same start, holds nothing back.
+ */
+async function goingLiveToday(live: Due[], today: string): Promise<Set<number>> {
+  const rows = await prisma.notificationSend.findMany({
+    where: { kind: "campaign_live", status: "sent", campaign_id: { in: live.map((c) => c.id) } },
+    select: { campaign_id: true, dedupe_key: true, sent_at: true },
+  })
+  const wentBefore = (c: Due) =>
+    rows.some((r) => r.campaign_id === c.id && r.dedupe_key.startsWith(`campaign_live:campaign:${c.id}:${c.startsOn}:`) && nairobiDay(r.sent_at!) < today)
+  return new Set(live.filter((c) => !wentBefore(c)).map((c) => c.id))
+}
 
 /** A linked campaign, approved and at any date. */
 async function groupEnds(campaigns: Due[]): Promise<Map<number, { id: number; endsOn: string }[]>> {
@@ -104,28 +131,62 @@ async function groupEnds(campaigns: Due[]): Promise<Map<number, { id: number; en
   return groups
 }
 
-/** The customer ops booked for, when they have no account. Throws when Clerk can't say, so nobody is written to twice. */
-async function contactsWithoutAccount(campaigns: Due[]): Promise<Set<number>> {
-  const asked = campaigns.filter((c) => c.contact)
-  const emails = [...new Set(asked.map((c) => c.contact!.email.toLowerCase()))]
-  const usersByEmail = new Map<string, string[]>()
+/** Saves who has each address. False when Clerk refuses or takes too long. */
+async function askClerk(emails: string[], addresses: Context["addresses"]): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined
+  try {
+    const { data } = await Promise.race([
+      customerClerkClient.users.getUserList({ emailAddress: emails, limit: CLERK_BATCH }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Clerk took too long")), CLERK_TIMEOUT_MS)
+      }),
+    ])
+    for (const email of emails) {
+      addresses.set(email, data.filter((user) => user.emailAddresses.some((e) => e.emailAddress.toLowerCase() === email)).map((user) => user.id))
+    }
+    return true
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** One bad address fails its whole batch, so a failed batch is asked again one by one. */
+async function lookUpAddresses(campaigns: Due[], { addresses }: Context): Promise<void> {
+  const emailOf = (c: Due) => c.contact!.email.toLowerCase()
+  const emails = [...new Set(campaigns.map(emailOf))].filter((email) => !addresses.has(email))
+  let refused = 0
   for (let i = 0; i < emails.length; i += CLERK_BATCH) {
-    const { data } = await customerClerkClient.users.getUserList({ emailAddress: emails.slice(i, i + CLERK_BATCH), limit: CLERK_BATCH })
-    for (const user of data) {
-      for (const { emailAddress } of user.emailAddresses) {
-        const email = emailAddress.toLowerCase()
-        usersByEmail.set(email, [...(usersByEmail.get(email) ?? []), user.id])
+    const batch = emails.slice(i, i + CLERK_BATCH)
+    if (refused < CLERK_GIVE_UP_AFTER && (await askClerk(batch, addresses))) continue
+    for (const email of batch) {
+      if (refused < CLERK_GIVE_UP_AFTER && (await askClerk([email], addresses))) refused = 0
+      else {
+        refused += 1
+        addresses.set(email, null)
       }
     }
   }
+  const held = campaigns.filter((c) => emails.includes(emailOf(c)) && addresses.get(emailOf(c)) === null)
+  // Clerk's own message can repeat the address, so it isn't logged.
+  if (held.length > 0) console.error(`[lifecycle] Clerk couldn't check the contacts of campaigns ${held.map((c) => c.id).join(", ")}; they wait for the next run`)
+}
+
+/** The customers ops booked for who have no account. One Clerk can't check is left out, so nobody is written to twice. */
+async function contactsWithoutAccount(campaigns: Due[], ctx: Context): Promise<Set<number>> {
+  const withContact = campaigns.filter((c) => c.contact)
+  await lookUpAddresses(withContact, ctx)
+  const usersOf = (c: Due) => ctx.addresses.get(c.contact!.email.toLowerCase()) ?? null
+  const asked = withContact.filter((c) => usersOf(c) !== null)
   // Removed members count too: whoever removed them doesn't want them to hear more.
   const members = await prisma.advertiserMember.findMany({
-    where: { clerk_user_id: { in: [...usersByEmail.values()].flat() } },
+    where: { clerk_user_id: { in: asked.flatMap((c) => usersOf(c)!) } },
     select: { clerk_user_id: true, org_id: true },
   })
   const isMember = new Set(members.map((m) => `${m.org_id}:${m.clerk_user_id}`))
   return new Set(
-    asked.flatMap((c) => ((usersByEmail.get(c.contact!.email.toLowerCase()) ?? []).some((id) => isMember.has(`${c.orgId}:${id}`)) ? [] : c.id)),
+    asked.flatMap((c) => (usersOf(c)!.some((id) => isMember.has(`${c.orgId}:${id}`)) ? [] : c.id)),
   )
 }
 
@@ -152,18 +213,13 @@ const campaignNotices: Planner = async (ctx, orgIds) => {
       })
     })
 
-  const live = campaigns.filter((c) => liveDue(c, today))
-  const ending = due(endingDue, { last: true })
+  const live = campaigns.filter((c) => liveDue(c, ctx))
+  const goingLive = await goingLiveToday(live, today)
+  const ending = due((c) => endingDue(c, today) && !goingLive.has(c.id), { last: true })
   const finished = due(wrapUpDue, { last: false })
   const feedback = due(feedbackDue, { last: true })
 
-  let noAccount = new Set<number>()
-  try {
-    noAccount = await contactsWithoutAccount([...live, ...finished])
-  } catch (error) {
-    console.error("[lifecycle] Couldn't check booking contacts; they wait for the next run:", error)
-    ctx.failedSteps.add("booking contacts")
-  }
+  const noAccount = await contactsWithoutAccount([...live, ...finished], ctx)
 
   const replyTo = getSupportEmail()
   const notices: Notice[] = []
@@ -258,7 +314,10 @@ const campaignNotices: Planner = async (ctx, orgIds) => {
   for (const c of feedback) {
     toMembers(c, "campaigns:write", (clerkUserId) => {
       const token = feedbackToken(c.id, clerkUserId)
-      if (!token) return null
+      if (!token) {
+        ctx.noFeedbackLink.add(`${c.id}:${clerkUserId}`)
+        return null
+      }
       const note = { title: "How did it go?", body: `${c.name} has finished. Tell us how it went.`, href: `/feedback/${token}` }
       return {
         ...shared(c), kind: "campaign_feedback", subject: `campaign:${c.id}`, clerkUserId, inbox: note, push: note,
@@ -282,13 +341,13 @@ const campaignNotices: Planner = async (ctx, orgIds) => {
 
 /* ---- Weekly summary ---- */
 
-/** Monday, or Tuesday if Monday was missed: last week, for people who asked for it. */
-const weeklyNotices: Planner = async ({ today, launchDay }, orgIds) => {
+/** Monday, or Tuesday if Monday was missed: last week, for people who asked for it. Every campaign that ran, as the spend covers them all. */
+const weeklyNotices: Planner = async ({ today, failedSteps }, orgIds) => {
   const weekday = new Date(today).getUTCDay()
   if (weekday !== 1 && weekday !== 2) return []
   const monday = addDays(today, 1 - weekday)
   const [start, end] = [addDays(monday, -7), addDays(monday, -1)]
-  const ran = (await campaignsThatRan(orgIds ?? null, start, end)).filter((c) => c.startsOn >= launchDay)
+  const ran = await campaignsThatRan(orgIds ?? null, start, end)
   if (ran.length === 0) return []
   const ids = [...new Set(ran.map((c) => c.orgId))]
   const sample = await sampleLedgerOrgs(ids)
@@ -296,7 +355,12 @@ const weeklyNotices: Planner = async ({ today, launchDay }, orgIds) => {
   const wanting = await optedIn("customer", members.map((m) => m.clerkUserId), "weekly_summary", "email")
   const readers = members.filter((m) => wanting.has(m.clerkUserId))
   // Sunday's spend is written after midnight. Without it the total would be short.
-  if (readers.length === 0 || !(await spendWrittenBefore(monday))) return []
+  if (readers.length === 0) return []
+  if (!(await spendWrittenBefore(monday))) {
+    // Monday's can still go on Tuesday; Tuesday's can't.
+    if (weekday === 2) failedSteps.add(`${counted(readers.length, "weekly summary", "weekly summaries")} dropped (Sunday's spend isn't written)`)
+    return []
+  }
 
   return readers.map(({ orgId, clerkUserId }): Notice => ({
     kind: "weekly_summary", subject: `org:${orgId}:week:${start}`, audience: "customer", clerkUserId, orgId,
@@ -344,8 +408,8 @@ const winBackNotices: Planner = async ({ now, today, launchDay }, orgIds) => {
         // Nothing that ended later, is running, is booked, or waits for review.
         campaigns: { none: { OR: [{ status: "approved", ends_on: { gt: newest } }, { status: { in: ["submitted", "changes_requested"] } }] } },
       },
-      starts_on: { gte: dayDate(launchDay) },
-      ends_on: { gte: dayDate(addDays(today, -WIN_BACK_EVERY_DAYS)), lte: newest },
+      starts_on: { not: null },
+      ends_on: { gte: dayDate([addDays(today, -WIN_BACK_EVERY_DAYS), launchDay].sort()[1]!), lte: newest },
     },
     orderBy: [{ ends_on: "asc" }, { id: "asc" }],
     select: { id: true, name: true, org_id: true, starts_on: true, ends_on: true, reviewed_at: true },
@@ -393,7 +457,7 @@ export async function runLifecycleDaily(now: Date = new Date()): Promise<Partial
   const stopAt = Date.now() + SEND_FOR_MS
   const launchedAt = await flagLaunchedAt("lifecycle_messages")
   if (!launchedAt) return { off: true }
-  const ctx: Context = { now, today: nairobiDay(now), launchDay: nairobiDay(launchedAt), failedSteps: new Set() }
+  const ctx: Context = { now, today: nairobiDay(now), launchDay: nairobiDay(launchedAt), failedSteps: new Set(), addresses: new Map(), noFeedbackLink: new Set() }
 
   const notices: Notice[] = []
   for (const { step, plan } of PLANNERS) {
@@ -431,5 +495,8 @@ export async function runLifecycleDaily(now: Date = new Date()): Promise<Partial
       return chunk.filter((n) => still.has(sameMessage(n)))
     },
   })
-  return { ...sent, failedSteps: [...ctx.failedSteps] }
+  const unchecked = [...ctx.addresses.values()].filter((users) => users === null).length
+  if (unchecked > 0) ctx.failedSteps.add(`${counted(unchecked, "booking contact")} couldn't be checked`)
+  if (ctx.noFeedbackLink.size > 0) ctx.failedSteps.add(`${counted(ctx.noFeedbackLink.size, "feedback request")} skipped (UNSUBSCRIBE_SECRET isn't set)`)
+  return { ...sent, failedSteps: [...ctx.failedSteps, ...lostMessages(sent)] }
 }

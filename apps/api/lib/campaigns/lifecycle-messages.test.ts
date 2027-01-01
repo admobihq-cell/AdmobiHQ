@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client"
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { testDatabaseUrl } from "@/lib/test-database-url"
 
@@ -57,6 +57,8 @@ describe.skipIf(!testDatabaseUrl())("lifecycle messages", { timeout: 60_000 }, (
       .map((r) => `${r.kind}:${r.channel}`)
   const emailsTo = () => email.mock.calls.map((call) => call[0] as string)
 
+  afterEach(() => void vi.useRealTimers())
+
   beforeEach(async () => {
     vi.clearAllMocks()
     vi.stubEnv("UNSUBSCRIBE_SECRET", "test-secret")
@@ -64,6 +66,7 @@ describe.skipIf(!testDatabaseUrl())("lifecycle messages", { timeout: 60_000 }, (
     owner = `${tag}_${n}`
     // Earlier tests' organizations must not be picked up by this one's run.
     await prisma.campaign.deleteMany({ where: { name: { startsWith: tag } } })
+    await prisma.jobRun.deleteMany({ where: { started_at: { gte: date("2031-01-01") } } })
     org = (await prisma.advertiserOrg.create({ data: { name: `${tag} ${n}` } })).id
     await prisma.advertiserMember.create({ data: { org_id: org, clerk_user_id: owner, is_owner: true } })
     await prisma.customerPushToken.create({ data: { expo_push_token: `tok_${owner}`, clerk_user_id: owner } })
@@ -104,13 +107,26 @@ describe.skipIf(!testDatabaseUrl())("lifecycle messages", { timeout: 60_000 }, (
 
   it("sends old campaigns nothing when it is first switched on", async () => {
     await launch("2031-03-10")
-    await campaign("2031-03-09", "2031-03-12") // running, ends soon
-    await campaign("2031-02-20", "2031-03-08") // just finished
+    await campaign("2031-03-09", "2031-03-14") // started yesterday: no late "live"
+    await campaign("2031-02-20", "2031-03-09") // finished yesterday
     await campaign("2031-02-20", "2031-03-05") // due for feedback
     await campaign("2030-12-20", "2031-01-05") // due for win-back, were it newer
     await runLifecycleDaily(at("2031-03-10"))
     expect(await kinds()).toEqual([])
     expect(await prisma.campaignFeedback.count({ where: { campaign: { org_id: org } } })).toBe(0)
+  })
+
+  it("tells people about the end of a campaign that was already running when it was switched on", async () => {
+    await launch("2031-03-10")
+    await campaign("2031-02-20", "2031-03-10")
+    await campaign("2031-02-20", "2031-03-12")
+    await runLifecycleDaily(at("2031-03-10"))
+    expect(new Set((await kinds()).map((k) => k.split(":")[0]))).toEqual(new Set(["campaign_ending"]))
+    await runLifecycleDaily(at("2031-03-11"))
+    expect((await kinds()).filter((k) => k === "campaign_wrap_up:in_app")).toHaveLength(1)
+    await runLifecycleDaily(at("2031-03-13"))
+    expect((await kinds()).filter((k) => k === "campaign_feedback:email")).toHaveLength(1)
+    expect((await kinds()).some((k) => k.startsWith("campaign_live"))).toBe(false)
   })
 
   it("follows a campaign from its first day to feedback, each message once, however often it runs", async () => {
@@ -153,9 +169,17 @@ describe.skipIf(!testDatabaseUrl())("lifecycle messages", { timeout: 60_000 }, (
   })
 
   it("sends only the live message when a campaign is approved late", async () => {
-    await campaign("2031-03-01", "2031-03-12", { reviewed_at: at("2031-03-10", "04:00") })
+    const c = await campaign("2031-03-01", "2031-03-12", { reviewed_at: at("2031-03-10", "04:00") })
+    // The record of when "live" went uses the real clock.
+    vi.useFakeTimers({ toFake: ["Date"], now: at("2031-03-10") })
+    await runLifecycleDaily(at("2031-03-10"))
     await runLifecycleDaily(at("2031-03-10"))
     expect(new Set((await kinds()).map((k) => k.split(":")[0]))).toEqual(new Set(["campaign_live"]))
+    // Approved again the next day: "live" has gone already, so it must not hold "ending soon" back.
+    vi.setSystemTime(at("2031-03-11"))
+    await prisma.campaign.update({ where: { id: c.id }, data: { reviewed_at: at("2031-03-11", "04:00") } })
+    await runLifecycleDaily(at("2031-03-11"))
+    expect((await kinds()).filter((k) => k.endsWith(":email"))).toEqual(["campaign_live:email", "campaign_ending:email"])
   })
 
   it("says it again for new dates, and not for the same dates approved again", async () => {
@@ -208,6 +232,37 @@ describe.skipIf(!testDatabaseUrl())("lifecycle messages", { timeout: 60_000 }, (
     expect(email).toHaveBeenCalledTimes(2)
   })
 
+  describe("a run that lost messages is marked failed, with how many", () => {
+    it("when an email fails twice, and not when the retry works", async () => {
+      await campaign("2031-03-10", "2031-03-20")
+      email.mockRejectedValue(new Error("Resend is down"))
+      expect((await runLifecycleDaily(at("2031-03-10"))).failedSteps).toEqual(["1 message failed to send"])
+      email.mockResolvedValue({ success: true })
+      expect((await runLifecycleDaily(at("2031-03-10"))).failedSteps).toEqual([])
+    })
+
+    it("when time runs out before the emails, which the next run sends", async () => {
+      await campaign("2031-03-10", "2031-03-20")
+      vi.useFakeTimers({ toFake: ["Date"], now: at("2031-03-10") })
+      expo.mockImplementationOnce(async (messages: { to: string }[]) => {
+        vi.setSystemTime(at("2031-03-10", "05:35"))
+        return { outcomes: messages.map((m) => ({ status: "queued", token: m.to, ticketId: "t" })), invalidTokens: [] }
+      })
+      expect(await runLifecycleDaily(at("2031-03-10"))).toMatchObject({ email: 0, failedSteps: ["1 message not reached in time"] })
+      expect(await runLifecycleDaily(at("2031-03-10"))).toMatchObject({ email: 1, failedSteps: [] })
+    })
+
+    it("when UNSUBSCRIBE_SECRET is missing, counting feedback requests too", async () => {
+      vi.stubEnv("UNSUBSCRIBE_SECRET", "")
+      await campaign("2031-03-10", "2031-03-20")
+      await campaign("2031-03-01", "2031-03-05")
+      expect((await runLifecycleDaily(at("2031-03-10"))).failedSteps).toEqual([
+        "1 feedback request skipped (UNSUBSCRIBE_SECRET isn't set)",
+        "1 email held back (UNSUBSCRIBE_SECRET isn't set)",
+      ])
+    })
+  })
+
   describe("linked campaigns", () => {
     it("doesn't say it ends soon or ask for feedback while an extension goes on", async () => {
       const first = await campaign("2031-03-01", "2031-03-12")
@@ -254,7 +309,7 @@ describe.skipIf(!testDatabaseUrl())("lifecycle messages", { timeout: 60_000 }, (
     it("waits when Clerk can't say whether they are a member, and the run is marked failed", async () => {
       clerkUsers.mockRejectedValue(new Error("Clerk is down"))
       await campaign("2031-03-01", "2031-03-12", booked)
-      expect(await runLifecycleDaily(at("2031-03-01"))).toMatchObject({ failedSteps: ["booking contacts"] })
+      expect(await runLifecycleDaily(at("2031-03-01"))).toMatchObject({ failedSteps: ["1 booking contact couldn't be checked"] })
       expect(emailsTo()).toEqual([`${owner}@example.com`])
       clerkUsers.mockResolvedValue({ data: [] })
       await runLifecycleDaily(at("2031-03-02"))
@@ -262,7 +317,36 @@ describe.skipIf(!testDatabaseUrl())("lifecycle messages", { timeout: 60_000 }, (
     })
   })
 
-  it("stores only the hash of a feedback link, and the email carries the link", async () => {
+  describe("when Clerk refuses addresses", () => {
+    const book = (address: string) =>
+      campaign("2031-03-01", "2031-03-12", { clerk_user_id: null, booked_by_ops_id: "ops_1", contact_email: address, contact_name: "Brian" })
+
+    it("holds back only the refused one, and logs the campaign, never the address", async () => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => {})
+      const bad = await book(`${tag}.bad@contact.example`)
+      await book(`${tag}.good1@contact.example`)
+      await book(`${tag}.good2@contact.example`)
+      clerkUsers.mockImplementation(async ({ emailAddress }: { emailAddress: string[] }) => {
+        if (emailAddress.some((e) => e.includes(".bad"))) throw new Error(`${emailAddress.join()} is invalid`)
+        return { data: [] }
+      })
+      expect((await runLifecycleDaily(at("2031-03-01"))).failedSteps).toEqual(["1 booking contact couldn't be checked"])
+      expect(emailsTo().filter((to) => to.includes("contact.example")).sort()).toEqual([`${tag}.good1@contact.example`, `${tag}.good2@contact.example`])
+      const logged = log.mock.calls.flat().map((part) => (part instanceof Error ? part.message : String(part))).join(" ")
+      log.mockRestore()
+      expect(logged).toContain(String(bad.id))
+      expect(logged).not.toContain("contact.example")
+    })
+
+    it("stops asking after a few failures in a row, for the whole run", async () => {
+      for (let i = 0; i < 8; i += 1) await book(`${tag}.${i}@contact.example`)
+      clerkUsers.mockRejectedValue(new Error("Clerk is down"))
+      expect((await runLifecycleDaily(at("2031-03-01"))).failedSteps).toEqual(["8 booking contacts couldn't be checked"])
+      expect(clerkUsers).toHaveBeenCalledTimes(4)
+    })
+  })
+
+  it("stores the hash of a feedback link in campaign_feedback, and the email carries the link", async () => {
     const c = await campaign("2031-03-01", "2031-03-12")
     await runLifecycleDaily(at("2031-03-15"))
     const token = feedbackToken(c.id, owner)!
@@ -297,6 +381,69 @@ describe.skipIf(!testDatabaseUrl())("lifecycle messages", { timeout: 60_000 }, (
       await prisma.walletTransaction.deleteMany({ where: { reference: `${tag}-w` } })
     })
 
+    const spend = (org_id: number, campaign_id: number, amount: number, ref: string) =>
+      prisma.walletTransaction.create({ data: { org_id, campaign_id, kind: "spend", provider: "paystack", amount_kes: -amount, reference: `${tag}-${ref}`, description: "x", occurred_at: at("2031-03-12") } })
+
+    it("gives each organization only its own campaigns and figures", async () => {
+      const first = org
+      const a = owner
+      const a1 = await campaign("2031-03-10", "2031-03-30", { name: `${tag} Apple` })
+      await campaign("2031-03-10", "2031-03-30", { name: `${tag} Apricot` })
+      const b = `${owner}_b`
+      org = (await prisma.advertiserOrg.create({ data: { name: `${tag} B` } })).id
+      await prisma.advertiserMember.create({ data: { org_id: org, clerk_user_id: b, is_owner: true } })
+      const b1 = await campaign("2031-03-10", "2031-03-30", { name: `${tag} Banana` })
+      await spend(first, a1.id, 4321, "wa")
+      await spend(org, b1.id, 8765, "wb")
+      await ask(a)
+      await ask(b)
+      await financeRan()
+      await runLifecycleDaily(at("2031-03-17"))
+      const html = (id: string) => weekly().find((call) => call[0] === `${id}@example.com`)![2] as string
+      for (const own of ["Apple", "Apricot", "4,321"]) expect(html(a)).toContain(own)
+      expect(html(a)).not.toMatch(/Banana|8,765/)
+      for (const own of ["Banana", "8,765"]) expect(html(b)).toContain(own)
+      expect(html(b)).not.toMatch(/Apple|Apricot|4,321/)
+      await prisma.walletTransaction.deleteMany({ where: { reference: { startsWith: tag } } })
+    })
+
+    it("lists every campaign that ran that week, also ones from before it was switched on", async () => {
+      await launch("2031-03-14")
+      await campaign("2031-02-01", "2031-03-12", { name: `${tag} EndedBefore` })
+      await campaign("2031-02-01", "2031-04-12", { name: `${tag} Running` })
+      await campaign("2031-02-01", "2031-03-09", { name: `${tag} WeekBefore` })
+      await ask(owner)
+      await financeRan()
+      await runLifecycleDaily(at("2031-03-17"))
+      const html = weekly()[0]![2] as string
+      for (const name of ["EndedBefore", "Running"]) expect(html).toContain(name)
+      expect(html).not.toContain("WeekBefore")
+    })
+
+    it("shows no money to someone who lost billing access while the run was under way", async () => {
+      const reader = await member("demoted", ["campaigns:read", "billing:read"])
+      await ask(owner)
+      await ask(reader)
+      await spend(org, (await campaign("2031-03-10", "2031-03-30")).id, 4321, "wd")
+      await financeRan()
+      email.mockImplementation(async (to: string) => {
+        if (to === `${owner}@example.com`) await prisma.advertiserRole.updateMany({ where: { org_id: org }, data: { permissions: ["campaigns:read"] } })
+        return { success: true }
+      })
+      await runLifecycleDaily(at("2031-03-17"))
+      expect(weekly().map((call) => call[0])).toEqual([`${owner}@example.com`, `${reader}@example.com`])
+      expect(weekly()[0]![2]).toContain("4,321")
+      expect(weekly()[1]![2]).not.toMatch(/KES|4,321/)
+      await prisma.walletTransaction.deleteMany({ where: { reference: { startsWith: tag } } })
+    })
+
+    it("is a failed step when Sunday's spend still isn't written on Tuesday", async () => {
+      await ask(owner)
+      await campaign("2031-03-10", "2031-03-30")
+      expect((await runLifecycleDaily(at("2031-03-17"))).failedSteps).toEqual([])
+      expect((await runLifecycleDaily(at("2031-03-18"))).failedSteps).toEqual(["1 weekly summary dropped (Sunday's spend isn't written)"])
+    })
+
     it("says nothing when nothing ran, or on another day", async () => {
       await financeRan()
       await ask(owner)
@@ -318,6 +465,13 @@ describe.skipIf(!testDatabaseUrl())("lifecycle messages", { timeout: 60_000 }, (
       await runLifecycleDaily(at("2031-03-25"))
       expect(winBacks()).toHaveLength(1)
       expect(winBacks()[0]![3].replyTo).toBeTruthy()
+    })
+
+    it.each([["2031-01-10", 1], ["2031-01-11", 0]])("for a campaign that ended on 10 January and a launch on %s, goes to %i people", async (launchDay, people) => {
+      await launch(launchDay)
+      await campaign("2030-12-05", "2031-01-10")
+      await runLifecycleDaily(at("2031-03-12"))
+      expect(winBacks()).toHaveLength(people)
     })
 
     it.each([

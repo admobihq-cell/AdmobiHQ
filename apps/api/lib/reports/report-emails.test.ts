@@ -110,6 +110,70 @@ describe.skipIf(!testDatabaseUrl())("report emails", { timeout: 60_000 }, () => 
     expect(email).not.toHaveBeenCalled()
   })
 
+  it("reports on a campaign that was already running when it was switched on, not one that had ended", async () => {
+    await launch("2031-03-10")
+    await campaign("2031-02-01", "2031-03-09", { name: `${tag} Before` })
+    await campaign("2031-02-01", "2031-03-10", { name: `${tag} Running` })
+    await runReportsDaily(at("2031-03-11"))
+    expect(sentTo(owner).map((mail) => mail.subject)).toEqual([`Your campaign has finished: ${tag} Running`])
+  })
+
+  describe("with two organizations", () => {
+    let other = ""
+    /** One with two campaigns, one with one. All names and amounts differ. */
+    beforeEach(async () => {
+      const first = org
+      await prisma.advertiserOrg.update({ where: { id: org }, data: { name: `${tag} Alphaorg` } })
+      const apple = await campaign("2031-03-01", "2031-03-31", { name: `${tag} Apple`, plays_booked: 1111 })
+      const apricot = await campaign("2031-03-02", "2031-03-31", { name: `${tag} Apricot`, plays_booked: 2222 })
+      await ledger("2031-03-01", "top_up", 50_001)
+      await ledger("2031-03-05", "spend", -4321, { campaign_id: apple.id })
+      await ledger("2031-03-06", "spend", -5432, { campaign_id: apricot.id })
+      other = `${owner}_other`
+      org = (await prisma.advertiserOrg.create({ data: { name: `${tag} Betaorg` } })).id
+      await prisma.advertiserMember.create({ data: { org_id: org, clerk_user_id: other, is_owner: true } })
+      const banana = await campaign("2031-03-03", "2031-03-31", { name: `${tag} Banana`, plays_booked: 3333 })
+      await ledger("2031-03-01", "top_up", 90_009)
+      await ledger("2031-03-05", "spend", -8765, { campaign_id: banana.id })
+      org = first
+      await financeRan("2031-04-01")
+      await runReportsDaily(at("2031-04-01"))
+    })
+    /** In the email and in every PDF: each of `own`, and nothing of `others`. */
+    const holdsOnly = (mail: ReturnType<typeof sentTo>[number], own: string[], others: RegExp) => {
+      for (const text of own) for (const part of [mail.html, mail.files[0]!.text]) expect(part).toContain(text)
+      expect(mail.all).not.toMatch(others)
+    }
+
+    it("gives each campaign report only its own campaign", () => {
+      const reports = (id: string) => sentTo(id).filter((mail) => mail.subject.startsWith("Your campaign has finished"))
+      const [apple, apricot, ...more] = reports(owner)
+      expect(more).toEqual([])
+      holdsOnly(apple!, ["Apple", "1,111", "4,321"], /Apricot|Banana|2,222|3,333|5,432|8,765|Betaorg/)
+      holdsOnly(apricot!, ["Apricot", "2,222", "5,432"], /Apple|Banana|1,111|3,333|4,321|8,765|Betaorg/)
+      expect(reports(other)).toHaveLength(1)
+      holdsOnly(reports(other)[0]!, ["Banana", "3,333", "8,765"], /Apple|Apricot|1,111|2,222|4,321|5,432|Alphaorg/)
+    })
+
+    it("gives each monthly report only its own organization", () => {
+      const monthly = (id: string) => sentTo(id).filter((mail) => mail.subject.includes("March 2031"))
+      expect([monthly(owner).length, monthly(other).length]).toEqual([1, 1])
+      const [a, b] = [monthly(owner)[0]!, monthly(other)[0]!]
+      holdsOnly(a, ["Alphaorg", "Apple", "Apricot"], /Banana|Betaorg|8,765|90,009|81,244/)
+      holdsOnly(b, ["Betaorg", "Banana"], /Apple|Apricot|Alphaorg|4,321|5,432|50,001|40,248/)
+      for (const part of [a.html, a.files[1]!.text]) for (const figure of ["50,001", "40,248"]) expect(part).toContain(figure)
+      for (const part of [b.html, b.files[1]!.text]) for (const figure of ["90,009", "81,244"]) expect(part).toContain(figure)
+    })
+  })
+
+  it("is marked failed, with how many, when emails fail or the secret is missing", async () => {
+    await campaign("2031-03-01", "2031-03-12")
+    email.mockRejectedValue(new Error("Resend is down"))
+    expect((await runReportsDaily(at("2031-03-13"))).failedSteps).toEqual(["1 message failed to send"])
+    vi.stubEnv("UNSUBSCRIBE_SECRET", "")
+    expect((await runReportsDaily(at("2031-03-13"))).failedSteps).toEqual(["1 email held back (UNSUBSCRIBE_SECRET isn't set)"])
+  })
+
   describe("after a campaign", () => {
     it("sends the report the day after, once, one email each, with the plan in place of unmeasured delivery", async () => {
       const admin = await member("admin", ["reports:read", "billing:read"], "Admin")
@@ -169,7 +233,9 @@ describe.skipIf(!testDatabaseUrl())("report emails", { timeout: 60_000 }, () => 
 
     it("waits until the last day is charged", async () => {
       await campaign("2031-03-01", "2031-03-12", { funded_at: date("2031-02-01"), budget_kes: 1200 })
-      expect(await runReportsDaily(at("2031-03-13"))).toMatchObject({ email: 0, waitingForSpend: 1 })
+      expect(await runReportsDaily(at("2031-03-13"))).toMatchObject({ email: 0, waitingForSpend: 1, failedSteps: [] })
+      // More than a day late is not a normal wait.
+      expect((await runReportsDaily(at("2031-03-14"))).failedSteps).toEqual(["1 campaign report waiting (spend isn't written)"])
     })
 
     it("respects an empty list, a removed member, an opt-out, a deleted organization and sample data", async () => {
@@ -219,6 +285,21 @@ describe.skipIf(!testDatabaseUrl())("report emails", { timeout: 60_000 }, () => 
       expect(theirs!.all).not.toMatch(/KES|2,500|8,800|balance/i)
     })
 
+    it("shows no money to someone who lost billing access while the run was under way", async () => {
+      const reader = await member("demoted", ["billing:read"])
+      await choose([owner, reader], [])
+      await ledger("2031-03-20", "top_up", 6400)
+      await financeRan("2031-04-01")
+      email.mockImplementationOnce(async () => {
+        await prisma.advertiserRole.updateMany({ where: { org_id: org }, data: { permissions: [] } })
+        return { success: true }
+      })
+      await runReportsDaily(at("2031-04-01"))
+      expect(sentTo(owner)[0]!.all).toContain("6,400")
+      expect(sentTo(reader)[0]!.files).toHaveLength(1)
+      expect(sentTo(reader)[0]!.all).not.toMatch(/KES|6,400/)
+    })
+
     it("carries the balance through a month with no activity, and leaves out an organization with nothing at all", async () => {
       await ledger("2031-02-20", "top_up", 6400)
       await financeRan("2031-04-01")
@@ -236,7 +317,9 @@ describe.skipIf(!testDatabaseUrl())("report emails", { timeout: 60_000 }, () => 
       // Died part way: it has no summary.
       await financeRan("2031-04-01", { summary: undefined, status: "failed" })
       expect(await runReportsDaily(at("2031-04-01"))).toMatchObject({ monthlyWaiting: true, failedSteps: [] })
-      expect((await runReportsDaily(at("2031-04-05"))).failedSteps).toHaveLength(1)
+      for (const d of ["2031-04-02", "2031-04-05"]) {
+        expect((await runReportsDaily(at(d))).failedSteps).toEqual(["1 monthly report waiting (the finance job hasn't run this month)"])
+      }
       await financeRan("2031-04-05")
       await runReportsDaily(at("2031-04-06"))
       expect(email).not.toHaveBeenCalled()

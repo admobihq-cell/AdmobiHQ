@@ -17,7 +17,7 @@ const FLAG_COPY: Record<PlatformFlagKey, { label: string; description: string }>
   lifecycle_messages: {
     label: "Campaign messages",
     description:
-      "Tells advertisers when a campaign starts, is about to end and has ended, and sends feedback requests, weekly summaries and reminders to advertise again. Nothing goes out about campaigns from before you first switch it on.",
+      "Tells advertisers when a campaign starts, is about to end and has ended, and sends feedback requests, weekly summaries and reminders to advertise again. Nothing goes out about campaigns that ended before you first switch it on.",
   },
   campaign_reports: {
     label: "Automatic reports",

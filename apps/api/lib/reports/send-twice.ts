@@ -31,6 +31,16 @@ export async function sendTwice(
   }
 }
 
+/** "1 email", "2 emails" */
+export const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/** For `failedSteps`, which is what makes the job tell the team. */
+export const lostMessages = (sent: SendSummary): string[] => [
+  ...(sent.failed > 0 ? [`${counted(sent.failed, "message")} failed to send`] : []),
+  ...(sent.notReached > 0 ? [`${counted(sent.notReached, "message")} not reached in time`] : []),
+  ...(sent.emailsHeldNoUnsubscribeSecret > 0 ? [`${counted(sent.emailsHeldNoUnsubscribeSecret, "email")} held back (UNSUBSCRIBE_SECRET isn't set)`] : []),
+]
+
 /**
  * Keeps what was made for the current group (a campaign or an organization) and forgets the last one, so PDFs don't
  * pile up. Emails go one at a time, in order. A failure is never kept, or a retry would fail the same way.

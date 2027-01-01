@@ -71,14 +71,14 @@ The images are only reachable once `apps/web` is deployed with these files, so d
 
 ## Campaign life messages and reports
 
-Welcomes go once per person, after the request that creates their organization or driver profile. `DriverPayout` goes when a payout is paid. The rest go from two daily jobs, each behind a flag in ops → Platform flags. Both are off by default, and nothing goes out about a campaign that started before the day its flag was first switched on. Days are Nairobi days, and every message is once per person.
+Welcomes go once per person, after the request that creates their organization or driver profile. `DriverPayout` goes when a payout is paid. The rest go from two daily jobs, each behind a flag in ops → Platform flags. Both are off by default, and nothing goes out about a campaign that ended before the day its flag was first switched on. One already running that day gets no late "live", but does get ending soon, finished, feedback and its report. The weekly summary is the exception: people ask for it, and it lists every campaign that ran last week, so the list matches the spend. Days are Nairobi days, and every message is once per person.
 
 `lifecycle_daily` (08:30 Nairobi, flag `lifecycle_messages`, `lib/campaigns/lifecycle-messages.ts`):
 
 | Message | When | Who |
 |---|---|---|
 | Campaign live (`CampaignLive`) | The first day, or up to 2 days after it. A campaign approved late counts from its approval | Members with `campaigns:read`; the booking's contact when they have no account |
-| Ending soon (`FlightEndingSoon`) | 1 to 3 days before the end, on flights of 7 days or more. Not while "live" is still due | Members with `campaigns:read` |
+| Ending soon (`FlightEndingSoon`) | 1 to 3 days before the end, on flights of 7 days or more. Not on the day "live" goes | Members with `campaigns:read` |
 | Finished, inbox and phone | 1 to 7 days after the end. The email is the campaign report, below | Members with `campaigns:read` |
 | Finished, email with a booking link (`CampaignWrapUp`) | 1 to 7 days after the end | The booking's contact when they have no account |
 | Feedback request (`CampaignFeedback`) | 3 to 7 days after the end. The link works for 30 days and takes one answer; a 1 or 2 alerts ops | Members with `campaigns:write` |
@@ -98,8 +98,9 @@ Welcomes go once per person, after the request that creates their organization o
 - **Linked campaigns:** ending soon and feedback wait for the last one in the group. Ones that end together get one message. Each still gets its own report.
 - **Plays delivered** reads "Delivery isn't measured yet" until there is real delivery data.
 - **Sample data:** seeded campaigns are skipped, and organizations with seeded ledger rows get no reports or weekly summary.
-- **Booking contacts:** if the contact's address belongs to a member of that organization, only the member is written to, and their choices apply. If Clerk can't say, they wait for the next run and the job is marked failed.
+- **Booking contacts:** if the contact's address belongs to a member of that organization, only the member is written to, and their choices apply. If Clerk refuses an address, only that contact waits for the next run.
 - **No secret:** without `UNSUBSCRIBE_SECRET` no feedback requests go out, because their links are signed with it.
+- **When something is lost** the job is marked failed, which emails the team, with how many: messages that failed or weren't reached in time, emails held or feedback requests skipped for the missing secret, contacts Clerk couldn't check, and reports or weekly summaries still waiting for the finance job. Campaign and monthly reports may wait one day, and weekly summaries from Monday to Tuesday, before that counts.
 
 ## Booking emails
 
