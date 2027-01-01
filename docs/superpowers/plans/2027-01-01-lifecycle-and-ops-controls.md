@@ -74,7 +74,7 @@ Spec features 28, 29; map-ops-sos-controls.md F28, F29 and bugs 1 to 11. API, op
 
 ## Task 6: Artwork changes and campaign copies (API)
 
-Spec features 6 then 3; map-campaigns-payments.md F6, F3. No review skip. `createBooking` calls `assertOrgMayAct`. Check video length against paid seconds on normal uploads too if it is missing. Flags `artwork_changes`, `campaign_copies`. Store the copy mode so an extend draft is never returned for add budget. Fill `same_artwork_as` and `feedback` only in ops routes, with a test. `retireOrgRows` clears open artwork changes before deleting files, revokes report links and deletes report recipients. Close changes still open when a flight ends.
+Spec features 6 then 3; map-campaigns-payments.md F6, F3. No review skip. `createBooking` calls `assertOrgMayAct`. Check video length against paid seconds on normal uploads too if it is missing. Flags `artwork_changes`, `campaign_copies`. Store the copy mode so an extend draft is never returned for add budget. Always write `continues_campaign_id` and `continues_mode` together, and treat the link as the truth. Fill `same_artwork_as` and `feedback` only in ops routes, with a test. `retireOrgRows` clears open artwork changes before deleting files, revokes report links and deletes report recipients. Close changes still open when a flight ends.
 **Owns:** apps/api/lib/campaigns/** , lib/bookings/**, v1/customer/campaigns/**, v1/campaigns/[id]/** (NOT v1/campaigns/route.ts), advertiser-org.ts deletion part, media delete guard, docs for campaigns.
 
 ## Task 7: Filters in the address, saved views, export (API and ops web)
