@@ -34,6 +34,9 @@ const publicMessage = z.string().trim().min(3, "Write what they will read").max(
 /** What ops typed to confirm. The API compares it with the name or email. */
 const confirm = z.string().trim().min(1, "Type the name to confirm").max(200)
 
+/** What ops types to confirm something about an organization. One made for a person who gave no company has no name yet. */
+export const orgConfirmName = (org: { id: number; name: string }): string => org.name.trim() || `Organization #${org.id}`
+
 /** `endsOn` is the first day they are allowed back. */
 export const restrictionCreateSchema = (subject: AccountSubject) =>
   z
@@ -86,6 +89,9 @@ export type AccountRestrictionDto = {
   liftedAt: string | null
   liftedByEmail: string | null
 }
+
+/** `code` on a 502 when Clerk can't be reached: nothing was changed, and a ban goes through with the user id as `confirm`. */
+export const SIGN_IN_SERVICE_DOWN_CODE = "sign_in_service_down"
 
 /** `signedOut` is false when the block is in place but their sessions couldn't be ended; null when there are none to end. */
 export type RestrictionResultDto = { restriction: AccountRestrictionDto; signedOut: boolean | null }

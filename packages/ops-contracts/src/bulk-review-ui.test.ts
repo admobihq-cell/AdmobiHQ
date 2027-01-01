@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { BULK_REVIEW_MAX, bulkReviewSummary, toggleSelection } from "./bulk-review-ui"
+import { BULK_REVIEW_MAX, bulkReviewSummary, suspendedNote, toggleSelection } from "./bulk-review-ui"
 
 describe("bulkReviewSummary", () => {
   it("says what happened, with the web's wording for skipped rows", () => {
@@ -8,6 +8,15 @@ describe("bulkReviewSummary", () => {
       "2 approved, 1 skipped (not in review)",
     )
     expect(bulkReviewSummary("rejected", { updated: [4], skipped: [] })).toBe("1 rejected")
+  })
+
+  it("names a suspended organization, which is in review but can't be approved", () => {
+    const suspended = { id: 1, error: "This organization is suspended. Lift the suspension first." }
+    expect(bulkReviewSummary("approved", { updated: [3], skipped: [suspended, { id: 2, error: "x" }] })).toBe(
+      "1 approved, 1 skipped (not in review), 1 skipped (organization suspended)",
+    )
+    expect([suspendedNote(3, 0), suspendedNote(3, 1)]).toEqual([null, "1 of them belongs to a suspended organization and will be skipped."])
+    expect(suspendedNote(2, 2)).toContain("can't be approved")
   })
 
   it("does not claim success when nothing changed", () => {

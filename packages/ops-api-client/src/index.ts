@@ -1276,3 +1276,4 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
     },
   }
 }
+export * from "./access-target"

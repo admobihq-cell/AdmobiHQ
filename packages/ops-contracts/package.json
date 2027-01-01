@@ -27,6 +27,8 @@
     "./schemas": "./src/schemas.ts",
     "./types": "./src/types.ts",
     "./enums": "./src/enums.ts",
+    "./account-control-ui": "./src/account-control-ui.ts",
+    "./account-gate": "./src/account-gate.ts",
     "./allowed-email": "./src/allowed-email.ts",
     "./format": "./src/format.ts",
     "./form-fields": "./src/form-fields.ts",
