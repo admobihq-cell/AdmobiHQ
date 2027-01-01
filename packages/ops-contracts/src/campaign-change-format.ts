@@ -31,6 +31,17 @@ export const SECOND_PRESS_MS = 700
 /** How far reading things again is, after a request that got no answer. */
 export type SendCheck = "checking" | "checked" | "unchecked"
 
+/**
+ * Reads again after a lost connection. The request can still be running on the server then, so when what it does isn't
+ * there yet this waits a few seconds and reads once more before anyone is told.
+ */
+export async function readUntilSeen<T>(read: () => Promise<T>, seen: (value: T) => boolean): Promise<T> {
+  const first = await read()
+  if (seen(first)) return first
+  await new Promise((resolve) => setTimeout(resolve, 4_000))
+  return read()
+}
+
 /** Marks an error from before the request that changes something, such as a failed upload: nothing was sent. */
 export function notSent(error: unknown): Error {
   return Object.assign(error instanceof Error ? error : new Error("Something went wrong"), { notSent: true })
@@ -57,10 +68,10 @@ export function artworkProblem(error: unknown, action: "send" | "withdraw", chec
   if (action === "send") {
     return hasOpenChange
       ? "We lost the connection for a moment, but your new artwork arrived."
-      : "We lost the connection, and your new artwork didn't arrive. You can send it again."
+      : "We lost the connection, and we don't see your new artwork yet. You can send it again."
   }
   return hasOpenChange
-    ? "We lost the connection, and the new artwork wasn't withdrawn. You can try again."
+    ? "We lost the connection, and we don't see it withdrawn yet. You can try again."
     : "We lost the connection for a moment, but the new artwork is withdrawn."
 }
 
@@ -69,7 +80,7 @@ export function opsArtworkProblem(error: unknown, message: string, check: SendCh
   if (!outcomeUnknown(error)) return message
   if (check === "checking") return "We lost the connection. We're checking the campaign now."
   if (check === "unchecked") return "We lost the connection and couldn't check the campaign yet. Check again before you go on."
-  return "We lost the connection, so we checked the campaign again. What you see here is up to date."
+  return "We lost the connection, so we checked the campaign again. This is where it stands now."
 }
 
 /** `found`: drafts that may be the copy, from `sameNameDrafts`. */
@@ -81,7 +92,7 @@ export function copyProblem(error: unknown, mode: CampaignCopyMode, check: SendC
   if (check === "unchecked") return "We lost the connection, so we don't know if the copy was made. Check your campaigns before you make another."
   return found > 0
     ? "We lost the connection. You have a draft with the same name. Open it to see if it's the copy."
-    : "We lost the connection, and we didn't find a copy in your campaigns. You can try again."
+    : "We lost the connection, and we don't see a copy in your campaigns yet. You can try again."
 }
 
 // New artwork
@@ -218,6 +229,32 @@ export function opsArtworkState(campaign: WithChanges): OpsArtworkState | null {
         : { ...base, tone: "neutral", detail: `The advertiser withdrew "${next}". Keep "${old}" on the screens.` }
   }
 }
+
+/** What ops was looking at: the change and what it was waiting for. */
+export type ArtworkOnScreen = { changeId: number; name: string; step: OpsArtworkState["step"] }
+
+/**
+ * What to tell ops when the artwork on the page moved on under them, so a decision about one file never lands on the
+ * next. Null when nothing moved, or nothing they were doing is affected. `stepOpen`: they had a question open.
+ */
+export function artworkMoved(was: ArtworkOnScreen, now: OpsArtworkState | null, stepOpen: boolean): string | null {
+  if (was.step === null) return null
+  if (now && now.change.id !== was.changeId) {
+    return `"${was.name}" isn't waiting any more. "${now.change.new_name}" was sent after it. Check the new one before you decide.`
+  }
+  if (!stepOpen || now?.step === was.step) return null
+  return `"${was.name}" moved on while you were deciding, so this step closed.`
+}
+
+/** Why the Replace step closed by itself on the advertiser's screen. */
+export function replaceClosed(campaign: Pick<CampaignDto, "creative_changes">): string {
+  return openChangeOf(campaign)
+    ? "New artwork is already waiting on this campaign, so the step you had open closed."
+    : "Artwork on this campaign can't be replaced any more, so the step you had open closed."
+}
+
+/** Why the Withdraw question closed by itself. */
+export const withdrawClosed = (name: string) => `"${name}" can't be withdrawn any more, so the question closed.`
 
 /** Asked before ops marks new artwork as loaded, which can't be undone. */
 export const LOADED_QUESTION = "Only say yes once the new artwork is playing on the screens. It replaces the old one on this campaign, and the advertiser is told."

@@ -27,7 +27,7 @@ import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent } from "@workspace/ui/components/card"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
 import { CampaignStatusBadge } from "@/components/campaign-status-badge"
-import { ApprovedArtwork } from "@/components/campaigns/approved-artwork"
+import { ApprovedArtwork, ClosedArtwork } from "@/components/campaigns/approved-artwork"
 import { CampaignActions } from "@/components/campaigns/campaign-actions"
 import { CampaignCopy } from "@/components/campaigns/campaign-copy"
 import { CampaignReviewBanner } from "@/components/campaigns/campaign-review-banner"
@@ -419,11 +419,14 @@ export function CampaignDetailView({ id, replaceArtwork, copies }: { id: number;
           </span>
         </h2>
         {editable ? (
-          <CreativeUploadField
-            campaignId={campaign.id}
-            format={campaign.format as CampaignFormat}
-            creatives={campaign.creatives}
-          />
+          <>
+            <ClosedArtwork campaign={campaign} />
+            <CreativeUploadField
+              campaignId={campaign.id}
+              format={campaign.format as CampaignFormat}
+              creatives={campaign.creatives}
+            />
+          </>
         ) : (
           <ApprovedArtwork campaign={campaign} replaceOn={replaceArtwork} />
         )}

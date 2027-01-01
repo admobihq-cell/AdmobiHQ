@@ -29,6 +29,7 @@ export function Button({
   disabled = false,
   style,
   accessibilityHint,
+  accessibilityLabel = label,
 }: {
   label: string
   onPress?: () => void
@@ -40,6 +41,8 @@ export function Button({
   disabled?: boolean
   style?: StyleProp<ViewStyle>
   accessibilityHint?: string
+  /** When the words on the button don't say which item it is for. */
+  accessibilityLabel?: string
 }) {
   const { colors: ui, compact } = useUiContext()
   const height = (size === "large" ? 56 : 44) - (compact ? (size === "large" ? 12 : 8) : 0)
@@ -63,7 +66,7 @@ export function Button({
       }}
       disabled={off}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: off, busy: loading }}
       hitSlop={height < 44 ? { top: 4, bottom: 4 } : undefined}

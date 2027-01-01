@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import { useAuth } from "@clerk/nextjs"
 import { ArrowLeft, FolderOpen, Upload } from "lucide-react"
 import { toast } from "sonner"
@@ -19,7 +19,10 @@ import {
   newArtworkProblem,
   panelToReplace,
   replaceArtworkNotes,
+  replaceClosed,
   videoLimitNote,
+  withdrawClosed,
+  type ArtworkState,
 } from "@workspace/ops-contracts/campaign-change-format"
 
 import {
@@ -57,15 +60,45 @@ export function ApprovedArtwork({ campaign, replaceOn }: { campaign: CampaignDto
   const change = useArtworkChange(campaign.id)
   const [replacing, setReplacing] = useState<CampaignCreativeDto | null>(null)
 
+  // Why something closed by itself, or that it worked: the card it was about can be gone by then.
+  const [note, setNote] = useState<string | null>(null)
+  const [withdrawing, setWithdrawing] = useState<{ id: number; name: string } | null>(null)
+  const state = customerArtworkState(campaign)
+
   const replaceable = canReplaceArtwork(campaign)
-  // It arrived after all, or a teammate sent one first: what happened is told on the page.
-  if (replacing && !replaceable && !change.busy) setReplacing(null)
+  // It arrived after all, or a teammate sent one first.
+  if (replacing && !replaceable && !change.busy) {
+    setReplacing(null)
+    if (!change.problem) setNote(replaceClosed(campaign))
+  }
+  // The question is about one change, so it never comes back for the next one.
+  if (withdrawing && !(state?.open && state.change.id === withdrawing.id)) {
+    setWithdrawing(null)
+    setNote(withdrawClosed(withdrawing.name))
+  }
   // The same button stays, switched off, while a change is open.
-  const offered = replaceOn && canWrite && (replaceable || customerArtworkState(campaign)?.open)
+  const offered = replaceOn && canWrite && (replaceable || state?.open)
 
   return (
     <div className="space-y-3">
-      <ArtworkChangeCard campaign={campaign} canWrite={canWrite} change={change} />
+      {state ? (
+        <ArtworkChangeCard
+          state={state}
+          canWrite={canWrite}
+          change={change}
+          asking={withdrawing !== null}
+          onAsk={(asking) => {
+            setNote(null)
+            setWithdrawing(asking ? { id: state.change.id, name: state.change.new_name } : null)
+          }}
+          onWithdrawn={() => setNote(`"${state.change.new_name}" is withdrawn.`)}
+        />
+      ) : null}
+      {note ? (
+        <p role="status" className="rounded-lg border bg-muted/50 px-3 py-2.5 text-sm wrap-anywhere">
+          {note}
+        </p>
+      ) : null}
       {change.sending && !replacing ? (
         <p role="status" className="rounded-lg border bg-muted/50 px-3 py-2.5 text-sm">
           Sending your new artwork. Keep this page open until it finishes.
@@ -86,6 +119,7 @@ export function ApprovedArtwork({ campaign, replaceOn }: { campaign: CampaignDto
                   disabled: !replaceable || change.busy,
                   onReplace: (creative) => {
                     change.clear()
+                    setNote(null)
                     setReplacing(creative)
                   },
                 }
@@ -112,14 +146,16 @@ function Problem({ change }: { change: ArtworkChange }) {
   )
 }
 
+/** New artwork we closed when a campaign came back for changes, with the reason. Goes above its artwork. */
+export function ClosedArtwork({ campaign }: { campaign: CampaignDto }) {
+  const state = customerArtworkState(campaign)
+  return state ? <ArtworkStateCard state={state} /> : null
+}
+
 /** Where the latest change stands: waiting, approved, loaded or rejected, in our team's words. */
-function ArtworkChangeCard({ campaign, canWrite, change }: { campaign: CampaignDto; canWrite: boolean; change: ArtworkChange }) {
+function ArtworkStateCard({ state, children }: { state: ArtworkState; children?: ReactNode }) {
   const { getToken } = useAuth()
   const { can } = useOrgPermissions()
-  const [asking, setAsking] = useState(false)
-  const step = useConfirmStep()
-  const state = customerArtworkState(campaign)
-  if (!state) return null
   const file = state.change.new_file
 
   return (
@@ -144,26 +180,49 @@ function ArtworkChangeCard({ campaign, canWrite, change }: { campaign: CampaignD
           </div>
           <p className="text-sm text-muted-foreground wrap-anywhere">{state.detail}</p>
           {state.reason ? <p className="text-sm whitespace-pre-line wrap-anywhere">{state.reason}</p> : null}
-          {state.open && canWrite ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={change.busy}
-              loading={change.withdrawing}
-              loadingText="Withdrawing…"
-              onClick={() => {
-                change.clear()
-                setAsking(true)
-              }}
-            >
-              Withdraw new artwork
-            </Button>
-          ) : null}
+          {children}
         </div>
       </CardContent>
+    </Card>
+  )
+}
 
-      <AlertDialog open={asking && state.open} onOpenChange={setAsking}>
+function ArtworkChangeCard({
+  state,
+  canWrite,
+  change,
+  asking,
+  onAsk,
+  onWithdrawn,
+}: {
+  state: ArtworkState
+  canWrite: boolean
+  change: ArtworkChange
+  asking: boolean
+  onAsk: (asking: boolean) => void
+  onWithdrawn: () => void
+}) {
+  const step = useConfirmStep()
+  return (
+    <ArtworkStateCard state={state}>
+      {state.open && canWrite ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={change.busy}
+          loading={change.withdrawing}
+          loadingText="Withdrawing…"
+          onClick={() => {
+            change.clear()
+            onAsk(true)
+          }}
+        >
+          Withdraw new artwork
+        </Button>
+      ) : null}
+
+      <AlertDialog open={asking && state.open} onOpenChange={onAsk}>
         <AlertDialogContent {...step.contentProps}>
           <AlertDialogHeader>
             <AlertDialogTitle>Withdraw the new artwork?</AlertDialogTitle>
@@ -178,7 +237,7 @@ function ArtworkChangeCard({ campaign, canWrite, change }: { campaign: CampaignD
               variant="destructive"
               onClick={(event) => {
                 if (step.tooSoon()) return event.preventDefault()
-                change.withdraw(state.change.id, () => toast.success("New artwork withdrawn"))
+                change.withdraw(state.change.id, onWithdrawn)
               }}
             >
               Withdraw
@@ -186,7 +245,7 @@ function ArtworkChangeCard({ campaign, canWrite, change }: { campaign: CampaignD
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </Card>
+    </ArtworkStateCard>
   )
 }
 

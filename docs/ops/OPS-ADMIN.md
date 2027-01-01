@@ -129,7 +129,9 @@ Nobody can log into the organization until the customer claims it: after paying 
 | Reject | Status → `rejected` | **Yes** — required |
 | Unapprove | Walks an approval back (with reason) | **Yes** |
 
-**New artwork on an approved campaign.** The campaign page shows a **New artwork** card with the old and new files side by side. **Approve new artwork** or **Reject** it (the advertiser reads the reason word for word). After approving, load it on the screens, then press **Mark as loaded**: only then does it replace the old file on the campaign, and the advertiser is told. Until then keep the old artwork on. A video has to be watched here, because the phone app can't play it.
+**New artwork on an approved campaign.** The campaign page shows a **New artwork** card with the old and new files side by side. **Approve new artwork** or **Reject** it (the advertiser reads the reason word for word). After approving, load it on the screens, then press **Mark as loaded**: only then does it replace the old file on the campaign, and the advertiser is told. Until then keep the old artwork on. A video has to be watched here, because the phone app can't play it. If the advertiser withdraws the file or sends another while you are deciding, the step closes and the card says so; check the new file before you decide.
+
+**Advertiser feedback.** When the advertiser has answered the feedback email, the campaign page shows each score out of 5 with its comment and date.
 
 **Linked campaigns.** Extensions and added budget are listed on the campaign page. Each is paid for and runs by itself, so stopping one doesn't stop the others. If the original was withdrawn or unapproved while this one is in review or running, the page says so at the top: ask the advertiser what they want.
 

@@ -19,6 +19,26 @@ import { useOrgPermissions } from "@/lib/use-org"
 
 const ICONS: Record<CampaignCopyMode, IconName> = { duplicate: "copy", extend: "calendar", add_budget: "plus-circle" }
 
+/** What went wrong with a copy, and how to find out more. */
+function CopyProblem({ copier, onOpen }: { copier: ReturnType<typeof useCopyCampaign>; onOpen: (id: number) => void }) {
+  if (!copier.problem) return null
+  return (
+    <View style={{ gap: 8 }} accessibilityRole="alert" accessibilityLiveRegion="assertive">
+      <Notice tone="review" title={copier.problem} />
+      {copier.drafts.length > 0 ? (
+        <Card flush>
+          <Divided>
+            {copier.drafts.map((draft) => (
+              <Row key={draft.id} title={`Draft #${draft.id}`} detail={`Made ${shortTimestamp(draft.created_at)}`} onPress={() => onOpen(draft.id)} />
+            ))}
+          </Divided>
+        </Card>
+      ) : null}
+      {copier.checkAgain ? <Button kind="secondary" size="medium" label="Check again" onPress={copier.checkAgain} /> : null}
+    </View>
+  )
+}
+
 /**
  * Duplicate, Extend and Add budget. Each asks first, then opens the normal booking steps on the new draft. A link with
  * `?copy=duplicate` opens the question too, and never makes a copy by itself.
@@ -86,14 +106,20 @@ export function CampaignCopy({ campaign }: { campaign: CampaignDto }) {
                   icon={ICONS[m]}
                   title={CAMPAIGN_COPY_LABELS[m]}
                   detail={COPY_HINTS[m]}
-                  onPress={() => {
-                    openedAt.current = Date.now()
-                    setPressed(m)
-                  }}
+                  onPress={
+                    copier.busy
+                      ? undefined
+                      : () => {
+                          openedAt.current = Date.now()
+                          setPressed(m)
+                        }
+                  }
                 />
               ))}
             </Divided>
           </Card>
+          {/* Closing the question doesn't answer it, and the rows stay off until it is answered. */}
+          {mode === null ? <CopyProblem copier={copier} onOpen={openDraft} /> : null}
           {campaign.flight_phase === "completed" ? (
             <Text style={{ ...type.meta, color: ui.muted }}>This campaign has ended, so it can&apos;t be extended.</Text>
           ) : null}
@@ -113,7 +139,7 @@ export function CampaignCopy({ campaign }: { campaign: CampaignDto }) {
           ) : mode && words ? (
             <>
               <Button
-                label={copier.drafts.length > 0 ? "Make another copy" : words.confirm}
+                label={copier.mode === mode && copier.drafts.length > 0 ? "Make another copy" : words.confirm}
                 disabled={copier.busy}
                 loading={copier.copying}
                 onPress={() => {
@@ -147,26 +173,7 @@ export function CampaignCopy({ campaign }: { campaign: CampaignDto }) {
                 {line}
               </Text>
             ))}
-            {copier.problem ? (
-              <View style={{ gap: 8 }} accessibilityRole="alert" accessibilityLiveRegion="assertive">
-                <Notice tone="review" title={copier.problem} />
-                {copier.drafts.length > 0 ? (
-                  <Card flush>
-                    <Divided>
-                      {copier.drafts.map((draft) => (
-                        <Row
-                          key={draft.id}
-                          title={`Draft #${draft.id}`}
-                          detail={`Made ${shortTimestamp(draft.created_at)}`}
-                          onPress={() => openDraft(draft.id)}
-                        />
-                      ))}
-                    </Divided>
-                  </Card>
-                ) : null}
-                {copier.checkAgain ? <Button kind="secondary" size="medium" label="Check again" onPress={copier.checkAgain} /> : null}
-              </View>
-            ) : null}
+            {copier.mode === mode ? <CopyProblem copier={copier} onOpen={openDraft} /> : null}
           </>
         )}
       </Sheet>

@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import {
+  artworkMoved,
   artworkProblem,
   canReplaceArtwork,
   copyProblem,
@@ -16,6 +17,8 @@ import {
   originalStoppedWarning,
   outcomeUnknown,
   panelToReplace,
+  readUntilSeen,
+  replaceClosed,
   requestedCopyMode,
   sameNameDrafts,
 } from "./campaign-change-format"
@@ -196,15 +199,70 @@ describe("what to say when sending artwork went wrong", () => {
     expect(artworkProblem(lost, "send", "checking", false)).toContain("We're checking")
     expect(artworkProblem(lost, "send", "unchecked", false)).toContain("couldn't check")
     expect(artworkProblem(lost, "send", "checked", true)).toContain("your new artwork arrived")
-    expect(artworkProblem(lost, "send", "checked", false)).toContain("didn't arrive")
+    expect(artworkProblem(lost, "send", "checked", false)).toContain("don't see your new artwork yet")
     expect(artworkProblem(lost, "withdraw", "checked", false)).toContain("is withdrawn")
-    expect(artworkProblem(lost, "withdraw", "checked", true)).toContain("wasn't withdrawn")
+    expect(artworkProblem(lost, "withdraw", "checked", true)).toContain("don't see it withdrawn yet")
   })
 
   it("tells ops to look at where it stands", () => {
     expect(opsArtworkProblem(answered(409, "Refresh to see it."), "Refresh to see it.", "checked")).toBe("Refresh to see it.")
-    expect(opsArtworkProblem(lost, "Cannot reach", "checked")).toContain("What you see here is up to date")
+    expect(opsArtworkProblem(lost, "Cannot reach", "checked")).toContain("This is where it stands now")
     expect(opsArtworkProblem(lost, "Cannot reach", "unchecked")).toContain("couldn't check")
+  })
+})
+
+describe("artworkMoved", () => {
+  const review = { changeId: 1, name: "a.png", step: "review" as const }
+  const now = (c: CreativeChangeDto) => opsArtworkState(campaign({ creative_changes: [c] }))
+
+  it("is quiet while the same artwork waits for the same step", () => {
+    expect(artworkMoved(review, now(change("pending")), true)).toBeNull()
+  })
+
+  it("names both files when other artwork took its place, also with no step open", () => {
+    for (const open of [true, false]) {
+      const note = artworkMoved(review, now(change("pending", { id: 2, new_name: "b.png" })), open)
+      expect(note).toContain('"a.png" isn\'t waiting any more')
+      expect(note).toContain('"b.png"')
+    }
+  })
+
+  it("says why an open step closed, and nothing when none was open", () => {
+    expect(artworkMoved(review, now(change("cancelled")), true)).toContain("this step closed")
+    expect(artworkMoved(review, now(change("approved")), false)).toBeNull()
+  })
+
+  it("is quiet about what came after a change that was already finished", () => {
+    expect(artworkMoved({ ...review, step: null }, now(change("pending", { id: 2 })), false)).toBeNull()
+  })
+})
+
+describe("replaceClosed", () => {
+  it("says why the step closed", () => {
+    expect(replaceClosed(campaign({ creative_changes: [change("pending")] }))).toContain("already waiting")
+    expect(replaceClosed(campaign({ status: "cancelled" }))).toContain("can't be replaced any more")
+  })
+})
+
+describe("readUntilSeen", () => {
+  it("reads once when it's there, and once more a few seconds later when it isn't", async () => {
+    vi.useFakeTimers()
+    try {
+      const there = vi.fn(async () => 1)
+      await expect(readUntilSeen(there, (n) => n === 1)).resolves.toBe(1)
+      expect(there).toHaveBeenCalledTimes(1)
+
+      let n = 0
+      const late = vi.fn(async () => n++)
+      const result = readUntilSeen(late, (x) => x === 1)
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(late).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(5_000)
+      await expect(result).resolves.toBe(1)
+      expect(late).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
@@ -235,7 +293,7 @@ describe("copies", () => {
   it("never invites a second duplicate before the campaigns were read again", () => {
     expect(copyProblem(answered(409, "Use Duplicate instead"), "extend", "checking", 0)).toBe("Use Duplicate instead")
     for (const check of ["checking", "unchecked"] as const) expect(copyProblem(lost, "duplicate", check, 0)).not.toContain("try again")
-    expect(copyProblem(lost, "duplicate", "checked", 0)).toContain("didn't find a copy")
+    expect(copyProblem(lost, "duplicate", "checked", 0)).toContain("don't see a copy")
     expect(copyProblem(lost, "duplicate", "checked", 2)).toContain("same name")
     // The API hands back the open draft, so a second try can't make two.
     expect(copyProblem(lost, "extend", "checked", 0)).toContain("You can try again")

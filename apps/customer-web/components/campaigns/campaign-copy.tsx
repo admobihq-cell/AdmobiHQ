@@ -35,6 +35,26 @@ const ICONS: Record<CampaignCopyMode, typeof Copy> = { duplicate: Copy, extend: 
 
 const draftPath = (id: number) => `/campaigns/new?id=${id}`
 
+/** What went wrong with a copy, and how to find out more. */
+function CopyProblem({ copier }: { copier: ReturnType<typeof useCopyCampaign> }) {
+  if (!copier.problem) return null
+  return (
+    <div role="alert" className="grid gap-2 rounded-lg border bg-muted/50 px-3 py-2.5 text-sm">
+      <p className="wrap-anywhere">{copier.problem}</p>
+      {copier.drafts.map((draft) => (
+        <Link key={draft.id} href={draftPath(draft.id)} className="font-medium text-primary underline-offset-4 wrap-anywhere hover:underline">
+          Draft #{draft.id}, made {shortTimestamp(draft.created_at)}
+        </Link>
+      ))}
+      {copier.checkAgain ? (
+        <Button type="button" size="sm" variant="outline" className="w-fit" onClick={copier.checkAgain}>
+          Check again
+        </Button>
+      ) : null}
+    </div>
+  )
+}
+
 /**
  * Duplicate, Extend and Add budget. Each asks first, then opens the normal wizard on the new draft. An email's "Run it
  * again" link (`?copy=duplicate`) opens the question too, and never makes a copy by itself.
@@ -101,6 +121,12 @@ export function CampaignCopy({ campaign, copiesOn }: { campaign: CampaignDto; /*
                 )
               })}
             </ul>
+            {/* Closing the question doesn't answer it, and the buttons stay off until it is answered. */}
+            {mode === null && copier.problem ? (
+              <div className="pt-3">
+                <CopyProblem copier={copier} />
+              </div>
+            ) : null}
             {campaign.flight_phase === "completed" ? (
               <p className="border-t pt-3 text-xs text-muted-foreground">This campaign has ended, so it can&apos;t be extended.</p>
             ) : null}
@@ -147,21 +173,7 @@ export function CampaignCopy({ campaign, copiesOn }: { campaign: CampaignDto; /*
                   </div>
                 </AlertDialogDescription>
               </AlertDialogHeader>
-              {copier.problem ? (
-                <div role="alert" className="grid gap-2 rounded-lg border bg-muted/50 px-3 py-2.5 text-sm">
-                  <p className="wrap-anywhere">{copier.problem}</p>
-                  {copier.drafts.map((draft) => (
-                    <Link key={draft.id} href={draftPath(draft.id)} className="font-medium text-primary underline-offset-4 wrap-anywhere hover:underline">
-                      Draft #{draft.id}, made {shortTimestamp(draft.created_at)}
-                    </Link>
-                  ))}
-                  {copier.checkAgain ? (
-                    <Button type="button" size="sm" variant="outline" className="w-fit" onClick={copier.checkAgain}>
-                      Check again
-                    </Button>
-                  ) : null}
-                </div>
-              ) : null}
+              {copier.mode === mode ? <CopyProblem copier={copier} /> : null}
               <AlertDialogFooter>
                 <AlertDialogCancel disabled={copier.copying}>Cancel</AlertDialogCancel>
                 <Button
@@ -180,7 +192,7 @@ export function CampaignCopy({ campaign, copiesOn }: { campaign: CampaignDto; /*
                     })
                   }}
                 >
-                  {copier.drafts.length > 0 ? "Make another copy" : words.confirm}
+                  {copier.mode === mode && copier.drafts.length > 0 ? "Make another copy" : words.confirm}
                 </Button>
               </AlertDialogFooter>
             </>

@@ -16,6 +16,7 @@ import {
   newArtworkProblem,
   panelToReplace,
   replaceArtworkNotes,
+  replaceClosed,
   videoLimitNote,
 } from "@workspace/ops-contracts/campaign-change-format"
 
@@ -45,15 +46,26 @@ export function ApprovedArtwork({ campaign, replaceOn }: { campaign: CampaignDto
   const change = useArtworkChange(campaign.id)
   const [replacing, setReplacing] = useState<CampaignCreativeDto | null>(null)
 
+  // Why something closed by itself, or that it worked: the card it was about can be gone by then.
+  const [note, setNote] = useState<string | null>(null)
+
   const replaceable = canReplaceArtwork(campaign)
-  // It arrived after all, or a teammate sent one first: what happened is told on the screen.
-  if (replacing && !replaceable && !change.busy) setReplacing(null)
+  // It arrived after all, or a teammate sent one first.
+  if (replacing && !replaceable && !change.busy) {
+    setReplacing(null)
+    if (!change.problem) setNote(replaceClosed(campaign))
+  }
   // The same button stays, switched off, while a change is open.
   const offered = replaceOn && canWrite && (replaceable || customerArtworkState(campaign)?.open)
 
   return (
     <View style={{ gap: 12 }}>
-      <ArtworkChangeCard campaign={campaign} canWrite={canWrite} change={change} />
+      <ArtworkChangeCard campaign={campaign} canWrite={canWrite} change={change} onNote={setNote} />
+      {note ? (
+        <View accessibilityLiveRegion="polite">
+          <Notice tone="neutral" icon="info" title={note} />
+        </View>
+      ) : null}
       {change.sending && !replacing ? (
         <Notice tone="neutral" icon="upload" title="Sending your new artwork" detail="Keep the app open until it finishes." />
       ) : null}
@@ -72,6 +84,7 @@ export function ApprovedArtwork({ campaign, replaceOn }: { campaign: CampaignDto
                   disabled: !replaceable || change.busy,
                   onReplace: (creative) => {
                     change.clear()
+                    setNote(null)
                     setReplacing(creative)
                   },
                 }
@@ -96,8 +109,24 @@ function Problem({ change }: { change: ArtworkChange }) {
   )
 }
 
+/** New artwork we closed when a campaign came back for changes, with the reason. Goes above its artwork. */
+export function ClosedArtwork({ campaign }: { campaign: CampaignDto }) {
+  return <ArtworkChangeCard campaign={campaign} />
+}
+
 /** Where the latest change stands: waiting, approved, loaded or rejected, in our team's words. */
-function ArtworkChangeCard({ campaign, canWrite, change }: { campaign: CampaignDto; canWrite: boolean; change: ArtworkChange }) {
+function ArtworkChangeCard({
+  campaign,
+  canWrite = false,
+  change,
+  onNote,
+}: {
+  campaign: CampaignDto
+  canWrite?: boolean
+  /** Without it the card only tells. */
+  change?: ArtworkChange
+  onNote?: (note: string | null) => void
+}) {
   const ui = useUi()
   const { can } = useOrgPermissions()
   const state = customerArtworkState(campaign)
@@ -105,7 +134,7 @@ function ArtworkChangeCard({ campaign, canWrite, change }: { campaign: CampaignD
   const file = state.change.new_file
 
   function confirmWithdraw() {
-    if (!state) return
+    if (!state || !change) return
     const { id, new_name, old_name } = state.change
     Alert.alert(
       "Withdraw the new artwork?",
@@ -117,7 +146,9 @@ function ArtworkChangeCard({ campaign, canWrite, change }: { campaign: CampaignD
           style: "destructive",
           onPress: () => {
             change.clear()
-            change.withdraw(id, () => {})
+            onNote?.(null)
+            // The id is the one they were asked about: if it's gone by now, the API says so.
+            change.withdraw(id, () => onNote?.(`"${new_name}" is withdrawn.`))
           },
         },
       ],
@@ -140,7 +171,7 @@ function ArtworkChangeCard({ campaign, canWrite, change }: { campaign: CampaignD
       ) : null}
       <Text style={{ ...type.body, color: ui.muted }}>{state.detail}</Text>
       {state.reason ? <Text style={type.body}>{state.reason}</Text> : null}
-      {state.open && canWrite ? (
+      {change && state.open && canWrite ? (
         <Button
           kind="secondary"
           size="medium"
@@ -262,7 +293,7 @@ function ReplaceSheets({
         </View>
       ) : null}
       <Problem change={change} />
-      {replaceArtworkNotes(campaign, old.original_filename ?? old.name).map((note) => (
+      {replaceArtworkNotes(campaign, old.name).map((note) => (
         <Text key={note} style={type.body}>
           {note}
         </Text>

@@ -10,6 +10,7 @@ import {
   formatRelativeTime,
   specsForFormat,
   type CampaignCreativeDto,
+  type CampaignFeedbackDto,
   type CampaignFormat,
 } from "@workspace/ops-contracts"
 import { LINKED_KEEP_RUNNING, linkedCampaignRows, originalStoppedWarning } from "@workspace/ops-contracts/campaign-change-format"
@@ -155,6 +156,17 @@ export default function CampaignDetailScreen() {
         </Divided>
       </Card>
 
+      {data.feedback?.length ? (
+        <Card flush>
+          <CardHeader title="Advertiser feedback" />
+          <Divided>
+            {data.feedback.map((answer) => (
+              <Feedback key={answer.id} answer={answer} />
+            ))}
+          </Divided>
+        </Card>
+      ) : null}
+
       {linked.length > 0 || sameArtwork ? (
         <Card flush>
           {linked.length > 0 ? (
@@ -208,6 +220,23 @@ function Submitted({ company, at, by }: { company: string; at: string | null; by
       {at ? ` · submitted ${formatRelativeTime(at)}` : ""}
       {by && by !== company ? ` by ${by}` : ""}
     </Text>
+  )
+}
+
+function Feedback({ answer }: { answer: CampaignFeedbackDto }) {
+  const ui = useUi()
+  return (
+    <View style={{ gap: 2, paddingHorizontal: 14, paddingVertical: 10 }}>
+      <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
+        <Text style={typeScale.row}>{answer.score} out of 5</Text>
+        <Text style={{ ...typeScale.meta, color: ui.muted }}>{formatDate(answer.submitted_at)}</Text>
+      </View>
+      {answer.comment ? (
+        <Text style={typeScale.body} selectable>
+          {answer.comment}
+        </Text>
+      ) : null}
+    </View>
   )
 }
 

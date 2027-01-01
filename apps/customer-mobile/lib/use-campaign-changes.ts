@@ -7,6 +7,7 @@ import {
   notSent,
   openChangeOf,
   outcomeUnknown,
+  readUntilSeen,
   sameNameDrafts,
   type SendCheck,
 } from "@workspace/ops-contracts/campaign-change-format"
@@ -45,12 +46,20 @@ export function useArtworkChange(campaignId: number) {
   // `open` is kept from that reading: the change can move on while the message about it is still on the screen.
   const [reading, setReading] = useState<{ check: SendCheck; open: boolean }>({ check: "checking", open: false })
 
-  async function readAgain() {
+  /** `withdrawing`: the change they tried to withdraw. Otherwise they sent a new one. */
+  async function readAgain(withdrawing?: number) {
+    const isOpen = (c: CampaignDto) => {
+      const open = openChangeOf(c)
+      return withdrawing === undefined ? open !== null : open?.id === withdrawing
+    }
     setReading({ check: "checking", open: false })
     try {
-      const fresh = await getCampaign(getToken, campaignId, timeoutSignal(READ_MS))
+      const fresh = await readUntilSeen(
+        () => getCampaign(getToken, campaignId, timeoutSignal(READ_MS)),
+        (c) => isOpen(c) === (withdrawing === undefined),
+      )
       queryClient.setQueryData(detailKey(campaignId), fresh)
-      setReading({ check: "checked", open: openChangeOf(fresh) !== null })
+      setReading({ check: "checked", open: isOpen(fresh) })
     } catch {
       setReading({ check: "unchecked", open: false })
     }
@@ -65,8 +74,8 @@ export function useArtworkChange(campaignId: number) {
       )
       invalidate(campaignId)
     },
-    onError: (error: Error) => {
-      if (outcomeUnknown(error)) void readAgain()
+    onError: (error: Error, sent: NewArtwork | number) => {
+      if (outcomeUnknown(error)) void readAgain(typeof sent === "number" ? sent : undefined)
       // A refusal often means that the page is behind.
       else invalidate(campaignId)
     },
@@ -96,7 +105,7 @@ export function useArtworkChange(campaignId: number) {
     withdrawing: withdraw.isPending,
     problem: error && artworkProblem(error, send.error ? "send" : "withdraw", reading.check, reading.open),
     /** Set when the campaign couldn't be read again. */
-    checkAgain: unsure && reading.check === "unchecked" ? () => void readAgain() : null,
+    checkAgain: unsure && reading.check === "unchecked" ? () => void readAgain(send.error ? undefined : withdraw.variables) : null,
     clear: () => {
       if (busy) return
       send.reset()
@@ -125,7 +134,10 @@ export function useCopyCampaign(source: CampaignDto) {
   async function readAgain() {
     setReading({ check: "checking", drafts: [] })
     try {
-      const all = await listCampaigns(getToken, timeoutSignal(READ_MS))
+      const all = await readUntilSeen(
+        () => listCampaigns(getToken, timeoutSignal(READ_MS)),
+        (list) => sameNameDrafts(list, source).length > 0,
+      )
       queryClient.setQueryData(CAMPAIGNS_QUERY_KEY, all)
       setReading({ check: "checked", drafts: sameNameDrafts(all, source) })
     } catch {
@@ -157,6 +169,8 @@ export function useCopyCampaign(source: CampaignDto) {
   return {
     busy,
     copying: running,
+    /** The kind that `problem` is about. */
+    mode: copy.error ? copy.variables : null,
     problem: copy.error && copyProblem(copy.error, copy.variables, reading.check, reading.drafts.length),
     /** After a lost connection: drafts that may be the copy. */
     drafts: reading.drafts,

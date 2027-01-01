@@ -3,13 +3,16 @@ import type { CreativeChangeReviewInput, OpsCampaignDto } from "@workspace/ops-c
 import {
   LOADED_QUESTION,
   SECOND_PRESS_MS,
+  artworkMoved,
   opsArtworkProblem,
   opsArtworkState,
   outcomeUnknown,
+  readUntilSeen,
+  type ArtworkOnScreen,
   type SendCheck,
 } from "@workspace/ops-contracts/campaign-change-format"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Pressable, View } from "react-native"
 
 import { PhotoViewer, PrivateImage, type OpenPhoto } from "@/components/app/private-image"
@@ -41,10 +44,14 @@ export function ArtworkChangeCard({ campaign }: { campaign: OpsCampaignDto }) {
   const changeId = state?.change.id
 
   const detailKey = ["campaigns", "detail", campaign.id]
-  async function readAgain() {
+  async function readAgain(lost: boolean) {
     setCheck("checking")
     try {
-      queryClient.setQueryData(detailKey, await client.campaigns.get(campaign.id))
+      const answered = (c: OpsCampaignDto) => {
+        const now = opsArtworkState(c)
+        return now?.change.id !== changeId || now?.step !== state?.step
+      }
+      queryClient.setQueryData(detailKey, await readUntilSeen(() => client.campaigns.get(campaign.id), (c) => !lost || answered(c)))
       setCheck("checked")
     } catch {
       setCheck("unchecked")
@@ -62,23 +69,49 @@ export function ArtworkChangeCard({ campaign }: { campaign: OpsCampaignDto }) {
       void queryClient.invalidateQueries({ queryKey: ["campaigns"] })
     },
     // Also after a refusal: someone else may have decided first, or the advertiser withdrew it.
-    onError: () => void readAgain(),
+    onError: (e) => void readAgain(outcomeUnknown(e)),
     // The sheet closes either way, so what happened is read on the card, next to where it stands now.
     onSettled: () => setAsking(null),
   })
+
+  // What was on the card when they last looked. If it moves on, by a live update or a colleague, an open step closes:
+  // a decision about one file must never land on the next.
+  const onScreen: ArtworkOnScreen | null = state ? { changeId: state.change.id, name: state.change.new_name, step: state.step } : null
+  const [was, setWas] = useState(onScreen)
+  const [moved, setMoved] = useState<string | null>(null)
+  if (!review.isPending && (was?.changeId !== onScreen?.changeId || was?.step !== onScreen?.step)) {
+    setWas(onScreen)
+    const note = was && artworkMoved(was, state, asking !== null)
+    if (note) {
+      setMoved(note)
+      setAsking(null)
+      setReason("")
+    }
+  }
+  // A press just after other artwork took its place was meant for the one before.
+  const replacedAt = useRef(0)
+  const lastId = useRef(changeId)
+  useEffect(() => {
+    if (lastId.current !== undefined && lastId.current !== changeId) replacedAt.current = Date.now()
+    lastId.current = changeId
+  }, [changeId])
 
   if (!state || changeId === undefined) return null
   const { change } = state
   const file = change.new_file
   const old = campaign.creatives.find((c) => c.id === change.old_creative_id)
+  // An error about the artwork before this one says nothing about this one.
+  const error = review.variables?.changeId === changeId ? review.error : null
   // Until we know where it stands, nothing is pressed again.
-  const unsure = review.error !== null && outcomeUnknown(review.error) && check !== "checked"
+  const unsure = error !== null && outcomeUnknown(error) && check !== "checked"
   const busy = review.isPending || unsure
   // Read at the press, not at the last render, so a fast second press finds the first.
-  const taken = () => busy || queryClient.isMutating({ mutationKey }) > 0
+  const taken = () => busy || queryClient.isMutating({ mutationKey }) > 0 || Date.now() - replacedAt.current < SECOND_PRESS_MS
   const needsReason = asking === "reject" && reason.trim().length < 3
 
   const ask = (next: Action) => {
+    if (taken()) return
+    setMoved(null)
     review.reset()
     setReason("")
     openedAt.current = Date.now()
@@ -128,10 +161,15 @@ export function ArtworkChangeCard({ campaign }: { campaign: OpsCampaignDto }) {
         <Text style={{ ...typeScale.meta, color: ui.muted }}>Watch the new video in the ops console before you approve it.</Text>
       ) : null}
 
-      {review.error ? (
+      {moved ? (
+        <View accessibilityLiveRegion="polite">
+          <Notice tone="review" title={moved} />
+        </View>
+      ) : null}
+      {error ? (
         <View style={{ gap: 8 }} accessibilityRole="alert" accessibilityLiveRegion="assertive">
-          <Notice tone="review" title={opsArtworkProblem(review.error, formatOpsError(review.error, API_URL), check)} />
-          {unsure && check === "unchecked" ? <Button kind="secondary" size="medium" label="Check again" onPress={() => void readAgain()} /> : null}
+          <Notice tone="review" title={opsArtworkProblem(error, formatOpsError(error, API_URL), check)} />
+          {unsure && check === "unchecked" ? <Button kind="secondary" size="medium" label="Check again" onPress={() => void readAgain(true)} /> : null}
         </View>
       ) : null}
 

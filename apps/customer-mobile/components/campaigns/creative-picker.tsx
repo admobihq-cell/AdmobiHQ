@@ -40,7 +40,7 @@ function Artwork({
   replace?: ReplaceArtwork
 }) {
   const ui = useUi()
-  const name = creative.original_filename ?? "Artwork"
+  const name = creative.name
   return (
     <View style={{ gap: 6 }}>
       <View>
@@ -60,7 +60,7 @@ function Artwork({
         {[name, creative.width && creative.height ? `${creative.width} × ${creative.height}` : null].filter(Boolean).join(" · ")}
       </Text>
       {replace ? (
-        <Button kind="secondary" size="medium" icon="refresh-cw" label="Replace" disabled={replace.disabled} onPress={() => replace.onReplace(creative)} />
+        <Button kind="secondary" size="medium" icon="refresh-cw" label="Replace" accessibilityLabel={`Replace ${name}`} disabled={replace.disabled} onPress={() => replace.onReplace(creative)} />
       ) : null}
     </View>
   )

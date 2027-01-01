@@ -37,7 +37,7 @@ import { linkedCampaignRows } from "@workspace/ops-contracts/campaign-change-for
 import { HEALTH_LABEL, HEALTH_TONE, compactOrDash, percentOrDash } from "@workspace/ops-contracts/report-format"
 
 import { SkeletonCampaignDetail } from "@/components/app/skeleton"
-import { ApprovedArtwork } from "@/components/campaigns/approved-artwork"
+import { ApprovedArtwork, ClosedArtwork } from "@/components/campaigns/approved-artwork"
 import { CampaignCopy } from "@/components/campaigns/campaign-copy"
 import { CreativePicker } from "@/components/campaigns/creative-picker"
 import { FORMAT_NAMES, budgetOf, campaignJourney, campaignPill, sentBack, uiTone } from "@/lib/campaign-view"
@@ -362,12 +362,15 @@ export default function CampaignDetailScreen() {
             Artwork
           </Text>
           {canEdit ? (
-            <CreativePicker
-              campaignId={c.id}
-              format={c.format as CampaignFormat}
-              creatives={c.creatives}
-              disabled={!can("creatives:write")}
-            />
+            <>
+              <ClosedArtwork campaign={c} />
+              <CreativePicker
+                campaignId={c.id}
+                format={c.format as CampaignFormat}
+                creatives={c.creatives}
+                disabled={!can("creatives:write")}
+              />
+            </>
           ) : (
             <ApprovedArtwork campaign={c} replaceOn={replaceArtwork} />
           )}

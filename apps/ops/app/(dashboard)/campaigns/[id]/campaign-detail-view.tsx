@@ -434,6 +434,22 @@ export function CampaignDetailView({ campaignId, canRecordPayment }: { campaignI
           {data.booked_by_ops ? <BookingPanel campaign={data} canRecordPayment={canRecordPayment} /> : null}
           {reviewPanel}
 
+          {data.feedback?.length ? (
+            <SectionCard title="Advertiser feedback" flush>
+              <ul className="divide-y">
+                {data.feedback.map((answer) => (
+                  <li key={answer.id} className="space-y-1 px-4 py-2.5 text-sm">
+                    <div className="flex items-baseline justify-between gap-4">
+                      <span className="font-medium">{answer.score} out of 5</span>
+                      <span className="text-xs text-muted-foreground">{formatDate(answer.submitted_at)}</span>
+                    </div>
+                    {answer.comment ? <p className="whitespace-pre-line text-muted-foreground [overflow-wrap:anywhere]">{answer.comment}</p> : null}
+                  </li>
+                ))}
+              </ul>
+            </SectionCard>
+          ) : null}
+
           {linked.length > 0 ? (
             <SectionCard title="Linked campaigns" count={linked.length} flush>
               <div className="divide-y">
