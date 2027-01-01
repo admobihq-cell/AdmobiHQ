@@ -302,3 +302,16 @@ Each has my pick, so "go with your picks" is enough.
 - **Never guess anyone's religion.** Everyone gets the same respectful wording. People can turn holiday greetings off.
 - **Once only:** each holiday sends once a year, and a retry never repeats it to someone who got it. A missed day is not sent late.
 - Each send appears in the normal announcement history.
+
+# Addendum 2, 2027-01-01: holiday switches, repeats and pictures
+
+The owner asked for:
+- **A switch per holiday** in the ops list, so ops chooses which automatic greetings go out.
+- **Holidays that aren't listed:** ops adds them, and can choose **Repeat every year**. Off means that year only. A repeated holiday keeps its day and month; 29 February becomes 28 February in other years.
+- **Editing the message and the picture** of every greeting. Changes carry over to next year, like the wording does.
+- **A picture library for ops**, used by automatic greetings and by announcements typed by hand:
+  - Ops uploads a picture once, names it, searches, and picks it again. Uploading straight from an announcement also saves it there.
+  - Shared by everyone with the `announcements` permission. Separate from advertisers' files: ops never picks from an organization's library here.
+  - Pictures only (JPEG, PNG, WebP). No video and no folders in the first version.
+  - Removing a picture hides it from the library. Messages already sent keep showing it. One that a coming greeting uses says so first.
+  - The picture shows in the inbox, the phone alert where the phone supports it, and the email, each with a short description for people who can't see it. A message must make sense without its picture.

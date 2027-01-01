@@ -130,6 +130,12 @@ Spec features 33, 34a remaining screens.
 New tables in account deletion, retention, data export and privacy categories (map-messages-reports.md bug 36, map-ops-sos-controls.md bugs 10, 40). Ban evidence (hash) survives deletion, with the reason documented. Apply every doc, privacy and export item listed under "Needed from others" in all task-N-report.md files. An unsubscribe link must do nothing once the account is deleted. Blank the live service keys in `apps/api/vitest.config.ts` (Resend, Upstash, Paystack, Clerk, Blob, Cloudinary, Sentry): `lib/load-env` gives every local test the real ones. The payments export gains the invoice number (exact change in task-3-report.md). Feature inventory, Bruno requests, DATA-LAYER.md, environment variable docs.
 **Owns:** lib/privacy/**, data-export.ts, contracts/privacy.ts, bruno/**, docs/** not claimed earlier.
 
+## Task 17: Ops picture library, and pictures on greetings and announcements
+
+Spec addendum 2. Added 2027-01-01 at the owner's request. Runs after Task 14's fix round 1, which adds the switches and Repeat every year. Table `ops_media_assets` and `holiday_greetings.image_url`, `image_alt` come from the controller's migration. Ops routes to upload, list, search, rename and remove; a picker on ops web and the ops phone, used by the announcement composer (apps and organizations) and by holiday greetings; the picture in the inbox, phone alert and email. Reuse the crop, upload and image checks the composer has now.
+**Owns:** v1/ops/media/**, lib/ops-media/**, the composer and holiday screens (web and phone), HolidayGreeting and OutreachMessage templates (picture only), the picture part of the announcement senders, docs/ops and docs/api sections for it.
+**Must test:** no `announcements` permission gets 403; a file that isn't really a picture is refused; an organization's file can't be picked; a removed picture still shows in sent messages; a greeting with a picture carries it to next year; a send still goes out when the picture can't be loaded.
+
 ## Order
 
 1, then 2, each reviewed before the next. Then at most three at once: {3, 4, 5}; {6, 7, 8}; {9, 10, 11}; {12, 14, 15}; 13; 16. The controller runs database tests and the full checks after each group.
