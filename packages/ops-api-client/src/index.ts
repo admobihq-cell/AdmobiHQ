@@ -33,6 +33,30 @@ import {
   type OpsCampaignCalendarDto,
   type CampaignDto,
   type CampaignListItemDto,
+  type CampaignListQueryParams,
+  type CreativeChangeReviewInput,
+  type SafetyIncidentLogInput,
+  type SosDriverMatchDto,
+  type ListExportInput,
+  type OpsListKey,
+  type OpsSavedViewCreateInput,
+  type SavedViewDto,
+  type SavedViewUpdateInput,
+  type AccountNoteCreateInput,
+  type AccountNoteDto,
+  type AccountPersonDto,
+  type AccountRestrictionDto,
+  type MemberRestoreInput,
+  type OpsOwnershipTransferInput,
+  type RestrictionCreateInput,
+  type RestrictionLiftInput,
+  type RestrictionResultDto,
+  type SignOutResultDto,
+  type HolidayConfirmInput,
+  type HolidayCreateInput,
+  type HolidayGreetingDto,
+  type HolidayPreviewDto,
+  type HolidayUpdateInput,
   type BulkReviewInput,
   type BulkReviewResult,
   type CampaignReviewInput,
@@ -191,6 +215,29 @@ export type OpsClient = {
     /** A PDF, or a workbook with `format: "xlsx"`. */
     export: (body: DocumentExportRequest) => Promise<Blob>
   }
+  exports: {
+    /** Every row matching the filters, as a file. 413 when there are too many: ask for narrower filters. */
+    list: (body: ListExportInput) => Promise<Blob>
+  }
+  /** Your own saved filters. */
+  savedViews: {
+    list: (page: OpsListKey) => Promise<{ items: SavedViewDto[] }>
+    create: (body: OpsSavedViewCreateInput) => Promise<SavedViewDto>
+    update: (id: number, body: SavedViewUpdateInput) => Promise<SavedViewDto>
+    delete: (id: number) => Promise<SuccessResponse>
+  }
+  /** Announcements → Holidays. All need `announcements`. */
+  holidays: {
+    /** The coming 12 months, soonest first. */
+    list: () => Promise<{ items: HolidayGreetingDto[] }>
+    create: (body: HolidayCreateInput) => Promise<HolidayGreetingDto>
+    update: (id: number, body: HolidayUpdateInput) => Promise<HolidayGreetingDto>
+    /** Confirming today sends at once, so this can take minutes. */
+    confirmDate: (id: number, body: HolidayConfirmInput) => Promise<HolidayGreetingDto>
+    skip: (id: number) => Promise<HolidayGreetingDto>
+    /** Sends nothing. */
+    preview: (id: number) => Promise<HolidayPreviewDto>
+  }
   leads: EntityResource<
     LeadDto,
     LeadCreateInput,
@@ -311,6 +358,12 @@ export type OpsClient = {
       sortBy?: "email" | "phone" | "createdAt"
       sortDir?: "asc" | "desc"
     }) => Promise<PlatformUserListDto>
+    /** `id` is the Clerk user id throughout. Admins only, except a payout hold, which needs `payouts`. */
+    get: (type: PlatformUserType, id: string) => Promise<AccountPersonDto>
+    restrict: (type: PlatformUserType, id: string, body: RestrictionCreateInput) => Promise<RestrictionResultDto>
+    liftRestriction: (type: PlatformUserType, id: string, restrictionId: number, body?: RestrictionLiftInput) => Promise<AccountRestrictionDto>
+    signOutEverywhere: (type: PlatformUserType, id: string) => Promise<SignOutResultDto>
+    addNote: (type: PlatformUserType, id: string, body: AccountNoteCreateInput) => Promise<AccountNoteDto>
   }
   roles: {
     list: () => Promise<{ items: OpsRoleDto[] }>
@@ -327,6 +380,9 @@ export type OpsClient = {
   safety: {
     list: (params?: SafetyListQueryParams) => Promise<PaginatedResponse<SafetyIncidentDto>>
     get: (id: number) => Promise<SafetyIncidentDetailDto>
+    /** Logs an SOS for a driver who phoned. 409 when they already have one open, until `confirmed`. */
+    log: (body: SafetyIncidentLogInput) => Promise<SafetyIncidentDto>
+    searchDrivers: (q: string, signal?: AbortSignal) => Promise<{ items: SosDriverMatchDto[] }>
     update: (id: number, body: SafetyIncidentOpsUpdateInput) => Promise<SafetyIncidentDto>
     reply: (
       id: number,
@@ -350,10 +406,7 @@ export type OpsClient = {
     documentFileUrl: (applicationId: number, documentId: number) => string
   }
   campaigns: {
-    list: (
-      /** `sort: "oldest"` puts the longest wait first; otherwise newest first. */
-      params?: Partial<PaginationParams> & { status?: string; sort?: "oldest" },
-    ) => Promise<PaginatedResponse<CampaignListItemDto>>
+    list: (params?: CampaignListQueryParams) => Promise<PaginatedResponse<CampaignListItemDto>>
     get: (id: number) => Promise<CampaignDto>
     /** Every non-draft campaign grouped by board stage, 50 per column. */
     board: () => Promise<CampaignBoardDto>
@@ -371,6 +424,10 @@ export type OpsClient = {
      * through request<T>()'s JSON parsing. Same shape as
      * driverApplications.documentFileUrl above. */
     creativeFileUrl: (campaignId: number, creativeId: number) => string
+    /** Approve or reject new artwork, or mark it loaded on the screens. */
+    reviewCreativeChange: (campaignId: number, changeId: number, body: CreativeChangeReviewInput) => Promise<CampaignDto>
+    /** The new artwork's file; fetch it with the bearer token, as above. */
+    creativeChangeFileUrl: (campaignId: number, changeId: number) => string
   }
   /** Campaigns ops books for a customer who called or emailed. Recording a payment needs `finances`. */
   bookings: {
@@ -419,6 +476,14 @@ export type OpsClient = {
       params?: Partial<PaginationParams>,
     ) => Promise<PaginatedResponse<OpsAdvertiserOrgListItemDto>>
     get: (id: number) => Promise<OpsAdvertiserOrgDetailDto>
+    /** The rest are for admins only. */
+    restrict: (id: number, body: RestrictionCreateInput) => Promise<RestrictionResultDto>
+    liftRestriction: (id: number, restrictionId: number, body: RestrictionLiftInput) => Promise<AccountRestrictionDto>
+    addNote: (id: number, body: AccountNoteCreateInput) => Promise<AccountNoteDto>
+    restoreMember: (id: number, memberId: number, body: MemberRestoreInput) => Promise<SuccessResponse>
+    /** Makes a new link; the one already sent stops working. */
+    resendInvitation: (id: number, invitationId: number) => Promise<SuccessResponse>
+    transferOwnership: (id: number, body: OpsOwnershipTransferInput) => Promise<SuccessResponse>
   }
   finance: {
     /** Appends a wallet ledger row. Needs the `finances` permission; the ledger has no edit or delete. */
@@ -496,6 +561,10 @@ export type PayoutRunDto = {
   month: string
   drivers: {
     driverProfileId: number
+    /** Clerk user id, to place or lift a hold. Absent on an older API. */
+    driverUserId?: string
+    /** Nothing is sent while this is set; what they are owed still shows. */
+    hold?: { id: number; reason: string } | null
     name: string
     method: "mpesa" | "bank"
     destinationMasked: string | null
@@ -690,6 +759,8 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
     }
   }
 
+  const userPath = (type: PlatformUserType, id: string) => `${apiPrefix}/users/${type}/${encodeURIComponent(id)}`
+
   return {
     me: {
       get: () => request<MeDto>(`${apiPrefix}/me`),
@@ -700,6 +771,24 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
           method: "POST",
           body: JSON.stringify(body),
         }),
+    },
+    exports: {
+      list: (body) => requestBlob(`${apiPrefix}/ops/exports`, { method: "POST", body: JSON.stringify(body) }, SLOW_TIMEOUT_MS),
+    },
+    savedViews: {
+      list: (page) => request(`${apiPrefix}/saved-views?page=${page}`),
+      create: (body) => request(`${apiPrefix}/saved-views`, { method: "POST", body: JSON.stringify(body) }),
+      update: (id, body) => request(`${apiPrefix}/saved-views/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      delete: (id) => request(`${apiPrefix}/saved-views/${id}`, { method: "DELETE" }),
+    },
+    holidays: {
+      list: () => request(`${apiPrefix}/ops/holidays`),
+      create: (body) => request(`${apiPrefix}/ops/holidays`, { method: "POST", body: JSON.stringify(body) }),
+      update: (id, body) => request(`${apiPrefix}/ops/holidays/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      confirmDate: (id, body) =>
+        request(`${apiPrefix}/ops/holidays/${id}/confirm`, { method: "POST", body: JSON.stringify(body) }, SLOW_TIMEOUT_MS),
+      skip: (id) => request(`${apiPrefix}/ops/holidays/${id}/skip`, { method: "POST" }),
+      preview: (id) => request(`${apiPrefix}/ops/holidays/${id}/preview`),
     },
     leads: createEntityResource(`${apiPrefix}/leads`),
     fleet: createEntityResource(`${apiPrefix}/fleet`),
@@ -875,6 +964,12 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
         const qs = query.toString()
         return request<PlatformUserListDto>(`${apiPrefix}/users${qs ? `?${qs}` : ""}`)
       },
+      get: (type, id) => request(userPath(type, id)),
+      restrict: (type, id, body) => request(`${userPath(type, id)}/restrictions`, { method: "POST", body: JSON.stringify(body) }),
+      liftRestriction: (type, id, restrictionId, body = {}) =>
+        request(`${userPath(type, id)}/restrictions/${restrictionId}/lift`, { method: "POST", body: JSON.stringify(body) }),
+      signOutEverywhere: (type, id) => request(`${userPath(type, id)}/sign-out`, { method: "POST" }),
+      addNote: (type, id, body) => request(`${userPath(type, id)}/notes`, { method: "POST", body: JSON.stringify(body) }),
     },
     roles: {
       list: () => request<{ items: OpsRoleDto[] }>(`${apiPrefix}/roles`),
@@ -938,6 +1033,8 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
         )
       },
       get: (id) => request<SafetyIncidentDetailDto>(`${apiPrefix}/safety-incidents/${id}`),
+      log: (body) => request(`${apiPrefix}/safety-incidents`, { method: "POST", body: JSON.stringify(body) }),
+      searchDrivers: (q, signal) => request(`${apiPrefix}/safety-incidents/drivers?q=${encodeURIComponent(q)}`, { signal }),
       update: (id, body) =>
         request<SafetyIncidentDto>(`${apiPrefix}/safety-incidents/${id}`, {
           method: "PATCH",
@@ -984,9 +1081,12 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
           page: params.page,
           pageSize: params.pageSize,
           search: params.search,
-          status: "status" in params ? params.status : undefined,
+          status: params.status,
+          market: params.market,
+          period: params.period,
+          artworkChange: params.artworkChange,
+          sort: params.sort,
         })
-        if (params.sort) query.set("sort", params.sort)
         const qs = query.toString()
         return request<PaginatedResponse<CampaignListItemDto>>(
           `${apiPrefix}/campaigns${qs ? `?${qs}` : ""}`,
@@ -1015,6 +1115,10 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
         }),
       creativeFileUrl: (campaignId, creativeId) =>
         `${baseUrl}${apiPrefix}/campaigns/${campaignId}/creatives/${creativeId}/file`,
+      reviewCreativeChange: (campaignId, changeId, body) =>
+        request(`${apiPrefix}/campaigns/${campaignId}/creative-changes/${changeId}`, { method: "PATCH", body: JSON.stringify(body) }),
+      creativeChangeFileUrl: (campaignId, changeId) =>
+        `${baseUrl}${apiPrefix}/campaigns/${campaignId}/creative-changes/${changeId}/file`,
     },
     search: {
       query: (q, signal) =>
@@ -1103,6 +1207,16 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
         )
       },
       get: (id) => request<OpsAdvertiserOrgDetailDto>(`${apiPrefix}/advertiser-orgs/${id}`),
+      restrict: (id, body) => request(`${apiPrefix}/advertiser-orgs/${id}/restrictions`, { method: "POST", body: JSON.stringify(body) }),
+      liftRestriction: (id, restrictionId, body) =>
+        request(`${apiPrefix}/advertiser-orgs/${id}/restrictions/${restrictionId}/lift`, { method: "POST", body: JSON.stringify(body) }),
+      addNote: (id, body) => request(`${apiPrefix}/advertiser-orgs/${id}/notes`, { method: "POST", body: JSON.stringify(body) }),
+      restoreMember: (id, memberId, body) =>
+        request(`${apiPrefix}/advertiser-orgs/${id}/members/${memberId}/restore`, { method: "POST", body: JSON.stringify(body) }),
+      resendInvitation: (id, invitationId) =>
+        request(`${apiPrefix}/advertiser-orgs/${id}/invitations/${invitationId}/resend`, { method: "POST" }),
+      transferOwnership: (id, body) =>
+        request(`${apiPrefix}/advertiser-orgs/${id}/transfer-ownership`, { method: "POST", body: JSON.stringify(body) }),
     },
     finance: {
       recordTransaction: (body) =>

@@ -1,5 +1,13 @@
 /** The API's scheduled jobs. `schedule` is UTC and must match apps/api/vercel.json (tested there). */
-export const JOB_KEYS = ["finance_daily", "push_receipts", "booking_reminders", "privacy_retention"] as const
+export const JOB_KEYS = [
+  "finance_daily",
+  "push_receipts",
+  "holiday_greetings",
+  "lifecycle_daily",
+  "booking_reminders",
+  "reports_daily",
+  "privacy_retention",
+] as const
 export type JobKey = (typeof JOB_KEYS)[number]
 
 type Job = { label: string; does: string; path: string; schedule: string; when: string }
@@ -19,12 +27,33 @@ export const JOBS: Record<JobKey, Job> = {
     schedule: "0 3 * * *",
     when: "Every day at 06:00",
   },
+  holiday_greetings: {
+    label: "Holiday greetings",
+    does: "Sends today's holiday greeting, and reminds ops to confirm dates that depend on the moon.",
+    path: "/v1/cron/holiday-greetings",
+    schedule: "0 5 * * *",
+    when: "Every day at 08:00",
+  },
+  lifecycle_daily: {
+    label: "Campaign messages",
+    does: "Tells customers when a campaign starts, is about to end or has ended, and asks for feedback.",
+    path: "/v1/cron/lifecycle-daily",
+    schedule: "30 5 * * *",
+    when: "Every day at 08:30",
+  },
   booking_reminders: {
     label: "Booking reminders",
     does: "Reminds customers to pay or send artwork.",
     path: "/v1/cron/booking-reminders",
     schedule: "0 6 * * *",
     when: "Every day at 09:00",
+  },
+  reports_daily: {
+    label: "Automatic reports",
+    does: "Emails the monthly and end-of-campaign reports that are due.",
+    path: "/v1/cron/reports-daily",
+    schedule: "30 6 * * *",
+    when: "Every day at 09:30",
   },
   privacy_retention: {
     label: "Privacy clean-up",

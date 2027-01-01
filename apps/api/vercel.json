@@ -11,6 +11,18 @@
       "schedule": "30 21 * * *"
     },
     {
+      "path": "/v1/cron/holiday-greetings",
+      "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/v1/cron/lifecycle-daily",
+      "schedule": "30 5 * * *"
+    },
+    {
+      "path": "/v1/cron/reports-daily",
+      "schedule": "30 6 * * *"
+    },
+    {
       "path": "/v1/cron/booking-reminders",
       "schedule": "0 6 * * *"
     },

@@ -209,6 +209,7 @@ model AnnouncementBroadcast {
   email_failed_count Int     @default(0)
 
   tickets    PushTicket[]
+  holidays   HolidayGreeting[]
   deliveries AnnouncementDelivery[]
 
   @@index([created_at])
@@ -375,13 +376,15 @@ model SupportMessage {
 /// machinery above is dead weight), and must never be buried in the helpdesk
 /// inbox behind billing questions.
 ///
+/// driver_clerk_user_id is null when ops logged it for a caller with no account.
+///
 /// driver_name / driver_phone are SNAPSHOTS taken from DriverProfile at
 /// create. Ops needs a number to call in the first thirty seconds; that must
 /// not depend on a DriverProfile row existing, being approved, or still
 /// holding the same number weeks later.
 model SafetyIncident {
   id                   Int     @id @default(autoincrement())
-  driver_clerk_user_id String
+  driver_clerk_user_id String?
   driver_name          String?
   driver_phone         String?
 
@@ -396,6 +399,15 @@ model SafetyIncident {
   reported_lng        Float?
   reported_accuracy_m Int?
 
+  /// Where the caller said they were, when ops logged it.
+  reported_place      String?
+
+  /// Who in ops logged it for a driver who phoned. Null when the driver filed it. Never shown to the driver.
+  logged_by_clerk_id String?
+  logged_by_name     String?
+  /// Made once per form, so a double tap files one emergency.
+  client_request_id  String? @unique
+
   /// Overwritten by foreground re-pings while the incident is open. There is
   /// deliberately no ping-history table — ops sees the current pin move, not a
   /// breadcrumb trail. See pingAdmission in apps/api/lib/safety/safety-incident.ts.
@@ -405,6 +417,10 @@ model SafetyIncident {
 
   acknowledged_at       DateTime?
   acknowledged_by_email String?
+  /// Nobody answered after 3 minutes (all ops staff alerted again), then 10 (all ops admins). Each is set
+  /// before its alert goes out, so a repeated timer alerts once.
+  escalated_at          DateTime?
+  admins_alerted_at     DateTime?
   resolved_at           DateTime?
   resolved_by_email     String?
   resolution            String?
@@ -468,6 +484,8 @@ model PlatformFlag {
   reason           String?
   message          String?
   remind_at        DateTime?
+  /// Set once, the first time it is switched on: the launch date that stops old campaigns getting messages.
+  first_enabled_at DateTime?
   updated_by_email String?
   updated_at       DateTime @updatedAt
 
@@ -518,6 +536,9 @@ model AdvertiserOrg {
   /// invitations, custom roles and admin requests. An org with no history at
   /// all is deleted instead. See retireOrg in apps/api/lib/advertiser.
   deleted_at    DateTime?
+  /// When someone first chose who gets the automatic reports. Null: never chosen, so the owner and admins
+  /// get them. Set with no OrgReportRecipient rows: nobody does.
+  report_recipients_set_at DateTime?
   created_at    DateTime @default(now())
   updated_at    DateTime @updatedAt
 
@@ -534,6 +555,8 @@ model AdvertiserOrg {
   invoices           Invoice[]
   billingDocuments   BillingDocument[]
   payments           Payment[]
+  reportShareLinks   ReportShareLink[]
+  reportRecipients   OrgReportRecipient[]
 
   @@map("advertiser_orgs")
 }
@@ -795,6 +818,15 @@ model Campaign {
   payments           Payment[]
   slotBookings       SlotBooking[]
   bookingLinks       BookingLink[]
+  creativeChanges    CampaignCreativeChange[]
+  feedback           CampaignFeedback[]
+  reportShareLinks   ReportShareLink[]
+
+  /// The first campaign of the group, when this one extends it or adds budget to it. Always the first, so a
+  /// group stays one level deep. A plain duplicate has none.
+  continues_campaign_id Int?
+  continuesCampaign     Campaign?  @relation("CampaignGroup", fields: [continues_campaign_id], references: [id], onDelete: SetNull)
+  continuedBy           Campaign[] @relation("CampaignGroup")
 
   org_id Int?
   org    AdvertiserOrg? @relation(fields: [org_id], references: [id])
@@ -804,6 +836,7 @@ model Campaign {
   @@index([starts_on, ends_on])
   @@index([org_id, created_at])
   @@index([ops_hold_until])
+  @@index([continues_campaign_id])
   @@map("campaigns")
 }
 
@@ -905,6 +938,7 @@ model MediaAsset {
   attachments        CampaignCreative[]
   stars              MediaAssetStar[]
   creativeDailyStats CampaignCreativeDailyStat[]
+  creativeChanges    CampaignCreativeChange[]
 
   @@index([org_id, created_at])
   @@index([org_id, resource_type])
@@ -958,10 +992,49 @@ model CampaignCreative {
   slot           String     @default("all")
   created_at     DateTime   @default(now())
 
+  changes CampaignCreativeChange[]
+
   @@unique([campaign_id, media_asset_id, slot])
   @@index([campaign_id])
   @@index([media_asset_id])
   @@map("campaign_creatives")
+}
+
+/// New artwork for an approved campaign. The campaign keeps its old creative until ops marks this loaded,
+/// which is when campaign_creatives changes.
+///
+/// Only one open change per campaign, enforced by a partial unique index
+/// (`WHERE status IN ('pending', 'approved')`) added by hand to the migration, since Prisma's schema DSL
+/// cannot express one.
+model CampaignCreativeChange {
+  id              Int               @id @default(autoincrement())
+  campaign_id     Int
+  campaign        Campaign          @relation(fields: [campaign_id], references: [id], onDelete: Cascade)
+  /// The attachment being replaced. Null once it is gone; old_name still says what it was.
+  old_creative_id Int?
+  oldCreative     CampaignCreative? @relation(fields: [old_creative_id], references: [id], onDelete: SetNull)
+  old_name        String
+  /// The new file. Cleared on reject, cancel and loaded, so a closed change never blocks deleting it.
+  media_asset_id  Int?
+  media_asset     MediaAsset?       @relation(fields: [media_asset_id], references: [id], onDelete: Restrict)
+  new_name        String
+  slot            String            @default("all")
+  status          String            @default("pending") // CREATIVE_CHANGE_STATUSES in @workspace/ops-contracts
+  /// Clerk user id of the advertiser who asked.
+  requested_by      String
+  reviewed_by_email String?
+  reviewed_at       DateTime?
+  /// Shown to the advertiser as written.
+  review_reason     String?
+  loaded_by_email   String?
+  loaded_at         DateTime?
+  created_at        DateTime        @default(now())
+
+  @@index([campaign_id])
+  @@index([status])
+  @@index([old_creative_id])
+  @@index([media_asset_id])
+  @@map("campaign_creative_changes")
 }
 
 /// A per-advertiser in-app notification (campaign submitted / reviewed).
@@ -1032,13 +1105,17 @@ model WalletTransaction {
 /// One Paystack checkout attempt. Amount, org and campaign come from our own
 /// rows, never from the client or webhook metadata. `reference` is
 /// `adm-pay-<12 lowercase hex>`. On success a top_up WalletTransaction is
-/// linked through `wallet_transaction_id`.
+/// linked through `wallet_transaction_id`. A payment for a billing document never touches the wallet: it
+/// links a BillingDocumentPayment instead.
 model Payment {
   id                    Int                @id @default(autoincrement())
   org_id                Int
   org                   AdvertiserOrg      @relation(fields: [org_id], references: [id])
   campaign_id           Int?
   campaign              Campaign?          @relation(fields: [campaign_id], references: [id], onDelete: SetNull)
+  /// The invoice this pays, if any. Restrict: losing the link mid-checkout would turn the money into credit.
+  billing_document_id   Int?
+  billingDocument       BillingDocument?   @relation(fields: [billing_document_id], references: [id], onDelete: Restrict)
   provider              String             @default("paystack")
   reference             String             @unique
   provider_tx_id        BigInt?
@@ -1060,10 +1137,12 @@ model Payment {
   created_at            DateTime           @default(now())
   updated_at            DateTime           @updatedAt
 
-  refunds Refund[]
+  refunds         Refund[]
+  documentPayment BillingDocumentPayment?
 
   @@index([org_id, created_at])
   @@index([status, created_at])
+  @@index([billing_document_id])
   @@map("payments")
 }
 
@@ -1274,19 +1353,25 @@ model BillingDocument {
   source_quote_id      Int?           @unique
   sent_at              DateTime?
   voided_at            DateTime?
+  /// When a quote was accepted or declined, and by whom: a Clerk user id, or a staff email when ops answered.
+  decided_at           DateTime?
+  decided_by           String?
+  decline_reason       String?
   /// Clerk user id of whoever created it.
   created_by           String
   created_at           DateTime       @default(now())
   updated_at           DateTime       @updatedAt
 
-  payments BillingDocumentPayment[]
+  payments       BillingDocumentPayment[]
+  onlinePayments Payment[]
 
   @@index([org_id, issue_date])
   @@index([kind, status])
   @@map("billing_documents")
 }
 
-/// Money received against a manual invoice. Append-only; never touches the wallet.
+/// Money received against a manual invoice. Append-only; never touches the wallet. An online refund or
+/// dispute is a negative row.
 model BillingDocumentPayment {
   id          Int             @id @default(autoincrement())
   document_id Int
@@ -1296,6 +1381,11 @@ model BillingDocumentPayment {
   reference   String?
   paid_on     DateTime        @db.Date
   note        String?
+  /// The Paystack payment it came from. Unique, so a replayed webhook can't record it twice.
+  payment_id   Int?           @unique
+  payment      Payment?       @relation(fields: [payment_id], references: [id], onDelete: Restrict)
+  /// Our key for a refund or dispute row, unique for the same reason.
+  provider_ref String?        @unique
   created_by  String
   created_at  DateTime        @default(now())
 
@@ -1396,4 +1486,197 @@ model CompanySettings {
   updated_at       DateTime @updatedAt
 
   @@map("company_settings")
+}
+
+/// What an advertiser or driver changed in their notification settings. No row means the default.
+model NotificationPreference {
+  audience      String // customer, driver
+  clerk_user_id String
+  type          String // OPTIONAL_NOTIFICATION_TYPES in @workspace/ops-contracts
+  channel       String // push, email
+  enabled       Boolean
+  updated_at    DateTime @updatedAt
+
+  @@id([audience, clerk_user_id, type, channel])
+  @@map("notification_preferences")
+}
+
+/// One row per automatic message, person and channel, claimed before it is sent. The unique dedupe_key is
+/// what stops a second run, or two at once, from sending it again. org_id and campaign_id are plain numbers
+/// so the record outlives what it was about.
+model NotificationSend {
+  id            Int       @id @default(autoincrement())
+  /// kind:subject:dates-or-period:recipient:channel
+  dedupe_key    String    @unique
+  kind          String // NOTIFICATION_SENDS in @workspace/ops-contracts
+  channel       String // in_app, push, email
+  audience      String // customer, driver
+  /// Null for someone without an account.
+  clerk_user_id String?
+  org_id        Int?
+  campaign_id   Int?
+  status        String    @default("claimed") // claimed, sent, failed, skipped
+  attempts      Int       @default(1)
+  claimed_at    DateTime  @default(now())
+  sent_at       DateTime?
+  error         String?
+
+  @@index([kind, status])
+  @@index([org_id, kind, sent_at])
+  @@index([clerk_user_id])
+  @@map("notification_sends")
+}
+
+/// A feedback request and its answer. The link holds the token; only its hash is stored.
+/// The migration adds a CHECK by hand: score is 1 to 5.
+model CampaignFeedback {
+  id            Int       @id @default(autoincrement())
+  campaign_id   Int
+  campaign      Campaign  @relation(fields: [campaign_id], references: [id], onDelete: Cascade)
+  token_hash    String    @unique
+  /// A Clerk user id, or an email for someone without an account.
+  recipient_key String
+  score         Int?
+  comment       String?
+  submitted_at  DateTime?
+  expires_at    DateTime
+  created_at    DateTime  @default(now())
+
+  @@unique([campaign_id, recipient_key])
+  @@map("campaign_feedback")
+}
+
+/// A read-only link to one campaign's report. Never shows money.
+model ReportShareLink {
+  id          Int           @id @default(autoincrement())
+  campaign_id Int
+  campaign    Campaign      @relation(fields: [campaign_id], references: [id], onDelete: Cascade)
+  org_id      Int
+  org         AdvertiserOrg @relation(fields: [org_id], references: [id], onDelete: Cascade)
+  token_hash  String        @unique
+  /// Clerk user id.
+  created_by  String
+  created_at  DateTime      @default(now())
+  expires_at  DateTime
+  revoked_at  DateTime?
+
+  @@index([campaign_id])
+  @@index([org_id])
+  @@map("report_share_links")
+}
+
+/// Who gets an organization's automatic reports. See AdvertiserOrg.report_recipients_set_at.
+model OrgReportRecipient {
+  org_id        Int
+  org           AdvertiserOrg @relation(fields: [org_id], references: [id], onDelete: Cascade)
+  clerk_user_id String
+  kind          String // monthly, campaign
+
+  @@id([org_id, clerk_user_id, kind])
+  @@map("org_report_recipients")
+}
+
+/// One person's saved filters for a list. Holds the filters, never the results.
+///
+/// At most one default per person and page, enforced by a partial unique index (`WHERE is_default`) added by
+/// hand to the migration, since Prisma's schema DSL cannot express one.
+model SavedView {
+  id            Int      @id @default(autoincrement())
+  audience      String // ops, customer
+  clerk_user_id String
+  page          String // OPS_LIST_KEYS or CUSTOMER_VIEW_PAGES in @workspace/ops-contracts
+  name          String
+  query         Json // { filter: value }
+  is_default    Boolean  @default(false)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  @@unique([audience, clerk_user_id, page, name])
+  @@map("saved_views")
+}
+
+/// A ban, suspension or payout hold. This row is what blocks; ending sign-in sessions is only extra.
+/// Active means not lifted and not past ends_at, so a suspension ends with no job.
+///
+/// At most one unlifted row per subject and kind, enforced by a partial unique index
+/// (`WHERE lifted_at IS NULL`) added by hand to the migration, since Prisma's schema DSL cannot express one.
+/// An ended suspension still holds that place: lift it in the transaction that adds the next.
+model AccountRestriction {
+  id                  Int       @id @default(autoincrement())
+  subject_type        String // customer, driver, org
+  /// The Clerk user id of a customer or driver (never a driver profile id), or the organization's id as text.
+  subject_id          String
+  kind                String // ban, suspend, payout_hold
+  /// For staff only.
+  reason              String
+  /// What the person reads. Null on a payout hold.
+  public_message      String?
+  ends_at             DateTime?
+  /// Hashes of a banned person's email and phone, to flag a new sign-up. Kept after they delete their account.
+  email_hash          String?
+  phone_hash          String?
+  created_by_clerk_id String
+  created_by_email    String
+  created_at          DateTime  @default(now())
+  lifted_at           DateTime?
+  /// Null when it was lifted because it had already ended.
+  lifted_by_email     String?
+
+  @@index([subject_type, subject_id])
+  @@index([email_hash])
+  @@index([phone_hash])
+  @@map("account_restrictions")
+}
+
+/// A staff note on a person or organization, or a warning that was sent to them. Subjects are named as in
+/// AccountRestriction.
+model AccountNote {
+  id              Int      @id @default(autoincrement())
+  subject_type    String // customer, driver, org
+  subject_id      String
+  kind            String   @default("note") // note, warning
+  body            String
+  author_clerk_id String
+  author_email    String
+  created_at      DateTime @default(now())
+
+  @@index([subject_type, subject_id, created_at])
+  @@map("account_notes")
+}
+
+/// One holiday's greeting in one year. Claimed by moving status from planned to sending, so it goes out once.
+model HolidayGreeting {
+  id                Int       @id @default(autoincrement())
+  holiday_key       String // HOLIDAY_KEYS in @workspace/ops-contracts, or custom_<name>
+  year              Int
+  name              String
+  /// Only expected, and never sent on, until date_confirmed_at is set for a holiday that needs confirming.
+  date              DateTime  @db.Date
+  enabled           Boolean   @default(true)
+  date_confirmed_at DateTime?
+  /// Staff email.
+  date_confirmed_by String?
+  channels          String[] // in_app, push, email
+  audiences         String[] // customer, driver
+  title             String
+  body              String
+  /// Needed only when channels has email.
+  email_subject     String?
+  email_body        String?
+  /// Stamped before ops is reminded to confirm the date, 7 days and 1 day ahead.
+  reminded_week_at  DateTime?
+  reminded_day_at   DateTime?
+  status            String    @default("planned") // planned, sending, sent, skipped
+  started_at        DateTime?
+  sent_at           DateTime?
+  broadcast_id      Int?
+  broadcast         AnnouncementBroadcast? @relation(fields: [broadcast_id], references: [id], onDelete: SetNull)
+  updated_by_email  String?
+  created_at        DateTime  @default(now())
+  updated_at        DateTime  @updatedAt
+
+  @@unique([holiday_key, year])
+  @@index([status, date])
+  @@index([broadcast_id])
+  @@map("holiday_greetings")
 }

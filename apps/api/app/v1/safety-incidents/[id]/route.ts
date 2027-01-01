@@ -112,7 +112,7 @@ export async function PATCH(req: Request, { params }: Params) {
   // Fire-and-forget: the driver's existing notification bell reads these rows.
   // A notification failure must not fail the status change ops just made.
   try {
-    if (data.acknowledged_at) {
+    if (data.acknowledged_at && existing.driver_clerk_user_id) {
       await notifyDriver(existing.driver_clerk_user_id, {
         type: "sos_acknowledged",
         title: "We've seen your report",
@@ -120,7 +120,7 @@ export async function PATCH(req: Request, { params }: Params) {
         href: `/sos/${id}`,
       })
     }
-    if (data.status === "resolved") {
+    if (data.status === "resolved" && existing.driver_clerk_user_id) {
       await notifyDriver(existing.driver_clerk_user_id, {
         type: "sos_resolved",
         title: "Your report was resolved",

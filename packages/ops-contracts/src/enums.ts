@@ -318,6 +318,9 @@ export const AUDIT_ENTITY_TYPES = [
   "advertiser_role",
   "scheduled_job",
   "company_settings",
+  "account_restriction",
+  "account_note",
+  "holiday_greeting",
 ] as const
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number]
 
@@ -420,7 +423,15 @@ export const ADVERTISER_STARTER_ROLES: Record<"Admin" | "Member", readonly Adver
  *
  * SOS is deliberately NOT here: a driver's route to reporting an accident must
  * not depend on a toggle someone can forget to turn on. */
-export const PLATFORM_FLAG_KEYS = ["deliveries"] as const
+export const PLATFORM_FLAG_KEYS = [
+  "deliveries",
+  "lifecycle_messages",
+  "campaign_reports",
+  "invoice_payments",
+  "artwork_changes",
+  "campaign_copies",
+  "holiday_greetings",
+] as const
 export type PlatformFlagKey = (typeof PLATFORM_FLAG_KEYS)[number]
 
 export const SUPPORT_CHANNELS = [
@@ -499,9 +510,5 @@ export const SEVERITY_BY_TYPE: Record<SafetyIncidentType, SafetySeverity> = {
   other: "high",
 }
 
-/**
- * Drives the red acknowledgement clock in the ops SOS list. There is
- * deliberately no auto-escalation attached: an escalation path nobody is
- * rota'd for is theatre.
- */
+/** Drives the red acknowledgement clock in the ops SOS list. Escalation has its own times: see sos-log.ts. */
 export const ACK_TARGET_SECONDS = 300

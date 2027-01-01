@@ -1,3 +1,4 @@
+import type { LinkedCampaignDto, LinkedTotalsDto } from "./campaign-copies"
 import { DATE_RANGE_KEYS, type CampaignFlightPhase, type DateRangeKey } from "./enums"
 import type { FundingLevel, HealthResult } from "./health"
 
@@ -578,6 +579,9 @@ export type CampaignReportDto = {
   creatives: CreativeRotationRowDto[]
   dailyLog: DailyPoint[]
   budget: { budgetKes: number | null; spentKes: number | null; remainingKes: number | null }
+  /** The other campaigns in its group, and totals over the whole group. Empty when nothing is linked. */
+  linked?: LinkedCampaignDto[]
+  linkedTotals?: LinkedTotalsDto | null
 }
 
 /** How a status reads: green, amber, red or plain. Shared so web pills and mobile pills agree. */

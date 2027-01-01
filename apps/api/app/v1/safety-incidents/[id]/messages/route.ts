@@ -38,7 +38,7 @@ export async function POST(req: Request, { params }: Params) {
   })
 
   // The driver may have put the phone away. The message itself stays off the lock screen.
-  if (!created.internal_note) {
+  if (!created.internal_note && incident.driver_clerk_user_id) {
     try {
       await notifyDriver(incident.driver_clerk_user_id, {
         type: "sos_message",

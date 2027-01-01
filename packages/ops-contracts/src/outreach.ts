@@ -61,6 +61,8 @@ const body = z.string().trim().min(1).max(OUTREACH_BODY_MAX).superRefine(noUnkno
 const emailSubject = z.string().trim().min(1).max(150).superRefine(noUnknownPlaceholders("The email subject"))
 const emailBody = z.string().trim().min(1).max(5000).superRefine(noUnknownPlaceholders("The email body"))
 const channels = z.array(z.enum(OUTREACH_CHANNELS)).min(1, "Pick at least one channel.")
+/** The wording and channels of any message ops writes, shared with the holiday greetings. */
+export const outreachFields = { title, body, emailSubject, emailBody, channels }
 
 const orgIds = z.array(z.number().int().positive()).min(1, "Pick at least one organization.").max(MAX_OUTREACH_ORGS)
 const memberScope = z.enum(OUTREACH_MEMBER_SCOPES)

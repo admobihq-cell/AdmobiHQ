@@ -28,12 +28,13 @@ export async function GET(req: Request) {
 
     // listSafetyIncidents returns rows already serialized by toPaginatedResult
     // (Dates -> ISO strings), so this only reshapes: the relation count
-    // becomes photo_count, and the driver's Clerk user id is dropped — ops
+    // becomes photo_count, and the Clerk user ids are dropped — ops
     // addresses a driver by name and phone, never by auth id.
     return NextResponse.json({
       ...result,
-      items: result.items.map(({ _count, driver_clerk_user_id: _driverId, ...row }) => ({
+      items: result.items.map(({ _count, driver_clerk_user_id, logged_by_clerk_id: _loggedBy, client_request_id: _requestId, ...row }) => ({
         ...row,
+        has_account: driver_clerk_user_id !== null,
         photo_count: _count.photos,
       })),
     })

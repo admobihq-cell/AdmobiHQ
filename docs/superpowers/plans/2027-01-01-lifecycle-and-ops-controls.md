@@ -11,6 +11,8 @@ Code maps, in the SDD workspace: `map-campaigns-payments.md` (F3, F5, F6), `map-
 - **Edit only files your task owns.** Other builders work in this folder at the same time. If you need another file, say so in your report; do not edit it. Ignore type errors in files you don't own.
 - **Tests:** write them first for money, access and SOS. Run tests that don't use the database yourself. Write database-backed tests too, but do not run them: list them for the controller. Never run a whole suite.
 - No subagents. No Claude names or trailers anywhere.
+- Screen tasks also own the matching function in their app's `lib/*-client.ts`: add only, never rewrite.
+- The report `task-1-report.md` in the SDD workspace lists every shared type, client method and route: use those, don't invent new ones.
 - Smallest change that works; reuse what exists. Never cut validation, money safety or access checks.
 - User-facing text: short, plain sentences. No invented numbers (views, taxi counts). "they" for people.
 - Days are Nairobi days: compare `nairobiDay`, never times.
@@ -47,9 +49,9 @@ Keep the three job routes as minimal `jobRoute` handlers that do nothing yet, so
 - `apps/api/lib/notifications/send-once.ts`, `wants.ts`, signed unsubscribe tokens (`UNSUBSCRIBE_SECRET`, HMAC, no expiry, scoped to audience+user+type; optional email without the secret set is not sent, and says so in the job summary), email options: map-messages-reports.md section 2 and bugs 7 to 9. A helper that sends one optional or always-on notice to one person across channels through the ledger and the preference check, rechecking restriction.
 - Preference check added to `fanOutCustomerCampaignNotice`, `notifyCustomerUsers`, `notifyDriver` (push only, inbox always).
 - `apps/api/lib/access/restrictions.ts`: read active restrictions (ended suspensions are inactive on read), cached about 60 s, `restrictionFor(subject)`, `assertOrgMayAct(orgId)`, `payoutsHeld(driverIds)`, `restrictedUserIds(audience)`. No screens or routes.
-- `platform-flags` write path sets `first_enabled_at` once; a helper `flagLaunchedAt(key)` returns null when off.
+- `platform-flags` write path sets `first_enabled_at` once; a helper `flagLaunchedAt(key)` returns null when off. Plain labels for the six new flags in the ops flags screen.
 
-**Owns:** apps/api/lib/notifications/**, lib/access/restrictions*, lib/email/send-email.ts, lib/advertiser/advertiser-notify.ts, driver notify file, the platform flag store/route, docs/shared/EMAIL.md.
+**Owns:** apps/api/lib/notifications/**, lib/access/restrictions*, lib/email/send-email.ts, lib/advertiser/advertiser-notify.ts, driver notify file, the platform flag store/route, apps/ops/components/settings/platform-flags-view.tsx (FLAG_COPY), docs/shared/EMAIL.md.
 **Tests:** claim, retry, two runs at once, always-on, token tampering, expired suspension.
 
 ## Task 3: Pay an invoice, answer a quote (API), payout email
@@ -81,7 +83,7 @@ Spec features 33, 34a; map-ops-sos-controls.md F33, F34a, bugs 12 to 23. Include
 
 ## Task 8: Restrictions and account controls (API)
 
-Spec feature 34b; map-ops-sos-controls.md F34b, bugs 24 to 39. Enforcement at every entry point, plus the ops routes. SOS, support, receipts, refund requests, export and deletion stay open.
+Spec feature 34b; map-ops-sos-controls.md F34b, bugs 24 to 39. Enforcement at every entry point, plus the ops routes, and `/v1/customer/account-status` and `/v1/driver/account-status` so the apps can show why. SOS, support, receipts, refund requests, export and deletion stay open.
 **Owns:** lib/customer/customer-auth.ts, lib/driver/driver-auth.ts, lib/access/**, v1/users/**, v1/advertiser-orgs/**, live stream and invitation routes, push-tokens routes, lib/payments/start-checkout.ts, settle-payment.ts, payouts.ts (hold), public booking writes, docs/shared/SECURITY.md.
 **Must test:** banned driver can send an SOS; suspended organization can't start a campaign by any route, nor through a payment already open; hold placed while a payout is pending; expired suspension lets the person in.
 

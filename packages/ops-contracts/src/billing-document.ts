@@ -158,6 +158,8 @@ export type BillingPaymentDto = {
   paidOn: string
   note: string
   createdAt: string
+  /** Paid, refunded or disputed through Paystack rather than recorded by hand. A refund is negative. */
+  online?: boolean
 }
 
 export type BillingDocumentDto = BillingDocumentInput &
@@ -169,9 +171,15 @@ export type BillingDocumentDto = BillingDocumentInput &
     campaignName: string | null
     paidKes: number
     balanceKes: number
+    /** Received beyond the total, when a payment landed twice or late. */
+    overpaidKes?: number
     paymentState: BillingPaymentState | null
     sentAt: string | null
     voidedAt: string | null
+    /** When the customer, or ops for them, answered a quote. */
+    decidedAt?: string | null
+    decidedBy?: string | null
+    declineReason?: string | null
     sourceQuoteId: number | null
     convertedInvoiceId: number | null
     payments: BillingPaymentDto[]
@@ -219,7 +227,10 @@ export type CustomerBillingDocumentDto = Pick<
   | "totalKes"
   | "paidKes"
   | "balanceKes"
+  | "overpaidKes"
   | "paymentState"
+  | "decidedAt"
+  | "declineReason"
 >
 
 /* ---- Editing, shared by ops web and ops mobile ---- */

@@ -1,0 +1,292 @@
+import { z } from "zod"
+
+import { slugifyForFilename } from "./format"
+import { NOTIFICATION_AUDIENCES, type NotificationAudience } from "./notification-types"
+import { outreachFields, type OutreachChannel } from "./outreach"
+
+export const HOLIDAY_KEYS = [
+  "new_year",
+  "ramadan",
+  "eid_al_fitr",
+  "easter",
+  "labour_day",
+  "eid_al_adha",
+  "madaraka_day",
+  "islamic_new_year",
+  "mawlid",
+  "mazingira_day",
+  "mashujaa_day",
+  "diwali",
+  "jamhuri_day",
+  "christmas",
+  "boxing_day",
+] as const
+export type HolidayKey = (typeof HOLIDAY_KEYS)[number]
+
+type HolidayRule =
+  /** The same day every year. */
+  | { month: number; day: number }
+  | { easter: true }
+  /** Depends on the moon being seen, so ops confirms it. */
+  | { hijriMonth: number; hijriDay: number }
+  /** Published dates, `YYYY-MM-DD` by year. */
+  | { dates: Record<number, string> }
+
+type Holiday = {
+  name: string
+  rule: HolidayRule
+  onByDefault: boolean
+  title: string
+  body: string
+  /** Null: sent to phones and the inbox only, unless ops writes an email for it. */
+  email: { subject: string; body: string } | null
+}
+
+/** The wording is the same for everyone: we never guess anyone's religion. */
+export const HOLIDAYS: Record<HolidayKey, Holiday> = {
+  new_year: {
+    name: "New Year's Day",
+    rule: { month: 1, day: 1 },
+    onByDefault: true,
+    title: "Happy New Year",
+    body: "Thank you for being with Admobi. We wish you a good year ahead.",
+    email: { subject: "Happy New Year from Admobi", body: "Hi {{first_name}},\n\nThank you for being with Admobi. We wish you and the people close to you a good year ahead.\n\nThe Admobi team" },
+  },
+  ramadan: {
+    name: "Ramadan",
+    rule: { hijriMonth: 9, hijriDay: 1 },
+    onByDefault: true,
+    title: "Ramadan Mubarak",
+    body: "To everyone observing Ramadan, we wish you a peaceful month.",
+    email: null,
+  },
+  eid_al_fitr: {
+    name: "Eid al-Fitr",
+    rule: { hijriMonth: 10, hijriDay: 1 },
+    onByDefault: true,
+    title: "Eid Mubarak",
+    body: "To everyone celebrating Eid al-Fitr, we wish you a happy day with the people you love.",
+    email: { subject: "Eid Mubarak from Admobi", body: "Hi {{first_name}},\n\nTo everyone celebrating Eid al-Fitr, we wish you a happy and peaceful day with the people you love.\n\nThe Admobi team" },
+  },
+  easter: {
+    name: "Easter",
+    rule: { easter: true },
+    onByDefault: true,
+    title: "Happy Easter",
+    body: "To everyone celebrating Easter, we wish you a restful and happy weekend.",
+    email: { subject: "Happy Easter from Admobi", body: "Hi {{first_name}},\n\nTo everyone celebrating Easter, we wish you a restful and happy weekend.\n\nThe Admobi team" },
+  },
+  labour_day: {
+    name: "Labour Day",
+    rule: { month: 5, day: 1 },
+    onByDefault: true,
+    title: "Happy Labour Day",
+    body: "Thank you for the work you do every day. We hope you get some rest today.",
+    email: null,
+  },
+  eid_al_adha: {
+    name: "Eid al-Adha",
+    rule: { hijriMonth: 12, hijriDay: 10 },
+    onByDefault: true,
+    title: "Eid Mubarak",
+    body: "To everyone celebrating Eid al-Adha, we wish you a blessed day with the people you love.",
+    email: { subject: "Eid Mubarak from Admobi", body: "Hi {{first_name}},\n\nTo everyone celebrating Eid al-Adha, we wish you a blessed and peaceful day with the people you love.\n\nThe Admobi team" },
+  },
+  madaraka_day: {
+    name: "Madaraka Day",
+    rule: { month: 6, day: 1 },
+    onByDefault: true,
+    title: "Happy Madaraka Day",
+    body: "We wish you a happy Madaraka Day from all of us at Admobi.",
+    email: null,
+  },
+  islamic_new_year: {
+    name: "Islamic New Year",
+    rule: { hijriMonth: 1, hijriDay: 1 },
+    onByDefault: false,
+    title: "Islamic New Year",
+    body: "To everyone marking the Islamic New Year, we wish you a peaceful year ahead.",
+    email: null,
+  },
+  mawlid: {
+    name: "Mawlid",
+    rule: { hijriMonth: 3, hijriDay: 12 },
+    onByDefault: false,
+    title: "Mawlid greetings",
+    body: "To everyone observing Mawlid, we wish you a peaceful day.",
+    email: null,
+  },
+  mazingira_day: {
+    name: "Mazingira Day",
+    rule: { month: 10, day: 10 },
+    onByDefault: true,
+    title: "Happy Mazingira Day",
+    body: "Today is for looking after the places we live in. Thank you for doing your part.",
+    email: null,
+  },
+  mashujaa_day: {
+    name: "Mashujaa Day",
+    rule: { month: 10, day: 20 },
+    onByDefault: true,
+    title: "Happy Mashujaa Day",
+    body: "Today we remember Kenya's heroes. We wish you a happy Mashujaa Day.",
+    email: null,
+  },
+  diwali: {
+    name: "Diwali",
+    // Add a year once its date is published; without one it isn't planned.
+    rule: { dates: { 2027: "2027-10-29", 2028: "2028-10-17" } },
+    onByDefault: true,
+    title: "Happy Diwali",
+    body: "To everyone celebrating Diwali, we wish you light and happiness.",
+    email: null,
+  },
+  jamhuri_day: {
+    name: "Jamhuri Day",
+    rule: { month: 12, day: 12 },
+    onByDefault: true,
+    title: "Happy Jamhuri Day",
+    body: "We wish you a happy Jamhuri Day from all of us at Admobi.",
+    email: { subject: "Happy Jamhuri Day from Admobi", body: "Hi {{first_name}},\n\nToday Kenya celebrates becoming a republic. We wish you a happy Jamhuri Day.\n\nThe Admobi team" },
+  },
+  christmas: {
+    name: "Christmas Day",
+    rule: { month: 12, day: 25 },
+    onByDefault: true,
+    title: "Merry Christmas",
+    body: "To everyone celebrating Christmas, we wish you a happy day with the people you love.",
+    email: { subject: "Merry Christmas from Admobi", body: "Hi {{first_name}},\n\nTo everyone celebrating Christmas, we wish you a happy and restful day with the people you love.\n\nThe Admobi team" },
+  },
+  boxing_day: {
+    name: "Boxing Day",
+    rule: { month: 12, day: 26 },
+    onByDefault: false,
+    title: "Happy Boxing Day",
+    body: "We hope you get some rest today.",
+    email: null,
+  },
+}
+
+const isoDay = (year: number, month: number, day: number) => new Date(Date.UTC(year, month - 1, day)).toISOString().slice(0, 10)
+
+/** Easter Sunday in the Gregorian calendar (the "anonymous" computus). */
+export function easterSunday(year: number): string {
+  const a = year % 19
+  const b = Math.floor(year / 100)
+  const c = year % 100
+  const d = Math.floor(b / 4)
+  const e = b % 4
+  const f = Math.floor((b + 8) / 25)
+  const g = Math.floor((b - f + 1) / 3)
+  const h = (19 * a + b - d - g + 15) % 30
+  const i = Math.floor(c / 4)
+  const k = c % 4
+  const l = (32 + 2 * e + 2 * i - h - k) % 7
+  const m = Math.floor((a + 11 * h + 22 * l) / 451)
+  const n = h + l - 7 * m + 114
+  return isoDay(year, Math.floor(n / 31), (n % 31) + 1)
+}
+
+/**
+ * The first day of `year` with this Hijri month and day. For the server: phones may not have this calendar, so
+ * they read dates from the API.
+ * ponytail: a Hijri holiday can fall twice in one year (Ramadan in 2030, Eid al-Fitr in 2033). Only the first is
+ * planned, as a holiday has one row a year; ops can add the second by hand.
+ */
+function hijriDate(year: number, month: number, day: number): string | null {
+  const format = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", { month: "numeric", day: "numeric", timeZone: "UTC" })
+  for (let at = Date.UTC(year, 0, 1); at < Date.UTC(year + 1, 0, 1); at += 86_400_000) {
+    const parts = format.formatToParts(at)
+    const value = (type: "month" | "day") => Number(parts.find((p) => p.type === type)?.value)
+    if (value("month") === month && value("day") === day) return new Date(at).toISOString().slice(0, 10)
+  }
+  return null
+}
+
+/** When a holiday is expected that year, `YYYY-MM-DD`. Null when it isn't known. */
+export function expectedHolidayDate(key: HolidayKey, year: number): string | null {
+  const { rule } = HOLIDAYS[key]
+  if ("month" in rule) return isoDay(year, rule.month, rule.day)
+  if ("easter" in rule) return easterSunday(year)
+  if ("dates" in rule) return rule.dates[year] ?? null
+  return hijriDate(year, rule.hijriMonth, rule.hijriDay)
+}
+
+/** Nothing goes out for these until ops confirms the date. */
+export function holidayNeedsConfirmation(key: string): boolean {
+  if (!Object.hasOwn(HOLIDAYS, key)) return false
+  const { rule } = HOLIDAYS[key as HolidayKey]
+  return "hijriMonth" in rule || "dates" in rule
+}
+
+export const defaultHolidayChannels = (key: HolidayKey): OutreachChannel[] => (HOLIDAYS[key].email ? ["in_app", "push", "email"] : ["in_app", "push"])
+
+/** The key for a holiday ops adds. The same name in the same year is refused by the unique index. */
+export const customHolidayKey = (name: string): string => `custom_${slugifyForFilename(name) || "holiday"}`
+
+export const HOLIDAY_STATUSES = ["planned", "sending", "sent", "skipped"] as const
+export type HolidayStatus = (typeof HOLIDAY_STATUSES)[number]
+
+const fields = {
+  name: z.string().trim().min(1, "Give the holiday a name").max(80),
+  date: z.iso.date(),
+  enabled: z.boolean(),
+  channels: outreachFields.channels,
+  audiences: z.array(z.enum(NOTIFICATION_AUDIENCES)).min(1, "Choose who gets it"),
+  title: outreachFields.title,
+  body: outreachFields.body,
+  email_subject: outreachFields.emailSubject.nullable(),
+  email_body: outreachFields.emailBody.nullable(),
+}
+
+/** Everything a holiday needs to be sent. An edit must pass this too, once merged with the saved row. */
+export const holidayCreateSchema = z
+  .strictObject({
+    ...fields,
+    enabled: fields.enabled.default(true),
+    email_subject: fields.email_subject.default(null),
+    email_body: fields.email_body.default(null),
+  })
+  .refine((v) => !v.channels.includes("email") || (v.email_subject && v.email_body), {
+    message: "Add an email subject and message, or untick Email.",
+    path: ["email_subject"],
+  })
+export type HolidayCreateInput = z.input<typeof holidayCreateSchema>
+
+/** `date` and `name` can change only on a holiday ops added; the others use Confirm date. */
+export const holidayUpdateSchema = z
+  .strictObject(fields)
+  .partial()
+  .refine((v) => Object.values(v).some((value) => value !== undefined), "Nothing to update")
+export type HolidayUpdateInput = z.infer<typeof holidayUpdateSchema>
+
+/** Confirming today sends at once. */
+export const holidayConfirmSchema = z.strictObject({ date: z.iso.date() })
+export type HolidayConfirmInput = z.infer<typeof holidayConfirmSchema>
+
+export type HolidayGreetingDto = {
+  id: number
+  holiday_key: string
+  year: number
+  name: string
+  /** `YYYY-MM-DD`. Only expected until `date_confirmed` when `needs_confirmation`. */
+  date: string
+  needs_confirmation: boolean
+  date_confirmed: boolean
+  date_confirmed_by: string | null
+  enabled: boolean
+  channels: OutreachChannel[]
+  audiences: NotificationAudience[]
+  title: string
+  body: string
+  email_subject: string | null
+  email_body: string | null
+  status: HolidayStatus
+  sent_at: string | null
+  broadcast_id: number | null
+  updated_by_email: string | null
+  updated_at: string
+}
+
+/** The saved greeting as it would go out now, and to how many people. */
+export type HolidayPreviewDto = { people: Record<NotificationAudience, number>; email_html: string | null }

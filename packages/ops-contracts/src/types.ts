@@ -1,5 +1,8 @@
+import type { CampaignFeedbackDto } from "./campaign-feedback"
 import type { StageColumn } from "./campaign-phase"
+import type { CreativeChangeDto, OpenCreativeChangeStatus } from "./creative-changes"
 import type { CampaignFlightPhase, DateRangeKey } from "./enums"
+import type { CampaignPeriod } from "./ops-lists"
 import type { PaginationParams } from "./schemas"
 
 export type { CampaignFlightPhase, DateRangeKey, PaginationParams }
@@ -101,6 +104,8 @@ export type DriverDocumentDto = {
 
 export type DriverProfileDto = {
   id: number
+  /** Ops only: opens their page under Users. */
+  clerk_user_id?: string
   full_name: string | null
   phone: string | null
   city: string | null
@@ -260,6 +265,14 @@ export type CampaignDto = {
   created_at: string
   updated_at: string
   creatives: CampaignCreativeDto[]
+  /** Artwork changes, newest first. At most one is open. */
+  creative_changes?: CreativeChangeDto[]
+  /** The first campaign of the group this one extends or adds budget to. */
+  continues?: { id: number; name: string; status: string } | null
+  /** Ops only: an approved campaign with exactly this artwork, to make the review quicker. */
+  same_artwork_as?: { id: number; name: string } | null
+  /** Ops only: answers to the feedback request. */
+  feedback?: CampaignFeedbackDto[]
 }
 
 /** Flattened row shape for the ops campaigns list table — the detail view
@@ -282,6 +295,21 @@ export type CampaignListItemDto = {
   created_at: string
   /** Set when the budget was paid for and held. */
   funded_at: string | null
+  /** An open artwork change: waiting for review, or approved and waiting to be loaded. */
+  artwork_change?: OpenCreativeChangeStatus | null
+  /** Set when it extends or adds budget to another campaign. */
+  continues_campaign_id?: number | null
+}
+
+export type CampaignListQueryParams = Partial<PaginationParams> & {
+  status?: string
+  /** Runs in this area, alone or among others. */
+  market?: string
+  /** When it was submitted. */
+  period?: CampaignPeriod
+  artworkChange?: OpenCreativeChangeStatus
+  /** `oldest` puts the longest wait first; otherwise newest first. */
+  sort?: "oldest"
 }
 
 /** One card on the ops campaigns board: the list row plus who decided and whether it's paid. */
@@ -330,6 +358,8 @@ export type MediaKitRequestDto = {
 export type PlatformFlagDto = {
   key: string
   enabled: boolean
+  /** When it was first switched on, and never changed after. */
+  first_enabled_at?: string | null
   updated_by_email: string | null
   updated_at: string
 }
@@ -520,6 +550,16 @@ export type SafetyIncidentDto = {
   resolved_at: string | null
   resolved_by_email: string | null
   resolution: string | null
+  /** Where the caller said they were, when ops logged it. */
+  reported_place?: string | null
+  /** Ops only, never in the driver's copy: who logged it for a driver who phoned. */
+  logged_by_name?: string | null
+  /** Ops only. False when the driver has no account, so a reply would reach nobody. */
+  has_account?: boolean
+  /** Ops only: when nobody had answered and every ops phone rang again. */
+  escalated_at?: string | null
+  /** Ops only: when nobody had still answered and every ops admin was alerted. */
+  admins_alerted_at?: string | null
   photo_count: number
   created_at: string
   updated_at: string

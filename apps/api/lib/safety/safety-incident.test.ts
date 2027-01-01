@@ -100,6 +100,12 @@ describe("toDriverIncident", () => {
     resolved_at: null,
     resolved_by_email: null,
     resolution: null,
+    reported_place: null,
+    logged_by_clerk_id: null,
+    logged_by_name: null,
+    client_request_id: null,
+    escalated_at: null,
+    admins_alerted_at: null,
     created_at: new Date("2026-09-06T12:00:00Z"),
     updated_at: new Date("2026-09-06T12:05:00Z"),
   }

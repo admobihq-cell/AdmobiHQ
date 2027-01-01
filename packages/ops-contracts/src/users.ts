@@ -1,3 +1,5 @@
+import type { RestrictionKind } from "./account-controls"
+
 export type PlatformUserType = "drivers" | "customers"
 
 export type PlatformUserStatus = "active" | "banned" | "locked"
@@ -13,6 +15,8 @@ export type PlatformUserDto = {
   phone: string | null
   createdAt: string
   status: PlatformUserStatus
+  /** Our own block, which `status` (from Clerk) doesn't show. The strongest one, if there are several. */
+  restriction?: RestrictionKind | null
 }
 
 export type PlatformUserListDto = {

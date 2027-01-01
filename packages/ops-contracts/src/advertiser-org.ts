@@ -225,4 +225,8 @@ export type OpsAdvertiserOrgDetailDto = {
   invitations: AdvertiserInvitationDto[]
   campaigns: OpsAdvertiserOrgCampaignSummaryDto[]
   activity: import("./advertiser-activity").AdvertiserActivityItemDto[]
+  /** Admins only, as are the notes and timeline inside it. */
+  history?: import("./account-controls").AccountHistoryDto
+  /** Admins only: people who can be put back. */
+  removedMembers?: import("./account-controls").RemovedMemberDto[]
 }
