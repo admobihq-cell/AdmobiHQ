@@ -20,6 +20,7 @@ import { PaymentReceipt, formatKes } from "@/lib/email/templates/PaymentReceipt"
 import { notifyDriver } from "@/lib/driver/notify-driver"
 import { bookingLinkFor } from "@/lib/bookings/booking-links"
 import { standingText, type DocumentStanding } from "@/lib/billing/documents"
+import { attachedVideoTooLong, CREATIVES_INCLUDE } from "@/lib/campaigns/campaign-store"
 import { sendNotices } from "@/lib/notifications/send-once"
 import { prisma } from "@/lib/prisma"
 import { notifyOpsStaffAlert } from "@/lib/push/ops-alerts"
@@ -296,8 +297,11 @@ export function notifyPaymentNotApplied(p: {
   /** The campaign was paid for but couldn't be booked. */
   refusal?: SlotRefusal | null
 }): Promise<void> {
-  return safely("notifyPaymentNotApplied", () =>
-    noticeBillingReaders(p.orgId, {
+  return safely("notifyPaymentNotApplied", async () => {
+    // Paid in full and still not submitted: a video longer than the ad stops it, so say that first.
+    const campaign = p.shortKes === 0 ? await prisma.campaign.findUnique({ where: { id: p.campaign.id }, include: CREATIVES_INCLUDE }) : null
+    const tooLong = campaign && attachedVideoTooLong(campaign)
+    await noticeBillingReaders(p.orgId, {
       type: "payment_not_applied",
       title: "Payment received, campaign not submitted",
       body: p.refusal
@@ -306,10 +310,10 @@ export function notifyPaymentNotApplied(p: {
         ? `${kes(p.amountKes)} is in your balance. ${p.campaign.name} didn't need it, so it's ready for your next campaign.`
         : p.shortKes
         ? `${kes(p.amountKes)} is in your balance, but ${p.campaign.name} still needs ${kes(p.shortKes)} to be funded. Pay the rest to send it for review.`
-        : `${kes(p.amountKes)} is in your balance. Submit ${p.campaign.name} again to use it.`,
+        : `${kes(p.amountKes)} is in your balance. ${tooLong ? `${tooLong} Then submit` : "Submit"} ${p.campaign.name} again to use it.`,
       href: `/campaigns/${p.campaign.id}`,
-    }, p.campaign.id),
-  )
+    }, p.campaign.id)
+  })
 }
 
 /** A4: payer only. */

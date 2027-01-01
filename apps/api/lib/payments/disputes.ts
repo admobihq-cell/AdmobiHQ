@@ -5,7 +5,7 @@ import { availableKes, lockOrg } from "@/lib/payments/funding"
 import { alertOpsFinance } from "@/lib/payments/money-notify"
 import { fromSubunit, paystackGet, paystackPage, type PaystackRefund } from "@/lib/payments/paystack"
 // refunds.ts uses this file too. Both only call each other from inside functions, so the circle is harmless.
-import { syncPaymentMoney } from "@/lib/payments/refunds"
+import { matchPayouts, syncPaymentMoney } from "@/lib/payments/refunds"
 import { prisma } from "@/lib/prisma"
 
 export type PaystackDispute = {
@@ -76,7 +76,7 @@ export async function handleDisputeEvent(event: string, data: Record<string, unk
   }
   const dispute = await paystackGet<PaystackDispute>(`/dispute/${disputeId}`)
   const payment = await disputedPayment(dispute)
-  if (payment) await syncPaymentMoney(payment, { dispute, isNew: event === "charge.dispute.create" })
+  if (payment) await syncPaymentMoney(payment, { disputeId, isNew: event === "charge.dispute.create" })
 }
 
 /** The payment a dispute is on, if it is one of ours. */
@@ -88,13 +88,13 @@ async function disputedPayment(dispute: PaystackDispute): Promise<Payment | null
 }
 
 /**
- * Every dispute on one payment, as Paystack has them now. `heard` is the one a webhook named, and `known` are ids we
- * hold money for or a refund names: any the list leaves out is read by itself. Throws if Paystack can't be read, as
- * guessing that there is no dispute would take the money off twice.
+ * Every dispute on one payment, as Paystack has them now. `known` are ids a webhook named, we hold money for or a refund
+ * names: any the list leaves out is read by itself. Throws if Paystack can't be read, as guessing that there is no
+ * dispute would take the money off twice.
  */
-export async function readDisputes(payment: Payment, transactionId: bigint | number, heard: PaystackDispute | undefined, known: number[]): Promise<PaystackDispute[]> {
+export async function readDisputes(payment: Payment, transactionId: bigint | number, known: number[]): Promise<PaystackDispute[]> {
   const { data } = await paystackPage<PaystackDispute>(`/dispute?transaction=${transactionId}&perPage=100`)
-  const found = new Map((heard ? [heard, ...data] : data).map((d) => [d.id, d]))
+  const found = new Map(data.map((d) => [d.id, d]))
   for (const id of known) if (!found.has(id)) found.set(id, await paystackGet<PaystackDispute>(`/dispute/${id}`))
   return [...found.values()].filter((d) => d.transaction?.reference === payment.reference)
 }
@@ -112,7 +112,7 @@ export async function reconcileDisputes(days = 30): Promise<{ applied: number }>
   for (const dispute of onePerPayment.values()) {
     try {
       const payment = await disputedPayment(dispute)
-      if (payment && (await syncPaymentMoney(payment, { dispute })).changed) applied += 1
+      if (payment && (await syncPaymentMoney(payment, { disputeId: dispute.id })).changed) applied += 1
     } catch (error) {
       console.error(`[disputes] reconcile dispute ${dispute.id} failed:`, error)
     }
@@ -132,26 +132,39 @@ const wholeKey = (reference: string) => `${reference}-whole`
  * accepted for less than was taken gives the difference back, and one the bank reopens is taken again.
  * A dispute on a payment for an invoice works the same way on that invoice, and never touches the balance.
  * What is off for a dispute never passes the payment minus its live refunds and what other disputes hold.
- * `payout` is the refund that paid this dispute out, if it is listed. When we had already imported it, its amount is off.
+ * What we had already taken off as a refund that proves to be its payout counts as off for the dispute, so it goes back once.
+ * One archived without a result changes nothing, but while it holds money ops is asked once to check it.
  * Idempotent: each run writes only what is missing between the ledger and what the dispute says now.
  */
-export async function applyDispute(payment: Payment, dispute: PaystackDispute, payout: PaystackRefund | undefined, isNew: boolean): Promise<boolean> {
+export async function applyDispute(payment: Payment, dispute: PaystackDispute, snapshot: { items: PaystackRefund[]; disputes: PaystackDispute[] }, isNew: boolean): Promise<boolean> {
   const disputeId = dispute.id
   const state = disputeState(dispute)
-  if (state === "unknown") return false
+  const reference = disputeReference(payment.reference, disputeId)
+  if (state === "unknown") {
+    const heldKes = heldByDispute(await disputeRows(prisma, payment)).get(disputeId) ?? 0
+    const title = `Check this chargeback: ${heldKes} KES on ${payment.reference} (org #${payment.org_id})`
+    if (heldKes > 0 && (await firstTime(payment, `${reference}-archived`, title))) {
+      await alertOpsFinance({
+        title,
+        body: `Paystack archived dispute ${disputeId} without saying how it ended, so ${heldKes} KES stays off ${payment.billing_document_id === null ? "the org's balance" : "the invoice"} for it. See in the Paystack dashboard if we lost it. If we won, give the money back by hand.`,
+        email: true,
+      })
+    }
+    return false
+  }
   const accepted = state === "lost"
   const weWon = state === "won"
   const paymentKes = Number(payment.amount_kes)
   const namesAmount = Boolean(dispute.refund_amount)
-  // A partial dispute names its amount, or its payout does; otherwise the whole payment is at stake. Never more than was paid.
-  const disputedKes = Math.min(
-    fromSubunit(dispute.refund_amount || (accepted && payout?.amount) || dispute.transaction?.amount || 0) || paymentKes,
-    paymentKes,
-  )
-  const reference = disputeReference(payment.reference, disputeId)
   const documentId = payment.billing_document_id
   const outcome = await prisma.$transaction(async (tx) => {
     await lockOrg(tx, payment.org_id)
+    const payout = (await matchPayouts(tx, payment, snapshot)).paidOut(dispute)
+    // A partial dispute names its amount, or its payouts do once it is lost; otherwise the whole payment is at stake.
+    // Never more than was paid.
+    const wholeKes = fromSubunit(dispute.transaction?.amount || 0) || paymentKes
+    const claimedKes = namesAmount ? fromSubunit(dispute.refund_amount!) : accepted && payout.count ? 0 : wholeKes
+    const disputedKes = Math.min(Math.max(claimedKes, payout.kes), paymentKes)
     const all = await disputeRows(tx, payment)
     const rows = all.filter((row) => row.disputeId === disputeId)
     const existing = rows.find((row) => row.reference === reference)
@@ -160,17 +173,16 @@ export async function applyDispute(payment: Payment, dispute: PaystackDispute, p
     const refunds = (
       await tx.refund.findMany({ where: { payment_id: payment.id, status: { not: "failed" } }, select: { amount_kes: true, reference: true } })
     ).map((r) => ({ kes: Number(r.amount_kes), reference: r.reference }))
-    const paidOutKes = (accepted && payout && refunds.find((r) => r.reference === `ps-refund-${payout.id}`)?.kes) || 0
     // First heard of once it was lost, and a refund of another amount is there: nobody can tell if that paid it out, so ops checks.
-    const unsure = accepted && rows.length === 0 && !payout && refunds.some((r) => r.reference.startsWith("ps-refund-"))
+    const unsure = accepted && rows.length === 0 && !payout.count && refunds.some((r) => r.reference.startsWith("ps-refund-"))
     // When Paystack names no amount, a dispute we know keeps the most it ever took, or the whole payment if it opened that
     // way. While it is open, a smaller amount named later doesn't give any back: only the outcome does.
     let total = 0
     const mostKes = rows.reduce((most, row) => Math.max(most, (total = roundKes(total - row.amountKes))), 0)
     const isWhole =
       existing && !namesAmount && (await tx.auditEvent.findFirst({ where: { entity_type: "refund", entity_id: wholeKey(reference) }, select: { id: true } }))
-    const namedKes = existing && !namesAmount && !isWhole && !(accepted && payout) ? mostKes : disputedKes
-    const atStakeKes = (accepted || weWon ? namedKes : Math.max(namedKes, mostKes)) - paidOutKes
+    const namedKes = existing && !namesAmount && !isWhole && !(accepted && payout.count) ? mostKes : disputedKes
+    const atStakeKes = (accepted || weWon ? namedKes : Math.max(namedKes, mostKes)) - payout.recordedKes
     // The payer can't get back more than they paid, so what refunds and other disputes took isn't at stake again.
     const roomKes = roundKes(paymentKes - refunds.reduce((sum, r) => sum + r.kes, 0) - othersKes)
     const debitKes = roundKes(Math.max(0, Math.min(atStakeKes, roomKes)))
@@ -180,8 +192,8 @@ export async function applyDispute(payment: Payment, dispute: PaystackDispute, p
     const opening = !existing && debitKes > 0
     const changeKes = roundKes(owedKes - (opening ? debitKes : takenKes))
     // Lost, but neither the dispute nor a refund says for how much, and more of the payment is left.
-    const unnamed = accepted && !namesAmount && !payout && owedKes < roomKes
-    if (opening && !namesAmount && !(accepted && payout)) {
+    const unnamed = accepted && !namesAmount && !payout.count && owedKes < roomKes
+    if (opening && !namesAmount && !(accepted && payout.count)) {
       await tx.auditEvent.create({
         data: {
           app: "api", actor_type: "system", action: "update", entity_type: "refund", entity_id: wholeKey(reference), org_id: payment.org_id,
@@ -190,7 +202,7 @@ export async function applyDispute(payment: Payment, dispute: PaystackDispute, p
       })
     }
     if (!opening && changeKes === 0) {
-      return { amountKes: 0, debited: false, reversed: false, won: weWon, availableAfter: 0, document: null, unsure, unnamed, owedKes, othersKes }
+      return { amountKes: 0, debited: false, reversed: false, won: weWon, availableAfter: 0, document: null, unsure, unnamed, owedKes, othersKes, countedKes: 0 }
     }
     const row = (rowReference: string, amountKes: number, description: string) => ({
       org_id: payment.org_id,
@@ -242,6 +254,7 @@ export async function applyDispute(payment: Payment, dispute: PaystackDispute, p
       unnamed,
       owedKes,
       othersKes,
+      countedKes: payout.recordedKes,
     }
   })
   const { document } = outcome
@@ -261,7 +274,7 @@ export async function applyDispute(payment: Payment, dispute: PaystackDispute, p
   if (outcome.reversed) {
     await alertOpsFinance({
       title: `Chargeback ${outcome.won ? "won" : "settled for less"}: ${outcome.amountKes} KES back on ${document ? document.number : `org #${payment.org_id}`}`,
-      body: `Paystack dispute ${disputeId} on ${payment.reference} was ${outcome.won ? "resolved in our favour" : "accepted for less than was taken"}, so the amount is back ${document ? `on the invoice. ${standingText(document)}` : "in the org's balance."}`,
+      body: `Paystack dispute ${disputeId} on ${payment.reference} was ${outcome.won ? "resolved in our favour" : outcome.countedKes > 0 ? `paid out by a refund that had already taken ${outcome.countedKes} KES off` : "accepted for less than was taken"}, so the amount is back ${document ? `on the invoice. ${standingText(document)}` : "in the org's balance."}`,
       email: true,
     })
   }

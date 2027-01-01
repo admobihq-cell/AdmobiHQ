@@ -9,6 +9,7 @@ const notifyUserPush = vi.fn()
 const getCustomerEmail = vi.fn()
 const getDriverEmail = vi.fn()
 const orgFindUnique = vi.fn()
+const campaignFindUnique = vi.fn()
 const customerNotificationCreateMany = vi.fn()
 const driverNotificationCreate = vi.fn()
 
@@ -29,6 +30,7 @@ vi.mock("@/lib/customer/customer-clerk", () => ({ getCustomerEmail: (...a: unkno
 vi.mock("@/lib/driver/driver-clerk", () => ({ getDriverEmail: (...a: unknown[]) => getDriverEmail(...a) }))
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    campaign: { findUnique: (...a: unknown[]) => campaignFindUnique(...a) },
     advertiserOrg: { findUnique: (...a: unknown[]) => orgFindUnique(...a) },
     customerNotification: {
       createMany: (...a: unknown[]) => customerNotificationCreateMany(...a),
@@ -49,6 +51,36 @@ beforeEach(() => {
   listOrgMemberIdsWithPermission.mockResolvedValue(["user_a", "user_b"])
   getCustomerEmail.mockResolvedValue("a@x.co")
   orgFindUnique.mockResolvedValue({ name: "Acme", billing_email: "A@x.co" })
+})
+
+describe("notifyPaymentNotApplied", () => {
+  const campaign = { id: 7, name: "Launch" }
+  const withVideo = (seconds: number) => ({ format: "taxi_top", slot_seconds: 10, creatives: [{ media_asset: { name: "spot.mp4", width: 960, height: 320, duration_seconds: seconds } }] })
+  const body = () => (notifyCustomerUsers.mock.calls[0]![1] as { body: string }).body
+
+  it("a paid campaign that only needs submitting says so", async () => {
+    campaignFindUnique.mockResolvedValue(withVideo(10))
+    await (await m()).notifyPaymentNotApplied({ orgId: 1, amountKes: 5000, campaign, shortKes: 0 })
+    expect(body()).toBe("KES 5,000 is in your balance. Submit Launch again to use it.")
+  })
+
+  it("says what is wrong first when its video is longer than the ad", async () => {
+    campaignFindUnique.mockResolvedValue(withVideo(30))
+    await (await m()).notifyPaymentNotApplied({ orgId: 1, amountKes: 5000, campaign, shortKes: 0 })
+    expect(body()).toBe(
+      `KES 5,000 is in your balance. "spot.mp4": This video is 30 seconds long, and this campaign's ad length is 10. Use a shorter video or a longer ad length. Then submit Launch again to use it.`,
+    )
+  })
+
+  it("doesn't look at the artwork when more money is needed, and a failure never reaches the payment", async () => {
+    await (await m()).notifyPaymentNotApplied({ orgId: 1, amountKes: 5000, campaign, shortKes: 100 })
+    expect(campaignFindUnique).not.toHaveBeenCalled()
+    const error = vi.spyOn(console, "error").mockImplementation(() => {})
+    notifyCustomerUsers.mockRejectedValueOnce(new Error("inbox down"))
+    await expect((await m()).notifyPaymentNotApplied({ orgId: 1, amountKes: 5000, campaign, shortKes: 100 })).resolves.toBeUndefined()
+    expect(error).toHaveBeenCalled()
+    error.mockRestore()
+  })
 })
 
 describe("notifyPaymentReceived", () => {

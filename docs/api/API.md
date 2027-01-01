@@ -186,13 +186,16 @@ Range parameters, shared with the report routes: `range` (`7d` | `30d` | `90d` |
 
 #### Refunds and chargebacks on one payment
 
-Paystack pays a lost chargeback out as a refund, so the same money shows up twice. `syncPaymentMoney` (`lib/payments/refunds.ts`) therefore always reads both lists for that payment, outside any transaction: `GET /refund?transaction=<id>`, then `GET /dispute?transaction=<id>`, plus by id any dispute the list leaves out. It applies the disputes, then the refunds, and repeats until nothing changes. Both webhooks, the nightly run, **Match refunds** and a refund of ours that fails go through it, so the order events arrive in doesn't matter. If Paystack can't be read it changes nothing and throws.
+Paystack pays a lost chargeback out as a refund, so the same money shows up twice. `syncPaymentMoney` (`lib/payments/refunds.ts`) therefore always reads both lists for that payment, outside any transaction: `GET /refund?transaction=<id>`, then `GET /dispute?transaction=<id>`, plus by id any dispute the list leaves out. It applies the disputes, then the refunds, and then reads Paystack again, until a fresh answer changes nothing. So a run that started with an older answer can't leave it behind. After 8 passes without settling it stops, logs an error and alerts ops ("keeps changing"). Both webhooks, the nightly run, **Match refunds** and a refund of ours that fails go through it, so the order events arrive in doesn't matter. What belongs to what is decided under the organization's lock (`matchPayouts`). If Paystack can't be read it throws, and the webhook answers `500` so Paystack sends it again.
 
-- **Which refund is a payout:** the one whose `dispute` names it. Otherwise, one of exactly the lost amount that wasn't made before the dispute (`created_at`). Each dispute has one. A payout isn't recorded again, and sends no alert.
-- **Can't tell yet:** a refund that could be the payout of a dispute that is open, or lost without an amount, is not recorded. Ops gets one "Check this refund" alert, and it is worked out again with the next event, or at night.
+- **Which refund is a payout:** every one whose `dispute` names it, added up. Otherwise, one of exactly the lost amount that wasn't made before the dispute (`created_at`; without dates, one we first saw together with that dispute). A payout is off once, and sends no alert.
+- **Can't tell yet:** a refund that could be the payout of a dispute that is open, lost without an amount, or archived without a result **is taken off at once**, up to what the payment has left. Money left free could be spent or refunded, and that can't be undone. Ops gets one "Check this refund" alert and the customer hears nothing. If it proves to be the payout, the same amount goes back by itself. If it was a refund of its own, the customer is told then. The same goes when a refund of the same amount failed, as either could have been the payout.
 - **Any other refund** is recorded up to what the payment has left. The part left out is alerted, and recorded once there is room.
 - **No amount named:** a dispute keeps the most it ever took, or the whole payment if it opened without an amount. If it is lost with less than what is left of the payment, ops gets one "Check this chargeback" alert.
-- A dispute Paystack shows as `archived` without a result changes nothing.
+- **Archived without a result:** Paystack no longer says how it ended. What the dispute holds stays as it is, and a refund of that amount is its payout. Ops gets one "Check this chargeback" alert while it holds money, because a win we missed would otherwise keep it held for good.
+- `audit_events` (`entity_type` `refund`) remembers what was alerted, which disputes an undated refund was first seen with, and which refunds the customer hasn't been told about.
+
+Before going live, check in the Paystack sandbox that every lost chargeback's payout is listed as a refund. The code relies on it.
 
 #### Paying an invoice online
 

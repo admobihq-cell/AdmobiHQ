@@ -9,7 +9,7 @@ let disputeList: Record<string, unknown>[] = []
 let refundList: unknown[] = []
 vi.mock("@/lib/payments/paystack", async () => ({
   ...(await vi.importActual<typeof import("@/lib/payments/paystack")>("@/lib/payments/paystack")),
-  paystackGet: vi.fn(async () => dispute),
+  paystackGet: vi.fn(async (path: string) => disputeList.find((d) => path === `/dispute/${d.id}`) ?? dispute),
   // Only the nightly list: a payment's own list is empty here, so the dispute a webhook names, or that we hold money for, is read by its id.
   paystackPage: vi.fn(async (path: string) => ({ data: path.includes("transaction=") ? [] : disputeList, meta: {} })),
   listRefunds: vi.fn(async () => refundList),
@@ -75,12 +75,12 @@ describe.skipIf(!databaseUrl)("chargebacks", { timeout: 60_000 }, () => {
     expect(alertOpsFinance.mock.calls[0]![0].title).toContain("Chargeback opened")
   })
 
-  it("a refund Paystack makes to pay out the chargeback is not debited a second time", async () => {
-    await listRefunds(payment, [
-      { id: 9001, amount: 1500000, status: "processed", merchant_note: null, refunded_by: "" } as never,
-    ])
+  it("a refund that may pay out the open chargeback comes off at once, up to what is left, and goes back if it fails", async () => {
+    const payout = { id: 9001, amount: 1500000, status: "pending", merchant_note: null, refunded_by: "" }
+    await listRefunds(payment, [payout])
+    expect(await balance()).toBe(0)
+    await listRefunds(payment, [{ ...payout, status: "failed" }])
     expect(await balance()).toBe(5000)
-    expect(await prisma.refund.count({ where: { org_id: orgId } })).toBe(0)
   })
 
   it("a chargeback resolved in our favour puts the money back, once", async () => {
