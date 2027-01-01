@@ -11,8 +11,8 @@ import { claimQueryCache } from "@/lib/query-client"
 import { useThemeColors } from "@/lib/theme"
 
 const AUTH_SCREENS = ["sign-in", "sign-up"]
-/** Readable before signing in: the legal documents, and who invited you to what. */
-const PUBLIC_SCREENS = ["legal", "invitations"]
+/** Readable before signing in: the legal documents, who invited you to what, and a feedback link. */
+const PUBLIC_SCREENS = ["legal", "invitations", "feedback"]
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const { isLoaded, isSignedIn, userId } = useAuth()

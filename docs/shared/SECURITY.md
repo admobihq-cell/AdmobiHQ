@@ -150,7 +150,7 @@ Every app sends, via `headers()` in its `next.config.mjs`:
 |---|---|---|
 | `X-Frame-Options` / `frame-ancestors` | `DENY` / `'none'` (marketing: `SAMEORIGIN` / `'self'`) | Clickjacking — destructive one-click actions can't be framed by another site |
 | `X-Content-Type-Options` | `nosniff` | Browsers honour the declared type of proxied uploads |
-| `Referrer-Policy` | `strict-origin-when-cross-origin` | Paths and query strings (invite tokens) don't leak to third parties |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | Paths and query strings (invite tokens) don't leak to third parties. customer-web sends `no-referrer` on `/report/*`, `/feedback/*` and `/unsubscribe/*`, where the path is the secret |
 | `Permissions-Policy` | `camera=(), microphone=(), geolocation=(self)` | Embedded third-party content can't request device access |
 | `Strict-Transport-Security` | `max-age=63072000` (set by Vercel) | HTTPS only |
 

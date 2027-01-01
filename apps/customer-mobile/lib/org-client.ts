@@ -8,8 +8,11 @@ import type {
   AdvertiserOrgMembersDto,
   AdvertiserOrgRenameInput,
   AdvertiserRoleDto,
+  ReportSettingsDto,
+  ReportSettingsInput,
 } from "@workspace/ops-contracts"
 
+import { timeoutSignal } from "@/lib/campaigns-client"
 import { EXPO_PUBLIC_API_URL } from "@/lib/env"
 
 const API_URL = EXPO_PUBLIC_API_URL ?? "http://localhost:3003"
@@ -272,5 +275,22 @@ export async function updateOrg(
   data: import("@workspace/ops-contracts").AdvertiserOrgUpdateInput,
 ): Promise<AdvertiserOrgDto> {
   const res = await authedFetch(getToken, "/v1/customer/org", jsonInit("PATCH", data))
+  return res.json()
+}
+
+/** Who gets the monthly and campaign reports by email. Needs `org:manage`. */
+export async function getReportSettings(getToken: GetToken): Promise<ReportSettingsDto> {
+  const res = await authedFetch(getToken, "/v1/customer/org/report-settings", { signal: timeoutSignal(20_000) })
+  return res.json()
+}
+
+export async function saveReportSettings(
+  getToken: GetToken,
+  data: ReportSettingsInput,
+): Promise<ReportSettingsDto> {
+  const res = await authedFetch(getToken, "/v1/customer/org/report-settings", {
+    ...jsonInit("PUT", data),
+    signal: timeoutSignal(20_000),
+  })
   return res.json()
 }

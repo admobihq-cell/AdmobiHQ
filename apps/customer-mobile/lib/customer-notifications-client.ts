@@ -1,4 +1,4 @@
-import type { CustomerNotificationDto } from "@workspace/ops-contracts"
+import type { CustomerNotificationDto, NotificationPreferenceInput, NotificationPreferencesDto } from "@workspace/ops-contracts"
 
 import { getJson, patchJson } from "@/lib/api-client"
 
@@ -49,4 +49,14 @@ export async function setCustomerNotificationRead(
     { read },
     await authedHeaders(getToken),
   )
+}
+
+/** Your optional messages by phone and email. With a change, it saves that one switch first. */
+export async function notificationPreferences(
+  getToken: GetToken,
+  change?: NotificationPreferenceInput,
+): Promise<NotificationPreferencesDto> {
+  const path = "/v1/customer/notification-preferences"
+  const headers = await authedHeaders(getToken)
+  return change ? patchJson(path, change, headers) : getJson(path, headers)
 }

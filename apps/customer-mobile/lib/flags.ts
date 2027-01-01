@@ -10,7 +10,15 @@ export function usePlatformFlag(key: PlatformFlagKey): boolean {
 
 /** `pending` tells "not known yet" apart from "off", for a screen that says it's off. */
 export function useFlagState(key: PlatformFlagKey): { on: boolean; pending: boolean } {
-  const { data, isPending } = useQuery({
+  const { data, isPending } = useFlagsQuery()
+  return { on: data?.[key] ?? false, pending: isPending }
+}
+
+/** Every switch at once. Undefined until we hear. */
+export const usePlatformFlags = (): PublicConfigDto["flags"] | undefined => useFlagsQuery().data
+
+function useFlagsQuery() {
+  return useQuery({
     queryKey: ["platform-flags"],
     queryFn: async (): Promise<PublicConfigDto["flags"]> => {
       const res = await fetch(`${API_URL}/v1/public/config`)
@@ -19,5 +27,4 @@ export function useFlagState(key: PlatformFlagKey): { on: boolean; pending: bool
     },
     staleTime: 5 * 60_000,
   })
-  return { on: data?.[key] ?? false, pending: isPending }
 }

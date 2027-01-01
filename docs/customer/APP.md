@@ -13,6 +13,21 @@ Advertiser product at **`app.admobihq.com`**. Mobile twin: [APP-MOBILE.md](./APP
 | Local dev | `http://localhost:3002` |
 | Business API | `https://api.admobihq.com` (prod), `http://localhost:3003` (local) |
 
+## Notification choices, report recipients and share links
+
+- **Settings → Notifications** has a phone and an email checkbox for each optional message (`NotificationChoices` in `packages/ui`, the same in driver-web). Each press saves one choice (`/v1/customer/notification-preferences`). If it isn't saved, the checkbox goes back and the page says so. A type whose feature switch is off isn't listed. Messages that are only emailed (weekly summary, reports, reminders) have no phone choice and no inbox message, and the page says so.
+- **Who gets the reports**, on the same page, needs `org:manage` and the `campaign_reports` switch. Until someone saves, the owner and admins get both reports.
+- **Share link** on an approved campaign's report (`report-share.tsx`, same switch). `reports:read` sees the links, `campaigns:write` makes and cancels them. The address is shown once and only kept on the page: the API stores a hash. If the connection drops while a link is being made, the list is read again before another can be made.
+- **Inbox labels** come from `packages/ops-contracts/src/inbox-kinds.ts`, for all four apps. A new kind in `NOTIFICATION_SENDS` fails its test until it has a label there.
+
+### Links that open without signing in
+
+`/report/<token>`, `/feedback/<token>` and `/unsubscribe/<token>` skip Clerk in `middleware.ts`. `isPublicLinkPath` in `packages/ops-contracts/src/public-links.ts` allows exactly those three shapes, and its test lists look-alikes that must stay closed.
+
+- Opening one never changes anything, because mail scanners open links too. Feedback and unsubscribe wait for a button.
+- Every dead link says the same thing. Too many requests, or no answer from the API, says something else and offers **Try again**.
+- The address is the secret: the pages send `no-referrer` and `noindex`, page analytics skip them, and Sentry doesn't start on them in the browser.
+
 ## Current scope
 
 Sidebar app shell. What is real vs placeholder:
@@ -34,6 +49,7 @@ Sidebar app shell. What is real vs placeholder:
 | `/settings/account` (**Delete account** calls `DELETE /v1/customer/privacy/account`, which enforces the sole-owner guard server-side), `/settings/team`, `/settings/team/roles`, `/settings/activity`, `/settings/notifications`, `/settings/tour` | Working UI — **Product tour** is a searchable library of chapters that open the pages they cover (launch a campaign, fund your account, request a refund, add a team member…); the first run plays once per account ([PRODUCT-TOUR.md](../shared/PRODUCT-TOUR.md)). Team has Members / Roles tabs (permission matrix), **Billing details** (invoice email + KRA PIN, `billing:read` / `billing:write`), and **admin access requests** (members ask with a reason; the owner or an existing Admin approves or declines with a note, granting the "Admin" role — an org can have any number of Admins). Reviewed requests stay visible via a small note icon on the requester's row, not just while pending |
 | `/invitations/[token]` | Public accept-invitation landing — shows who invited you and what accepting would replace, then **Accept** or **Decline**. Never auto-accepts. Offers **Create an account** first for signed-out visitors, since most invitees have never used Admobi |
 | `/booking/[token]` | Public page for a campaign ops booked for someone without an account: what was booked, how long the space is held, **Pay** (M-Pesa or card, then the same printed receipt as `/billing`, from `components/billing/payment-printer.tsx`), artwork upload, **Send for review**, status, and an optional account link. Search engines and page analytics never see the token |
+| `/report/[token]`, `/feedback/[token]`, `/unsubscribe/[token]` | Public pages behind links in emails and shared reports. See [Links that open without signing in](#links-that-open-without-signing-in) |
 | `/auth/login`, `/auth/signup`, … | Clerk (email code + Google), always on |
 
 ### Org permissions in the UI

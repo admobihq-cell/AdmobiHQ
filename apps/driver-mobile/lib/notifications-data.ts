@@ -1,4 +1,5 @@
 import type { DriverNotificationDto } from "@workspace/ops-contracts"
+import { inboxKind } from "@workspace/ops-contracts/inbox-kinds"
 import type { IconName } from "@workspace/mobile-ui"
 
 export type NotificationItem = {
@@ -77,26 +78,26 @@ export function announcementToItem(dto: AnnouncementDeliveryDto): NotificationIt
   }
 }
 
-/** By the type's prefix, so a new kind of payout or SOS update still lands somewhere sensible. */
-const ACCOUNT_KINDS: { prefix: string; label: string; icon: IconName; href: string }[] = [
-  { prefix: "application_", label: "Account", icon: "shield", href: "/settings/account" },
-  { prefix: "payout_", label: "Payout", icon: "credit-card", href: "/earnings" },
-  { prefix: "support_", label: "Help", icon: "message-circle", href: "/settings/support" },
-  { prefix: "sos_", label: "Safety", icon: "alert-triangle", href: "/sos" },
+/** By the type's prefix, so a new kind of payout or SOS update still opens somewhere sensible. */
+const ACCOUNT_SCREENS: { prefix: string; href: string }[] = [
+  { prefix: "application_", href: "/settings/account" },
+  { prefix: "payout_", href: "/earnings" },
+  { prefix: "support_", href: "/settings/support" },
+  { prefix: "sos_", href: "/sos" },
 ]
 
 export function accountNotificationToItem(dto: DriverNotificationDto): NotificationItem {
-  const kind = ACCOUNT_KINDS.find((k) => dto.type.startsWith(k.prefix))
+  const { label, icon } = inboxKind("driver", dto.type)
   return {
     id: `account-${dto.id}`,
     source: "account",
     sourceId: dto.id,
     title: dto.title,
     body: dto.body,
-    label: kind?.label ?? "Update",
-    icon: kind?.icon ?? "info",
+    label,
+    icon,
     imageUrl: null,
-    href: kind?.href ?? null,
+    href: ACCOUNT_SCREENS.find((s) => dto.type.startsWith(s.prefix))?.href ?? null,
     createdAt: dto.created_at,
     read: Boolean(dto.read_at),
   }

@@ -258,6 +258,8 @@ in-app toasts: the phone's own push banner is the alert. The hook, `useLiveEvent
 ## Notifications + push
 
 - **Merged inbox** (`useCustomerInbox`) — announcements + `/v1/customer/notifications`, newest-first; row tap marks read and follows `href` (e.g. `/campaigns/:id`); the dot on the right switches one row between read and unread. If either feed fails, the screen says so instead of "all caught up".
+- **Notification settings** (`/settings/notifications`) — a phone and an email switch for each optional message, and **Who gets the reports** for people with `org:manage`. Rules and wording are shared with the web: see [APP.md](./APP.md#notification-choices-report-recipients-and-share-links). The **Share link** button on a campaign's report is the same too, with the phone's share sheet.
+- **Feedback links** — `/feedback/[token]` in the app opens the web form in the in-app browser, then goes back. Works signed out.
 - **Push deep links** — `usePushRegistration` reads `data.href` from cold start, background, and foreground taps; sign-in re-registers so `clerk_user_id` is linked immediately (`userId` in effect deps), and signing out sends `signedOut: true`, which stops the last account's alerts. Permission is asked for once per launch.
 
 ---

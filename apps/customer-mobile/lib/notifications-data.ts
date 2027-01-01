@@ -1,6 +1,6 @@
+import type { IconName } from "@workspace/mobile-ui"
 import type { CustomerNotificationDto } from "@workspace/ops-contracts"
-
-export type NotificationCategory = "campaign" | "billing" | "announcement" | "promo" | "system"
+import { inboxKind } from "@workspace/ops-contracts/inbox-kinds"
 
 /** Which feed a row came from. The inbox merges two tables with different
  * lifetimes, and marking a row read has to go back to the right one. */
@@ -11,9 +11,11 @@ export type NotificationItem = {
   source: NotificationSource
   /** Row id within its own feed — `id` is prefixed and can't be sent to an API. */
   sourceId: number
-  category: NotificationCategory
   title: string
   body: string
+  /** What it's about, e.g. "Payment". */
+  label: string
+  icon: IconName
   imageUrl: string | null
   /** In-app destination for a tap, e.g. `/campaigns/12`. Set by the API so a
    * row and the push notification for the same event land in the same place. */
@@ -22,14 +24,6 @@ export type NotificationItem = {
   createdAt: string
   read: boolean
 }
-
-const NOTIFICATION_CATEGORY_ORDER: NotificationCategory[] = [
-  "campaign",
-  "billing",
-  "announcement",
-  "promo",
-  "system",
-]
 
 export type AnnouncementDeliveryDto = {
   id: number
@@ -73,11 +67,12 @@ export function formatRelativeTime(iso: string, now = Date.now()): string {
   })
 }
 
-function parseCategory(value: string | null | undefined): NotificationCategory {
-  if (value && NOTIFICATION_CATEGORY_ORDER.includes(value as NotificationCategory)) {
-    return value as NotificationCategory
-  }
-  return "announcement"
+const ANNOUNCEMENT = { label: "Announcement", icon: "volume-2" } as const
+const ANNOUNCEMENT_KINDS: Record<string, { label: string; icon: IconName }> = {
+  campaign: { label: "Campaign", icon: "activity" },
+  billing: { label: "Billing", icon: "credit-card" },
+  promo: { label: "Promotion", icon: "gift" },
+  system: { label: "System", icon: "info" },
 }
 
 export function announcementDeliveryToNotificationItem(dto: AnnouncementDeliveryDto): NotificationItem {
@@ -85,7 +80,7 @@ export function announcementDeliveryToNotificationItem(dto: AnnouncementDelivery
     id: `announcement-${dto.id}`,
     source: "announcement",
     sourceId: dto.id,
-    category: parseCategory(dto.category),
+    ...(ANNOUNCEMENT_KINDS[dto.category ?? ""] ?? ANNOUNCEMENT),
     title: dto.title,
     body: dto.body,
     imageUrl: dto.image_url ?? null,
@@ -95,17 +90,18 @@ export function announcementDeliveryToNotificationItem(dto: AnnouncementDelivery
   }
 }
 
-/** Campaign lifecycle events — submitted, approved, rejected, changes
- * requested. `href` comes from the API rather than being rebuilt here, so the
- * inbox row and the notification tap for the same event agree. */
+/** Everything sent to this person: campaigns, payments, team and so on.
+ * `href` comes from the API rather than being rebuilt here, so the inbox row and the notification tap for the same event agree. */
 export function customerNotificationToNotificationItem(
   dto: CustomerNotificationDto,
 ): NotificationItem {
+  const { label, icon } = inboxKind("customer", dto.type)
   return {
     id: `campaign-notification-${dto.id}`,
     source: "campaign",
     sourceId: dto.id,
-    category: "campaign",
+    label,
+    icon,
     title: dto.title,
     body: dto.body,
     imageUrl: null,

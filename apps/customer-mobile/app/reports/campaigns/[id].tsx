@@ -18,6 +18,7 @@ import { sum } from "@workspace/ops-contracts/report-takeaways"
 
 import { SkeletonCampaignReport } from "@/components/app/skeleton"
 import { CreativesPanel, DailyLogPanel, MeasurementRow, PacingPanel, Stats, count } from "@/components/reports/parts"
+import { ReportShare } from "@/components/reports/report-share"
 import { MarketHeatPanel, hasValues } from "@/components/reports/tabs"
 import { usePeriod } from "@/components/reports/use-period"
 import { ChipRow } from "@/components/ui/chip-row"
@@ -200,6 +201,7 @@ export default function CampaignReportScreen() {
           download.mutate({ path: reportPath(`campaigns/${id}/pdf`, range), filename: exportFileName("campaign report", c.name, "pdf") })
         }
       />
+      <ReportShare campaign={{ id, name: c.name, status: c.status }} />
       {c.status === "approved" && c.startsOn && c.endsOn ? (
         <Button
           kind="secondary"

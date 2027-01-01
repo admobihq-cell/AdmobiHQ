@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useState } from "react"
 import { AppState, Linking } from "react-native"
-import { Button, Card, CardHeader, Divided, Notice, Row, Screen, TourTarget } from "@workspace/mobile-ui"
+import { Button, Notice, NotificationChoices, Screen, TourTarget } from "@workspace/mobile-ui"
 
+import { ReportRecipients } from "@/components/settings/report-recipients"
+import { useTokenGetter } from "@/lib/auth/use-token-getter"
+import { notificationPreferences } from "@/lib/customer-notifications-client"
+import { usePlatformFlags } from "@/lib/flags"
 import { isNotificationsSupported } from "@/lib/notifications-core"
 import {
   NOTIFICATION_STYLES,
@@ -11,6 +15,8 @@ import {
 } from "@/lib/test-notifications"
 
 export default function NotificationSettingsScreen() {
+  const getToken = useTokenGetter()
+  const flags = usePlatformFlags()
   const [on, setOn] = useState<boolean | null>(null)
   const [sent, setSent] = useState(false)
 
@@ -50,15 +56,12 @@ export default function NotificationSettingsScreen() {
       </TourTarget>
       {on === false && isNotificationsSupported() ? <Button label="Turn on notifications" onPress={() => void turnOn()} /> : null}
 
-      <Card flush>
-        <CardHeader title="What we send" />
-        <Divided inset={66}>
-          <Row icon="check-circle" title="Campaign decisions" detail="Approved, sent back for changes, or live" />
-          <Row icon="credit-card" title="Payments and invoices" detail="Money added to your wallet, refunds and new invoices" />
-          <Row icon="message-circle" title="Support replies" detail="When our team answers you" />
-          <Row icon="volume-2" title="News from Admobi" detail="Announcements that affect your campaigns" />
-        </Divided>
-      </Card>
+      <NotificationChoices
+        audience="customer"
+        isOn={(flag) => flags?.[flag] ?? false}
+        request={(change) => notificationPreferences(getToken, change)}
+      />
+      <ReportRecipients />
 
       {on ? (
         <>

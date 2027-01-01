@@ -65,7 +65,7 @@ export async function patchJson<T>(
   body: unknown,
   headers?: Record<string, string>,
 ): Promise<T> {
-  // Every PATCH here marks something read, so sending it twice changes nothing.
+  // Every PATCH here marks something read or saves one setting, so sending it twice changes nothing.
   const res = await send(
     path,
     {

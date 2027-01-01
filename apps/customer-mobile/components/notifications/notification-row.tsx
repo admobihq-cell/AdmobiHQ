@@ -1,20 +1,12 @@
 import { Image, Pressable, View } from "react-native"
-import { Icon, Text, radii, type, useUi, type IconName } from "@workspace/mobile-ui"
+import { Icon, Text, radii, type, useUi } from "@workspace/mobile-ui"
 
-import { formatRelativeTime, type NotificationCategory, type NotificationItem } from "@/lib/notifications-data"
-
-const ICONS: Record<NotificationCategory, IconName> = {
-  campaign: "activity",
-  billing: "credit-card",
-  announcement: "volume-2",
-  promo: "gift",
-  system: "info",
-}
+import { formatRelativeTime, type NotificationItem } from "@/lib/notifications-data"
 
 /** The dot on the right is its own button: filled is unread, and tapping it switches. */
 export function NotificationRow({ item, onPress, onToggleRead }: { item: NotificationItem; onPress: () => void; onToggleRead: () => void }) {
   const ui = useUi()
-  const when = formatRelativeTime(item.createdAt)
+  const when = `${item.label} · ${formatRelativeTime(item.createdAt)}`
   return (
     <View>
       <Pressable
@@ -24,12 +16,12 @@ export function NotificationRow({ item, onPress, onToggleRead }: { item: Notific
         style={({ pressed }) => ({ padding: 14, paddingRight: 44, gap: 10, backgroundColor: pressed ? ui.hairline : undefined })}
       >
         <View style={{ flexDirection: "row", gap: 12 }}>
-          <Icon name={ICONS[item.category]} size={20} />
+          <Icon name={item.icon} size={20} />
           <View style={{ flex: 1, gap: 3 }}>
             <Text style={type.row}>{item.title}</Text>
             <Text style={{ ...type.meta, color: ui.muted }}>{item.body}</Text>
+            <Text style={{ ...type.small, color: ui.muted }}>{when}</Text>
           </View>
-          <Text style={{ ...type.meta, color: ui.muted }}>{when}</Text>
         </View>
         {item.imageUrl ? (
           <Image

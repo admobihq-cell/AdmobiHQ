@@ -101,6 +101,7 @@ Per the team's own docs, this app is **UI-only by design** for business CRUD; ev
 | `/notifications` | **Real** — merged announcements + campaign lifecycle inbox; header bell shares it |
 | `/settings/team`, `/settings/team/roles`, `/settings/activity`, `/invitations/[token]` | **Real** — org members, roles, org-scoped activity log, invitation accept/decline with explicit consent |
 | `/settings`, `/settings/account`, `/settings/notifications` (preferences), `/settings/tour` | **Real** |
+| `/report/[token]`, `/feedback/[token]`, `/unsubscribe/[token]` | **Real** — open without signing in, from a link |
 | `/settings/support`, `/settings/support/new`, `/settings/support/[id]` | **Real** — support case list + new + thread |
 | `/auth/login`, `/auth/login/advertiser`, `/auth/signup`, `/auth/signup/advertiser`, `/auth/sso-callback/advertiser` | Clerk auth flow (own instance), company name captured at sign-up |
 | `/deliveries`, `/deliveries/[id]` | **Feature-flag gated** — redirects to `/` unless the `deliveries` platform flag is on; booking and messaging are "coming soon" |
@@ -117,7 +118,7 @@ Totals: 26 real, 2 flag-gated. The overview (`/`) is rebuilt on the dashboard ki
 |---|---|
 | `/sos`, `/sos/[id]` | **Real** — report an incident (type, photos, location), then live tracking + thread while open |
 | `/notifications` | **Real** — merges application-lifecycle events (`DriverNotification`) and announcements into one cursor-paginated feed; header bell shares it. Not a sidebar link |
-| `/settings`, `/settings/profile`, `/settings/account`, `/settings/preferences`, `/settings/tour` | **Real** — profile setup and document upload live here |
+| `/settings`, `/settings/profile`, `/settings/account`, `/settings/notifications`, `/settings/preferences`, `/settings/tour` | **Real** — profile setup and document upload live here |
 | `/settings/support`, `/settings/support/[id]` | **Real** |
 | `/auth/login`, `/auth/signup`, `/auth/sso-callback` | Clerk auth flow (own instance) |
 | `/` (dashboard), `/earnings` | **Real** payouts from `GET /v1/driver/payouts` (payout hero with Saved → Sending → Paid route, paid this year, on its way, monthly history). Dashboard updates are real notifications; no illustrative tiles remain |
