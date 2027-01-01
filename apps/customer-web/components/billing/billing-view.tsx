@@ -275,7 +275,7 @@ export function RefundRequestDialog({
  * Finance & Billing. Tabs and range live in the URL. Without `billing:read` it shows a plain
  * access message and issues no request, so a Member never meets a 403.
  */
-export function BillingView() {
+export function BillingView({ payInvoices }: { /** The `invoice_payments` flag. */ payInvoices: boolean }) {
   const { can, isLoading: orgLoading } = useOrgPermissions()
   const canRead = can("billing:read")
   const { tab, setTab, range, setRange } = useDashboardParams("overview")
@@ -342,7 +342,7 @@ export function BillingView() {
           {activeTab === "transactions" ? (
             <TransactionsTab range={range} />
           ) : activeTab === "invoices" ? (
-            <InvoicesTab />
+            <InvoicesTab payOnline={payInvoices} />
           ) : activeTab === "statements" ? (
             <StatementsTab />
           ) : summary.isError ? (

@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { ArrowDownCircle, ArrowDownToLine, Landmark, PiggyBank, Truck, Wrench } from "lucide-react"
+import { ArrowDownCircle, ArrowDownToLine, Landmark, PiggyBank, ReceiptText, Truck, Wrench } from "lucide-react"
 import { NO_LEDGER, financeFlow, formatCompact, formatKes, monthLabel } from "@workspace/ops-contracts"
 
 import { Card, CardContent } from "@workspace/ui/components/card"
@@ -36,6 +36,8 @@ export function OverviewTab({ data, orgs }: { data: FinanceOverviewDto; orgs: Re
   const costs = data.payoutsKes + data.feesKes + data.toolCostsKes
   const kept = data.revenue.current > 0 ? Math.round(((data.revenue.current - costs) / data.revenue.current) * 100) : null
   const paystackBalance = usePaystackBalance()
+  // An overview cached before invoices could be paid online has no such figure.
+  const invoiceFeesKes = data.invoiceFeesKes ?? 0
   // Long ranges come back by month ("2026-03"); label those "Mar 26".
   // A finance overview cached before `trend` existed has none: render an empty chart, not a crash.
   const trend = data.trend ?? { granularity: "day" as const, points: [] }
@@ -123,11 +125,21 @@ export function OverviewTab({ data, orgs }: { data: FinanceOverviewDto; orgs: Re
             rows={[
               {
                 icon: <ArrowDownToLine />,
-                label: "Money in (top-ups)",
+                label: "Money in (top-ups and online invoices)",
                 value: formatKes(data.moneyIn.current),
                 delta: { delta: data.moneyIn, good: "up" },
                 series: trendPoints.map((p) => ({ day: p.day, value: p.moneyIn })),
               },
+              ...(invoiceFeesKes > 0
+                ? [
+                    {
+                      icon: <ReceiptText />,
+                      label: "Paystack fees on invoices",
+                      value: formatKes(invoiceFeesKes),
+                      note: "Paid online. Not in the fees or net margin here, as invoices aren't revenue",
+                    },
+                  ]
+                : []),
               {
                 icon: <PiggyBank />,
                 label: "Wallet funds held",
@@ -168,12 +180,12 @@ export function OverviewTab({ data, orgs }: { data: FinanceOverviewDto; orgs: Re
       <div className="grid gap-4 lg:grid-cols-2">
         <ChartCard
           title="Money in vs out"
-          description="Advertiser top-ups against spend, by month"
+          description="Top-ups and invoices paid online, against spend and refunds, by month"
           isEmpty={flow.length === 0}
           emptyMessage={NO_LEDGER}
           table={{ columns: ["Month", "Money in (KES)", "Money out (KES)"], rows: flow.map((r) => [r.period, r.in, r.out]) }}
         >
-          <MirrorBars data={flow} up={{ key: "in", label: "Top-ups" }} down={{ key: "out", label: "Spend and refunds" }} valueFormatter={formatCompact} />
+          <MirrorBars data={flow} up={{ key: "in", label: "Money in" }} down={{ key: "out", label: "Spend and refunds" }} valueFormatter={formatCompact} />
         </ChartCard>
         <ChartCard
           title="Revenue by category"

@@ -6,10 +6,15 @@ import { useSearchParams } from "next/navigation"
 import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent } from "@workspace/ui/components/card"
 import { useReceiptPrinterStage } from "@workspace/ui/components/receipt-printer"
+import { exactKes, invoicePaymentCopy, invoiceStanding } from "@workspace/ops-contracts/billing-format"
 
 import { PaymentPrinter } from "@/components/billing/payment-printer"
+import { useBillingDocuments } from "@/lib/use-analytics"
 import { loadFailedForNow, useCheckoutCampaign } from "@/lib/use-campaigns"
+import { useOrgPermissions } from "@/lib/use-org"
 import { usePaymentStatus, type PaymentStatusView } from "@/lib/use-payments"
+
+const invoiceHref = (id: number) => `/billing?tab=invoices&document=${id}`
 
 /** Where Paystack sends the payer back. Polls until the webhook (or our own verify) settles it. */
 export function PaymentReturnView() {
@@ -17,6 +22,7 @@ export function PaymentReturnView() {
   const reference = params.get("reference") ?? params.get("trxref")
   const status = usePaymentStatus(reference)
   const retry = useCheckoutCampaign()
+  const { can, isLoading: orgLoading } = useOrgPermissions()
   const view = status.data
 
   const failed = view?.status === "failed" || view?.status === "abandoned"
@@ -24,7 +30,7 @@ export function PaymentReturnView() {
   // Only a 404 means there is no such payment. Anything else may pass, and nothing polls without an answer.
   if (reference && !view && loadFailedForNow(status.error)) {
     return (
-      <Notice title="We couldn't check your payment" body="If money left your account, it is safe and will show in your balance.">
+      <Notice title="We couldn't check your payment" body="If money left your account, it is safe and we'll record it.">
         <Button loading={status.isFetching} loadingText="Checking…" onClick={() => void status.refetch()}>
           Check again
         </Button>
@@ -32,11 +38,36 @@ export function PaymentReturnView() {
     )
   }
 
+  // Invoice payments are only shown to people who can see billing. For them, no such payment is the only other reason.
+  if (reference && status.isError && !view && !orgLoading && !can("billing:read")) {
+    return (
+      <Notice
+        title="You can't see this payment"
+        body="If you paid, your payment is safe. Someone in your organization who can see billing can check it."
+      >
+        <Button asChild variant="outline">
+          <Link href="/">Go to your overview</Link>
+        </Button>
+      </Notice>
+    )
+  }
+
   if (!reference || (status.isError && !view)) {
     return (
-      <Notice title="We couldn't find that payment" body="If money left your account, it will show in your balance shortly.">
+      <Notice title="We couldn't find that payment" body="If money left your account, it is safe and we'll record it.">
         <Button asChild variant="outline">
           <Link href="/billing">Go to billing</Link>
+        </Button>
+      </Notice>
+    )
+  }
+
+  // An invoice's money is never balance, and paying again starts from the invoice, which has the latest amount.
+  if (view?.billingDocumentId && (failed || view.status === "amount_mismatch")) {
+    return (
+      <Notice {...invoicePaymentCopy(view)}>
+        <Button asChild variant={failed ? "default" : "outline"}>
+          <Link href={invoiceHref(view.billingDocumentId)}>Back to the invoice</Link>
         </Button>
       </Notice>
     )
@@ -70,6 +101,8 @@ export function PaymentReturnView() {
       />
     )
   }
+
+  if (view?.billingDocumentId) return <InvoiceReceipt view={view} documentId={view.billingDocumentId} gaveUp={status.gaveUp} />
 
   return <PrintedReceipt view={view} reference={reference} gaveUp={status.gaveUp} />
 }
@@ -116,6 +149,40 @@ function PrintedReceipt({ view, reference, gaveUp }: { view?: PaymentStatusView;
           <Link href="/billing">Go to billing</Link>
         </Button>
       ) : null}
+    </div>
+  )
+}
+
+/** The same printer for an invoice ops sent: what was paid on it, and where that leaves it. */
+function InvoiceReceipt({ view, documentId, gaveUp }: { view: PaymentStatusView; documentId: number; gaveUp: boolean }) {
+  const paid = view.status === "success"
+  const stage = useReceiptPrinterStage(paid)
+  const documents = useBillingDocuments({ enabled: paid })
+  // While it reloads, the copy we have may be from before the payment.
+  const doc = documents.isFetching ? undefined : documents.data?.find((d) => d.id === documentId)
+  const number = view.documentNumber ?? "your invoice"
+
+  return (
+    <div className="mx-auto flex w-full max-w-sm flex-1 flex-col items-center justify-center gap-6 py-10">
+      <PaymentPrinter
+        stage={stage}
+        gaveUp={gaveUp}
+        reference={view.reference}
+        payment={{ ...view, invoiceNumber: view.documentNumber ?? null }}
+        purpose="Invoice payment"
+        slowNote="Taking longer than usual. We'll notify you when it lands."
+        note={`Paid on ${number}.`}
+      />
+      <p role="status" className="text-center text-sm text-balance wrap-anywhere">
+        {paid
+          ? `${exactKes(view.amountKes)} paid on ${number}.${doc ? ` ${invoiceStanding(doc)}` : ""}`
+          : gaveUp
+            ? `We're still waiting to hear about your payment for ${number}.`
+            : `Checking your payment for ${number}. If you left without paying, you can pay later from the invoice.`}
+      </p>
+      <Button asChild variant={paid ? "default" : "outline"}>
+        <Link href={invoiceHref(documentId)}>Back to the invoice</Link>
+      </Button>
     </div>
   )
 }

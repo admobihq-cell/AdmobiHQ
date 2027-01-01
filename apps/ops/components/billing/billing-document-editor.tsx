@@ -26,7 +26,7 @@ import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
 import { BillingDocumentForm } from "@/components/billing/billing-document-form"
 import { BillingEditorSkeleton } from "@/components/dashboards/dashboard-skeletons"
 import { DocumentActions } from "@/components/billing/document-actions"
-import { PaymentsPanel } from "@/components/billing/payments-panel"
+import { PaymentsPanel, QuoteAnswer } from "@/components/billing/payments-panel"
 import { PdfPreview } from "@/components/billing/pdf-preview"
 import { billingPillProps } from "@/components/finances/billing-status"
 import { downloadBlob } from "@/lib/format"
@@ -170,6 +170,7 @@ function EditorBody({ options, saved }: { options: BillingDocumentOptionsDto; sa
               </p>
             ) : null}
             {saved && saved.kind === "invoice" && saved.status !== "draft" ? <PaymentsPanel doc={saved} /> : null}
+            {saved ? <QuoteAnswer doc={saved} /> : null}
             <form onSubmit={form.handleSubmit((input) => save.mutate(input))} noValidate>
               <fieldset disabled={locked} className="min-w-0 disabled:opacity-80">
                 <BillingDocumentForm options={options} kindLocked={saved !== null} />

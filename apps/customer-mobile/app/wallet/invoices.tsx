@@ -1,5 +1,5 @@
-import { useState } from "react"
-import { useRouter } from "expo-router"
+import { useEffect, useState } from "react"
+import { useLocalSearchParams, useRouter } from "expo-router"
 import { View } from "react-native"
 import {
   Button,
@@ -22,7 +22,9 @@ import {
 import { exportFileName, formatKes, type CustomerBillingDocumentDto, type InvoiceDto } from "@workspace/ops-contracts"
 import { INVOICE_STATUS, billingDocumentStatus, formatDate } from "@workspace/ops-contracts/billing-format"
 
+import { DocumentSheet } from "@/components/wallet/document-sheet"
 import { plainKes, uiTone } from "@/lib/campaign-view"
+import { usePlatformFlag } from "@/lib/flags"
 import { useBillingDocuments, useInvoices } from "@/lib/use-analytics"
 import { formatCampaignError, useDownloadFile } from "@/lib/use-campaigns"
 import { useOrgPermissions } from "@/lib/use-org"
@@ -40,7 +42,16 @@ export default function InvoicesScreen() {
   const receipts = useInvoices({ enabled: canRead })
   const documents = useBillingDocuments({ enabled: canRead })
   const download = useDownloadFile()
-  const [selected, setSelected] = useState<Entry | null>(null)
+  const payOnline = usePlatformFlag("invoice_payments")
+  const [selected, setSelected] = useState<InvoiceDto | null>(null)
+  // `?document=5` (the screen after Paystack) opens that one. Used once, so coming back doesn't repeat it.
+  const { document } = useLocalSearchParams<{ document?: string }>()
+  const [documentId, setDocumentId] = useState<number | null>(null)
+  useEffect(() => {
+    if (document === undefined) return
+    setDocumentId(Number(document) || null)
+    router.setParams({ document: undefined })
+  }, [document, router])
 
   if (!orgLoading && !canRead) {
     return (
@@ -80,6 +91,7 @@ export default function InvoicesScreen() {
   function save(e: Entry) {
     // The share sheet can't open over this one on iOS, so close it first.
     setSelected(null)
+    setDocumentId(null)
     const file =
       e.source === "receipt"
         ? { path: `/v1/customer/finance/invoices/${e.invoice.id}/pdf`, filename: exportFileName("invoice", e.invoice.number, "pdf") }
@@ -95,7 +107,9 @@ export default function InvoicesScreen() {
       ? { number: e.invoice.number, total: e.invoice.totalKes, campaign: e.invoice.campaignName, status: INVOICE_STATUS[e.invoice.status] }
       : { number: e.doc.number, total: e.doc.totalKes, campaign: e.doc.campaignName, status: billingDocumentStatus(e.doc) }
 
-  const current = selected ? look(selected) : null
+  const current = selected ? look({ source: "receipt", invoice: selected }) : null
+  // From the list, so it shows what a refresh brings.
+  const openDoc = docs.find((d) => d.id === documentId)
 
   return (
     <>
@@ -146,7 +160,7 @@ export default function InvoicesScreen() {
                     detail={`${l.status.label} · ${formatDate(issued(e))}`}
                     detailTone={uiTone(l.status.tone)}
                     value={plainKes(l.total)}
-                    onPress={() => setSelected(e)}
+                    onPress={() => (e.source === "receipt" ? setSelected(e.invoice) : setDocumentId(e.doc.id))}
                   />
                 )
               })}
@@ -164,7 +178,7 @@ export default function InvoicesScreen() {
           visible
           onClose={() => setSelected(null)}
           title={current.number}
-          footer={<Button icon="download" label="Download PDF" onPress={() => save(selected)} />}
+          footer={<Button icon="download" label="Download PDF" onPress={() => save({ source: "receipt", invoice: selected })} />}
         >
           <View style={{ flexDirection: "row" }}>
             <Pill label={current.status.label} tone={uiTone(current.status.tone)} />
@@ -172,43 +186,39 @@ export default function InvoicesScreen() {
           <Card flush>
             <Divided>
               <InfoRow label="Campaign" value={current.campaign ?? "All campaigns"} />
-              {selected.source === "receipt" ? (
-                <InfoRow label="Period" value={`${formatDate(selected.invoice.periodStart)} to ${formatDate(selected.invoice.periodEnd)}`} />
-              ) : null}
-              <InfoRow label="Issued" value={formatDate(issued(selected))} />
-              <InfoRow
-                label={selected.source === "document" && selected.doc.kind === "quote" ? "Valid until" : "Due"}
-                value={formatDate(selected.source === "receipt" ? selected.invoice.dueOn : selected.doc.dueDate)}
-              />
+              <InfoRow label="Period" value={`${formatDate(selected.periodStart)} to ${formatDate(selected.periodEnd)}`} />
+              <InfoRow label="Issued" value={formatDate(selected.issuedOn)} />
+              <InfoRow label="Due" value={formatDate(selected.dueOn)} />
               <InfoRow label="Billing email" value={org?.billingEmail ?? "Not set"} />
               <InfoRow label="KRA PIN" value={org?.taxPin ?? "Not set"} />
             </Divided>
           </Card>
           <Card flush>
             <Divided>
-              {selected.source === "receipt"
-                ? [
-                    ...selected.invoice.lines.map((line, i) => (
-                      <InfoRow key={`l${i}`} label={line.description} value={formatKes(line.amountKes)} />
-                    )),
-                    <InfoRow key="subtotal" label="Subtotal" value={formatKes(selected.invoice.subtotalKes)} />,
-                    <InfoRow key="tax" label="Tax" value={formatKes(selected.invoice.taxKes)} />,
-                  ]
-                : selected.doc.kind === "invoice"
-                  ? [
-                      <InfoRow key="paid" label="Paid" value={formatKes(selected.doc.paidKes)} />,
-                      <InfoRow key="left" label="Left to pay" value={formatKes(selected.doc.balanceKes)} />,
-                    ]
-                  : null}
+              {selected.lines.map((line, i) => (
+                <InfoRow key={`l${i}`} label={line.description} value={formatKes(line.amountKes)} />
+              ))}
+              <InfoRow label="Subtotal" value={formatKes(selected.subtotalKes)} />
+              <InfoRow label="Tax" value={formatKes(selected.taxKes)} />
               <InfoRow label="Total" value={<Text style={{ ...type.amount, fontWeight: "800" }}>{formatKes(current.total)}</Text>} />
             </Divided>
           </Card>
-          {selected.source === "receipt" ? (
-            <Text style={{ ...type.meta, color: ui.muted }}>
-              This is a statement of charges, not a tax invoice. Tax invoices follow once eTIMS is connected.
-            </Text>
-          ) : null}
+          <Text style={{ ...type.meta, color: ui.muted }}>
+            This is a statement of charges, not a tax invoice. Tax invoices follow once eTIMS is connected.
+          </Text>
         </Sheet>
+      ) : null}
+      {openDoc ? (
+        <DocumentSheet
+          key={openDoc.id}
+          doc={openDoc}
+          payOnline={payOnline}
+          canWrite={can("billing:write")}
+          billingEmail={org?.billingEmail ?? null}
+          taxPin={org?.taxPin ?? null}
+          onClose={() => setDocumentId(null)}
+          onDownload={() => save({ source: "document", doc: openDoc })}
+        />
       ) : null}
     </>
   )

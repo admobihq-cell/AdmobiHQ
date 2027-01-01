@@ -167,15 +167,18 @@ latest transactions, **Where your money is** (the same all-time breakdown as web
 spend, and money in and out by month. Three lists open over it: `/wallet/transactions` (search,
 type, dates, sort), `/wallet/invoices` (receipts, plus quotes and invoices from the account manager,
 as PDFs) and `/wallet/statements`. Web links still work: `/billing?tab=invoices` opens that list and
-`/billing?topup=5000` opens the top-up sheet. **Request a refund** (`billing:write`) opens a support
+`/billing?topup=5000` opens the top-up sheet. Opening a quote or invoice from the account manager
+offers **Pay** or **Accept**/**Decline** under the same rules as the web (`billing:write`, and the
+`invoice_payments` flag for Pay); `/billing?tab=invoices&document=ID` opens one. **Request a refund** (`billing:write`) opens a support
 case, as on the web. Amount rules, suggested amounts and labels are shared with the web in
 `@workspace/ops-contracts/wallet`.
 
-**Paying.** Top-ups and campaign payments go through `openCheckout` (`lib/payments.ts`): the app
+**Paying.** Top-ups, campaign payments and invoice payments go through `openCheckout` (`lib/payments.ts`): the app
 opens `/wallet/payment/[reference]`, then Paystack's page in the in-app browser. That screen checks
 `GET /v1/customer/payments/:reference` every 3 s for up to 5 minutes, and again whenever the app
 comes back to the front. Leaving it is safe: a notification arrives when the payment lands. If the money landed but the campaign didn't go to review
 (its space went, or more is due), the screen says so and opens the campaign (`campaignSubmitted: false`).
+For an invoice the screen names the invoice, never the wallet, and leads back to it.
 
 **Pay at submission.** The review step shows the budget, what's in the wallet and what's left or due.
 If the wallet doesn't cover it, a sheet offers **Pay KES {due} and submit**; on success the server has

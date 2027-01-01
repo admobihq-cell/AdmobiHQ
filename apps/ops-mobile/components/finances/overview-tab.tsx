@@ -144,15 +144,19 @@ export function OverviewTab({ range, onRange, onOpen }: { range: DateRangeKey; o
         <>
           <StatGrid>
             <StatCard tone="ink" label="Revenue" value={formatKes(data.revenue.current)} note={versus(data.revenue) ?? "Spend less refunds"} />
-            <StatCard label="Top-ups" value={formatKes(data.moneyIn.current)} note={versus(data.moneyIn)} />
+            <StatCard label="Money in" value={formatKes(data.moneyIn.current)} note={["Top-ups and online invoices", versus(data.moneyIn)].filter(Boolean).join(". ")} />
             <StatCard label="Driver payouts" value={formatKes(data.payoutsKes)} note="Settled" />
             <StatCard label="Tools and fees" value={formatKes(data.toolCostsKes + data.feesKes)} note={`${formatKes(data.feesKes)} is Paystack fees`} />
+            {/* An overview saved before invoices could be paid online has no such figure. */}
+            {(data.invoiceFeesKes ?? 0) > 0 ? (
+              <StatCard label="Invoice fees" value={formatKes(data.invoiceFeesKes)} note="Paystack fees, not in net margin" />
+            ) : null}
             <StatCard label="Net margin" value={formatKes(data.netMarginKes)} note={netMarginNote(data.netMarginKes, data.revenue.current)} />
           </StatGrid>
           <Text style={{ ...typeScale.meta, color: ui.muted }}>
             Net margin is revenue less driver payouts, Paystack fees and tools. Tools are today&rsquo;s monthly cost scaled to the period.
           </Text>
-          <ChartCard title="Money in and out" description="Top-ups against spend, by month" isEmpty={data.moneyInOut.length === 0} emptyMessage={NO_LEDGER} palette={palette}>
+          <ChartCard title="Money in and out" description="Top-ups and invoices paid online, against spend and refunds, by month" isEmpty={data.moneyInOut.length === 0} emptyMessage={NO_LEDGER} palette={palette}>
             <StackedBars
               bars={data.moneyInOut.map((month) => ({
                 label: monthLabel(month.period),
@@ -162,7 +166,7 @@ export function OverviewTab({ range, onRange, onOpen }: { range: DateRangeKey; o
                 ],
               }))}
               keys={[
-                { key: "in", label: "Top-ups" },
+                { key: "in", label: "Money in" },
                 { key: "out", label: "Spend and refunds" },
               ]}
               format={formatCompact}

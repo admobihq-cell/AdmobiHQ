@@ -1,20 +1,23 @@
-import { BILLING_PAYMENT_METHOD_LABELS, formatKes, type BillingDocumentDto } from "@workspace/ops-contracts"
+import type { BillingDocumentDto } from "@workspace/ops-contracts"
+import { documentPaymentLabel, exactKes, quoteAnswer } from "@workspace/ops-contracts/billing-format"
 
 import { formatDay } from "@/components/finances/billing-status"
 
 /** Total / paid / balance and the payments recorded against a sent invoice. */
 export function PaymentsPanel({ doc }: { doc: BillingDocumentDto }) {
   const stats = [
-    { label: "Total", value: formatKes(doc.totalKes) },
-    { label: "Paid", value: formatKes(doc.paidKes) },
-    { label: "Balance", value: formatKes(doc.balanceKes), emphasis: doc.balanceKes > 0 },
+    { label: "Total", value: exactKes(doc.totalKes) },
+    { label: "Paid", value: exactKes(doc.paidKes) },
+    doc.overpaidKes
+      ? { label: "Overpaid by", value: exactKes(doc.overpaidKes), emphasis: true }
+      : { label: "Balance", value: exactKes(doc.balanceKes), emphasis: doc.balanceKes > 0 },
   ]
   return (
     <section aria-labelledby="payments-heading" className="rounded-lg border bg-card p-4">
       <h2 id="payments-heading" className="mb-3 text-sm font-medium">
         Payments
       </h2>
-      <dl className="grid grid-cols-3 gap-3">
+      <dl className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-3">
         {stats.map((s) => (
           <div key={s.label} className="flex flex-col gap-0.5">
             <dt className="text-xs text-muted-foreground">{s.label}</dt>
@@ -22,6 +25,11 @@ export function PaymentsPanel({ doc }: { doc: BillingDocumentDto }) {
           </div>
         ))}
       </dl>
+      {doc.overpaidKes ? (
+        <p className="mt-3 text-sm text-muted-foreground">
+          More came in than was owed. To send an online payment back, refund it in the Paystack dashboard; it then comes off here by itself.
+        </p>
+      ) : null}
       {doc.payments.length === 0 ? (
         <p className="mt-3 border-t pt-3 text-sm text-muted-foreground">No payments recorded yet.</p>
       ) : (
@@ -30,17 +38,36 @@ export function PaymentsPanel({ doc }: { doc: BillingDocumentDto }) {
             <li key={p.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
               <div className="flex min-w-0 flex-col">
                 <span>
-                  {formatDay(p.paidOn)} · {BILLING_PAYMENT_METHOD_LABELS[p.method]}
+                  {formatDay(p.paidOn)} · {documentPaymentLabel(p)}
                 </span>
                 {p.reference || p.note ? (
-                  <span className="truncate text-xs text-muted-foreground">{[p.reference, p.note].filter(Boolean).join(" · ")}</span>
+                  <span className="text-xs text-muted-foreground wrap-anywhere">{[p.reference, p.note].filter(Boolean).join(" · ")}</span>
                 ) : null}
               </div>
-              <span className="font-medium tabular-nums">{formatKes(p.amountKes)}</span>
+              <span className="shrink-0 font-medium tabular-nums">{exactKes(p.amountKes)}</span>
             </li>
           ))}
         </ul>
       )}
+    </section>
+  )
+}
+
+/** Who answered a quote, when, and why they said no. Nothing until it's answered. */
+export function QuoteAnswer({ doc }: { doc: BillingDocumentDto }) {
+  const answer = doc.kind === "quote" ? quoteAnswer(doc) : null
+  if (!answer) return null
+  return (
+    <section aria-labelledby="answer-heading" className="rounded-lg border bg-card p-4 text-sm">
+      <h2 id="answer-heading" className="mb-1 font-medium">
+        Answer
+      </h2>
+      <p className="wrap-anywhere">{answer}</p>
+      {doc.status === "declined" ? (
+        <p className="mt-2 wrap-anywhere whitespace-pre-wrap text-muted-foreground">
+          {doc.declineReason ? `Reason: ${doc.declineReason}` : "No reason given."}
+        </p>
+      ) : null}
     </section>
   )
 }

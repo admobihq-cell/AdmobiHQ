@@ -1,8 +1,10 @@
 import * as WebBrowser from "expo-web-browser"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { Href, Router } from "expo-router"
 import { useEffect, useRef, useState } from "react"
 import { AppState, Linking } from "react-native"
+import type { CustomerBillingDocumentDto, DocumentDecisionInput } from "@workspace/ops-contracts"
+import type { DocumentCheck } from "@workspace/ops-contracts/billing-format"
 
 import { ANALYTICS_QUERY_KEY } from "@/lib/analytics-client"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
@@ -26,6 +28,9 @@ export type PaymentView = {
   invoiceNumber: string | null
   /** False when the money arrived but the campaign still has to be submitted. Null for a top-up. */
   campaignSubmitted: boolean | null
+  /** Set when it paid an invoice ops sent: none of it is balance. */
+  billingDocumentId?: number | null
+  documentNumber?: string | null
 }
 
 export async function checkoutCampaign(getToken: GetToken, campaignId: number): Promise<CheckoutStart> {
@@ -52,8 +57,9 @@ export async function openPaystack(url: string) {
  * The waiting screen does the checking, so it doesn't matter how the browser gets closed, or
  * that Android reports it as opened rather than closed.
  */
-export async function openCheckout(router: Router, start: CheckoutStart, { replace = false } = {}) {
-  const href = `/wallet/payment/${encodeURIComponent(start.reference)}?amount=${start.amountKes}` as Href
+export async function openCheckout(router: Router, start: CheckoutStart, { replace = false, invoice }: { replace?: boolean; /** Its number. */ invoice?: string } = {}) {
+  const paying = invoice ? `&invoice=${encodeURIComponent(invoice)}` : ""
+  const href = `/wallet/payment/${encodeURIComponent(start.reference)}?amount=${start.amountKes}${paying}` as Href
   if (replace) router.replace(href)
   else router.push(href)
   checkoutUrls.set(start.reference, start.authorizationUrl)
@@ -61,6 +67,8 @@ export async function openCheckout(router: Router, start: CheckoutStart, { repla
   await new Promise((resolve) => setTimeout(resolve, 350))
   await openPaystack(start.authorizationUrl)
 }
+
+export const isNotFound = (error: unknown) => (error as { status?: number } | null)?.status === 404
 
 /**
  * One payment, checked every 3 s until it settles or 5 minutes pass. The clock restarts when the
@@ -77,7 +85,8 @@ export function usePayment(reference: string | undefined) {
     enabled: Boolean(reference),
     staleTime: 0,
     refetchInterval: (q) =>
-      (q.state.data?.status ?? "pending") === "pending" && Date.now() - since < POLL_FOR_MS ? POLL_MS : false,
+      // 404: there is no such payment, or this person can't see it. Asking again won't change that.
+      !isNotFound(q.state.error) && (q.state.data?.status ?? "pending") === "pending" && Date.now() - since < POLL_FOR_MS ? POLL_MS : false,
   })
   const { refetch } = query
 
@@ -125,4 +134,69 @@ export function dueKesOf(error: unknown): number | null {
 export function owedKesOf(error: unknown): number {
   const owed = (error as { body?: { owedKes?: unknown } } | null)?.body?.owedKes
   return typeof owed === "number" ? owed : 0
+}
+
+const DOCUMENTS_KEY = [...ANALYTICS_QUERY_KEY, "billing-documents"]
+
+/**
+ * Pay an invoice or answer a quote: the twin of customer-web's hook. When either goes wrong the documents are read
+ * again, because a lost connection doesn't say whether it went through; `check` is how far that is, and nothing can
+ * be pressed until it ends.
+ */
+export function useDocumentActions(doc: Pick<CustomerBillingDocumentDto, "id">, onCheckout: (start: CheckoutStart) => void) {
+  const getToken = useTokenGetter()
+  const queryClient = useQueryClient()
+  const [check, setCheck] = useState<DocumentCheck>("checking")
+  const mutationKey = ["document-action", doc.id]
+
+  const shared = {
+    mutationKey,
+    // Offline it fails now. Waiting for a connection would open a payment page minutes after the press.
+    networkMode: "always" as const,
+    onMutate: () => setCheck("checking"),
+    onError: () =>
+      void queryClient.refetchQueries({ queryKey: DOCUMENTS_KEY }, { throwOnError: true }).then(
+        // Offline the read is put off, and ends here without one.
+        () => setCheck(queryClient.getQueryState(DOCUMENTS_KEY)?.fetchStatus === "idle" ? "checked" : "unchecked"),
+        () => setCheck("unchecked"),
+      ),
+  }
+  const pay = useMutation({
+    ...shared,
+    mutationFn: async (): Promise<CheckoutStart> =>
+      (await authedFetch(getToken, `/v1/customer/finance/documents/${doc.id}/checkout`, { method: "POST" })).json(),
+    onSuccess: onCheckout,
+  })
+  const answer = useMutation({
+    ...shared,
+    mutationFn: async (input: DocumentDecisionInput): Promise<CustomerBillingDocumentDto> =>
+      (await authedFetch(getToken, `/v1/customer/finance/documents/${doc.id}/decision`, jsonInit("POST", input))).json(),
+    onSuccess: (next) => {
+      queryClient.setQueryData<CustomerBillingDocumentDto[]>(DOCUMENTS_KEY, (docs) => docs?.map((d) => (d.id === next.id ? next : d)))
+      void queryClient.invalidateQueries({ queryKey: DOCUMENTS_KEY })
+    },
+  })
+
+  const error = pay.error ?? answer.error
+  // Counted across the app, so closing and reopening the sheet doesn't free the button.
+  const running = useIsMutating({ mutationKey }) > 0
+  const busy = running || pay.isSuccess || (error !== null && check === "checking")
+  return {
+    error,
+    check,
+    busy,
+    paying: pay.isPending || pay.isSuccess,
+    answering: answer.isPending,
+    pay: () => {
+      // Read at the press, not at the last render, so a fast second tap finds the first.
+      if (busy || queryClient.isMutating({ mutationKey })) return
+      answer.reset()
+      pay.mutate()
+    },
+    answer: (input: DocumentDecisionInput, onDone: () => void) => {
+      if (busy || queryClient.isMutating({ mutationKey })) return
+      pay.reset()
+      answer.mutate(input, { onSuccess: onDone })
+    },
+  }
 }

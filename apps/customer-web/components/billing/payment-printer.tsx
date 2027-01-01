@@ -1,5 +1,4 @@
-import { formatKes } from "@workspace/ops-contracts"
-import { formatDate } from "@workspace/ops-contracts/billing-format"
+import { exactKes, formatDate } from "@workspace/ops-contracts/billing-format"
 import { PAYMENT_CHANNELS } from "@workspace/ops-contracts/wallet"
 import { ReceiptPrinter, type ReceiptPrinterStage } from "@workspace/ui/components/receipt-printer"
 
@@ -19,7 +18,7 @@ type PrinterProps = {
 /** Works while a payment is confirmed, then prints its receipt. */
 export function PaymentPrinter({ stage, gaveUp, reference, payment, purpose, slowNote, note }: PrinterProps) {
   const paid = stage !== "processing"
-  const amount = payment ? formatKes(payment.amountKes) : "KES —"
+  const amount = payment ? exactKes(payment.amountKes) : "KES —"
   return (
     <ReceiptPrinter.Root stage={stage} aria-label="Payment confirmation">
       <ReceiptPrinter.Machine>

@@ -1,15 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Button, Card, CardHeader, Divided, InfoRow, LoadError, Notice, Pill, Screen, Sheet, Text, radii, type as typeScale, useUi } from "@workspace/mobile-ui"
 import {
-  BILLING_PAYMENT_METHOD_LABELS,
   billingActions,
   exportFileName,
   formatDate,
-  formatKes,
   type BillingDocumentDto,
   type BillingStatusAction,
 } from "@workspace/ops-contracts"
-import { billingPillProps } from "@workspace/ops-contracts/billing-format"
+import { billingPillProps, documentPaymentLabel, exactKes, quoteAnswer } from "@workspace/ops-contracts/billing-format"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useState } from "react"
 import { View } from "react-native"
@@ -50,6 +48,8 @@ function Document({ doc, refreshing, onRefresh }: { doc: BillingDocumentDto; ref
   const can = billingActions(doc)
   const pill = billingPillProps(doc)
   const word = doc.kind === "quote" ? "quote" : "invoice"
+  const answer = doc.kind === "quote" ? quoteAnswer(doc) : null
+  const open = doc.kind === "invoice" && doc.status === "sent"
 
   const adopt = async (next: BillingDocumentDto) => {
     queryClient.setQueryData(billingKeys.one(next.id), next)
@@ -115,12 +115,12 @@ function Document({ doc, refreshing, onRefresh }: { doc: BillingDocumentDto; ref
         ) : null}
 
         <View style={{ backgroundColor: ui.money, borderRadius: radii.card, padding: 16, gap: 6 }}>
-          <Text style={{ ...typeScale.meta, fontWeight: "600", color: ui.onMoneyMuted }}>{doc.kind === "invoice" && doc.status === "sent" ? "Still to pay" : "Total"}</Text>
+          <Text style={{ ...typeScale.meta, fontWeight: "600", color: ui.onMoneyMuted }}>{doc.overpaidKes ? "Overpaid by" : open ? "Still to pay" : "Total"}</Text>
           <Text style={{ ...typeScale.title, color: ui.onMoney }} numberOfLines={1} adjustsFontSizeToFit>
-            {formatKes(doc.kind === "invoice" && doc.status === "sent" ? doc.balanceKes : doc.totalKes)}
+            {exactKes(doc.overpaidKes || (open ? doc.balanceKes : doc.totalKes))}
           </Text>
           <Text style={{ ...typeScale.meta, color: ui.onMoneyMuted }}>
-            {`${doc.kind === "quote" ? "Valid until" : "Due"} ${formatDate(doc.dueDate)}${doc.paidKes > 0 ? ` · ${formatKes(doc.paidKes)} of ${formatKes(doc.totalKes)} paid` : ""}`}
+            {`${doc.kind === "quote" ? "Valid until" : "Due"} ${formatDate(doc.dueDate)}${doc.paidKes > 0 ? ` · ${exactKes(doc.paidKes)} of ${exactKes(doc.totalKes)} paid` : ""}`}
           </Text>
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -129,6 +129,22 @@ function Document({ doc, refreshing, onRefresh }: { doc: BillingDocumentDto; ref
           </View>
           <Button size="medium" kind="secondary" icon="share" label="Share PDF" loading={share.isPending} onPress={() => share.mutate()} />
         </View>
+
+        {doc.overpaidKes ? (
+          <Notice
+            tone="review"
+            title="More came in than was owed"
+            detail="To send an online payment back, refund it in the Paystack dashboard. It then comes off here by itself."
+          />
+        ) : null}
+        {answer ? (
+          <Card style={{ gap: 4 }}>
+            <Text style={typeScale.row}>{answer}</Text>
+            {doc.status === "declined" ? (
+              <Text style={{ ...typeScale.body, color: ui.muted }}>{doc.declineReason ? `Reason: ${doc.declineReason}` : "No reason given."}</Text>
+            ) : null}
+          </Card>
+        ) : null}
 
         <Card flush>
           <Divided>
@@ -154,10 +170,10 @@ function Document({ doc, refreshing, onRefresh }: { doc: BillingDocumentDto; ref
                 {doc.payments.map((payment) => (
                   <ListRow
                     key={payment.id}
-                    title={BILLING_PAYMENT_METHOD_LABELS[payment.method]}
+                    title={documentPaymentLabel(payment)}
                     subtitle={[formatDate(payment.paidOn), payment.reference, payment.note].filter(Boolean).join(" · ")}
-                    subtitleLines={2}
-                    amount={formatKes(payment.amountKes)}
+                    subtitleLines={4}
+                    amount={exactKes(payment.amountKes)}
                   />
                 ))}
               </Divided>

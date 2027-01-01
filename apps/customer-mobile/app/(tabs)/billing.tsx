@@ -69,7 +69,7 @@ export default function WalletScreen() {
   const router = useRouter()
   const scrollRef = useRef<ScrollView>(null)
   useScrollToTop(scrollRef)
-  const params = useLocalSearchParams<{ tab?: string; topup?: string }>()
+  const params = useLocalSearchParams<{ tab?: string; topup?: string; document?: string }>()
   const { can, isLoading: orgLoading } = useOrgPermissions()
   const canRead = can("billing:read")
   const canWrite = can("billing:write")
@@ -86,18 +86,18 @@ export default function WalletScreen() {
   const download = useDownloadFile()
 
   // Links from notifications and other screens: `?topup=5000` opens the sheet, `?tab=invoices`
-  // opens that list. Each is used once, so coming back to the tab doesn't repeat it.
-  const { tab, topup } = params
+  // opens that list, and `&document=5` one invoice in it. Each is used once, so coming back to the tab doesn't repeat it.
+  const { tab, topup, document } = params
   useEffect(() => {
     if (topup !== undefined) {
       if (canWrite) setTopUp(cleanKes(topup, false))
       if (!orgLoading) router.setParams({ topup: undefined })
     }
     if (tab !== undefined) {
-      router.setParams({ tab: undefined })
-      if (["transactions", "invoices", "statements"].includes(tab)) router.push(`/wallet/${tab}` as Href)
+      router.setParams({ tab: undefined, document: undefined })
+      if (["transactions", "invoices", "statements"].includes(tab)) router.push(`/wallet/${tab}${document ? `?document=${document}` : ""}` as Href)
     }
-  }, [topup, tab, canWrite, orgLoading, router])
+  }, [topup, tab, document, canWrite, orgLoading, router])
 
   if (!orgLoading && !canRead) {
     return (

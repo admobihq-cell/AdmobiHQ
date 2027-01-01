@@ -1,8 +1,9 @@
 "use client"
 
 import { LedgerSkeletonShell } from "@/components/skeletons/dashboard-skeletons"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
+import { useSearchParams } from "next/navigation"
 import { FileDown } from "lucide-react"
 import {
   exportFileName,
@@ -16,11 +17,12 @@ import { Button } from "@workspace/ui/components/button"
 import { LedgerCard, type LedgerColumn } from "@workspace/ui/components/dashboard/ledger-card"
 import { AlertStrip } from "@workspace/ui/components/dashboard/notes"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
+import { DocumentSheet } from "@/components/billing/document-sheet"
 import { InvoiceSheet } from "@/components/billing/invoice-sheet"
 import { INVOICE_STATUS, billingDocumentStatus, formatDate } from "@workspace/ops-contracts/billing-format"
 import { useBillingDocuments, useInvoices } from "@/lib/use-analytics"
 import { useDownloadPdf } from "@/lib/use-campaigns"
-import { useOrg } from "@/lib/use-org"
+import { useOrgPermissions } from "@/lib/use-org"
 
 /** Paystack receipts and the quotes/invoices ops writes by hand, in one list. */
 type BillingRow =
@@ -30,11 +32,20 @@ type BillingRow =
 const issued = (row: BillingRow) => (row.source === "receipt" ? row.invoice.issuedOn : row.doc.issueDate)
 const rowKey = (row: BillingRow) => (row.source === "receipt" ? `r${row.invoice.id}` : `d${row.doc.id}`)
 
-export function InvoicesTab() {
+export function InvoicesTab({ payOnline }: { /** The `invoice_payments` flag. */ payOnline: boolean }) {
   const [selected, setSelected] = useState<InvoiceDto | null>(null)
+  // `?document=5` (the page after Paystack) opens that one. Used once, so a reload doesn't repeat it.
+  const searchParams = useSearchParams()
+  const [documentId, setDocumentId] = useState(() => Number(searchParams.get("document")) || null)
+  useEffect(() => {
+    if (!searchParams.has("document")) return
+    const next = new URLSearchParams(searchParams.toString())
+    next.delete("document")
+    window.history.replaceState(null, "", `${window.location.pathname}?${next}`)
+  }, [searchParams])
   const receiptsQuery = useInvoices()
   const documentsQuery = useBillingDocuments()
-  const org = useOrg().data
+  const { org, can } = useOrgPermissions()
   const download = useDownloadPdf()
   const invoices = receiptsQuery.data ?? []
   const documents = documentsQuery.data ?? []
@@ -55,6 +66,9 @@ export function InvoicesTab() {
   const paidThisYear = invoices.filter((i) => i.status === "paid" && (i.paidAt ?? i.issuedOn).startsWith(year))
   const paidDocsThisYear = documents.filter((d) => d.paymentState === "paid" && d.issueDate.startsWith(year))
 
+  // With online payment off there is nothing to do with an invoice but read it, so its row downloads it.
+  const opensSheet = (row: BillingRow) => row.source === "document" && (payOnline || row.doc.kind === "quote")
+
   const downloadRow = (row: BillingRow) => {
     if (row.source === "receipt") {
       download.mutate({
@@ -73,9 +87,23 @@ export function InvoicesTab() {
     {
       key: "number",
       header: "Number",
-      render: (row) => (
-        <span className="font-medium tabular-nums">{row.source === "receipt" ? row.invoice.number : row.doc.number}</span>
-      ),
+      render: (row) =>
+        row.source === "document" && opensSheet(row) ? (
+          // The row itself can't be reached with a keyboard.
+          <Button
+            variant="link"
+            className="h-auto p-0 text-foreground tabular-nums"
+            aria-label={`Open ${row.doc.kind} ${row.doc.number}`}
+            onClick={(event) => {
+              event.stopPropagation()
+              setDocumentId(row.doc.id)
+            }}
+          >
+            {row.doc.number}
+          </Button>
+        ) : (
+          <span className="font-medium tabular-nums">{row.source === "receipt" ? row.invoice.number : row.doc.number}</span>
+        ),
     },
     {
       key: "period",
@@ -88,7 +116,14 @@ export function InvoicesTab() {
     {
       key: "campaign",
       header: "Campaign",
-      render: (row) => (row.source === "receipt" ? row.invoice.campaignName : row.doc.campaignName) ?? "All campaigns",
+      render: (row) => {
+        const name = (row.source === "receipt" ? row.invoice.campaignName : row.doc.campaignName) ?? "All campaigns"
+        return (
+          <span className="block max-w-64 truncate" title={name}>
+            {name}
+          </span>
+        )
+      },
     },
     {
       key: "amount",
@@ -141,7 +176,8 @@ export function InvoicesTab() {
     },
   ]
 
-  const error = receiptsQuery.error ?? documentsQuery.error
+  // Only with nothing to show: a failed refresh must not close an open invoice.
+  const error = (receiptsQuery.data ? null : receiptsQuery.error) ?? (documentsQuery.data ? null : documentsQuery.error)
   if (error) {
     return (
       <ApiErrorBanner
@@ -194,8 +230,11 @@ export function InvoicesTab() {
         columns={columns}
         rows={rows}
         rowKey={rowKey}
-        // Receipts open their detail sheet; hand-written documents download straight away.
-        onRowClick={(row) => (row.source === "receipt" ? setSelected(row.invoice) : downloadRow(row))}
+        onRowClick={(row) => {
+          if (row.source === "receipt") setSelected(row.invoice)
+          else if (opensSheet(row)) setDocumentId(row.doc.id)
+          else downloadRow(row)
+        }}
         empty="Invoices appear here once your account manager issues one."
       />
       <InvoiceSheet
@@ -203,6 +242,13 @@ export function InvoicesTab() {
         billingEmail={org?.billingEmail ?? null}
         taxPin={org?.taxPin ?? null}
         onClose={() => setSelected(null)}
+      />
+      <DocumentSheet
+        // From the list, so it shows what a refresh brings.
+        doc={documents.find((d) => d.id === documentId) ?? null}
+        payOnline={payOnline}
+        canWrite={can("billing:write")}
+        onClose={() => setDocumentId(null)}
       />
     </div>
   )

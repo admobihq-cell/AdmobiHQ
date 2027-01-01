@@ -4,13 +4,15 @@ import { useEffect } from "react"
 import { View } from "react-native"
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from "react-native-reanimated"
 import { BigAmount, Button, Card, Divided, Icon, InfoRow, LoadError, Screen, Text, toneColors, type, useUi, type IconName, type Tone } from "@workspace/mobile-ui"
-import { formatDate } from "@workspace/ops-contracts/billing-format"
+import { exactKes, formatDate, invoicePaymentCopy, invoiceStanding } from "@workspace/ops-contracts/billing-format"
 import { PAYMENT_CHANNELS } from "@workspace/ops-contracts/wallet"
 
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
 import { goToTab } from "@/lib/navigation"
-import { checkoutCampaign, checkoutUrlFor, openCheckout, openPaystack, usePayment } from "@/lib/payments"
+import { checkoutCampaign, checkoutUrlFor, isNotFound, openCheckout, openPaystack, usePayment } from "@/lib/payments"
+import { useBillingDocuments } from "@/lib/use-analytics"
 import { formatCampaignError } from "@/lib/use-campaigns"
+import { useOrgPermissions } from "@/lib/use-org"
 
 function Badge({ icon, tone, spinning }: { icon: IconName; tone: Tone; spinning: boolean }) {
   const ui = useUi()
@@ -62,7 +64,7 @@ function Step({ label, state }: { label: string; state: "done" | "current" | "to
 
 /** After Paystack: waiting, then a receipt, or what to do next. Never says "failed" unless Paystack did. */
 export default function PaymentScreen() {
-  const { reference, amount } = useLocalSearchParams<{ reference: string; amount?: string }>()
+  const { reference, amount, invoice } = useLocalSearchParams<{ reference: string; amount?: string; invoice?: string }>()
   const ui = useUi()
   const router = useRouter()
   const getToken = useTokenGetter()
@@ -83,7 +85,28 @@ export default function PaymentScreen() {
   const checkoutUrl = checkoutUrlFor(reference)
   const checking = status === "pending" && !payment.gaveUp && !payment.isError
 
-  const copy = paid
+  // An invoice ops sent. Its money never reaches the wallet, so nothing here may say so. The link says it's an
+  // invoice before the first answer does.
+  const number = view?.documentNumber ?? (view ? null : invoice)
+  const forInvoice = Boolean(view?.billingDocumentId || number)
+  const { can, isLoading: orgLoading } = useOrgPermissions()
+  const canRead = can("billing:read")
+  const documents = useBillingDocuments({ enabled: paid && forInvoice && canRead })
+  // While it reloads, the copy we have may be from before the payment.
+  const doc = documents.isFetching ? undefined : documents.data?.find((d) => d.id === view?.billingDocumentId)
+  const toInvoice = (view?.billingDocumentId ? `/billing?tab=invoices&document=${view.billingDocumentId}` : "/billing?tab=invoices") as Href
+  // Invoice payments are only shown to people who can see billing.
+  const hidden = isNotFound(payment.error) && !view && !orgLoading && !canRead
+
+  const invoiceCopy = invoicePaymentCopy({ status, amountKes: kes ?? 0, documentNumber: number })
+  const copy = hidden
+    ? {
+        title: "You can't see this payment",
+        body: "If you paid, your payment is safe. Someone in your organization who can see billing can check it.",
+      }
+    : forInvoice && (status !== "pending" || checking)
+    ? { title: invoiceCopy.title, body: paid && doc ? `${invoiceCopy.body} ${invoiceStanding(doc)}` : invoiceCopy.body }
+    : paid
     ? {
         title: "Payment received",
         body: !view?.campaignId
@@ -97,16 +120,20 @@ export default function PaymentScreen() {
       : status === "amount_mismatch"
         ? { title: "We're checking your payment", body: "It needs a manual check. We'll update you within one working day." }
         : payment.isError
-          ? { title: "We couldn't check your payment", body: "If money left your account, it will show in your wallet shortly." }
+          ? { title: "We couldn't check your payment", body: "If money left your account, it is safe and we'll record it." }
           : payment.gaveUp
             ? { title: "Still confirming", body: "This is taking longer than usual. We'll notify you when it lands." }
-            : { title: "Waiting for your payment", body: "Finish paying on the Paystack page. We'll add the money the moment it clears." }
+            : { title: "Waiting for your payment", body: `Finish paying on the Paystack page. ${view ? "We'll add the money the moment it clears." : "This updates the moment it clears."}` }
 
   return (
     <Screen
       footer={
         <View style={{ flex: 1, gap: 4 }}>
-          {paid && view?.campaignId ? (
+          {hidden ? (
+            <Button label="Go to Home" onPress={() => leave("/")} />
+          ) : forInvoice && status !== "pending" ? (
+            <Button label="Back to the invoice" onPress={() => leave(toInvoice)} />
+          ) : paid && view?.campaignId ? (
             <Button label={waiting ? "Open campaign" : "Back to campaign"} onPress={() => leave(`/campaigns/${view.campaignId}`)} />
           ) : paid || status === "amount_mismatch" ? (
             <Button label="Back to wallet" onPress={() => leave("/billing")} />
@@ -130,7 +157,9 @@ export default function PaymentScreen() {
               />
             </>
           )}
-          {paid ? (
+          {hidden || (forInvoice && status !== "pending") ? null : forInvoice ? (
+            <Button kind="text" label="Back to the invoice" onPress={() => leave(toInvoice)} />
+          ) : paid ? (
             <Button kind="text" label="See the receipt" onPress={() => leave("/billing?tab=invoices")} />
           ) : status === "amount_mismatch" ? null : (
             <Button
@@ -144,8 +173,8 @@ export default function PaymentScreen() {
     >
       <View style={{ alignItems: "center", gap: 16, paddingTop: 32 }}>
         <Badge
-          icon={paid ? "check" : stopped ? "x" : checking ? "smartphone" : "clock"}
-          tone={paid ? "good" : stopped ? "bad" : "review"}
+          icon={paid ? "check" : status === "abandoned" && forInvoice ? "clock" : stopped ? "x" : checking ? "smartphone" : "clock"}
+          tone={paid ? "good" : stopped && !(status === "abandoned" && forInvoice) ? "bad" : "review"}
           spinning={checking}
         />
         <View style={{ gap: 8 }} accessibilityLiveRegion="polite">
@@ -154,7 +183,14 @@ export default function PaymentScreen() {
           </Text>
           <Text style={{ ...type.body, fontSize: 16, color: ui.muted, textAlign: "center" }}>{copy.body}</Text>
         </View>
-        {kes !== null ? <BigAmount value={kes} /> : null}
+        {kes === null || hidden ? null : Number.isInteger(kes) ? (
+          <BigAmount value={kes} />
+        ) : (
+          // The large figure has no cents.
+          <Text style={{ ...type.hero, fontSize: 30, lineHeight: 36, textAlign: "center" }} numberOfLines={1} adjustsFontSizeToFit>
+            {exactKes(kes)}
+          </Text>
+        )}
       </View>
 
       {paid && view ? (
@@ -163,15 +199,15 @@ export default function PaymentScreen() {
             <InfoRow label="Date" value={view.paidAt ? formatDate(view.paidAt) : "—"} />
             <InfoRow label="Reference" value={view.reference} />
             <InfoRow label="Method" value={view.channel ? (PAYMENT_CHANNELS[view.channel] ?? view.channel.replace(/_/g, " ")) : "—"} />
-            <InfoRow label="Invoice" value={view.invoiceNumber ?? "—"} />
-            <InfoRow label="For" value={view.campaignId ? "Campaign payment" : "Wallet top-up"} />
+            <InfoRow label="Invoice" value={view.documentNumber ?? view.invoiceNumber ?? "—"} />
+            <InfoRow label="For" value={forInvoice ? "Invoice payment" : view.campaignId ? "Campaign payment" : "Wallet top-up"} />
           </Divided>
         </Card>
-      ) : status === "pending" ? (
+      ) : status === "pending" && !hidden ? (
         <Card style={{ gap: 12 }}>
           <Step label="Payment started" state="done" />
           <Step label="Checking with Paystack" state="current" />
-          <Step label="Added to your wallet" state="todo" />
+          <Step label={forInvoice ? "Recorded on the invoice" : view ? "Added to your wallet" : "Confirmed"} state="todo" />
         </Card>
       ) : null}
       {retry.error ? <LoadError message={formatCampaignError(retry.error)} /> : null}
