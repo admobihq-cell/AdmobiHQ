@@ -1,7 +1,8 @@
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { View } from "react-native"
-import { Button, Card, EmptyState, LoadError, Pill, ProgressBar, Screen, Text, type, useUi } from "@workspace/mobile-ui"
+import { Button, Card, Divided, EmptyState, InfoRow, LoadError, Pill, ProgressBar, Row, Screen, Text, type, useUi } from "@workspace/mobile-ui"
 import { exportFileName, formatKes, formatLabel } from "@workspace/ops-contracts"
+import { LINKED_REPORT_NOTE, linkedCampaignFacts } from "@workspace/ops-contracts/campaign-change-format"
 import { shortDate } from "@workspace/ops-contracts/campaign-flight"
 import { reportPath } from "@workspace/ops-contracts/customer-paths"
 import {
@@ -73,7 +74,7 @@ export default function CampaignReportScreen() {
     )
   }
 
-  const { campaign: c, kpis, budget } = report
+  const { campaign: c, kpis, budget, linked = [], linkedTotals } = report
   const scheduled = sum(report.pacing, "scheduled")
   const delivered = sum(report.pacing, "delivered")
 
@@ -163,6 +164,29 @@ export default function CampaignReportScreen() {
               .join(" · ")}
           </Text>
         </Card>
+      ) : null}
+      {linked.length > 0 ? (
+        <View style={{ gap: 10 }}>
+          <View style={{ gap: 2 }}>
+            <Text style={type.card} accessibilityRole="header">
+              Linked campaigns
+            </Text>
+            <Text style={{ ...type.meta, color: ui.muted }}>{LINKED_REPORT_NOTE}</Text>
+          </View>
+          <Card flush>
+            <Divided>
+              {linked.map((l) => (
+                <Row key={l.id} title={l.name} detail={linkedCampaignFacts(l)} onPress={() => router.push(`/reports/campaigns/${l.id}`)} />
+              ))}
+              {linkedTotals && linkedTotals.playsBooked !== null ? (
+                <InfoRow label="Plays booked, with this campaign" value={count(linkedTotals.playsBooked)} />
+              ) : null}
+              {linkedTotals && linkedTotals.spentKes !== null ? (
+                <InfoRow label="Spent, with this campaign" value={formatKes(linkedTotals.spentKes)} />
+              ) : null}
+            </Divided>
+          </Card>
+        </View>
       ) : null}
       <MeasurementRow level={report.measurementLevel} />
 

@@ -35,8 +35,8 @@ import { useResetOnReturn } from "@/lib/use-reset-on-return"
  * means a new call site can't forget.
  */
 
-const LIST_KEY = ["customer-campaigns"] as const
-const detailKey = (id: number) => ["customer-campaign", id] as const
+export const CAMPAIGNS_QUERY_KEY = ["customer-campaigns"] as const
+export const detailKey = (id: number) => ["customer-campaign", id] as const
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong"
@@ -50,7 +50,7 @@ export function loadFailedForNow(error: unknown): boolean {
 export function useCampaigns() {
   const { getToken } = useAuth()
   return useQuery({
-    queryKey: LIST_KEY,
+    queryKey: CAMPAIGNS_QUERY_KEY,
     queryFn: () => listCampaigns(getToken),
   })
 }
@@ -81,13 +81,13 @@ export function useSlots(query: { market: string | null; from: string; to: strin
 
 /** Invalidate list + detail together. Anything that changes a campaign can
  * change where it sits in a filter or on the calendar. */
-function useInvalidate() {
+export function useInvalidate() {
   const queryClient = useQueryClient()
   return (id?: number, saved?: CampaignDto) => {
     // The wizard opens from this copy: an old one would write its values back over newer ones,
     // and none at all would swap the wizard for a skeleton in the middle of typing.
     if (id != null && saved) queryClient.setQueryData(detailKey(id), saved)
-    void queryClient.invalidateQueries({ queryKey: LIST_KEY })
+    void queryClient.invalidateQueries({ queryKey: CAMPAIGNS_QUERY_KEY })
     // Uploading, attaching, removing or deleting changes which library files
     // are in use.
     void queryClient.invalidateQueries({ queryKey: MEDIA_QUERY_KEY })

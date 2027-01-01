@@ -5,7 +5,12 @@ import { API_URL } from "@/lib/campaigns-client"
 
 /** A switch ops controls. Off until we hear otherwise; the API refuses too, so an old answer can't do harm. */
 export function usePlatformFlag(key: PlatformFlagKey): boolean {
-  const { data } = useQuery({
+  return useFlagState(key).on
+}
+
+/** `pending` tells "not known yet" apart from "off", for a screen that says it's off. */
+export function useFlagState(key: PlatformFlagKey): { on: boolean; pending: boolean } {
+  const { data, isPending } = useQuery({
     queryKey: ["platform-flags"],
     queryFn: async (): Promise<PublicConfigDto["flags"]> => {
       const res = await fetch(`${API_URL}/v1/public/config`)
@@ -14,5 +19,5 @@ export function usePlatformFlag(key: PlatformFlagKey): boolean {
     },
     staleTime: 5 * 60_000,
   })
-  return data?.[key] ?? false
+  return { on: data?.[key] ?? false, pending: isPending }
 }

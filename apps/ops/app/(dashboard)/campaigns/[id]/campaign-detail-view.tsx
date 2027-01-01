@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
-import { useAuth } from "@clerk/nextjs"
 import {
   AlertTriangle,
   ArrowLeft,
@@ -22,16 +21,17 @@ import {
   type CampaignDto,
   type CampaignFormat,
 } from "@workspace/ops-contracts"
+import { LINKED_KEEP_RUNNING, linkedCampaignRows, originalStoppedWarning } from "@workspace/ops-contracts/campaign-change-format"
 import { formatApiError } from "@workspace/ops-api-client"
 
 import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
-import { ImageLightbox } from "@workspace/ui/components/image-lightbox"
-import { Skeleton } from "@workspace/ui/components/skeleton"
 import { Textarea } from "@workspace/ui/components/textarea"
 import { BookingPanel } from "@/components/bookings/booking-panel"
 import { StatusBadge } from "@/components/entity/status-badge"
+import { ArtworkChangeCard } from "@/components/campaigns/artwork-change-card"
 import { CampaignDetailSkeleton } from "@/components/campaigns/campaign-detail-skeleton"
+import { FilePreview } from "@/components/campaigns/file-preview"
 import { ReviewNote } from "@/components/entity/review-note"
 import { Fact, FactStrip } from "@/components/ui/fact-strip"
 import {
@@ -105,74 +105,14 @@ function CreativePreview({
   format: CampaignFormat
 }) {
   const client = useOpsClient()
-  const { getToken } = useAuth()
-  const [url, setUrl] = useState<string | null>(null)
-  const [failed, setFailed] = useState(false)
-  const [attempt, setAttempt] = useState(0)
-  const isVideo = creative.resource_type === "video"
-
-  useEffect(() => {
-    let objectUrl: string | null = null
-    let cancelled = false
-    setFailed(false)
-
-    async function load() {
-      try {
-        const token = await getToken()
-        const res = await fetch(client.campaigns.creativeFileUrl(campaignId, creative.id), {
-          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-          // Video is bigger than a driver document, so this budget is looser
-          // than the 15s that route's preview uses.
-          signal: AbortSignal.timeout(45000),
-        })
-        if (cancelled) return
-        if (!res.ok) {
-          setFailed(true)
-          return
-        }
-        const blob = await res.blob()
-        objectUrl = URL.createObjectURL(blob)
-        if (!cancelled) setUrl(objectUrl)
-      } catch (error) {
-        console.error("[CreativePreview] failed to load creative:", error)
-        if (!cancelled) setFailed(true)
-      }
-    }
-    void load()
-
-    return () => {
-      cancelled = true
-      if (objectUrl) URL.revokeObjectURL(objectUrl)
-    }
-  }, [campaignId, creative.id, getToken, client, attempt])
 
   return (
     <div className="space-y-1.5">
-      {url ? (
-        isVideo ? (
-          <video src={url} controls className="h-44 w-full rounded-lg border border-border bg-black object-contain" />
-        ) : (
-          <ImageLightbox src={url} alt={creative.original_filename ?? "Creative"}>
-            {/* eslint-disable-next-line @next/next/no-img-element -- object URL from an authenticated blob, not a remote asset */}
-            <img
-              src={url}
-              alt={creative.original_filename ?? "Creative"}
-              className="h-44 w-full rounded-lg border border-border object-contain"
-            />
-          </ImageLightbox>
-        )
-      ) : failed ? (
-        <button
-          type="button"
-          onClick={() => setAttempt((n) => n + 1)}
-          className="flex h-44 w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border text-xs text-muted-foreground hover:bg-muted"
-        >
-          <span>Couldn&apos;t load preview</span>
-          <span className="font-medium text-foreground">Click to retry</span>
-        </button>
-      ) : (
-        <Skeleton className="h-44 w-full rounded-lg" />
-      )}
+      <FilePreview
+        url={client.campaigns.creativeFileUrl(campaignId, creative.id)}
+        isVideo={creative.resource_type === "video"}
+        alt={creative.original_filename ?? "Creative"}
+      />
 
       <div className="space-y-0.5 text-xs">
         <SpecLine format={format} width={creative.width} height={creative.height} />
@@ -251,6 +191,8 @@ export function CampaignDetailView({ campaignId, canRecordPayment }: { campaignI
           (new Date(data.ends_on).getTime() - new Date(data.starts_on).getTime()) / 86_400_000,
         ) + 1
       : null
+  const linked = linkedCampaignRows(data)
+  const originalStopped = originalStoppedWarning(data)
   const videoCount = data.creatives.filter((c) => c.resource_type === "video").length
 
   const reviewPanel = (
@@ -395,6 +337,16 @@ export function CampaignDetailView({ campaignId, canRecordPayment }: { campaignI
         />
       ) : null}
 
+      {originalStopped ? (
+        <div role="note" className="flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden />
+          <div className="min-w-0">
+            <p className="font-medium">{originalStopped.title}</p>
+            <p className="text-muted-foreground [overflow-wrap:anywhere]">{originalStopped.detail}</p>
+          </div>
+        </div>
+      ) : null}
+
       <FactStrip>
         <Fact
           icon={Wallet}
@@ -424,6 +376,8 @@ export function CampaignDetailView({ campaignId, canRecordPayment }: { campaignI
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex flex-col gap-6">
+          <ArtworkChangeCard campaign={data} />
+
           <SectionCard title="Creative" count={data.creatives.length}>
             {data.creatives.length === 0 ? (
               <SectionEmpty>No creative uploaded yet.</SectionEmpty>
@@ -439,6 +393,15 @@ export function CampaignDetailView({ campaignId, canRecordPayment }: { campaignI
                 ))}
               </div>
             )}
+            {data.same_artwork_as ? (
+              <p className="mt-3 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                Same artwork as{" "}
+                <Link href={`/campaigns/${data.same_artwork_as.id}`} className="text-primary underline-offset-4 hover:underline">
+                  {data.same_artwork_as.name}
+                </Link>
+                .
+              </p>
+            ) : null}
           </SectionCard>
 
           <SectionCard title="Brief" flush>
@@ -470,6 +433,22 @@ export function CampaignDetailView({ campaignId, canRecordPayment }: { campaignI
         <div className="flex flex-col gap-6">
           {data.booked_by_ops ? <BookingPanel campaign={data} canRecordPayment={canRecordPayment} /> : null}
           {reviewPanel}
+
+          {linked.length > 0 ? (
+            <SectionCard title="Linked campaigns" count={linked.length} flush>
+              <div className="divide-y">
+                {linked.map((row) => (
+                  <div key={row.id} className="px-4 py-2.5 text-sm">
+                    <Link href={`/campaigns/${row.id}`} className="text-primary underline-offset-4 [overflow-wrap:anywhere] hover:underline">
+                      {row.name}
+                    </Link>
+                    <p className="text-muted-foreground">{row.detail}</p>
+                  </div>
+                ))}
+                <p className="px-4 py-2.5 text-xs text-muted-foreground">{LINKED_KEEP_RUNNING}</p>
+              </div>
+            </SectionCard>
+          ) : null}
 
           <SectionCard title="Advertiser" flush>
             <SectionRows>

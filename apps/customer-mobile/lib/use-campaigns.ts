@@ -38,7 +38,7 @@ import { MEDIA_QUERY_KEY } from "@/lib/media-client"
  */
 
 export const CAMPAIGNS_QUERY_KEY = ["customer-campaigns"] as const
-const detailKey = (id: number) => ["customer-campaign", id] as const
+export const detailKey = (id: number) => ["customer-campaign", id] as const
 
 /** The submit route answers 400 with `issues.missingFields` /
  * `issues.missingCreatives`. Naming what's still missing is the whole value of
@@ -89,7 +89,7 @@ export function useSlots(query: { market: string | null; from: string; to: strin
 
 /** Anything that changes a campaign can change where it sits in a filter or on
  * the calendar, so list and detail always invalidate together. */
-function useInvalidate() {
+export function useInvalidate() {
   const queryClient = useQueryClient()
   return (id?: number) => {
     void queryClient.invalidateQueries({ queryKey: CAMPAIGNS_QUERY_KEY })

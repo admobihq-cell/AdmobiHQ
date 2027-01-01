@@ -33,17 +33,17 @@ import { fetchCreativeBlob } from "@/lib/campaigns-client"
 import { useAttachMediaAsset, useDeleteCreative, useUploadCreative } from "@/lib/use-campaigns"
 import { useOrgPermissions } from "@/lib/use-org"
 
-const ACCEPT = CREATIVE_FILE_EXTENSIONS.join(",")
+export const ACCEPT = CREATIVE_FILE_EXTENSIONS.join(",")
 const MAX_MB = Math.floor(MAX_CREATIVE_BYTES / 1024 / 1024)
 
 /** Reads a local file's dimensions before upload, purely so a wrong-shaped
  * file fails instantly instead of after a 50MB round trip. The server check
  * is the real gate. Resolves null when the browser can't decode it — in which
  * case we upload and let the server decide. */
-function readDimensions(file: File): Promise<{ width: number; height: number } | null> {
+export function readDimensions(file: File): Promise<{ width: number; height: number; durationSeconds: number | null } | null> {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(file)
-    const done = (value: { width: number; height: number } | null) => {
+    const done = (value: { width: number; height: number; durationSeconds: number | null } | null) => {
       URL.revokeObjectURL(url)
       resolve(value)
     }
@@ -51,29 +51,39 @@ function readDimensions(file: File): Promise<{ width: number; height: number } |
     if (file.type.startsWith("video/")) {
       const video = document.createElement("video")
       video.preload = "metadata"
-      video.onloadedmetadata = () => done({ width: video.videoWidth, height: video.videoHeight })
+      video.onloadedmetadata = () =>
+        done({
+          width: video.videoWidth,
+          height: video.videoHeight,
+          durationSeconds: Number.isFinite(video.duration) ? video.duration : null,
+        })
       video.onerror = () => done(null)
       video.src = url
       return
     }
 
     const image = new Image()
-    image.onload = () => done({ width: image.naturalWidth, height: image.naturalHeight })
+    image.onload = () => done({ width: image.naturalWidth, height: image.naturalHeight, durationSeconds: null })
     image.onerror = () => done(null)
     image.src = url
   })
 }
+
+/** On an approved campaign artwork isn't added or removed, only replaced, and ops checks the new file first. */
+export type ReplaceArtwork = { disabled: boolean; onReplace: (creative: CampaignCreativeDto) => void }
 
 function CreativeThumb({
   campaignId,
   creative,
   onDelete,
   disabled,
+  replace,
 }: {
   campaignId: number
   creative: CampaignCreativeDto
   onDelete: () => void
   disabled: boolean
+  replace?: ReplaceArtwork
 }) {
   const { getToken } = useAuth()
   const isVideo = creative.resource_type === "video"
@@ -96,16 +106,29 @@ function CreativeThumb({
               : (creative.original_filename ?? "Creative")}
           </span>
         </span>
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          disabled={disabled}
-          onClick={onDelete}
-          aria-label="Remove creative"
-        >
-          <Trash2 className="size-3.5" aria-hidden />
-        </Button>
+        {replace ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={replace.disabled}
+            onClick={() => replace.onReplace(creative)}
+            aria-label={`Replace ${creative.name}`}
+          >
+            Replace
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            disabled={disabled}
+            onClick={onDelete}
+            aria-label="Remove creative"
+          >
+            <Trash2 className="size-3.5" aria-hidden />
+          </Button>
+        )}
       </div>
     </div>
   )
@@ -121,6 +144,7 @@ function PanelBox({
   creatives,
   disabled,
   atLimit,
+  replace,
   onCreativesChange,
 }: {
   campaignId: number
@@ -129,6 +153,7 @@ function PanelBox({
   creatives: CampaignCreativeDto[]
   disabled: boolean
   atLimit: boolean
+  replace?: ReplaceArtwork
   onCreativesChange?: (creatives: CampaignCreativeDto[]) => void
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
@@ -229,6 +254,7 @@ function PanelBox({
               campaignId={campaignId}
               creative={creative}
               disabled={busy || remove.isPending}
+              replace={replace}
               onDelete={() => {
                 remove.mutate(creative.id, {
                   onSuccess: () => onCreativesChange?.(creatives.filter((item) => item.id !== creative.id)),
@@ -248,7 +274,7 @@ function PanelBox({
         onChange={(event) => void handleFiles(event.target.files)}
       />
 
-      <div className={cn("flex flex-col gap-2 sm:flex-row", atLimit && "hidden")}>
+      <div className={cn("flex flex-col gap-2 sm:flex-row", (atLimit || replace) && "hidden")}>
         <Button
           type="button"
           variant="outline"
@@ -307,12 +333,15 @@ export function CreativeUploadField({
   format,
   creatives,
   disabled = false,
+  replace,
   onCreativesChange,
 }: {
   campaignId: number
   format: CampaignFormat
   creatives: CampaignCreativeDto[]
   disabled?: boolean
+  /** Offers Replace on each file instead of adding and removing. */
+  replace?: ReplaceArtwork
   /** Keeps the wizard's local campaign snapshot in sync so Continue unlocks
    * as soon as an upload lands (query invalidation alone is not enough). */
   onCreativesChange?: (creatives: CampaignCreativeDto[]) => void
@@ -342,6 +371,7 @@ export function CreativeUploadField({
           creatives={creatives}
           disabled={disabled}
           atLimit={atLimit}
+          replace={replace}
           onCreativesChange={onCreativesChange}
         />
       ))}
@@ -362,6 +392,7 @@ export function CreativeUploadField({
                 campaignId={campaignId}
                 creative={creative}
                 disabled={disabled || remove.isPending}
+                replace={replace}
                 onDelete={() => {
                   remove.mutate(creative.id, {
                     onSuccess: () => onCreativesChange?.(creatives.filter((item) => item.id !== creative.id)),

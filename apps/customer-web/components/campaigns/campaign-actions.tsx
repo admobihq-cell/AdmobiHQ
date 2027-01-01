@@ -59,6 +59,7 @@ export function CampaignActions({ campaign }: { campaign: CampaignDto }) {
                 : campaign.funded_at
                   ? `"${campaign.name}" won't run, and its ${formatKes(Number(campaign.budget_kes ?? 0))} budget goes back to your available balance, to use on another campaign or refund. This can't be undone.`
                   : `"${campaign.name}" won't run. This can't be undone.`}
+              {confirm === "withdraw" && campaign.continued_by?.length ? " Campaigns linked to it aren't withdrawn." : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

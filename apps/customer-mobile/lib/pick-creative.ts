@@ -5,7 +5,7 @@ import type { PickedCreative } from "@/lib/campaigns-client"
 
 export const MAX_MB = Math.floor(MAX_CREATIVE_BYTES / 1024 / 1024)
 
-export type PickedFile = PickedCreative & { width?: number; height?: number }
+export type PickedFile = PickedCreative & { width?: number; height?: number; durationSeconds?: number }
 
 /** expo-image-picker reports the asset's own mime type on most paths, but not
  * all — fall back to the extension so the server gets something it can match
@@ -54,6 +54,7 @@ export async function pickCreatives({ multiple = false } = {}): Promise<{ files:
       sizeBytes: asset.fileSize ?? undefined,
       width: asset.width || undefined,
       height: asset.height || undefined,
+      durationSeconds: asset.duration ? asset.duration / 1000 : undefined,
     })
   }
   return { files, problem }

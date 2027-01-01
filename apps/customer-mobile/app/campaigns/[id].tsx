@@ -33,11 +33,15 @@ import {
   type CampaignFormat,
 } from "@workspace/ops-contracts"
 import { flightLabel, flightOf, flightRange, shortDate, shortTimestamp } from "@workspace/ops-contracts/campaign-flight"
+import { linkedCampaignRows } from "@workspace/ops-contracts/campaign-change-format"
 import { HEALTH_LABEL, HEALTH_TONE, compactOrDash, percentOrDash } from "@workspace/ops-contracts/report-format"
 
 import { SkeletonCampaignDetail } from "@/components/app/skeleton"
+import { ApprovedArtwork } from "@/components/campaigns/approved-artwork"
+import { CampaignCopy } from "@/components/campaigns/campaign-copy"
 import { CreativePicker } from "@/components/campaigns/creative-picker"
 import { FORMAT_NAMES, budgetOf, campaignJourney, campaignPill, sentBack, uiTone } from "@/lib/campaign-view"
+import { usePlatformFlag } from "@/lib/flags"
 import { goToTab } from "@/lib/navigation"
 import { useFinanceSummary, useReportCampaigns } from "@/lib/use-analytics"
 import {
@@ -93,6 +97,7 @@ export default function CampaignDetailScreen() {
   const [menuOpen, setMenuOpen] = useState(false)
   const { can } = useOrgPermissions()
   const canReport = can("reports:read")
+  const replaceArtwork = usePlatformFlag("artwork_changes")
 
   const query = useCampaign(id)
   const download = useDownloadFile()
@@ -165,9 +170,9 @@ export default function CampaignDetailScreen() {
     if (!c) return
     Alert.alert(
       "Withdraw this campaign?",
-      c.funded_at
+      (c.funded_at
         ? `"${c.name}" won't run, and its ${formatKes(budget ?? 0)} budget goes back to your available balance, to use on another campaign or refund. This can't be undone.`
-        : `"${c.name}" won't run. This can't be undone.`,
+        : `"${c.name}" won't run. This can't be undone.`) + (c.continued_by?.length ? " Campaigns linked to it aren't withdrawn." : ""),
       [
         { text: "Keep it", style: "cancel" },
         { text: "Withdraw", style: "destructive", onPress: () => withdraw.mutate(c.id) },
@@ -181,6 +186,8 @@ export default function CampaignDetailScreen() {
     setTimeout(action, 350)
   }
   const hasMenu = canEdit || booked || canDelete || canWithdraw
+
+  const linked = linkedCampaignRows(c)
 
   const details: [string, string][] = [
     ["Markets", c.market ?? "Not set"],
@@ -325,6 +332,23 @@ export default function CampaignDetailScreen() {
           </Card>
         ) : null}
 
+        <CampaignCopy campaign={c} />
+
+        {linked.length > 0 ? (
+          <View style={{ gap: 10 }}>
+            <Text style={type.card} accessibilityRole="header">
+              Linked campaigns
+            </Text>
+            <Card flush>
+              <Divided>
+                {linked.map((row) => (
+                  <Row key={row.id} title={row.name} detail={row.detail} onPress={() => router.push(`/campaigns/${row.id}`)} />
+                ))}
+              </Divided>
+            </Card>
+          </View>
+        ) : null}
+
         <Card flush>
           <Divided>
             {details.map(([label, value]) => (
@@ -337,15 +361,15 @@ export default function CampaignDetailScreen() {
           <Text style={type.card} accessibilityRole="header">
             Artwork
           </Text>
-          {c.creatives.length === 0 && !canEdit ? (
-            <Text style={{ ...type.body, color: ui.muted }}>No artwork uploaded.</Text>
-          ) : (
+          {canEdit ? (
             <CreativePicker
               campaignId={c.id}
               format={c.format as CampaignFormat}
               creatives={c.creatives}
-              disabled={!canEdit || !can("creatives:write")}
+              disabled={!can("creatives:write")}
             />
+          ) : (
+            <ApprovedArtwork campaign={c} replaceOn={replaceArtwork} />
           )}
         </View>
       </Screen>

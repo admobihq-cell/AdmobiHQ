@@ -1,0 +1,171 @@
+"use client"
+
+import { useAuth } from "@clerk/nextjs"
+import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query"
+import { useState } from "react"
+import type { CampaignCopyDto, CampaignCopyMode, CampaignDto, CreativeChangeDto } from "@workspace/ops-contracts"
+import {
+  artworkProblem,
+  copyProblem,
+  notSent,
+  openChangeOf,
+  outcomeUnknown,
+  sameNameDrafts,
+  type SendCheck,
+} from "@workspace/ops-contracts/campaign-change-format"
+
+import {
+  cancelCreativeChange,
+  copyCampaign,
+  createCreativeChange,
+  getCampaign,
+  listCampaigns,
+  uploadToStorage,
+} from "@/lib/campaigns-client"
+import { CAMPAIGNS_QUERY_KEY, detailKey, useInvalidate } from "@/lib/use-campaigns"
+
+/**
+ * New artwork on an approved campaign, and copies of a campaign. A lost connection doesn't say whether either went
+ * through, so what they changed is read again first, and nothing can be pressed until that is done.
+ */
+
+const READ_MS = 20_000
+// Offline a request fails now. Waiting for a connection would send it long after the press.
+const networkMode = "always" as const
+
+export type NewArtwork = { creativeId: number } & ({ file: File } | { mediaAssetId: number })
+
+export function useArtworkChange(campaignId: number) {
+  const { getToken } = useAuth()
+  const queryClient = useQueryClient()
+  const invalidate = useInvalidate()
+  const mutationKey = ["artwork-change", campaignId]
+  // `open` is kept from that reading: the change can move on while the message about it is still on the page.
+  const [reading, setReading] = useState<{ check: SendCheck; open: boolean }>({ check: "checking", open: false })
+
+  async function readAgain() {
+    setReading({ check: "checking", open: false })
+    try {
+      const fresh = await getCampaign(getToken, campaignId, AbortSignal.timeout(READ_MS))
+      queryClient.setQueryData(detailKey(campaignId), fresh)
+      setReading({ check: "checked", open: openChangeOf(fresh) !== null })
+    } catch {
+      setReading({ check: "unchecked", open: false })
+    }
+  }
+
+  const shared = {
+    mutationKey,
+    networkMode,
+    onSuccess: (saved: CreativeChangeDto) => {
+      queryClient.setQueryData<CampaignDto>(detailKey(campaignId), (campaign) =>
+        campaign && { ...campaign, creative_changes: [saved, ...(campaign.creative_changes ?? []).filter((c) => c.id !== saved.id)] },
+      )
+      invalidate(campaignId)
+    },
+    onError: (error: Error) => {
+      if (outcomeUnknown(error)) void readAgain()
+      // A refusal often means that the page is behind.
+      else invalidate(campaignId)
+    },
+  }
+  const send = useMutation({
+    ...shared,
+    mutationFn: async (input: NewArtwork) => {
+      if ("mediaAssetId" in input) return createCreativeChange(getToken, campaignId, input)
+      const upload = await uploadToStorage(getToken, input.file).catch((error: unknown) => {
+        throw notSent(error)
+      })
+      return createCreativeChange(getToken, campaignId, { creativeId: input.creativeId, ...upload })
+    },
+  })
+  const withdraw = useMutation({ ...shared, mutationFn: (changeId: number) => cancelCreativeChange(getToken, campaignId, changeId) })
+
+  const error = send.error ?? withdraw.error
+  const unsure = error !== null && outcomeUnknown(error) && reading.check !== "checked"
+  // Counted across the app, so leaving the page and coming back doesn't free the buttons.
+  const running = useIsMutating({ mutationKey }) > 0
+  const busy = running || unsure
+  // Read at the press, not at the last render, so a fast second click finds the first.
+  const taken = () => busy || queryClient.isMutating({ mutationKey }) > 0
+  return {
+    busy,
+    sending: running && !withdraw.isPending,
+    withdrawing: withdraw.isPending,
+    problem: error && artworkProblem(error, send.error ? "send" : "withdraw", reading.check, reading.open),
+    /** Set when the campaign couldn't be read again. */
+    checkAgain: unsure && reading.check === "unchecked" ? () => void readAgain() : null,
+    clear: () => {
+      if (busy) return
+      send.reset()
+      withdraw.reset()
+    },
+    send: (input: NewArtwork, onDone: () => void) => {
+      if (taken()) return
+      withdraw.reset()
+      send.mutate(input, { onSuccess: onDone })
+    },
+    withdraw: (changeId: number, onDone: () => void) => {
+      if (taken()) return
+      send.reset()
+      withdraw.mutate(changeId, { onSuccess: onDone })
+    },
+  }
+}
+
+export function useCopyCampaign(source: CampaignDto) {
+  const { getToken } = useAuth()
+  const queryClient = useQueryClient()
+  const invalidate = useInvalidate()
+  const mutationKey = ["campaign-copy", source.id]
+  const [reading, setReading] = useState<{ check: SendCheck; drafts: CampaignDto[] }>({ check: "checking", drafts: [] })
+
+  async function readAgain() {
+    setReading({ check: "checking", drafts: [] })
+    try {
+      const all = await listCampaigns(getToken, AbortSignal.timeout(READ_MS))
+      queryClient.setQueryData(CAMPAIGNS_QUERY_KEY, all)
+      setReading({ check: "checked", drafts: sameNameDrafts(all, source) })
+    } catch {
+      setReading({ check: "unchecked", drafts: [] })
+    }
+  }
+
+  const copy = useMutation({
+    mutationKey,
+    networkMode,
+    mutationFn: (mode: CampaignCopyMode) => copyCampaign(getToken, source.id, mode),
+    onMutate: () => setReading({ check: "checking", drafts: [] }),
+    onSuccess: ({ campaign }) => {
+      invalidate(campaign.id, campaign)
+      invalidate(source.id)
+    },
+    onError: (error, mode) => {
+      if (!outcomeUnknown(error)) invalidate(source.id)
+      else if (mode === "duplicate") void readAgain()
+      // The API hands back the open draft of a linked kind, so there is nothing to look for.
+      else setReading({ check: "checked", drafts: [] })
+    },
+  })
+
+  const unsure = copy.error !== null && outcomeUnknown(copy.error) && reading.check !== "checked"
+  const running = useIsMutating({ mutationKey }) > 0
+  // Also after it worked, until the draft is open: a second press would make a second copy.
+  const busy = running || unsure || copy.isSuccess
+  return {
+    busy,
+    copying: running,
+    problem: copy.error && copyProblem(copy.error, copy.variables, reading.check, reading.drafts.length),
+    /** After a lost connection: drafts that may be the copy. */
+    drafts: reading.drafts,
+    checkAgain: unsure && reading.check === "unchecked" ? () => void readAgain() : null,
+    /** Starts over, for when they stay on the page. Keeps an answer that is still unsure. */
+    clear: () => {
+      if (!running && !unsure) copy.reset()
+    },
+    copy: (mode: CampaignCopyMode, onDone: (made: CampaignCopyDto) => void) => {
+      if (busy || queryClient.isMutating({ mutationKey })) return
+      copy.mutate(mode, { onSuccess: onDone })
+    },
+  }
+}

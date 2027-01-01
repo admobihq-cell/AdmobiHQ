@@ -35,6 +35,7 @@ import { DeliveryPacingCard } from "@/components/reports/delivery-pacing-card"
 import { topCell } from "@workspace/ops-contracts/report-takeaways"
 import { CREATIVE_COLUMNS, LOG_COLUMNS } from "@/components/reports/delivery-tab"
 import { HowWeEstimateSheet } from "@/components/reports/how-we-estimate-sheet"
+import { LinkedCampaignsCard } from "@/components/reports/linked-campaigns-card"
 import { MeasurementBadge } from "@/components/reports/measurement-badge"
 import {
   HEALTH_LABEL,
@@ -271,6 +272,8 @@ export function CampaignReportView({ id }: { id: number }) {
               ) : null}
             </DashboardCard>
           ) : null}
+
+          {report.linked?.length ? <LinkedCampaignsCard linked={report.linked} totals={report.linkedTotals ?? null} /> : null}
         </>
       )}
 

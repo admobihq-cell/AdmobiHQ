@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Card, CardHeader, Divided, Icon, IconButton, InfoRow, Notice, Pill, Screen, Text, radii, type as typeScale, useUi, type Tone } from "@workspace/mobile-ui"
+import { Card, CardHeader, Divided, Icon, IconButton, InfoRow, Notice, Pill, Row, Screen, Text, radii, type as typeScale, useUi, type Tone } from "@workspace/mobile-ui"
 import {
   bookingRows,
   campaignFundingLabel,
@@ -12,6 +12,7 @@ import {
   type CampaignCreativeDto,
   type CampaignFormat,
 } from "@workspace/ops-contracts"
+import { LINKED_KEEP_RUNNING, linkedCampaignRows, originalStoppedWarning } from "@workspace/ops-contracts/campaign-change-format"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useState } from "react"
 import { Linking, Pressable, ScrollView, View } from "react-native"
@@ -19,6 +20,7 @@ import { Linking, Pressable, ScrollView, View } from "react-native"
 import { BookingCard } from "@/components/bookings/booking-card"
 import { PhotoViewer, PrivateImage, type OpenPhoto } from "@/components/app/private-image"
 import { SkeletonReview } from "@/components/app/skeleton"
+import { ArtworkChangeCard } from "@/components/review/artwork-change-card"
 import { ReviewActions, canDecide, type ReviewInput } from "@/components/review/review-actions"
 import { ApiErrorBanner } from "@/components/ui/api-error-banner"
 import { formatOpsError } from "@/lib/format-error"
@@ -99,6 +101,9 @@ export default function CampaignDetailScreen() {
   }
 
   const status = STATUS[data.status] ?? { label: sentence(data.status), tone: "neutral" as const }
+  const linked = linkedCampaignRows(data)
+  const originalStopped = originalStoppedWarning(data)
+  const sameArtwork = data.same_artwork_as
   const company = data.company_name ?? data.contact_name ?? "Advertiser"
   return (
     <Screen
@@ -128,6 +133,10 @@ export default function CampaignDetailScreen() {
         </View>
       </View>
 
+      {originalStopped ? <Notice tone="review" icon="alert-triangle" title={originalStopped.title} detail={originalStopped.detail} /> : null}
+
+      <ArtworkChangeCard campaign={data} />
+
       {data.review_reason ? <Notice tone="review" icon="message-square" title="Last note to the advertiser" detail={data.review_reason} /> : null}
 
       {data.booked_by_ops ? <BookingCard campaign={data} /> : null}
@@ -145,6 +154,30 @@ export default function CampaignDetailScreen() {
           <InfoRow label="Budget" tone="money" value={data.budget_kes ? `KES ${Number(data.budget_kes).toLocaleString("en-KE")}` : "Not given"} />
         </Divided>
       </Card>
+
+      {linked.length > 0 || sameArtwork ? (
+        <Card flush>
+          {linked.length > 0 ? (
+            <>
+              <CardHeader title="Linked campaigns" />
+              <LinkedNote />
+            </>
+          ) : null}
+          <Divided>
+            {linked.map((row) => (
+              <Row key={row.id} title={row.name} detail={row.detail} onPress={() => router.push(`/(ops)/campaigns/${row.id}` as never)} />
+            ))}
+            {sameArtwork ? (
+              <Row
+                icon="image"
+                title="Same artwork as another campaign"
+                detail={sameArtwork.name}
+                onPress={() => router.push(`/(ops)/campaigns/${sameArtwork.id}` as never)}
+              />
+            ) : null}
+          </Divided>
+        </Card>
+      ) : null}
 
       {data.notes ? (
         <Card>
@@ -176,6 +209,11 @@ function Submitted({ company, at, by }: { company: string; at: string | null; by
       {by && by !== company ? ` by ${by}` : ""}
     </Text>
   )
+}
+
+function LinkedNote() {
+  const ui = useUi()
+  return <Text style={{ ...typeScale.meta, color: ui.muted, paddingHorizontal: 14, paddingBottom: 4 }}>{LINKED_KEEP_RUNNING}</Text>
 }
 
 function Brief({ text }: { text: string }) {

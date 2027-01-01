@@ -32,6 +32,7 @@
     "./form-fields": "./src/form-fields.ts",
     "./attention": "./src/attention.ts",
     "./billing-format": "./src/billing-format.ts",
+    "./campaign-change-format": "./src/campaign-change-format.ts",
     "./campaign-flight": "./src/campaign-flight.ts",
     "./customer-paths": "./src/customer-paths.ts",
     "./report-format": "./src/report-format.ts",

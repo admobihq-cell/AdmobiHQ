@@ -1,9 +1,13 @@
 import { sendToStorage } from "@workspace/ops-api-client"
 import type {
+  CampaignCopyDto,
+  CampaignCopyMode,
   CampaignCreativeDto,
   CampaignCreateInput,
   CampaignDto,
   CampaignUpdateInput,
+  CreativeChangeCreateInput,
+  CreativeChangeDto,
   MediaUploadTicketDto,
   SlotAvailabilityDto,
 } from "@workspace/ops-contracts"
@@ -54,13 +58,13 @@ export function jsonInit(method: string, body: unknown): RequestInit {
   }
 }
 
-export async function listCampaigns(getToken: GetToken): Promise<CampaignDto[]> {
-  const res = await authedFetch(getToken, "/v1/customer/campaigns")
+export async function listCampaigns(getToken: GetToken, signal?: AbortSignal): Promise<CampaignDto[]> {
+  const res = await authedFetch(getToken, "/v1/customer/campaigns", { signal })
   return res.json()
 }
 
-export async function getCampaign(getToken: GetToken, id: number): Promise<CampaignDto> {
-  const res = await authedFetch(getToken, `/v1/customer/campaigns/${id}`)
+export async function getCampaign(getToken: GetToken, id: number, signal?: AbortSignal): Promise<CampaignDto> {
+  const res = await authedFetch(getToken, `/v1/customer/campaigns/${id}`, { signal })
   return res.json()
 }
 
@@ -175,6 +179,39 @@ export async function uploadCreative(
     `/v1/customer/campaigns/${campaignId}/creatives`,
     jsonInit("POST", { ...upload, slot }),
   )
+  return res.json()
+}
+
+/** Long enough for the API, which waits its turn to copy or swap, and short enough not to leave someone waiting. */
+const ANSWER_MS = 45_000
+
+/** A new draft made from this campaign, or the linked draft of the same kind that is already open. */
+export async function copyCampaign(getToken: GetToken, id: number, mode: CampaignCopyMode): Promise<CampaignCopyDto> {
+  const res = await authedFetch(getToken, `/v1/customer/campaigns/${id}/duplicate`, {
+    ...jsonInit("POST", { mode }),
+    signal: AbortSignal.timeout(ANSWER_MS),
+  })
+  return res.json()
+}
+
+/** Sends new artwork for an approved campaign. Nothing on the campaign changes until ops has loaded it. */
+export async function createCreativeChange(
+  getToken: GetToken,
+  campaignId: number,
+  input: CreativeChangeCreateInput,
+): Promise<CreativeChangeDto> {
+  const res = await authedFetch(getToken, `/v1/customer/campaigns/${campaignId}/creative-changes`, {
+    ...jsonInit("POST", input),
+    signal: AbortSignal.timeout(ANSWER_MS),
+  })
+  return res.json()
+}
+
+export async function cancelCreativeChange(getToken: GetToken, campaignId: number, changeId: number): Promise<CreativeChangeDto> {
+  const res = await authedFetch(getToken, `/v1/customer/campaigns/${campaignId}/creative-changes/${changeId}`, {
+    method: "DELETE",
+    signal: AbortSignal.timeout(ANSWER_MS),
+  })
   return res.json()
 }
 

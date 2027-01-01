@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { Button, Notice, Text, TourTarget, type as typeScale, useUi } from "@workspace/mobile-ui"
 import {
   CAMPAIGN_STAGE_LABELS,
+  OPS_CREATIVE_CHANGE_LABELS,
   campaignStage,
   formatDateTime,
   formatKes,
@@ -194,6 +195,8 @@ export default function CampaignsScreen() {
               meta={[
                 item.budget_kes ? formatKes(Number(item.budget_kes)) : null,
                 `${item.creative_count} ${item.creative_count === 1 ? "creative" : "creatives"}`,
+                item.adds_budget ? "Adds budget" : null,
+                item.artwork_change ? OPS_CREATIVE_CHANGE_LABELS[item.artwork_change] : null,
               ]
                 .filter(Boolean)
                 .join(" · ")}

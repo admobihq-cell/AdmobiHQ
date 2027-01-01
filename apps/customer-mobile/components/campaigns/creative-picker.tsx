@@ -22,17 +22,22 @@ import { useOrgPermissions } from "@/lib/use-org"
 
 const PANEL_NAME: Record<CreativeSpec["format"], string> = { taxi_top: "Taxi top", delivery_bike: "Delivery bike box" }
 
+/** On an approved campaign artwork isn't added or removed, only replaced, and ops checks the new file first. */
+export type ReplaceArtwork = { disabled: boolean; onReplace: (creative: CampaignCreativeDto) => void }
+
 function Artwork({
   campaignId,
   creative,
   ratio,
   onRemove,
+  replace,
 }: {
   campaignId: number
   creative: CampaignCreativeDto
   ratio: number
   /** Absent when the campaign can't be edited. */
   onRemove?: () => void
+  replace?: ReplaceArtwork
 }) {
   const ui = useUi()
   const name = creative.original_filename ?? "Artwork"
@@ -54,6 +59,9 @@ function Artwork({
       <Text style={{ ...type.meta, color: ui.muted }} numberOfLines={1}>
         {[name, creative.width && creative.height ? `${creative.width} × ${creative.height}` : null].filter(Boolean).join(" · ")}
       </Text>
+      {replace ? (
+        <Button kind="secondary" size="medium" icon="refresh-cw" label="Replace" disabled={replace.disabled} onPress={() => replace.onReplace(creative)} />
+      ) : null}
     </View>
   )
 }
@@ -66,6 +74,7 @@ function PanelSection({
   creatives,
   disabled,
   atLimit,
+  replace,
 }: {
   campaignId: number
   spec: CreativeSpec
@@ -73,6 +82,7 @@ function PanelSection({
   creatives: CampaignCreativeDto[]
   disabled: boolean
   atLimit: boolean
+  replace?: ReplaceArtwork
 }) {
   const ui = useUi()
   const { can } = useOrgPermissions()
@@ -142,6 +152,7 @@ function PanelSection({
           creative={creative}
           ratio={spec.aspectRatio}
           onRemove={disabled || busy ? undefined : () => confirmRemove(creative)}
+          replace={replace}
         />
       ))}
 
@@ -198,11 +209,14 @@ export function CreativePicker({
   format,
   creatives,
   disabled = false,
+  replace,
 }: {
   campaignId: number
   format: CampaignFormat
   creatives: CampaignCreativeDto[]
   disabled?: boolean
+  /** Offers Replace on each file instead of adding and removing. */
+  replace?: ReplaceArtwork
 }) {
   const ui = useUi()
   const remove = useDeleteCreative(campaignId)
@@ -229,6 +243,7 @@ export function CreativePicker({
           creatives={creatives}
           disabled={disabled}
           atLimit={atLimit}
+          replace={replace}
         />
       ))}
       {stray.length > 0 ? (
@@ -247,6 +262,7 @@ export function CreativePicker({
               creative={creative}
               ratio={creative.width && creative.height ? creative.width / creative.height : 3}
               onRemove={disabled || remove.isPending ? undefined : () => remove.mutate(creative.id)}
+              replace={replace}
             />
           ))}
           {remove.error ? <LoadError message={formatCampaignError(remove.error)} /> : null}

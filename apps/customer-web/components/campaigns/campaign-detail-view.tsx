@@ -27,7 +27,9 @@ import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent } from "@workspace/ui/components/card"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
 import { CampaignStatusBadge } from "@/components/campaign-status-badge"
+import { ApprovedArtwork } from "@/components/campaigns/approved-artwork"
 import { CampaignActions } from "@/components/campaigns/campaign-actions"
+import { CampaignCopy } from "@/components/campaigns/campaign-copy"
 import { CampaignReviewBanner } from "@/components/campaigns/campaign-review-banner"
 import { CreativeUploadField } from "@/components/campaigns/creative-upload-field"
 import {
@@ -39,6 +41,7 @@ import {
   shortTimestamp,
 } from "@workspace/ops-contracts/campaign-flight"
 import { FlightTrack } from "@/components/campaigns/flight-track"
+import { linkedCampaignRows } from "@workspace/ops-contracts/campaign-change-format"
 import { HEALTH_LABEL, HEALTH_TONE, compactOrDash, percentOrDash } from "@workspace/ops-contracts/report-format"
 import { CampaignDetailSkeleton } from "@/components/skeletons/campaign-detail-skeleton"
 import { StatCard } from "@/components/stat-card"
@@ -176,7 +179,8 @@ function FlightProgressCard({
   )
 }
 
-export function CampaignDetailView({ id }: { id: number }) {
+/** `replaceArtwork` and `copies`: the `artwork_changes` and `campaign_copies` flags. */
+export function CampaignDetailView({ id, replaceArtwork, copies }: { id: number; replaceArtwork: boolean; copies: boolean }) {
   const campaignQuery = useCampaign(id)
   const downloadPdf = useDownloadPdf()
   const { can } = useOrgPermissions()
@@ -235,6 +239,7 @@ export function CampaignDetailView({ id }: { id: number }) {
   const format = FORMAT_LABELS[campaign.format] ?? campaign.format
   const flight = flightStat(campaign)
   const flightDays = flightOf(campaign.starts_on, campaign.ends_on)
+  const linked = linkedCampaignRows(campaign)
 
   const detailRows = [
     { label: "Market", value: campaign.market ?? "—" },
@@ -273,7 +278,7 @@ export function CampaignDetailView({ id }: { id: number }) {
               {[campaign.market, format].filter(Boolean).join(" · ")}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <CampaignStatusBadge status={campaign.status} flightPhase={campaign.flight_phase} />
             <StatusPill tone={campaign.funded_at ? "good" : "neutral"}>
               {campaign.funded_at ? "Funded" : "Not funded"}
@@ -371,6 +376,26 @@ export function CampaignDetailView({ id }: { id: number }) {
 
       <FlightProgressCard campaign={campaign} report={report} canReport={canReport} />
 
+      <CampaignCopy campaign={campaign} copiesOn={copies} />
+
+      {linked.length > 0 ? (
+        <Card className="shadow-none">
+          <CardContent className="p-4">
+            <h2 className="text-sm font-semibold">Linked campaigns</h2>
+            <ul className="mt-1 divide-y">
+              {linked.map((row) => (
+                <li key={row.id} className="py-2.5 text-sm last:pb-0">
+                  <Link href={`/campaigns/${row.id}`} className="font-medium underline-offset-4 wrap-anywhere hover:underline">
+                    {row.name}
+                  </Link>
+                  <p className="text-muted-foreground">{row.detail}</p>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      ) : null}
+
       <Card className="shadow-none">
         <CardContent className="p-4">
           {detailRows.map((row) => (
@@ -399,15 +424,8 @@ export function CampaignDetailView({ id }: { id: number }) {
             format={campaign.format as CampaignFormat}
             creatives={campaign.creatives}
           />
-        ) : campaign.creatives.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No creative uploaded.</p>
         ) : (
-          <CreativeUploadField
-            campaignId={campaign.id}
-            format={campaign.format as CampaignFormat}
-            creatives={campaign.creatives}
-            disabled
-          />
+          <ApprovedArtwork campaign={campaign} replaceOn={replaceArtwork} />
         )}
       </section>
     </div>

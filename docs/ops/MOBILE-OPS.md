@@ -90,6 +90,8 @@ Download the APK from the EAS dashboard when the build completes. See [MOBILE-BU
 
 List + detail, gated on the `campaigns` permission (label already in `permission-labels.ts`). Uses `client.campaigns.*` from `@workspace/ops-api-client`. Same decisions as ops web (Approve / Request changes / Reject / Unapprove); reason required for non-approve and is **advertiser-visible**. The artwork comes first, with a thumbnail for each file and whether its size fits the screens; tap to see it full size. Decisions stay at the bottom of the screen, and Reject and Request changes offer common reasons to start from. Files load via the authenticated proxy. Ops push for a new submission uses alert type `campaign_submission` and deep-links to `/(ops)/campaigns/:id`.
 
+Rows also say "Adds budget" and when new artwork waits for review or loading. The detail has the same New artwork card, linked campaigns and warning as [ops web](./OPS-ADMIN.md); Approve, Reject and Mark as loaded each ask first. Videos are watched in the ops console.
+
 ### Book for a customer
 
 For someone who called or emailed and has no account, with the same rules as [ops web](./OPS-ADMIN.md) and the same API (`client.bookings.*`). Gated on `campaigns`.

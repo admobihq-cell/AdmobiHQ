@@ -129,6 +129,10 @@ Nobody can log into the organization until the customer claims it: after paying 
 | Reject | Status → `rejected` | **Yes** — required |
 | Unapprove | Walks an approval back (with reason) | **Yes** |
 
+**New artwork on an approved campaign.** The campaign page shows a **New artwork** card with the old and new files side by side. **Approve new artwork** or **Reject** it (the advertiser reads the reason word for word). After approving, load it on the screens, then press **Mark as loaded**: only then does it replace the old file on the campaign, and the advertiser is told. Until then keep the old artwork on. A video has to be watched here, because the phone app can't play it.
+
+**Linked campaigns.** Extensions and added budget are listed on the campaign page. Each is paid for and runs by itself, so stopping one doesn't stop the others. If the original was withdrawn or unapproved while this one is in review or running, the page says so at the top: ask the advertiser what they want.
+
 **Bulk review** (Campaigns and Driver Applications): tick rows, then **Approve** or **Reject** in the selection bar. A confirm step states the count. Reject asks for one reason, and every selected advertiser or driver sees it. Only rows still `submitted` change; anything already decided is skipped and counted in the toast ("2 approved, 1 skipped (not in review)"). Bulk never walks back an approval, and has no request-changes option; both stay on the detail page. Each row gets the same audit entry, notification and email as a single review.
 
 Creative tiles use the authenticated ops file proxy (image lightbox / `<video controls>`) and show `checkCreativeDimensions` compliance. Do not confuse with **Campaign Leads** (marketing `/start-campaign` form) — that is a different entity and alert type (`campaign` vs `campaign_submission`).
