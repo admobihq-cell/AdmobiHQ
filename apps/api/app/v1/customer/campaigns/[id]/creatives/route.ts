@@ -19,9 +19,11 @@ import {
 import { MAX_CREATIVES_PER_CAMPAIGN } from "@/lib/campaigns/campaign-creative-storage"
 import { toCampaignCreativeDto } from "@/lib/campaigns/campaign-dto"
 import {
+  assetShape,
   CAMPAIGN_LOCKED,
   EDITABLE_STATUSES,
   getOwnedCampaign,
+  videoTooLong,
   whileEditable,
   type CampaignWithCreatives,
 } from "@/lib/campaigns/campaign-store"
@@ -81,6 +83,8 @@ async function attachFromLibrary(body: unknown, campaign: CampaignWithCreatives,
   const format = campaign.format as CampaignFormat
   const check = checkAgainstFormat(format, asset.width, asset.height)
   if (!check.ok) return formatMismatch(format, check.message)
+  const tooLong = videoTooLong(campaign, assetShape(asset))
+  if (tooLong) return jsonError(tooLong, 400)
 
   let created
   try {

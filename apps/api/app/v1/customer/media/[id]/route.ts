@@ -54,7 +54,7 @@ export async function PATCH(req: Request, { params }: Params) {
   return NextResponse.json(toMediaAssetDto(updated))
 }
 
-/** Refused while any campaign still uses the file: deleting it would silently
+/** Refused while any campaign, or an open artwork change, still uses the file: deleting it would silently
  * pull creative out of a campaign that may be approved and running. */
 export async function DELETE(_req: Request, { params }: Params) {
   const auth = await requireCustomerPermissionAccess("media:write")
@@ -70,7 +70,9 @@ export async function DELETE(_req: Request, { params }: Params) {
   if (campaigns.length > 0) {
     const names = campaigns.map((c) => `"${c.name}"`).join(", ")
     return jsonError(
-      `"${asset.name}" is used by ${names}. Remove it from ${campaigns.length === 1 ? "that campaign" : "those campaigns"} first.`,
+      asset.creativeChanges.length > 0
+        ? `"${asset.name}" is waiting to go on ${names}. Cancel the artwork change first.`
+        : `"${asset.name}" is used by ${names}. Remove it from ${campaigns.length === 1 ? "that campaign" : "those campaigns"} first.`,
       409,
       { campaigns },
     )

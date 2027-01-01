@@ -6,7 +6,7 @@ import { getOrgNameForOrgId } from "@/lib/advertiser/advertiser-org-name"
 import { fanOutCustomerCampaignNotice } from "@/lib/advertiser/advertiser-notify"
 import { mintBookingLink } from "@/lib/bookings/booking-links"
 import { toCampaignDto } from "@/lib/campaigns/campaign-dto"
-import { CREATIVES_INCLUDE } from "@/lib/campaigns/campaign-store"
+import { CAMPAIGN_STOPPED, closeOpenChanges, CREATIVES_INCLUDE } from "@/lib/campaigns/campaign-store"
 import { getCustomerEmail, getCustomerName } from "@/lib/customer/customer-clerk"
 import { BOOKING_MAIL } from "@/lib/email/config"
 import { renderTemplate } from "@/lib/email/render-template"
@@ -86,18 +86,25 @@ export async function reviewCampaign(
   // Conditional on the status read above: an advertiser withdrawing at the same
   // moment (status "cancelled", hold released) must not be overwritten by an
   // approval, which would leave an approved campaign with no money held.
-  const { count } = await prisma.campaign.updateMany({
-    where: { id, status: existing.status },
-    data: {
-      status: decision,
-      reviewed_at: new Date(),
-      reviewed_by_email: access.email,
-      review_reason: decision === "approved" ? null : (reason ?? null),
-      // Rejection releases the hold into available credit (spec §5.4);
-      // changes_requested keeps the campaign funded.
-      ...(decision === "rejected" ? { funded_at: null } : {}),
+  const count = await prisma.$transaction(
+    async (tx) => {
+      const { count } = await tx.campaign.updateMany({
+        where: { id, status: existing.status },
+        data: {
+          status: decision,
+          reviewed_at: new Date(),
+          reviewed_by_email: access.email,
+          review_reason: decision === "approved" ? null : (reason ?? null),
+          // Rejection releases the hold into available credit (spec §5.4);
+          // changes_requested keeps the campaign funded.
+          ...(decision === "rejected" ? { funded_at: null } : {}),
+        },
+      })
+      if (count > 0 && isUnapprove) await closeOpenChanges(tx, { campaign_id: id }, CAMPAIGN_STOPPED)
+      return count
     },
-  })
+    { maxWait: 10_000, timeout: 20_000 },
+  )
   if (count === 0) {
     return { ok: false, status: 409, error: "The campaign changed while you were reviewing it. Refresh and try again." }
   }

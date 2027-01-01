@@ -6,7 +6,7 @@ import { auditFromCustomerUser } from "@/lib/audit"
 import { jsonError, parseId, parseJsonBody, requireCustomerPermissionAccess } from "@/lib/api-utils"
 import { resolveCampaignAuthorName } from "@/lib/advertiser/advertiser-org"
 import { toCampaignDto, toDayIso } from "@/lib/campaigns/campaign-dto"
-import { CREATIVES_INCLUDE, EDITABLE_STATUSES, getOwnedCampaign } from "@/lib/campaigns/campaign-store"
+import { CAMPAIGN_DETAIL_INCLUDE, EDITABLE_STATUSES, getOwnedCampaign } from "@/lib/campaigns/campaign-store"
 import { holdsFunds } from "@/lib/payments/funding"
 import { prisma } from "@/lib/prisma"
 
@@ -19,7 +19,7 @@ export async function GET(_req: Request, { params }: Params) {
   const id = parseId((await params).id)
   if (!id) return jsonError("Invalid id", 400)
 
-  const campaign = await getOwnedCampaign(auth.access.orgId, id)
+  const campaign = await prisma.campaign.findFirst({ where: { id, org_id: auth.access.orgId }, include: CAMPAIGN_DETAIL_INCLUDE })
   if (!campaign) return jsonError("Not found", 404)
 
   return NextResponse.json(
@@ -85,7 +85,7 @@ export async function PATCH(req: Request, { params }: Params) {
     },
   })
   if (count === 0) return jsonError("The campaign changed while you were editing it. Refresh and try again.", 409)
-  const updated = await prisma.campaign.findUniqueOrThrow({ where: { id }, include: CREATIVES_INCLUDE })
+  const updated = await prisma.campaign.findUniqueOrThrow({ where: { id }, include: CAMPAIGN_DETAIL_INCLUDE })
 
   await auditFromCustomerUser(auth.access.userId, {
     action: "update",

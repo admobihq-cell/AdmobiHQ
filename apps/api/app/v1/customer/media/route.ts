@@ -24,6 +24,7 @@ import {
   toMediaAssetDto,
   type StoredCreativeFile,
 } from "@/lib/campaigns/media-asset-store"
+import { OPEN_CHANGE } from "@/lib/campaigns/campaign-store"
 import { prisma } from "@/lib/prisma"
 
 /** Newest first unless asked otherwise. The id tiebreak keeps paging stable
@@ -55,9 +56,9 @@ export async function GET(req: Request) {
     ...(search ? { name: { contains: search, mode: "insensitive" } } : {}),
     ...(type === "image" || type === "video" ? { resource_type: type } : {}),
     ...(usage === "used"
-      ? { attachments: { some: {} } }
+      ? { OR: [{ attachments: { some: {} } }, { creativeChanges: { some: OPEN_CHANGE } }] }
       : usage === "unused"
-        ? { attachments: { none: {} } }
+        ? { attachments: { none: {} }, creativeChanges: { none: OPEN_CHANGE } }
         : {}),
     ...(folderId ? { folder_id: folderId } : {}),
     ...(searchParams.get("starred") === "true"

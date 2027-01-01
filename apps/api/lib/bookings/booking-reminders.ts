@@ -5,6 +5,7 @@ import { formatKes, nairobiDay, toDayIso } from "@workspace/ops-contracts"
 import { mintBookingLink } from "@/lib/bookings/booking-links"
 import { alertOpsBooking, holdLabel, tellBookingContact } from "@/lib/bookings/booking-notify"
 import { missingCampaignCreatives } from "@/lib/campaigns/campaign-store"
+import { closeEndedChanges } from "@/lib/campaigns/creative-changes"
 import { prisma } from "@/lib/prisma"
 
 const HOUR_MS = 3_600_000
@@ -32,6 +33,12 @@ async function eachOnce(rows: Campaign[], stamp: Stamp, now: Date, tell: (c: Cam
 }
 
 export async function runBookingReminders(now: Date = new Date()) {
+  // Not a reminder, but it needs a daily run too: artwork that never made it onto the screens in time.
+  const artworkChangesClosed = await closeEndedChanges(now).catch((error) => {
+    console.error("[booking-reminders] closing ended artwork changes failed:", error)
+    return null
+  })
+
   const unpaid = { booked_by_ops_id: { not: null }, status: "draft", funded_at: null }
 
   const reminded = await eachOnce(
@@ -94,5 +101,5 @@ export async function runBookingReminders(now: Date = new Date()) {
     },
   )
 
-  return { reminded, lapsed, artwork }
+  return { reminded, lapsed, artwork, artworkChangesClosed }
 }

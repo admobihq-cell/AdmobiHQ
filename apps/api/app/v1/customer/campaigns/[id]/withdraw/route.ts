@@ -5,7 +5,7 @@ import { canWithdrawCampaign, nairobiDay } from "@workspace/ops-contracts"
 import { auditFromCustomerUser } from "@/lib/audit"
 import { jsonError, parseId, requireCustomerPermissionAccess } from "@/lib/api-utils"
 import { toCampaignDto, toDayIso } from "@/lib/campaigns/campaign-dto"
-import { CREATIVES_INCLUDE, getOwnedCampaign } from "@/lib/campaigns/campaign-store"
+import { CAMPAIGN_DETAIL_INCLUDE, CAMPAIGN_STOPPED, closeOpenChanges, getOwnedCampaign } from "@/lib/campaigns/campaign-store"
 import { unspentBudgetKes } from "@/lib/payments/funding"
 import { notifyCreditReleased } from "@/lib/payments/money-notify"
 import { prisma } from "@/lib/prisma"
@@ -42,13 +42,20 @@ export async function POST(_req: Request, { params }: Params) {
 
   // Conditional on the status just checked, so an ops approval landing at the same moment
   // can't be overwritten. Clears funded_at like a rejection: the money is no longer held.
-  const { count } = await prisma.campaign.updateMany({
-    where: { id, org_id: auth.access.orgId, status: campaign.status },
-    data: { status: "cancelled", funded_at: null },
-  })
+  const count = await prisma.$transaction(
+    async (tx) => {
+      const { count } = await tx.campaign.updateMany({
+        where: { id, org_id: auth.access.orgId, status: campaign.status },
+        data: { status: "cancelled", funded_at: null },
+      })
+      if (count > 0) await closeOpenChanges(tx, { campaign_id: id }, CAMPAIGN_STOPPED)
+      return count
+    },
+    { maxWait: 10_000, timeout: 20_000 },
+  )
   if (count === 0) return jsonError("The campaign changed while you were withdrawing it. Refresh and try again.", 409)
 
-  const updated = await prisma.campaign.findUniqueOrThrow({ where: { id }, include: CREATIVES_INCLUDE })
+  const updated = await prisma.campaign.findUniqueOrThrow({ where: { id }, include: CAMPAIGN_DETAIL_INCLUDE })
 
   // A reviewer may have it open. publishLive never throws.
   await publishLive([liveChannel.ops], { topic: "campaign", id, type: "withdrawn", actor: auth.access.userId })

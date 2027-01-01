@@ -2,15 +2,17 @@ import { describe, expect, it, vi } from "vitest"
 
 const { publishLive } = vi.hoisted(() => ({ publishLive: vi.fn(async () => undefined) }))
 vi.mock("@/lib/realtime", () => ({ publishLive, liveChannel: { ops: "ops" } }))
-vi.mock("@/lib/prisma", () => ({
-  prisma: {
+vi.mock("@/lib/prisma", () => {
+  const prisma = {
+    $transaction: vi.fn(async (run: (tx: unknown) => unknown) => run(prisma)),
     campaign: {
       findUnique: vi.fn(async () => ({ id: 9, status: "submitted" })),
       updateMany: vi.fn(async () => ({ count: 1 })),
       findUniqueOrThrow: vi.fn(async () => ({ id: 9, name: "Launch", org_id: null, status: "approved" })),
     },
-  },
-}))
+  }
+  return { prisma }
+})
 vi.mock("@/lib/audit", () => ({ auditFromOpsUser: vi.fn(async () => undefined) }))
 vi.mock("@/lib/advertiser/advertiser-org-name", () => ({ getOrgNameForOrgId: vi.fn(async () => null) }))
 vi.mock("@/lib/advertiser/advertiser-notify", () => ({

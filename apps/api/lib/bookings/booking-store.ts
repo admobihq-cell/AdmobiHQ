@@ -17,11 +17,12 @@ import {
 } from "@workspace/ops-contracts"
 import type { z } from "zod"
 
+import { AccountRestrictedError, assertOrgMayAct } from "@/lib/access/restrictions"
 import { findClerkUserIdByEmail } from "@/lib/advertiser/advertiser-org"
 import { revokeClaimLinks } from "@/lib/bookings/booking-claim"
 import { mintBookingLink, revokeBookingLinks, type Booking } from "@/lib/bookings/booking-links"
 import { MAX_CREATIVES_PER_CAMPAIGN } from "@/lib/campaigns/campaign-creative-storage"
-import { EDITABLE_STATUSES, isReadyToSubmit, missingCampaignCreatives } from "@/lib/campaigns/campaign-store"
+import { CAMPAIGN_STOPPED, closeOpenChanges, EDITABLE_STATUSES, isReadyToSubmit, missingCampaignCreatives } from "@/lib/campaigns/campaign-store"
 import { markAwaitingArtwork, markCampaignSubmitted, type SubmittedCampaign } from "@/lib/campaigns/submit-campaign"
 import { availableKes, dueNowKes, flightEnded, lockOrg, unspentBudgetKes } from "@/lib/payments/funding"
 import { fundAndBook } from "@/lib/payments/settle-payment"
@@ -45,6 +46,16 @@ export class BookingError extends Error {
   }
 }
 const spaceError = (r: SlotRefusal) => new BookingError(refusalMessage(r), r.reason === "no_space" ? 409 : 400, { slots: r })
+
+/** In our own words: the message on a suspension is written to the organization, and ops reads this one. */
+async function assertMayBook(tx: Tx, orgId: number) {
+  try {
+    await assertOrgMayAct(orgId, tx)
+  } catch (error) {
+    if (error instanceof AccountRestrictedError) throw new BookingError("This organization is suspended, so nothing can be booked or sent to review for it.")
+    throw error
+  }
+}
 
 const dayDate = (day: string) => new Date(`${day}T00:00:00Z`)
 
@@ -132,6 +143,7 @@ export async function createBooking(actor: OpsActor, input: CreateInput): Promis
       ? await tx.advertiserOrg.findFirst({ where: { id: input.orgId, deleted_at: null } })
       : await tx.advertiserOrg.create({ data: { name: input.company, billing_email: input.email } })
     if (!org) throw new BookingError("That organization no longer exists", 404)
+    await assertMayBook(tx, org.id)
     const lead = input.leadId ? await tx.lead.findFirst({ where: { id: input.leadId, deleted_at: null }, select: { id: true } }) : null
     const { starts_on, ends_on, ...fields } = brief
     const created = await tx.campaign.create({
@@ -233,6 +245,7 @@ export async function cancelBooking(id: number): Promise<{ campaign: Campaign; r
       data: { status: "cancelled", funded_at: null, ops_hold_until: null, slots_held_until: null },
     })
     await revokeBookingLinks(id, tx)
+    await closeOpenChanges(tx, { campaign_id: id }, CAMPAIGN_STOPPED)
     return { campaign, releasedKes }
   }, TX)
 }
@@ -243,6 +256,7 @@ type Funded = { submitted: SubmittedCampaign | null; awaitingArtwork: boolean }
 
 /** Pays for the booking from the customer's balance. Null when the balance doesn't cover it. */
 async function fundFromBalance(tx: Tx, campaign: Campaign): Promise<Funded | null> {
+  if (campaign.org_id != null) await assertMayBook(tx, campaign.org_id)
   if (flightEnded(campaign)) throw new BookingError("The campaign's dates have passed. Pick new dates first.", 400)
   const result = await fundAndBook(tx, campaign, { artworkLater: true })
   if (result.ok) {
@@ -332,6 +346,7 @@ export async function submitBooking(id: number): Promise<Funded> {
       if (!funded) throw new BookingError(`${formatKes(await dueKes(tx, current))} still to pay`, 402)
       return funded
     }
+    await assertMayBook(tx, org_id)
     if (!(await isReadyToSubmit(tx, current))) throw new BookingError("Some artwork is still missing", 400)
     if (flightEnded(current)) throw new BookingError("The campaign's dates have passed. Pick new dates first.", 400)
     const refusal = await bookSlots(tx, current, { share: true })

@@ -25,6 +25,7 @@ import {
   type PrivateResourceType,
   type UploadedAsset,
 } from "@/lib/storage/private-media"
+import { OPEN_CHANGE } from "@/lib/campaigns/campaign-store"
 import { prisma } from "@/lib/prisma"
 
 /**
@@ -204,13 +205,16 @@ export function mediaAssetCreateData(input: {
   }
 }
 
-/** Which campaigns a file is on — for "used in N campaigns" and the delete guard. */
+/** Which campaigns a file is on, or is about to be on through an open artwork change — for "used in N
+ * campaigns" and the delete guard. */
 export const MEDIA_ASSET_INCLUDE = {
   attachments: { select: { campaign: { select: { id: true, name: true } } } },
+  creativeChanges: { where: OPEN_CHANGE, select: { campaign: { select: { id: true, name: true } } } },
 } as const
 
 export type MediaAssetWithCampaigns = MediaAsset & {
   attachments: { campaign: { id: number; name: string } }[]
+  creativeChanges: { campaign: { id: number; name: string } }[]
 }
 
 /**
@@ -245,7 +249,7 @@ export function toMediaAssetDto(
 ): MediaAssetDto {
   // A file can sit in several slots of one campaign; people count campaigns.
   const campaigns = [
-    ...new Map(asset.attachments.map((a) => [a.campaign.id, a.campaign])).values(),
+    ...new Map([...asset.attachments, ...asset.creativeChanges].map((a) => [a.campaign.id, a.campaign])).values(),
   ]
   return {
     id: asset.id,

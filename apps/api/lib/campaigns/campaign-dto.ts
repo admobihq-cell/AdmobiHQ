@@ -1,13 +1,17 @@
-import type { Campaign } from "@prisma/client"
+import type { Campaign, CampaignCreativeChange, MediaAsset } from "@prisma/client"
 import { campaignFlightPhase, toDayIso, orgDisplayName } from "@workspace/ops-contracts"
 import type {
   CampaignBoardItemDto,
   CampaignCreativeDto,
   CampaignDto,
   CampaignListItemDto,
+  CreativeChangeDto,
+  CreativeChangeStatus,
+  LinkedCampaignMode,
+  OpenCreativeChangeStatus,
 } from "@workspace/ops-contracts"
 
-import type { CampaignCreativeWithAsset } from "@/lib/campaigns/campaign-store"
+import type { CampaignCreativeWithAsset, CampaignDetail } from "@/lib/campaigns/campaign-store"
 
 /** Both live in contracts because apps/ops derives the same phase from its own
  * Prisma query when it renders the campaigns table server-side. Re-exported
@@ -33,8 +37,42 @@ export function toCampaignCreativeDto(creative: CampaignCreativeWithAsset): Camp
   }
 }
 
+/** Shared with the customer, so nothing about who reviewed or loaded it. */
+export function toCreativeChangeDto(change: CampaignCreativeChange & { media_asset: MediaAsset | null }): CreativeChangeDto {
+  const file = change.media_asset
+  return {
+    id: change.id,
+    campaign_id: change.campaign_id,
+    status: change.status as CreativeChangeStatus,
+    slot: change.slot,
+    old_creative_id: change.old_creative_id,
+    old_name: change.old_name,
+    new_name: change.new_name,
+    new_file: file && {
+      media_asset_id: file.id,
+      resource_type: file.resource_type,
+      content_type: file.content_type,
+      duration_seconds: file.duration_seconds?.toString() ?? null,
+    },
+    review_reason: change.review_reason,
+    reviewed_at: change.reviewed_at?.toISOString() ?? null,
+    loaded_at: change.loaded_at?.toISOString() ?? null,
+    created_at: change.created_at.toISOString(),
+  }
+}
+
+/** Only for a campaign read with CAMPAIGN_DETAIL_INCLUDE. Without the link, a leftover `continues_mode` means nothing. */
+function linksAndChanges(c: Campaign & Partial<CampaignDetail>, today?: Date): Pick<CampaignDto, "creative_changes" | "continues" | "continued_by"> {
+  if (!c.creativeChanges || !c.continuedBy) return {}
+  return {
+    creative_changes: c.creativeChanges.map(toCreativeChangeDto),
+    continues: c.continuesCampaign ? { ...c.continuesCampaign, mode: (c.continues_mode ?? "extend") as LinkedCampaignMode } : null,
+    continued_by: c.continuedBy.map((x) => ({ id: x.id, name: x.name, phase: campaignFlightPhase(x.status, x.starts_on, x.ends_on, today) })),
+  }
+}
+
 export function toCampaignDto(
-  campaign: Campaign & { creatives: CampaignCreativeWithAsset[] },
+  campaign: Campaign & { creatives: CampaignCreativeWithAsset[] } & Partial<Omit<CampaignDetail, keyof Campaign | "creatives">>,
   today?: Date,
   /** Resolved from AdvertiserOrg via campaign.org_id by ops routes.
    * Customer-facing routes pass nothing — an advertiser knows their own company. */
@@ -75,14 +113,22 @@ export function toCampaignDto(
     created_at: campaign.created_at.toISOString(),
     updated_at: campaign.updated_at.toISOString(),
     creatives: campaign.creatives.map(toCampaignCreativeDto),
+    ...linksAndChanges(campaign, today),
   }
+}
+
+type ListRow = Campaign & {
+  _count: { creatives: number }
+  org: { name: string; deleted_at: Date | null } | null
+  /** Its open artwork change, for a list that asks for it: `{ where: OPEN_CHANGE, select: { status: true } }`. */
+  creativeChanges?: { status: string }[]
 }
 
 /** Flattened row for the ops campaigns table — the detail view fetches the
  * full CampaignDto separately, so this deliberately omits creatives, notes and
  * corridors. */
 export function toCampaignListItemDto(
-  campaign: Campaign & { _count: { creatives: number }; org: { name: string; deleted_at: Date | null } | null },
+  campaign: ListRow,
   today?: Date,
 ): CampaignListItemDto {
   return {
@@ -101,11 +147,13 @@ export function toCampaignListItemDto(
     submitted_at: campaign.submitted_at?.toISOString() ?? null,
     created_at: campaign.created_at.toISOString(),
     funded_at: campaign.funded_at?.toISOString() ?? null,
+    continues_campaign_id: campaign.continues_campaign_id,
+    ...(campaign.creativeChanges ? { artwork_change: (campaign.creativeChanges[0]?.status as OpenCreativeChangeStatus | undefined) ?? null } : {}),
   }
 }
 
 export function toCampaignBoardItemDto(
-  campaign: Campaign & { _count: { creatives: number }; org: { name: string; deleted_at: Date | null } | null },
+  campaign: ListRow,
   today?: Date,
 ): CampaignBoardItemDto {
   return {

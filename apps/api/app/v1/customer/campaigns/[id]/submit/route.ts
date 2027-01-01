@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import { jsonError, parseId, requireCustomerPermissionAccess } from "@/lib/api-utils"
 import { toCampaignDto } from "@/lib/campaigns/campaign-dto"
 import {
+  attachedVideoTooLong,
   EDITABLE_STATUSES,
   getOwnedCampaign,
   isReadyToSubmit,
@@ -41,6 +42,8 @@ export async function POST(_req: Request, { params }: Params) {
   if (missingFields.length > 0 || missingCreatives.length > 0) {
     return jsonError("Campaign is incomplete", 400, { missingFields, missingCreatives })
   }
+  const tooLong = attachedVideoTooLong(campaign)
+  if (tooLong) return jsonError(tooLong, 400)
   if (flightEnded(campaign)) {
     return jsonError("This campaign's dates have already passed. Pick new dates to submit it.", 400)
   }

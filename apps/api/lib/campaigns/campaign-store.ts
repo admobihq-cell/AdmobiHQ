@@ -1,6 +1,6 @@
 import type { Campaign, CampaignCreative, MediaAsset, Prisma } from "@prisma/client"
 
-import { missingPanels, type CampaignFormat } from "@workspace/ops-contracts"
+import { DEFAULT_SLOT_SECONDS, missingPanels, OPEN_CREATIVE_CHANGE_STATUSES, panelForCreative, type CampaignFormat } from "@workspace/ops-contracts"
 
 import { prisma } from "@/lib/prisma"
 
@@ -26,6 +26,37 @@ export type CampaignWithCreatives = Campaign & { creatives: CampaignCreativeWith
 export const CREATIVES_INCLUDE = {
   creatives: { orderBy: { created_at: "asc" }, include: { media_asset: true } },
 } as const
+
+/** For one campaign's own page: also its artwork changes and the campaigns linked to it. */
+export const CAMPAIGN_DETAIL_INCLUDE = {
+  ...CREATIVES_INCLUDE,
+  creativeChanges: { orderBy: { id: "desc" }, take: 20, include: { media_asset: true } },
+  continuesCampaign: { select: { id: true, name: true, status: true } },
+  continuedBy: {
+    where: { status: { notIn: ["cancelled", "rejected"] as string[] } },
+    orderBy: { id: "asc" },
+    select: { id: true, name: true, status: true, starts_on: true, ends_on: true },
+  },
+} satisfies Prisma.CampaignInclude
+
+export type CampaignDetail = Prisma.CampaignGetPayload<{ include: typeof CAMPAIGN_DETAIL_INCLUDE }>
+
+/** An artwork change still waiting for review, or approved and not yet on the screens. */
+export const OPEN_CHANGE = { status: { in: [...OPEN_CREATIVE_CHANGE_STATUSES] as string[] } }
+
+export const CAMPAIGN_STOPPED = "The campaign was stopped before this artwork went on the screens."
+
+/**
+ * Cancels open artwork changes, and lets go of their files so they can be deleted. Call it in the transaction that
+ * takes a campaign out of `approved`: a change left open could later be loaded onto a campaign nobody approved.
+ */
+export async function closeOpenChanges(tx: Prisma.TransactionClient, where: Prisma.CampaignCreativeChangeWhereInput, reason: string): Promise<number> {
+  const { count } = await tx.campaignCreativeChange.updateMany({
+    where: { AND: [where, OPEN_CHANGE] },
+    data: { status: "cancelled", media_asset_id: null, review_reason: reason },
+  })
+  return count
+}
 
 /**
  * Returns the campaign only if this org owns it, and null otherwise — for
@@ -124,3 +155,35 @@ export function missingCampaignCreatives(
   // "counts toward submit" can never drift apart.
   return missingPanels(format as CampaignFormat, creatives).map((spec) => spec.label)
 }
+
+/** A "15 second" export is often a few frames over. */
+const LENGTH_SLACK_SECONDS = 0.5
+
+/**
+ * Why a video can't run on this campaign: it is longer than the seconds each play pays for. Null when it fits.
+ * Bikes are paid for by the day, so artwork for them may be any length.
+ */
+export function videoTooLong(
+  campaign: Pick<Campaign, "format" | "slot_seconds">,
+  file: { width: number | null; height: number | null; durationSeconds: number | null },
+): string | null {
+  if (campaign.format === "delivery_bike" || panelForCreative(file) === "delivery_bike") return null
+  const paid = campaign.slot_seconds ?? DEFAULT_SLOT_SECONDS
+  if (file.durationSeconds == null || file.durationSeconds <= paid + LENGTH_SLACK_SECONDS) return null
+  return `This video is ${Number(file.durationSeconds.toFixed(1))} seconds long, and this campaign's ad length is ${paid}. Use a shorter video or a longer ad length.`
+}
+
+/** The same check for artwork already attached: the ad length can be shortened after a video was added. */
+export function attachedVideoTooLong(campaign: Pick<Campaign, "format" | "slot_seconds"> & { creatives: CampaignCreativeWithAsset[] }): string | null {
+  for (const { media_asset } of campaign.creatives) {
+    const problem = videoTooLong(campaign, assetShape(media_asset))
+    if (problem) return `"${media_asset.name}": ${problem}`
+  }
+  return null
+}
+
+export const assetShape = (asset: Pick<MediaAsset, "width" | "height" | "duration_seconds">) => ({
+  width: asset.width,
+  height: asset.height,
+  durationSeconds: asset.duration_seconds == null ? null : Number(asset.duration_seconds),
+})

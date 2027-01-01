@@ -12,8 +12,9 @@ import {
 import { jsonError } from "@/lib/api-utils"
 import { destroyCampaignCreative } from "@/lib/campaigns/campaign-creative-storage"
 import { toCampaignCreativeDto } from "@/lib/campaigns/campaign-dto"
-import { CAMPAIGN_LOCKED, whileEditable, type CampaignWithCreatives } from "@/lib/campaigns/campaign-store"
+import { CAMPAIGN_LOCKED, videoTooLong, whileEditable, type CampaignWithCreatives } from "@/lib/campaigns/campaign-store"
 import { claimDirectUpload, mediaAssetCreateData, type StoredCreativeFile } from "@/lib/campaigns/media-asset-store"
+import { prisma } from "@/lib/prisma"
 
 /** Whoever adds the file: a signed-in advertiser, or ops / a booking link (no customer account, so a
  * label says who). `audit` writes the activity row as that person. */
@@ -50,6 +51,13 @@ export function validationError(error: z.ZodError) {
   return jsonError("Validation failed", 400, error.flatten())
 }
 
+/** Deletes an upload we turned down, unless it was saved: of two clicks on one upload, the one refused must
+ * not delete the file the other just attached. */
+export async function discardUpload({ uploaded, resourceType }: StoredCreativeFile): Promise<void> {
+  const saved = await prisma.mediaAsset.findUnique({ where: { cloudinary_public_id: uploaded.publicId }, select: { id: true } })
+  if (!saved) await destroyCampaignCreative(uploaded.publicId, resourceType)
+}
+
 export async function attachDirectUpload(body: unknown, campaign: CampaignWithCreatives, actor: CreativeActor) {
   const parsed = campaignCreativeUploadSchema.safeParse(body)
   if (!parsed.success) return validationError(parsed.error)
@@ -71,8 +79,13 @@ export async function attachNewFile(
   if (!check.ok) {
     // Roll the upload back: the advertiser picked this file for this campaign,
     // so a file that can't run here shouldn't be left sitting in their library.
-    await destroyCampaignCreative(stored.uploaded.publicId, stored.resourceType)
+    await discardUpload(stored)
     return formatMismatch(format, check.message)
+  }
+  const tooLong = videoTooLong(campaign, stored.uploaded)
+  if (tooLong) {
+    await discardUpload(stored)
+    return jsonError(tooLong, 400)
   }
 
   const created = await whileEditable(campaign.id, (tx) =>
@@ -90,7 +103,7 @@ export async function attachNewFile(
     }),
   )
   if (!created) {
-    await destroyCampaignCreative(stored.uploaded.publicId, stored.resourceType)
+    await discardUpload(stored)
     return jsonError(CAMPAIGN_LOCKED, 409)
   }
 

@@ -12,6 +12,7 @@ import {
   nairobiDay,
 } from "@workspace/ops-contracts"
 
+import { closeOpenChanges } from "@/lib/campaigns/campaign-store"
 import { customerClerkClient, getCustomerEmail, getCustomerName } from "@/lib/customer/customer-clerk"
 import type { PrivateResourceType } from "@/lib/storage/private-media"
 import { prisma } from "@/lib/prisma"
@@ -549,6 +550,12 @@ type UnusedMedia = { cloudinary_public_id: string; resource_type: string }[]
 /** The database half of `retireOrg`, for a caller whose own transaction must decide whether it happens.
  * Pass what it returns to `destroyUnusedMedia` once that has committed: files can't be rolled back. */
 export async function retireOrgRows(tx: Prisma.TransactionClient, orgId: number): Promise<UnusedMedia> {
+  // An artwork change takes this lock too, so none can open behind the clean-up. Its file counts as unused only
+  // once the change is closed, and can't be deleted before.
+  await tx.$queryRaw`SELECT id FROM advertiser_orgs WHERE id = ${orgId} FOR UPDATE`
+  await closeOpenChanges(tx, { campaign: { org_id: orgId } }, "The organization was deleted.")
+  await tx.reportShareLink.updateMany({ where: { org_id: orgId, revoked_at: null }, data: { revoked_at: new Date() } })
+  await tx.orgReportRecipient.deleteMany({ where: { org_id: orgId } })
   const unusedAssets = await tx.mediaAsset.findMany({
     where: { org_id: orgId, attachments: { none: {} } },
     select: { id: true, cloudinary_public_id: true, resource_type: true },
