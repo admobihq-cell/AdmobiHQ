@@ -35,7 +35,7 @@ export const settingsNavItems: SettingsNavItem[] = [
     href: "/settings/notifications",
     label: "Notifications",
     icon: Bell,
-    description: "Campaign alerts and digests",
+    description: "What we send to your phone and email",
   },
   {
     href: "/settings/data",

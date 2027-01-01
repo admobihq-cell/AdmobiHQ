@@ -12,6 +12,8 @@ import type {
   AdvertiserOrgRenameInput,
   AdvertiserOrgUpdateInput,
   AdvertiserRoleDto,
+  ReportSettingsDto,
+  ReportSettingsInput,
 } from "@workspace/ops-contracts"
 
 import { apiPublicUrl } from "@/lib/site-urls"
@@ -265,5 +267,22 @@ export async function reviewAdminRequest(
     `/v1/customer/org/admin-requests/${id}`,
     jsonInit("POST", data),
   )
+  return res.json()
+}
+
+/** Who gets the monthly and campaign reports by email. Needs `org:manage`. */
+export async function getReportSettings(getToken: GetToken): Promise<ReportSettingsDto> {
+  const res = await authedFetch(getToken, "/v1/customer/org/report-settings", { signal: AbortSignal.timeout(20_000) })
+  return res.json()
+}
+
+export async function saveReportSettings(
+  getToken: GetToken,
+  data: ReportSettingsInput,
+): Promise<ReportSettingsDto> {
+  const res = await authedFetch(getToken, "/v1/customer/org/report-settings", {
+    ...jsonInit("PUT", data),
+    signal: AbortSignal.timeout(20_000),
+  })
   return res.json()
 }

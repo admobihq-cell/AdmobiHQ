@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server"
 import type { NextMiddleware, NextRequest, NextFetchEvent } from "next/server"
 
+import { isPublicLinkPath } from "@workspace/ops-contracts/public-links"
+
 let cachedMiddleware: NextMiddleware | null = null
 
 function isPublicRoute(pathname: string): boolean {
@@ -52,6 +54,8 @@ async function getAuthMiddleware(): Promise<NextMiddleware> {
 }
 
 export default async function middleware(request: NextRequest, event: NextFetchEvent) {
+  // Report, feedback and unsubscribe links from an email. The link is the credential, so Clerk has no part in it.
+  if (isPublicLinkPath(request.nextUrl.pathname)) return NextResponse.next()
   const authMiddleware = await getAuthMiddleware()
   return authMiddleware(request, event)
 }

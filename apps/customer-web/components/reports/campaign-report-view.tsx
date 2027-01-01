@@ -37,6 +37,7 @@ import { CREATIVE_COLUMNS, LOG_COLUMNS } from "@/components/reports/delivery-tab
 import { HowWeEstimateSheet } from "@/components/reports/how-we-estimate-sheet"
 import { LinkedCampaignsCard } from "@/components/reports/linked-campaigns-card"
 import { MeasurementBadge } from "@/components/reports/measurement-badge"
+import { ReportShare } from "@/components/reports/report-share"
 import {
   HEALTH_LABEL,
   HEALTH_TONE,
@@ -128,6 +129,7 @@ export function CampaignReportView({ id }: { id: number }) {
           ) : null}
         </div>
         <div className="flex flex-wrap gap-2">
+          {c ? <ReportShare campaign={{ id, name: c.name, status: c.status }} /> : null}
           <Button
             variant="outline"
             size="sm"

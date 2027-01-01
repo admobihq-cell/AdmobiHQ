@@ -393,7 +393,7 @@ export const customerTourChapters: TourChapter[] = [
         route: "/settings/notifications",
         title: "Notification settings",
         description:
-          "Turn each kind of update on or off: campaign alerts, wallet & billing alerts, the weekly performance digest and product updates. Notifications also land under the bell at the top of the page.",
+          "Turn each optional message on or off, for your phone and your email separately. Every message also lands under the bell at the top of the page.",
         selector: "main h2, main h1",
       },
     ],

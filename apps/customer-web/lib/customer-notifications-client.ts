@@ -1,4 +1,4 @@
-import type { CustomerNotificationDto } from "@workspace/ops-contracts"
+import type { CustomerNotificationDto, NotificationPreferenceInput, NotificationPreferencesDto } from "@workspace/ops-contracts"
 
 import { apiPublicUrl } from "@/lib/site-urls"
 import type { GetToken } from "@/lib/campaigns-client"
@@ -78,4 +78,16 @@ export async function setCustomerNotificationRead(
     method: "PATCH",
     body: JSON.stringify({ read }),
   })
+}
+
+/** Your optional messages by phone and email. With a change, it saves that one switch first. */
+export async function notificationPreferences(
+  getToken: GetToken,
+  change?: NotificationPreferenceInput,
+): Promise<NotificationPreferencesDto> {
+  const res = await authedFetch(getToken, "/v1/customer/notification-preferences", {
+    ...(change ? { method: "PATCH", body: JSON.stringify(change) } : {}),
+    signal: AbortSignal.timeout(15_000),
+  })
+  return res.json()
 }

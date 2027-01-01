@@ -3,6 +3,7 @@ import type {
   NotificationTone,
 } from "@workspace/ui/lib/notifications"
 import type { DriverNotificationDto } from "@workspace/ops-contracts"
+import { inboxKind } from "@workspace/ops-contracts/inbox-kinds"
 
 import type { DriverAnnouncementDto } from "@/lib/driver-notifications-client"
 
@@ -20,13 +21,6 @@ const ANNOUNCEMENT_TONES: Record<string, NotificationTone> = {
   billing: "warning",
   promo: "success",
   system: "info",
-}
-
-const LIFECYCLE_TONES: Record<string, NotificationTone> = {
-  application_submitted: "info",
-  application_approved: "success",
-  application_rejected: "danger",
-  application_changes_requested: "warning",
 }
 
 export function announcementToFeedItem(
@@ -48,12 +42,13 @@ export function lifecycleToFeedItem(
   n: DriverNotificationDto,
 ): NotificationFeedItem {
   const isApplication = n.type.startsWith("application_")
+  const { label, tone } = inboxKind("driver", n.type)
   return {
     id: `driver-notification:${n.id}`,
     title: n.title,
     body: n.body,
-    category: isApplication ? "Application" : "Update",
-    tone: LIFECYCLE_TONES[n.type] ?? "neutral",
+    category: label,
+    tone: n.type === "application_rejected" ? "danger" : tone,
     href: isApplication ? "/settings/profile" : n.type.startsWith("support_") ? "/settings/support" : undefined,
     createdAt: n.created_at,
     readAt: n.read_at,

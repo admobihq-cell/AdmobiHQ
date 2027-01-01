@@ -1,11 +1,14 @@
 "use client"
 
+import { useRouter } from "next/navigation"
+import { isPublicLinkPath } from "@workspace/ops-contracts/public-links"
 import { NotificationFeed } from "@workspace/ui/components/notification-feed"
 
 import { useCustomerNotifications } from "@/lib/use-customer-notifications"
 
 export function NotificationsView() {
   const notifications = useCustomerNotifications()
+  const router = useRouter()
 
   return (
     <div className="flex flex-1 flex-col gap-6">
@@ -24,6 +27,12 @@ export function NotificationsView() {
         isFetchingMore={notifications.isFetchingMore}
         hasMore={notifications.hasMore}
         onLoadMore={notifications.loadMore}
+        onOpen={({ href }) => {
+          if (!href) return
+          // A full load, so nothing that records this session follows a feedback link.
+          if (isPublicLinkPath(href)) window.location.assign(href)
+          else router.push(href)
+        }}
         onMarkRead={(item) => notifications.markRead(item.id)}
         onMarkUnread={(item) => notifications.markUnread(item.id)}
         onMarkAllRead={notifications.markAllRead}

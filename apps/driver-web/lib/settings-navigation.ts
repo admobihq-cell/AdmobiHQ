@@ -1,4 +1,4 @@
-import { Compass, Database, Package, ShieldCheck, UserCircle, type LucideIcon } from "lucide-react"
+import { Bell, Compass, Database, Package, ShieldCheck, UserCircle, type LucideIcon } from "lucide-react"
 
 export type SettingsNavItem = {
   href: string
@@ -19,6 +19,12 @@ export const settingsNavItems: SettingsNavItem[] = [
     label: "Account status",
     icon: ShieldCheck,
     description: "Verification status and submitted documents",
+  },
+  {
+    href: "/settings/notifications",
+    label: "Notifications",
+    icon: Bell,
+    description: "What we send to your phone and email",
   },
   {
     href: "/settings/preferences",

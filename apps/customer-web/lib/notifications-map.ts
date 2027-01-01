@@ -4,6 +4,7 @@ import type {
 } from "@workspace/ui/lib/notifications"
 
 import type { CustomerNotificationDto } from "@workspace/ops-contracts"
+import { inboxKind } from "@workspace/ops-contracts/inbox-kinds"
 
 import type { CustomerAnnouncementDto } from "@/lib/announcements-client"
 
@@ -38,25 +39,19 @@ export function announcementToFeedItem(
   }
 }
 
-const CAMPAIGN_TONES: Record<string, NotificationTone> = {
-  campaign_submitted: "info",
-  campaign_approved: "success",
-  campaign_rejected: "warning",
-  campaign_changes_requested: "warning",
-}
-
-/** Campaign lifecycle events. `href` comes from the API rather than being
+/** Everything sent to this person: campaigns, payments, team and so on. `href` comes from the API rather than being
  * derived here, so the web row and the Expo notification tap land in the same
  * place. */
 export function campaignNotificationToFeedItem(
   notification: CustomerNotificationDto,
 ): NotificationFeedItem {
+  const { label, tone } = inboxKind("customer", notification.type)
   return {
     id: `campaign-notification:${notification.id}`,
     title: notification.title,
     body: notification.body,
-    category: "Campaign",
-    tone: CAMPAIGN_TONES[notification.type] ?? "neutral",
+    category: label,
+    tone,
     href: notification.href ?? undefined,
     createdAt: notification.created_at,
     readAt: notification.read_at,

@@ -46,6 +46,14 @@ const nextConfig = {
     return [
       { source: "/(.*)", headers: securityHeaders },
       {
+        // Links from an email, where the address itself is the secret.
+        source: "/:page(report|feedback|unsubscribe)/:token",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+        ],
+      },
+      {
         source: "/icon",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
