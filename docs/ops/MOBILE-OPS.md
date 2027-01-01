@@ -104,7 +104,7 @@ For someone who called or emailed and has no account, with the same rules as [op
 
 ## Advertiser orgs
 
-`/(ops)/advertiser-orgs` — list + detail from **Browse → Advertiser organisations**, gated on the `campaigns` permission like ops web. Detail shows active members and roles, pending invitations, the org's campaigns (each opens `/(ops)/campaigns/:id`), and the same allowlisted activity feed advertisers see. Read-only: org membership is managed by the advertiser's own admins. See [OPS-ADMIN.md § Advertiser orgs](./OPS-ADMIN.md#advertiser-orgs).
+`/(ops)/advertiser-orgs` — list + detail from **Browse → Advertiser organisations**, gated on the `campaigns` permission like ops web. Detail shows active members and roles, pending invitations, the org's campaigns (each opens `/(ops)/campaigns/:id`), and the same allowlisted activity feed advertisers see. Membership is managed by the advertiser's own admins. Ops admins can also suspend the organization, add notes, move ownership, put a removed member back and resend an invitation. See [OPS-ADMIN.md § Advertiser orgs](./OPS-ADMIN.md#advertiser-orgs).
 
 ## SOS review
 
@@ -193,16 +193,20 @@ The magnifier at the top of every tab opens `/(ops)/search`, on the same `GET /v
 
 ## Announcements
 
-`/(ops)/announcements` (permission `announcements`) has **Sent**, **Templates** and **Holidays**. **New** writes one of two kinds:
+`/(ops)/announcements` (permission `announcements`) has **Sent**, **Templates**, **Holidays** and **Pictures**. **New** writes one of two kinds:
 
-- **Everyone**: a push or in-app notice to every user of the chosen apps, with an optional image.
+- **Everyone**: a push or in-app notice to every user of the chosen apps.
 - **Chosen advertisers**: in-app notice, push and email, in any mix, to the owners and admins (or every member) of the advertisers picked. It can start from a template, and shows how many people it reaches before sending. **Message** on an at-risk account in the Advertisers dashboard opens it on that account with the matching template (`?orgs=1&intent=dormant`).
+
+Either kind can have a picture from the library.
 
 **First name** and **Organisation** insert `{{first_name}}` or `{{org_name}}` at the cursor of whichever field was used last, and are refused if they would pass the limit (**65** title, **178** message). A tag that nothing would fill in stops the send. The preview uses sample values; drivers have no organisation. Templates are written, changed and archived at `/(ops)/announcements/templates/[id]`.
 
 Sending waits up to 310 seconds, because a large send takes minutes. If no answer comes back, the screen says so and points to the list instead of offering to send again. Wording, limits and rules shared with the web are in `@workspace/ops-contracts` (`announcement-ui.ts`, `outreach.ts`).
 
-**Holidays** lists the automatic greetings of the coming 12 months. Each has a switch that saves at once. Open one to confirm its date, change or skip it, and **Add a holiday** for one that isn't listed, this year only or every year. Confirming today sends at once, and turning on one that is due today can send it at the next run, so both ask first. **Count who gets it** looks everyone up, so it waits for a tap. A reminder to confirm a date opens this tab. The rules are in [OPS-ADMIN.md](./OPS-ADMIN.md#announcements). The full email preview is on the web only.
+**Holidays** lists the automatic greetings of the coming 12 months. Each has a switch that saves at once. Open one to confirm its date, change or skip it, and **Add a holiday** for one that isn't listed, this year only or every year. Confirming today sends at once (from 8 am when it is still night), and turning on one that is due today can send it at the next run, so both ask first. **Count who gets it** looks everyone up, so it waits for a tap. A reminder to confirm a date opens this tab. The rules are in [OPS-ADMIN.md](./OPS-ADMIN.md#announcements). The full email preview is on the web only.
+
+**Pictures** is the same library as on the web: add one from your photos with a name and a description, search, rename or remove. A greeting and a new announcement choose from it, or add to it there and then. Phones without this version still upload through `POST /v1/notifications/broadcast-image`. The rules are in [OPS-ADMIN.md](./OPS-ADMIN.md#pictures).
 
 ## Shared list, record and form screens
 
@@ -212,7 +216,9 @@ Sending waits up to 310 seconds, because a large send takes minutes. If no answe
 
 ## Users
 
-`/(ops)/users`, from **Browse → Users**, ops admins only (as on web, where `/users` needs `requireOpsAdmin`; `GET /v1/users` is `requireOpsAdminAccess`). Anyone else gets a no-access screen and no request is made. **Advertisers** and **Drivers** come from `GET /v1/users?type=` with a debounced search (name, email, phone) and 25-row pages loaded as you scroll; each row shows name, company (customers), email, phone, joined date and status (Active / Banned / Locked). **Staff** is the ops team list (`GET /v1/team`), searched on the phone by email or role and filtered by Admins or Members. There is no per-user detail screen: the web has no detail page and there is no detail endpoint.
+`/(ops)/users`, from **Browse → Users**, ops admins only (as on web, where `/users` needs `requireOpsAdmin`; `GET /v1/users` is `requireOpsAdminAccess`). Anyone else gets a no-access screen and no request is made. **Advertisers** and **Drivers** come from `GET /v1/users?type=` with a debounced search (name, email, phone) and 25-row pages loaded as you scroll; each row shows name, company (customers), email, phone, joined date and status (Active / Banned / Locked). **Staff** is the ops team list (`GET /v1/team`), searched on the phone by email or role and filtered by Admins or Members. Tap an advertiser or driver for their screen (`/(ops)/users/[type]/[id]`).
+
+**Account controls** work as on the web: [OPS-ADMIN.md § Account controls](./OPS-ADMIN.md#account-controls-bans-suspensions-payout-holds). They are on the person's screen, on an organization's screen (ops admins) and, for payout holds, in the payout run. The person's screen isn't saved on the phone, because it holds private reasons.
 
 ## Bulk approve and reject
 

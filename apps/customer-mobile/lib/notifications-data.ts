@@ -17,6 +17,8 @@ export type NotificationItem = {
   label: string
   icon: IconName
   imageUrl: string | null
+  /** What the picture shows. */
+  imageAlt: string | null
   /** In-app destination for a tap, e.g. `/campaigns/12`. Set by the API so a
    * row and the push notification for the same event land in the same place. */
   href: string | null
@@ -31,6 +33,7 @@ export type AnnouncementDeliveryDto = {
   body: string
   category?: string | null
   image_url?: string | null
+  image_alt?: string | null
   read_at: string | null
   created_at: string
 }
@@ -84,6 +87,7 @@ export function announcementDeliveryToNotificationItem(dto: AnnouncementDelivery
     title: dto.title,
     body: dto.body,
     imageUrl: dto.image_url ?? null,
+    imageAlt: dto.image_alt ?? null,
     href: null,
     createdAt: dto.created_at,
     read: Boolean(dto.read_at),
@@ -104,7 +108,8 @@ export function customerNotificationToNotificationItem(
     icon,
     title: dto.title,
     body: dto.body,
-    imageUrl: null,
+    imageUrl: dto.image_url ?? null,
+    imageAlt: dto.image_alt ?? null,
     href: localPath(dto.href),
     createdAt: dto.created_at,
     read: Boolean(dto.read_at),

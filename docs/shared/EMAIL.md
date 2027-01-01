@@ -104,7 +104,7 @@ Welcomes go once per person, after the request that creates their organization o
 
 ## Holiday greetings
 
-`HolidayGreeting` is the email of an automatic greeting, sent by the `holiday_greetings` job (four times a day, flag `holiday_greetings`, `lib/holidays/send-greetings.ts`). It is only the title and the message ops wrote: `{{first_name}}` and `{{org_name}}` are filled in per person, and a blank line starts a new paragraph. By default only New Year, Easter, the two Eids, Jamhuri Day and Christmas have one.
+`HolidayGreeting` is the email of an automatic greeting, sent by the `holiday_greetings` job (four times a day, flag `holiday_greetings`, `lib/holidays/send-greetings.ts`). It is only the title and the message ops wrote: `{{first_name}}` and `{{org_name}}` are filled in per person, and a blank line starts a new paragraph. A picture, if it has one, goes on top with its description as alt text; `OutreachMessage` does the same. By default only New Year, Easter, the two Eids, Jamhuri Day and Christmas have one.
 
 It is an optional email: it has the "Turn off these emails" line, replies go to support, and without `UNSUBSCRIBE_SECRET` it is held back and the preview in ops says so. Each person gets it once per holiday and year, even with both an advertiser and a driver account at the same address. Who gets it and when is in [OPS-ADMIN.md](../ops/OPS-ADMIN.md#announcements).
 

@@ -12,6 +12,8 @@ export type NotificationItem = {
   label: string
   icon: IconName
   imageUrl: string | null
+  /** What the picture shows. */
+  imageAlt: string | null
   /** The screen that shows what it's about. */
   href: string | null
   createdAt: string
@@ -24,6 +26,7 @@ export type AnnouncementDeliveryDto = {
   body: string
   category?: string | null
   image_url?: string | null
+  image_alt?: string | null
   read_at: string | null
   created_at: string
 }
@@ -72,6 +75,7 @@ export function announcementToItem(dto: AnnouncementDeliveryDto): NotificationIt
     label: CATEGORY_LABEL[dto.category ?? ""] ?? "Announcement",
     icon: "volume-2",
     imageUrl: dto.image_url ?? null,
+    imageAlt: dto.image_alt ?? null,
     href: null,
     createdAt: dto.created_at,
     read: Boolean(dto.read_at),
@@ -96,7 +100,8 @@ export function accountNotificationToItem(dto: DriverNotificationDto): Notificat
     body: dto.body,
     label,
     icon,
-    imageUrl: null,
+    imageUrl: dto.image_url ?? null,
+    imageAlt: dto.image_alt ?? null,
     href: ACCOUNT_SCREENS.find((s) => dto.type.startsWith(s.prefix))?.href ?? null,
     createdAt: dto.created_at,
     read: Boolean(dto.read_at),

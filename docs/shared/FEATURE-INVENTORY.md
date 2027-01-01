@@ -74,7 +74,7 @@ Collections (`apps/web/collections/`, Postgres schema `cms`): **BlogPosts**, **H
 | Safety incidents (ops) | `safety-incidents`, `[id]`, `[id]/messages`, `[id]/photos/[photoId]/file` | Triage queue — see [SAFETY-SOS.md](./SAFETY-SOS.md) |
 | Documents | `ops/documents/export` | PDF of any ops list (rows posted in) |
 | Support | `support`, `[id]`, `[id]/messages`, `public/support(+[id], +messages)` | Ops inbox + token-authenticated public case access |
-| Announcements / inboxes | `notifications(+[id])`, `broadcast`, `broadcast-image`, `public/announcements`, `customer/{announcements, mobile-announcements, notifications}`, `driver/{announcements, mobile-announcements, notifications}` (each with `[id]`/`read` variants) | Templated broadcast compose (`{{first_name}}`, `{{org_name}}`) + per-surface, cursor-paginated inboxes |
+| Announcements / inboxes | `notifications(+[id])`, `broadcast`, `broadcast-image`, `ops/media(+[id])`, `public/announcements`, `customer/{announcements, mobile-announcements, notifications}`, `driver/{announcements, mobile-announcements, notifications}` (each with `[id]`/`read` variants) | Templated broadcast compose (`{{first_name}}`, `{{org_name}}`) + per-surface, cursor-paginated inboxes |
 | Push tokens/receipts | `push-tokens`, `public/push-tokens`, `public/driver-push-tokens`, `push-receipts/check` | Expo token registration + cron-gated receipt reconciliation |
 | Team / roles (ops) | `team`, `team/[userId]`, `team/invitations/[invitationId]`, `roles`, `roles/[roleId]` | Clerk-backed staff management, custom RBAC |
 | Public config | `public/config` | Unauthenticated flag poll; 5 min in-memory + `s-maxage=300`; rate-limit only on cache miss |
@@ -213,7 +213,7 @@ Transactional mail sends from `mail.admobihq.com`, and marketing broadcasts from
 ### Vercel Blob — two unrelated uses
 
 1. **Payload CMS media** (`apps/web/collections/Media.ts`) — blog/help-article images via `@payloadcms/storage-vercel-blob`, conditional on `BLOB_READ_WRITE_TOKEN`. `addRandomSuffix` was removed in October because it made every resized size 404.
-2. **Announcement images** (`apps/api/app/v1/notifications/broadcast-image/route.ts`) — direct `@vercel/blob` `put()`, 5MB cap, jpeg/png/webp only, `access: "public"`. The URL surfaces in Android push notifications (`richContent.image` in `apps/api/lib/push/expo-push.ts`). iOS falls back to text-only because there is no Notification Service Extension yet.
+2. **Announcement images** (`apps/api/lib/ops-media/pictures.ts`, used by the picture library at `/v1/ops/media` and by `/v1/notifications/broadcast-image` for older phone apps) — direct `@vercel/blob` `put()`, 5MB cap, jpeg/png/webp only by the file's own bytes, `access: "public"`. The URL surfaces in Android push notifications (`richContent.image` in `apps/api/lib/push/expo-push.ts`). iOS falls back to text-only because there is no Notification Service Extension yet.
 
 ### Payload CMS
 

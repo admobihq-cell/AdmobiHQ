@@ -12,7 +12,7 @@ export function NotificationRow({ item, onPress, onToggleRead }: { item: Notific
       <Pressable
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel={`${item.read ? "" : "New. "}${item.title}. ${item.body}. ${when}`}
+        accessibilityLabel={`${item.read ? "" : "New. "}${item.title}. ${item.body}. ${item.imageAlt ? `Picture: ${item.imageAlt}. ` : ""}${when}`}
         style={({ pressed }) => ({ padding: 14, paddingRight: 44, gap: 10, backgroundColor: pressed ? ui.hairline : undefined })}
       >
         <View style={{ flexDirection: "row", gap: 12 }}>

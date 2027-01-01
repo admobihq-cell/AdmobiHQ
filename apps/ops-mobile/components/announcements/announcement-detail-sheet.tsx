@@ -99,7 +99,7 @@ export function AnnouncementDetailSheet({ announcement: a, onClose }: { announce
         </>
       ) : (
         <>
-          <AnnouncementPreview title={a.title} body={a.body} imageUri={a.image_url} targetApps={a.target_apps} timestamp={formatDateTime(a.created_at)} />
+          <AnnouncementPreview title={a.title} body={a.body} imageUri={a.image_url} imageAlt={a.image_alt} targetApps={a.target_apps} timestamp={formatDateTime(a.created_at)} />
           <Card>
             <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
               <Text style={typeScale.card}>Delivery</Text>

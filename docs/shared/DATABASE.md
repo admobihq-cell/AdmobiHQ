@@ -37,7 +37,8 @@ Written by unauthenticated marketing forms (`apps/api` public routes), read by o
 | `AnnouncementBroadcast` | `announcement_broadcasts` | An ops-authored broadcast sent to one or more target apps, or (`audience = "orgs"`) outreach to chosen advertiser organizations by channel |
 | `AnnouncementTemplate` | `announcement_templates` | Reusable outreach wording managed in ops (archived, never deleted) |
 | `AnnouncementDelivery` | `announcement_deliveries` | One row per (broadcast, recipient) resolved **at send time** — this is what a signed-in user's inbox reads, so a new account never sees history from before they joined |
-| `HolidayGreeting` | `holiday_greetings` | One holiday in one year: date, wording, channels, audiences, and the broadcast it was sent as |
+| `HolidayGreeting` | `holiday_greetings` | One holiday in one year: date, wording, picture, channels, audiences, and the broadcast it was sent as |
+| `OpsMediaAsset` | `ops_media_assets` | The ops team's own pictures for announcements and greetings (archived, never deleted). Messages copy its address and description |
 | `PushTicket` | `push_tickets` | One row per push message handed to Expo; a ticket only means Expo queued it — the delivery receipt (fetched later) proves FCM/APNs took it |
 
 ## Support

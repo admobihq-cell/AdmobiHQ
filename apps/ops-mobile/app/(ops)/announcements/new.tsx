@@ -17,6 +17,7 @@ import {
   type BroadcastCreateInput,
   type OutreachChannel,
   type OutreachMemberScope,
+  type PickedPicture,
 } from "@workspace/ops-contracts"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -24,12 +25,11 @@ import { View } from "react-native"
 
 import { AnnouncementPreview } from "@/components/announcements/announcement-preview"
 import { CheckRow } from "@/components/announcements/check-row"
-import { ImageField } from "@/components/announcements/image-field"
 import { ChannelRows, EMPTY_MESSAGE, MessageFields, messageProblem, type Message } from "@/components/announcements/message-fields"
 import { OrgAudience, plural, type PickedOrg } from "@/components/announcements/org-audience"
+import { PictureField } from "@/components/announcements/pictures"
 import { PickerField } from "@/components/finances/picker-field"
 import { Label } from "@/components/ui"
-import type { AnnouncementImage } from "@/lib/announcement-image"
 import { formatOpsError } from "@/lib/format-error"
 import { API_URL, useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
@@ -62,8 +62,7 @@ export default function NewAnnouncementScreen() {
   const [templateId, setTemplateId] = useState<number | null>(null)
   const [category, setCategory] = useState("announcement")
   const [message, setMessage] = useState<Message>(EMPTY_MESSAGE)
-  const [image, setImage] = useState<AnnouncementImage | null>(null)
-  const [imageBusy, setImageBusy] = useState(false)
+  const [picture, setPicture] = useState<PickedPicture | null>(null)
   const [touched, setTouched] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [asking, setAsking] = useState(false)
@@ -121,7 +120,7 @@ export default function NewAnnouncementScreen() {
 
   const send = useMutation({
     mutationFn: async () => {
-      const shared = { title: message.title.trim(), body: message.body.trim(), category: category as BroadcastCreateInput["category"] }
+      const shared = { title: message.title.trim(), body: message.body.trim(), category: category as BroadcastCreateInput["category"], image_url: picture?.url ?? null }
       if (toOrgs) {
         return client.notifications.broadcastOrgs({
           ...shared,
@@ -132,13 +131,7 @@ export default function NewAnnouncementScreen() {
           ...(email ? { email_subject: message.email_subject.trim(), email_body: message.email_body.trim() } : {}),
         })
       }
-      const uploaded = image ? await client.notifications.uploadImage({ uri: image.uri, name: "announcement.jpg", type: "image/jpeg" }).catch((cause) => {
-            // Nothing has been sent yet, so this must not read as "it may already have gone out".
-            const failed = new Error(`The image didn't upload, so nothing was sent. ${formatOpsError(cause, API_URL)}`)
-            failed.name = "ImageUploadError"
-            throw failed
-          }) : null
-      return client.notifications.broadcast({ ...shared, target_apps: apps as AnnouncementTargetApp[], image_url: uploaded?.url ?? null })
+      return client.notifications.broadcast({ ...shared, target_apps: apps as AnnouncementTargetApp[] })
     },
     onSuccess: () => {
       allowLeaving()
@@ -149,7 +142,7 @@ export default function NewAnnouncementScreen() {
       void queryClient.invalidateQueries({ queryKey: ["announcements", "list"] })
     },
   })
-  const unsure = send.error !== null && send.error.name !== "ImageUploadError" && moneyOutcomeUnknown(send.error instanceof OpsApiError ? send.error.status : null)
+  const unsure = send.error !== null && moneyOutcomeUnknown(send.error instanceof OpsApiError ? send.error.status : null)
 
   const review = () => {
     const found =
@@ -182,7 +175,7 @@ export default function NewAnnouncementScreen() {
         footer={
           <View style={{ flex: 1, gap: 10 }}>
             {problem ? <Notice title={problem} /> : null}
-            <Button label={toOrgs && reach.data?.people ? `Review and send to ${plural(reach.data.people, "person", "people")}` : "Review and send"} disabled={imageBusy} onPress={review} />
+            <Button label={toOrgs && reach.data?.people ? `Review and send to ${plural(reach.data.people, "person", "people")}` : "Review and send"} onPress={review} />
           </View>
         }
       >
@@ -245,8 +238,8 @@ export default function NewAnnouncementScreen() {
 
         <PickerField label="Category" placeholder="Choose one" options={CATEGORIES} value={category} onSelect={edit(setCategory)} />
         <MessageFields value={message} onChange={edit(setMessage)} email={email} />
-        {toOrgs ? null : <ImageField value={image} onChange={edit(setImage)} onBusyChange={setImageBusy} />}
-        <AnnouncementPreview title={message.title} body={message.body} imageUri={toOrgs ? null : image?.uri} targetApps={toOrgs ? ["customer-mobile"] : apps} />
+        <PictureField value={picture} onChange={edit(setPicture)} />
+        <AnnouncementPreview title={message.title} body={message.body} imageUri={picture?.url} imageAlt={picture?.alt} targetApps={toOrgs ? ["customer-mobile"] : apps} />
       </Screen>
 
       <Sheet
@@ -285,8 +278,8 @@ export default function NewAnnouncementScreen() {
       >
         <Text style={{ ...typeScale.body, color: ui.muted }}>
           {toOrgs
-            ? `“${message.title.trim()}” goes to ${scope === "owners_admins" ? "the owners and admins" : "everyone"} at ${names}. It can't be called back.`
-            : `“${message.title.trim()}” goes to everyone with the ${targets} app${image ? ", with your image" : ""}. It can't be called back.`}
+            ? `“${message.title.trim()}” goes to ${scope === "owners_admins" ? "the owners and admins" : "everyone"} at ${names}${picture ? ", with your picture" : ""}. It can't be called back.`
+            : `“${message.title.trim()}” goes to everyone with the ${targets} app${picture ? ", with your picture" : ""}. It can't be called back.`}
         </Text>
         {toOrgs ? <Text style={{ ...typeScale.body, color: ui.muted }}>Sent by: {describeChannels(channels)}</Text> : null}
       </Sheet>

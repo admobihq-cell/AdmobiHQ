@@ -3,6 +3,7 @@ import { Button, Card, Divided, InfoRow, LoadError, Notice, Screen, Text, type a
 import {
   HOLIDAY_STATE_LABELS,
   NOTIFICATION_AUDIENCES,
+  confirmingSendsNow,
   describeHolidayAudience,
   formatDate,
   holidayIsOpen,
@@ -14,6 +15,7 @@ import {
   type HolidayUpdateInput,
   type NotificationAudience,
   type OutreachChannel,
+  type PickedPicture,
 } from "@workspace/ops-contracts"
 import { SECOND_PRESS_MS } from "@workspace/ops-contracts/campaign-change-format"
 import { useLocalSearchParams, useRouter } from "expo-router"
@@ -23,6 +25,7 @@ import { View } from "react-native"
 import { AnnouncementPreview } from "@/components/announcements/announcement-preview"
 import { CheckRow } from "@/components/announcements/check-row"
 import { ChannelRows, MessageFields, messageProblem, type Message } from "@/components/announcements/message-fields"
+import { PictureField } from "@/components/announcements/pictures"
 import { SkeletonFormRecord } from "@/components/app/skeleton"
 import { Field, Label } from "@/components/ui"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
@@ -85,7 +88,7 @@ function ClosedHoliday({ holiday: h }: { holiday: HolidayGreetingDto }) {
           {repeats ? <InfoRow label="Repeats" value={repeats} /> : null}
         </Divided>
       </Card>
-      <AnnouncementPreview title={h.title} body={h.body} targetApps={h.audiences} />
+      <AnnouncementPreview title={h.title} body={h.body} imageUri={h.image_url} imageAlt={h.image_alt} targetApps={h.audiences} />
       {repeats ? (
         <Button kind="secondary" label={h.repeats_yearly ? "Stop repeating" : "Repeat every year"} loading={change.isPending} disabled={change.isPending} onPress={() => change.mutate()} />
       ) : null}
@@ -114,6 +117,7 @@ function HolidayForm({ holiday, greetingsOn = false }: { holiday: HolidayGreetin
     email_subject: before?.email_subject ?? "",
     email_body: before?.email_body ?? "",
   })
+  const [picture, setPicture] = useState<PickedPicture | null>(before?.image_url ? { url: before.image_url, alt: before.image_alt } : null)
   const [touched, setTouched] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [asking, setAsking] = useState<Ask | null>(null)
@@ -124,7 +128,8 @@ function HolidayForm({ holiday, greetingsOn = false }: { holiday: HolidayGreetin
   const range = holiday?.confirm_range ?? null
   const [day, setDay] = useState(range && holiday && holiday.date < range.min ? range.min : (holiday?.date ?? ""))
   const dayFits = range !== null && day >= range.min && day <= range.max
-  const sendsNow = day === today && greetingsOn && (holiday?.enabled ?? false)
+  const sendsNow = holiday !== null && confirmingSendsNow(holiday, day, greetingsOn, new Date())
+  const sendsNowWhenAsked = useRef(false)
   const email = channels.includes("email")
 
   const edit =
@@ -157,6 +162,7 @@ function HolidayForm({ holiday, greetingsOn = false }: { holiday: HolidayGreetin
         body: message.body.trim(),
         email_subject: message.email_subject.trim() || null,
         email_body: message.email_body.trim() || null,
+        image_url: picture?.url ?? null,
       }
       if (!before) return client.holidays.create({ ...values, name: name.trim(), date })
       const changed = Object.fromEntries(
@@ -194,14 +200,15 @@ function HolidayForm({ holiday, greetingsOn = false }: { holiday: HolidayGreetin
   const ask = (next: Ask) => {
     setProblem(null)
     askedAt.current = Date.now()
+    sendsNowWhenAsked.current = sendsNow
     setAsking(next)
   }
   const answer = () => {
     // A quick second tap on the button that opened this lands here.
     if (busy || Date.now() - askedAt.current < SECOND_PRESS_MS) return
     if (asking === "skip") return skip.mutate()
-    // Midnight passed while this was open, so the day may mean something else now.
-    if (nairobiDay(new Date()) !== today) return setAsking(null)
+    // Midnight or 8 am passed while this was open, so confirming may mean something else now.
+    if (nairobiDay(new Date()) !== today || sendsNow !== sendsNowWhenAsked.current || confirmingSendsNow(holiday!, day, greetingsOn, new Date()) !== sendsNow) return setAsking(null)
     confirm.mutate()
   }
 
@@ -287,7 +294,8 @@ function HolidayForm({ holiday, greetingsOn = false }: { holiday: HolidayGreetin
           </Card>
         </View>
         <MessageFields value={message} onChange={edit(setMessage)} email={email} disabled={busy} />
-        <AnnouncementPreview title={message.title} body={message.body} targetApps={audiences} />
+        <PictureField value={picture} onChange={edit(setPicture)} disabled={busy} />
+        <AnnouncementPreview title={message.title} body={message.body} imageUri={picture?.url} imageAlt={picture?.alt} targetApps={audiences} />
         {before ? <Reach holiday={before} /> : null}
         {before ? <Button kind="text" label="Skip this year" disabled={busy} onPress={() => ask("skip")} /> : null}
       </Screen>

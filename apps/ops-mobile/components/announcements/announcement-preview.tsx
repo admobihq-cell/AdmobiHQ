@@ -20,12 +20,15 @@ export function AnnouncementPreview({
   title,
   body,
   imageUri,
+  imageAlt,
   targetApps,
   timestamp = "now",
 }: {
   title: string
   body: string
   imageUri?: string | null
+  /** What the picture shows. */
+  imageAlt?: string | null
   targetApps: string[]
   timestamp?: string
 }) {
@@ -51,7 +54,7 @@ export function AnnouncementPreview({
         <Text numberOfLines={4} style={{ ...typeScale.body, fontSize: 14, color: shownBody ? ui.text : ui.faint }}>
           {shownBody || "Your message"}
         </Text>
-        {imageUri ? <Image source={{ uri: imageUri }} style={{ width: "100%", aspectRatio: 2, borderRadius: radii.compact, marginTop: 8 }} contentFit="cover" /> : null}
+        {imageUri ? <Image source={{ uri: imageUri }} accessibilityLabel={imageAlt ?? undefined} style={{ width: "100%", aspectRatio: 2, borderRadius: radii.compact, marginTop: 8 }} contentFit="cover" /> : null}
       </View>
       {hasTemplateTokens(title, body) ? (
         <Text style={{ ...typeScale.meta, color: ui.muted }}>
