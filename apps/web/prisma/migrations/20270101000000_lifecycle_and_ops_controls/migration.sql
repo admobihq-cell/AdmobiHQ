@@ -6,7 +6,11 @@ ALTER TABLE "advertiser_orgs" ADD COLUMN "report_recipients_set_at" TIMESTAMP(3)
 
 ALTER TABLE "platform_flags" ADD COLUMN "first_enabled_at" TIMESTAMP(3);
 
-ALTER TABLE "campaigns" ADD COLUMN "continues_campaign_id" INTEGER;
+ALTER TABLE "campaigns"
+  ADD COLUMN "continues_campaign_id" INTEGER,
+  ADD COLUMN "continues_mode" TEXT;
+-- By hand.
+ALTER TABLE "campaigns" ADD CONSTRAINT "campaigns_continues_mode_check" CHECK ("continues_mode" IN ('extend', 'add_budget'));
 CREATE INDEX "campaigns_continues_campaign_id_idx" ON "campaigns"("continues_campaign_id");
 ALTER TABLE "campaigns" ADD CONSTRAINT "campaigns_continues_campaign_id_fkey" FOREIGN KEY ("continues_campaign_id") REFERENCES "campaigns"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 

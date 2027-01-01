@@ -827,6 +827,8 @@ model Campaign {
   continues_campaign_id Int?
   continuesCampaign     Campaign?  @relation("CampaignGroup", fields: [continues_campaign_id], references: [id], onDelete: SetNull)
   continuedBy           Campaign[] @relation("CampaignGroup")
+  /// extend or add_budget when it is linked, else null. The migration adds a CHECK by hand.
+  continues_mode        String?
 
   org_id Int?
   org    AdvertiserOrg? @relation(fields: [org_id], references: [id])

@@ -6,7 +6,7 @@ import { jsonError, parseId, parseJsonBody, requireDriverAccess } from "@/lib/ap
 import { prisma } from "@/lib/prisma"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { liveChannel, publishLive } from "@/lib/realtime"
-import { isTerminalStatus, toIncidentUpdate } from "@/lib/safety/safety-incident"
+import { isTerminalStatus, toDriverIncidentUpdate } from "@/lib/safety/safety-incident"
 import { loadOwnedIncident } from "@/lib/safety/safety-incident-store"
 
 type Params = { params: Promise<{ id: string }> }
@@ -49,5 +49,5 @@ export async function POST(req: Request, { params }: Params) {
   await prisma.safetyIncident.update({ where: { id }, data: { updated_at: new Date() } })
   await publishLive([liveChannel.ops], { topic: "sos", id, type: "reply" })
 
-  return NextResponse.json(toIncidentUpdate(created), { status: 201 })
+  return NextResponse.json(toDriverIncidentUpdate(created), { status: 201 })
 }

@@ -66,6 +66,9 @@ it("refuses email without an email to send, a date that doesn't exist and unknow
   expect(holidayCreateSchema.safeParse({ ...valid, channels: ["email"] }).success).toBe(false)
   expect(holidayCreateSchema.safeParse({ ...valid, date: "2027-02-30" }).success).toBe(false)
   expect(holidayCreateSchema.safeParse({ ...valid, audiences: [] }).success).toBe(false)
+  expect(holidayCreateSchema.safeParse({ ...valid, audiences: ["driver", "driver"] }).success).toBe(false)
+  expect(holidayCreateSchema.safeParse({ ...valid, channels: ["push", "push"] }).success).toBe(false)
+  expect(holidayCreateSchema.safeParse({ ...valid, channels: ["in_app", "push"], audiences: ["customer", "driver"] }).success).toBe(true)
   expect(holidayCreateSchema.safeParse({ ...valid, status: "sent" }).success).toBe(false)
   // An edit changes only what it names: a default here would switch the holiday back on.
   expect(holidayUpdateSchema.parse({ title: "Hi" })).toEqual({ title: "Hi" })

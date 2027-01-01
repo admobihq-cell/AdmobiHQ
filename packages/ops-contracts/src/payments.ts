@@ -1,6 +1,25 @@
 export const PAYMENT_STATUSES = ["initiated", "success", "failed", "abandoned", "amount_mismatch"] as const
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number]
 
+/** GET /v1/customer/payments/[reference]: what the page after Paystack shows. */
+export type PaymentStatusDto = {
+  status: PaymentStatus | "pending"
+  amountKes: number
+  campaignId: number | null
+  invoiceId: number | null
+  /** Receipt fields; null until Paystack confirms. */
+  reference: string
+  channel: string | null
+  paidAt: string | null
+  invoiceNumber: string | null
+  /** Whether the campaign this paid for went to review; null for a top-up. The money can land after its space went. */
+  campaignSubmitted: boolean | null
+  /** Set when it paid an invoice ops sent, not a campaign or top-up. `invoiceId` above is the receipt. */
+  billingDocumentId?: number | null
+  /** That invoice's number. */
+  documentNumber?: string | null
+}
+
 export const REFUND_STATUSES = ["pending", "processing", "needs_attention", "processed", "failed"] as const
 export type RefundStatus = (typeof REFUND_STATUSES)[number]
 

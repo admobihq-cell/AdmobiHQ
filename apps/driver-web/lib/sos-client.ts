@@ -1,9 +1,9 @@
 import { shrinkImage } from "@workspace/ui/lib/shrink-image"
 import type {
-  SafetyIncidentDetailDto,
-  SafetyIncidentDto,
+  DriverSafetyIncidentDetailDto,
+  DriverSafetyIncidentDto,
+  DriverSafetyIncidentUpdateDto,
   SafetyIncidentPhotoDto,
-  SafetyIncidentUpdateDto,
 } from "@workspace/ops-contracts"
 
 import { apiPublicUrl } from "@/lib/site-urls"
@@ -17,9 +17,9 @@ import type { GetToken } from "@/lib/driver-profile-client"
  * Clerk token and the server resolves ownership from it.
  */
 
-export type Incident = SafetyIncidentDto
-export type IncidentDetail = SafetyIncidentDetailDto
-export type IncidentUpdate = SafetyIncidentUpdateDto
+export type Incident = DriverSafetyIncidentDto
+export type IncidentDetail = DriverSafetyIncidentDetailDto
+export type IncidentUpdate = DriverSafetyIncidentUpdateDto
 export type IncidentPhoto = SafetyIncidentPhotoDto
 
 async function authedFetch(getToken: GetToken, path: string, init?: RequestInit) {

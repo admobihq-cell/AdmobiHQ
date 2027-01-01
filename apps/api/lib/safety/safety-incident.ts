@@ -6,7 +6,9 @@ import type {
 
 import {
   SEVERITY_BY_TYPE,
-  type SafetyIncidentDetailDto,
+  type DriverSafetyIncidentDetailDto,
+  type DriverSafetyIncidentDto,
+  type DriverSafetyIncidentUpdateDto,
   type SafetyIncidentDto,
   type SafetyIncidentPhotoDto,
   type SafetyIncidentType,
@@ -80,17 +82,22 @@ export function toIncidentPhoto(p: SafetyIncidentPhoto): SafetyIncidentPhotoDto 
 }
 
 export function toIncidentUpdate(u: SafetyIncidentUpdate): SafetyIncidentUpdateDto {
+  return { ...toDriverIncidentUpdate(u), author_email: u.author_email }
+}
+
+/** The driver's copy of a message: never which of the team wrote it. */
+export function toDriverIncidentUpdate(u: SafetyIncidentUpdate): DriverSafetyIncidentUpdateDto {
   return {
     id: u.id,
     author_type: u.author_type as SafetyIncidentUpdateDto["author_type"],
-    author_email: u.author_email,
     body: u.body,
     internal_note: u.internal_note,
     created_at: u.created_at.toISOString(),
   }
 }
 
-function baseIncident(i: SafetyIncident, photoCount: number): SafetyIncidentDto {
+/** What everyone may see. Staff details belong in toOpsIncident, never here: this is also the driver's copy. */
+export function toDriverIncidentSummary(i: SafetyIncident, photoCount: number): DriverSafetyIncidentDto {
   return {
     id: i.id,
     driver_name: i.driver_name,
@@ -106,9 +113,7 @@ function baseIncident(i: SafetyIncident, photoCount: number): SafetyIncidentDto 
     last_lng: i.last_lng,
     last_location_at: i.last_location_at?.toISOString() ?? null,
     acknowledged_at: i.acknowledged_at?.toISOString() ?? null,
-    acknowledged_by_email: i.acknowledged_by_email,
     resolved_at: i.resolved_at?.toISOString() ?? null,
-    resolved_by_email: i.resolved_by_email,
     resolution: i.resolution,
     photo_count: photoCount,
     created_at: i.created_at.toISOString(),
@@ -117,7 +122,11 @@ function baseIncident(i: SafetyIncident, photoCount: number): SafetyIncidentDto 
 }
 
 export function toOpsIncident(i: SafetyIncident, photoCount: number): SafetyIncidentDto {
-  return baseIncident(i, photoCount)
+  return {
+    ...toDriverIncidentSummary(i, photoCount),
+    acknowledged_by_email: i.acknowledged_by_email,
+    resolved_by_email: i.resolved_by_email,
+  }
 }
 
 /**
@@ -128,10 +137,10 @@ export function toDriverIncident(
   i: SafetyIncident,
   photos: SafetyIncidentPhoto[],
   updates: SafetyIncidentUpdate[],
-): SafetyIncidentDetailDto {
+): DriverSafetyIncidentDetailDto {
   return {
-    ...baseIncident(i, photos.length),
+    ...toDriverIncidentSummary(i, photos.length),
     photos: photos.map(toIncidentPhoto),
-    updates: updates.filter((u) => !u.internal_note).map(toIncidentUpdate),
+    updates: updates.filter((u) => !u.internal_note).map(toDriverIncidentUpdate),
   }
 }

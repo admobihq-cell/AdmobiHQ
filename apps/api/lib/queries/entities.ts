@@ -303,6 +303,7 @@ export async function listSafetyIncidents(
   const [items, total] = await Promise.all([
     prisma.safetyIncident.findMany({
       where,
+      omit: { logged_by_clerk_id: true, client_request_id: true },
       orderBy: { [sortField]: parsed.sortDir },
       skip: (parsed.page - 1) * parsed.pageSize,
       take: parsed.pageSize,

@@ -60,7 +60,11 @@ const title = z.string().trim().min(1).max(OUTREACH_TITLE_MAX).superRefine(noUnk
 const body = z.string().trim().min(1).max(OUTREACH_BODY_MAX).superRefine(noUnknownPlaceholders("The message"))
 const emailSubject = z.string().trim().min(1).max(150).superRefine(noUnknownPlaceholders("The email subject"))
 const emailBody = z.string().trim().min(1).max(5000).superRefine(noUnknownPlaceholders("The email body"))
-const channels = z.array(z.enum(OUTREACH_CHANNELS)).min(1, "Pick at least one channel.")
+const channelList = z
+  .array(z.enum(OUTREACH_CHANNELS))
+  .max(OUTREACH_CHANNELS.length)
+  .refine((list) => new Set(list).size === list.length, "Each channel can be listed once.")
+const channels = channelList.min(1, "Pick at least one channel.")
 /** The wording and channels of any message ops writes, shared with the holiday greetings. */
 export const outreachFields = { title, body, emailSubject, emailBody, channels }
 
@@ -97,13 +101,13 @@ export const announcementTemplateCreateSchema = z.object({
   body,
   email_subject: emailSubject,
   email_body: emailBody,
-  default_channels: z.array(z.enum(OUTREACH_CHANNELS)).default(["in_app", "push", "email"]),
+  default_channels: channelList.default(["in_app", "push", "email"]),
 })
 
 export const announcementTemplateUpdateSchema = announcementTemplateCreateSchema
   .omit({ key: true })
   // Without its default, which would still apply under `.partial()` and reset the channels.
-  .extend({ default_channels: z.array(z.enum(OUTREACH_CHANNELS)) })
+  .extend({ default_channels: channelList })
   .partial()
 
 export type OrgBroadcastCreateInput = z.infer<typeof orgBroadcastCreateSchema>

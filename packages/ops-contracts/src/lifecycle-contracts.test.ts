@@ -23,6 +23,17 @@ it("sends optional messages by default, except the weekly summary", () => {
   expect(wantsNotification("monthly_report", "push", true)).toBe(false)
 })
 
+it("applies a choice to the message kinds it covers", () => {
+  for (const kind of ["campaign_live", "campaign_ending", "campaign_wrap_up", "reengagement", "holiday_greeting"]) {
+    expect(wantsNotification(kind, "email", false), kind).toBe(false)
+    expect(wantsNotification(kind, "email", undefined), kind).toBe(true)
+  }
+  expect(wantsNotification("campaign_wrap_up", "push", false)).toBe(false)
+  // Win-back is never sent to phones.
+  expect(wantsNotification("reengagement", "push", true)).toBe(false)
+  expect(wantsNotification("driver_payout", "email", false)).toBe(true)
+})
+
 it("never lets anyone turn off an always-on message", () => {
   expect(wantsNotification("payment_received", "email", false)).toBe(true)
   expect(notificationPreferenceSchema("customer").safeParse({ type: "payment_received", channel: "email", enabled: false }).success).toBe(false)

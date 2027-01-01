@@ -1,3 +1,4 @@
+import type { LinkedCampaignMode } from "./campaign-copies"
 import type { CampaignFeedbackDto } from "./campaign-feedback"
 import type { StageColumn } from "./campaign-phase"
 import type { CreativeChangeDto, OpenCreativeChangeStatus } from "./creative-changes"
@@ -268,10 +269,16 @@ export type CampaignDto = {
   /** Artwork changes, newest first. At most one is open. */
   creative_changes?: CreativeChangeDto[]
   /** The first campaign of the group this one extends or adds budget to. */
-  continues?: { id: number; name: string; status: string } | null
-  /** Ops only: an approved campaign with exactly this artwork, to make the review quicker. */
+  continues?: { id: number; name: string; status: string; mode: LinkedCampaignMode } | null
+  /** Campaigns that extend or add budget to this one. Warn before cancelling it while one is running. */
+  continued_by?: { id: number; name: string; phase: CampaignFlightPhase }[]
+}
+
+/** What ops gets for one campaign. The extra fields must never reach a customer route. */
+export type OpsCampaignDto = CampaignDto & {
+  /** An approved campaign with exactly this artwork, to make the review quicker. */
   same_artwork_as?: { id: number; name: string } | null
-  /** Ops only: answers to the feedback request. */
+  /** Answers to the feedback request. */
   feedback?: CampaignFeedbackDto[]
 }
 
@@ -531,6 +538,7 @@ export type SafetyIncidentUpdateDto = {
   created_at: string
 }
 
+/** For ops. A driver gets DriverSafetyIncidentDto. */
 export type SafetyIncidentDto = {
   id: number
   driver_name: string | null
@@ -552,13 +560,13 @@ export type SafetyIncidentDto = {
   resolution: string | null
   /** Where the caller said they were, when ops logged it. */
   reported_place?: string | null
-  /** Ops only, never in the driver's copy: who logged it for a driver who phoned. */
+  /** Who logged it for a driver who phoned. */
   logged_by_name?: string | null
-  /** Ops only. False when the driver has no account, so a reply would reach nobody. */
+  /** False when the driver has no account, so a reply would reach nobody. */
   has_account?: boolean
-  /** Ops only: when nobody had answered and every ops phone rang again. */
+  /** When nobody had answered and every ops phone rang again. */
   escalated_at?: string | null
-  /** Ops only: when nobody had still answered and every ops admin was alerted. */
+  /** When nobody had still answered and every ops admin was alerted. */
   admins_alerted_at?: string | null
   photo_count: number
   created_at: string
@@ -567,6 +575,17 @@ export type SafetyIncidentDto = {
 
 export type SafetyIncidentDetailDto = SafetyIncidentDto & {
   updates: SafetyIncidentUpdateDto[]
+  photos: SafetyIncidentPhotoDto[]
+}
+
+/** What a driver sees of their own report: no staff emails or names, and nothing about escalation. */
+export type DriverSafetyIncidentDto = Omit<
+  SafetyIncidentDto,
+  "acknowledged_by_email" | "resolved_by_email" | "logged_by_name" | "has_account" | "escalated_at" | "admins_alerted_at"
+>
+export type DriverSafetyIncidentUpdateDto = Omit<SafetyIncidentUpdateDto, "author_email">
+export type DriverSafetyIncidentDetailDto = DriverSafetyIncidentDto & {
+  updates: DriverSafetyIncidentUpdateDto[]
   photos: SafetyIncidentPhotoDto[]
 }
 

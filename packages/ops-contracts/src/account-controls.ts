@@ -136,8 +136,18 @@ export type AccountPersonDto = AccountHistoryDto & {
 
 export type SignOutResultDto = { signedOut: boolean }
 
-/** Someone removed from an organization who can be put back. */
-export type RemovedMemberDto = { id: number; name: string | null; email: string | null; removedAt: string }
+/**
+ * Someone removed from an organization who can be put back. Removing keeps their role but always ends ownership,
+ * so nobody comes back as an owner. The role is null if they had none (an owner often doesn't) or it was deleted since.
+ */
+export type RemovedMemberDto = {
+  id: number
+  name: string | null
+  email: string | null
+  roleId: number | null
+  roleName: string | null
+  removedAt: string
+}
 
 export const memberRestoreSchema = z.strictObject({ roleId: z.number().int().positive() })
 export type MemberRestoreInput = z.infer<typeof memberRestoreSchema>

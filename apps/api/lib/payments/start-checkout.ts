@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto"
 
-import type { PaymentStatus } from "@workspace/ops-contracts"
+import type { PaymentStatus, PaymentStatusDto } from "@workspace/ops-contracts"
 
 import { getCustomerEmail } from "@/lib/customer/customer-clerk"
 import { assertNotPaused } from "@/lib/pauses"
@@ -99,22 +99,8 @@ export async function startCheckout(input: {
   }
 }
 
-export type PaymentStatusView = {
-  status: PaymentStatus | "pending"
-  amountKes: number
-  campaignId: number | null
-  invoiceId: number | null
-  /** Receipt fields; null until Paystack confirms. */
-  reference: string
-  channel: string | null
-  paidAt: string | null
-  invoiceNumber: string | null
-  /** Whether the campaign this paid for went to review; null for a top-up. The money can land after its space went. */
-  campaignSubmitted: boolean | null
-}
-
 /** Org-scoped status for the return page. Asks Paystack itself once the webhook is late. */
-export async function refreshPayment(reference: string, orgId: number): Promise<PaymentStatusView | null> {
+export async function refreshPayment(reference: string, orgId: number): Promise<PaymentStatusDto | null> {
   let payment = await prisma.payment.findFirst({ where: { reference, org_id: orgId } })
   if (!payment) return null
 

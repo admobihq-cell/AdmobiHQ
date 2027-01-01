@@ -73,7 +73,7 @@ Spec features 28, 29; map-ops-sos-controls.md F28, F29 and bugs 1 to 11. API, op
 
 ## Task 6: Artwork changes and campaign copies (API)
 
-Spec features 6 then 3; map-campaigns-payments.md F6, F3. No review skip. `createBooking` calls `assertOrgMayAct`. Check video length against paid seconds on normal uploads too if it is missing. Flags `artwork_changes`, `campaign_copies`.
+Spec features 6 then 3; map-campaigns-payments.md F6, F3. No review skip. `createBooking` calls `assertOrgMayAct`. Check video length against paid seconds on normal uploads too if it is missing. Flags `artwork_changes`, `campaign_copies`. Store the copy mode so an extend draft is never returned for add budget. Fill `same_artwork_as` and `feedback` only in ops routes, with a test. `retireOrgRows` clears open artwork changes before deleting files, revokes report links and deletes report recipients. Close changes still open when a flight ends.
 **Owns:** apps/api/lib/campaigns/** , lib/bookings/**, v1/customer/campaigns/**, v1/campaigns/[id]/** (NOT v1/campaigns/route.ts), advertiser-org.ts deletion part, media delete guard, docs for campaigns.
 
 ## Task 7: Filters in the address, saved views, export (API and ops web)
@@ -94,7 +94,7 @@ Spec feature 5 screens: customer-web billing, customer-mobile wallet, ops web bi
 
 ## Task 10: Lifecycle messages and reports (API)
 
-Spec features 1, 7 (feedback, win-back), 23, weekly summary; map-messages-reports.md F1, F7, F23 and bugs 1 to 35. `lifecycle_daily`, `reports_daily`, report settings, share links, public report and feedback routes.
+Spec features 1, 7 (feedback, win-back), 23, weekly summary; map-messages-reports.md F1, F7, F23 and bugs 1 to 35. `lifecycle_daily`, `reports_daily`, report settings, share links, public report and feedback routes. People without an account get live and wrap-up emails only: no feedback, win-back or weekly emails, because they have no way to store an opt-out.
 **Owns:** v1/cron/lifecycle-daily, v1/cron/reports-daily, lib/reports/**, lib/analytics/**, lib/campaigns/lifecycle-messages.ts, v1/customer/reports/**, v1/customer/finance/statements/**, v1/customer/org/report-settings, v1/public/campaign-reports, v1/public/campaign-feedback, their templates and fixtures, docs/shared/EMAIL.md, docs for reports.
 **Must test:** no money to a member without billing access; old campaigns get nothing at launch; second run sends nothing; recipients never share one email.
 

@@ -127,6 +127,20 @@ describe("toDriverIncident", () => {
     expect(dto.updates[0]!.id).toBe(1)
   })
 
+  it("sends the driver no staff details and nothing about escalation", () => {
+    const staffed = {
+      ...base,
+      resolved_by_email: "ops@admobi.test",
+      logged_by_clerk_id: "user_staff",
+      logged_by_name: "Staff Person",
+      client_request_id: "7b0f4a3e-2f0c-4a57-9c5e-0d6a5f0f1a11",
+      escalated_at: new Date("2026-09-06T12:03:00Z"),
+      admins_alerted_at: new Date("2026-09-06T12:10:00Z"),
+    }
+    const json = JSON.stringify(toDriverIncident(staffed, [], [update(1, false)]))
+    expect(json).not.toMatch(/ops@admobi|user_staff|Staff Person|7b0f4a3e|_by_email|author_email|logged_by|client_request_id|escalated_at|admins_alerted_at/)
+  })
+
   it("serialises dates to ISO strings and counts photos", () => {
     const photo = {
       id: 9,

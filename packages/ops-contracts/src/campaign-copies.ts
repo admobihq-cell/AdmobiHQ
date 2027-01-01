@@ -7,6 +7,9 @@ import type { CampaignDto } from "./types"
 export const CAMPAIGN_COPY_MODES = ["duplicate", "extend", "add_budget"] as const
 export type CampaignCopyMode = (typeof CAMPAIGN_COPY_MODES)[number]
 
+/** `campaigns.continues_mode`: how a linked campaign came about. */
+export type LinkedCampaignMode = Exclude<CampaignCopyMode, "duplicate">
+
 export const CAMPAIGN_COPY_LABELS: Record<CampaignCopyMode, string> = {
   duplicate: "Duplicate",
   extend: "Extend",

@@ -227,6 +227,8 @@ export type OpsAdvertiserOrgDetailDto = {
   activity: import("./advertiser-activity").AdvertiserActivityItemDto[]
   /** Admins only, as are the notes and timeline inside it. */
   history?: import("./account-controls").AccountHistoryDto
+  /** Admins only: the roles a member can be put back with, starter roles and the organization's own. */
+  roles?: { id: number; name: string }[]
   /** Admins only: people who can be put back. */
   removedMembers?: import("./account-controls").RemovedMemberDto[]
 }

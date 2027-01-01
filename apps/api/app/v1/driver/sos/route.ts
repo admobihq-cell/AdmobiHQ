@@ -13,7 +13,7 @@ import { notifyOpsStaffAlert } from "@/lib/push/ops-alerts"
 import { prisma } from "@/lib/prisma"
 import { liveChannel, publishLive } from "@/lib/realtime"
 import { checkRateLimit } from "@/lib/rate-limit"
-import { severityForType, toDriverIncident, toOpsIncident } from "@/lib/safety/safety-incident"
+import { severityForType, toDriverIncident, toDriverIncidentSummary } from "@/lib/safety/safety-incident"
 
 /** Google Maps deep link, or null when the device had no fix. */
 function mapsUrlFor(lat: number | null, lng: number | null): string | null {
@@ -128,6 +128,6 @@ export async function GET() {
   })
 
   return NextResponse.json({
-    items: rows.map((row) => toOpsIncident(row, row._count.photos)),
+    items: rows.map((row) => toDriverIncidentSummary(row, row._count.photos)),
   })
 }

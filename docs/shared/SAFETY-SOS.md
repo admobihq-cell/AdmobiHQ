@@ -43,6 +43,10 @@ new ──▶ acknowledged ──▶ in_progress ──▶ resolved
 - **cancelled** — driver-initiated only. Ops cannot cancel (the API returns
   400); ops resolves.
 
+The driver's copy of a report (`DriverSafetyIncidentDto`) never says who in ops
+answered, resolved or wrote a message. Add staff-only fields to
+`toOpsIncident`, not to `toDriverIncidentSummary`.
+
 `ACK_TARGET_SECONDS = 300` in `@workspace/ops-contracts` drives the red clock
 in the ops list. There is deliberately **no auto-escalation**: an escalation
 path nobody is rota'd for is theatre.

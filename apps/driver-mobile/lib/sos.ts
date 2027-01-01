@@ -1,10 +1,10 @@
 import * as Location from "expo-location"
 
 import type {
-  SafetyIncidentDetailDto,
-  SafetyIncidentDto,
+  DriverSafetyIncidentDetailDto,
+  DriverSafetyIncidentDto,
+  DriverSafetyIncidentUpdateDto,
   SafetyIncidentPhotoDto,
-  SafetyIncidentUpdateDto,
 } from "@workspace/ops-contracts"
 
 import { EXPO_PUBLIC_API_URL } from "@/lib/env"
@@ -19,9 +19,9 @@ const API_URL = EXPO_PUBLIC_API_URL ?? "http://localhost:3003"
  * Clerk token and the server resolves ownership from it.
  */
 
-export type Incident = SafetyIncidentDto
-export type IncidentDetail = SafetyIncidentDetailDto
-export type IncidentUpdate = SafetyIncidentUpdateDto
+export type Incident = DriverSafetyIncidentDto
+export type IncidentDetail = DriverSafetyIncidentDetailDto
+export type IncidentUpdate = DriverSafetyIncidentUpdateDto
 export type IncidentPhoto = SafetyIncidentPhotoDto
 
 /** A photo chosen on the submit screen and not yet uploaded. */

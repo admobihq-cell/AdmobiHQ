@@ -232,7 +232,11 @@ const fields = {
   date: z.iso.date(),
   enabled: z.boolean(),
   channels: outreachFields.channels,
-  audiences: z.array(z.enum(NOTIFICATION_AUDIENCES)).min(1, "Choose who gets it"),
+  audiences: z
+    .array(z.enum(NOTIFICATION_AUDIENCES))
+    .min(1, "Choose who gets it")
+    .max(NOTIFICATION_AUDIENCES.length)
+    .refine((list) => new Set(list).size === list.length, "Each audience can be listed once"),
   title: outreachFields.title,
   body: outreachFields.body,
   email_subject: outreachFields.emailSubject.nullable(),

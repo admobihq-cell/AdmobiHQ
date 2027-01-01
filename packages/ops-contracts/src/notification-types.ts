@@ -87,14 +87,17 @@ export const OPTIONAL_NOTIFICATIONS: Record<OptionalNotificationType, OptionalNo
   },
 }
 
+const isSendKind = (message: string): message is NotificationSendKind => Object.hasOwn(NOTIFICATION_SENDS, message)
 const isOptional = (type: string): type is OptionalNotificationType => Object.hasOwn(OPTIONAL_NOTIFICATIONS, type)
 
 /**
- * Whether to send this by phone or email. `choice` is what the person saved, if anything. Any type not listed
- * above is always on, so a new message is never silently dropped.
+ * Whether to send this by phone or email. `message` is an optional type or a kind from NOTIFICATION_SENDS.
+ * `choice` is what the person saved for the type that covers it (see `preferenceForSend`), if anything. Any other
+ * message is always on, so a new one is never silently dropped.
  */
-export function wantsNotification(type: string, channel: AlertChannel, choice: boolean | undefined): boolean {
-  if (!isOptional(type)) return true
+export function wantsNotification(message: string, channel: AlertChannel, choice: boolean | undefined): boolean {
+  const type = isSendKind(message) ? preferenceForSend(message, channel) : message
+  if (type === null || !isOptional(type)) return true
   const rule = OPTIONAL_NOTIFICATIONS[type]
   return rule.channels.includes(channel) && (choice ?? rule.onByDefault)
 }

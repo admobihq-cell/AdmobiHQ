@@ -31,7 +31,7 @@ import {
   type AreaCapacityDto,
   type CampaignBoardDto,
   type OpsCampaignCalendarDto,
-  type CampaignDto,
+  type OpsCampaignDto,
   type CampaignListItemDto,
   type CampaignListQueryParams,
   type CreativeChangeReviewInput,
@@ -407,7 +407,7 @@ export type OpsClient = {
   }
   campaigns: {
     list: (params?: CampaignListQueryParams) => Promise<PaginatedResponse<CampaignListItemDto>>
-    get: (id: number) => Promise<CampaignDto>
+    get: (id: number) => Promise<OpsCampaignDto>
     /** Every non-draft campaign grouped by board stage, 50 per column. */
     board: () => Promise<CampaignBoardDto>
     /** Campaigns by date and how full each area is. At most 42 days. */
@@ -417,7 +417,7 @@ export type OpsClient = {
     /** Hours screens spend in each area and time of day: the space for sale. */
     areaCapacity: () => Promise<{ cells: AreaCapacityDto[] }>
     setAreaCapacity: (cells: AreaCapacityDto[]) => Promise<{ cells: AreaCapacityDto[] }>
-    review: (id: number, body: CampaignReviewInput) => Promise<CampaignDto>
+    review: (id: number, body: CampaignReviewInput) => Promise<OpsCampaignDto>
     bulkReview: (body: BulkReviewInput) => Promise<BulkReviewResult>
     /** No JSON endpoint — the file route streams raw bytes, so the caller
      * fetches it directly (with the same bearer token) rather than going
@@ -425,7 +425,7 @@ export type OpsClient = {
      * driverApplications.documentFileUrl above. */
     creativeFileUrl: (campaignId: number, creativeId: number) => string
     /** Approve or reject new artwork, or mark it loaded on the screens. */
-    reviewCreativeChange: (campaignId: number, changeId: number, body: CreativeChangeReviewInput) => Promise<CampaignDto>
+    reviewCreativeChange: (campaignId: number, changeId: number, body: CreativeChangeReviewInput) => Promise<OpsCampaignDto>
     /** The new artwork's file; fetch it with the bearer token, as above. */
     creativeChangeFileUrl: (campaignId: number, changeId: number) => string
   }
@@ -1092,7 +1092,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
           `${apiPrefix}/campaigns${qs ? `?${qs}` : ""}`,
         )
       },
-      get: (id) => request<CampaignDto>(`${apiPrefix}/campaigns/${id}`),
+      get: (id) => request<OpsCampaignDto>(`${apiPrefix}/campaigns/${id}`),
       board: () => request<CampaignBoardDto>(`${apiPrefix}/campaigns/board`),
       calendar: (from, to) =>
         request<OpsCampaignCalendarDto>(`${apiPrefix}/ops/campaign-calendar?from=${from}&to=${to}`),
@@ -1104,7 +1104,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
           body: JSON.stringify({ cells }),
         }),
       review: (id, body) =>
-        request<CampaignDto>(`${apiPrefix}/campaigns/${id}/review`, {
+        request<OpsCampaignDto>(`${apiPrefix}/campaigns/${id}/review`, {
           method: "PATCH",
           body: JSON.stringify(body),
         }),
