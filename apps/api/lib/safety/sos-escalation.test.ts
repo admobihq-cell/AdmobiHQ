@@ -272,6 +272,45 @@ describe.skipIf(!process.env.DATABASE_URL)("SOS", () => {
       expect(emails[1]).toEqual(emails[0])
     })
 
+    it("gives each run a last email try under a key of its own, which no earlier refusal can block", async () => {
+      const id = await report()
+      emailWorks = false
+      const runs: string[][] = []
+      for (let run = 0; run < 2; run++) {
+        emailKeys = []
+        await expect(escalateIncident({ incidentId: id, stage: "admins" })).rejects.toThrow("email")
+        runs.push([...new Set(emailKeys)])
+      }
+      const [first, second] = runs as [string[], string[]]
+      expect([first.length, second.length]).toEqual([2, 2])
+      expect(second[0]).toBe(first[0])
+      expect(second[1]).not.toBe(first[1])
+    }, 20_000)
+
+    it("sends the email when the check for an answer hangs", async () => {
+      const id = await report()
+      emailFailures = 2
+      const spy = vi.spyOn(prisma.safetyIncident, "count").mockReturnValue(new Promise(() => {}) as never)
+      try {
+        expect(await escalateIncident({ incidentId: id, stage: "admins" })).toBe("alerted")
+      } finally {
+        spy.mockRestore()
+      }
+      expect(emails).toHaveLength(1)
+    }, 12_000)
+
+    it("on the last try, failing to count the phones doesn't undo an accepted email", async () => {
+      const id = await report()
+      pushWorks = false
+      const spy = vi.spyOn(prisma.opsPushToken, "count").mockRejectedValue(new Error("db down"))
+      try {
+        expect(await escalateIncident({ incidentId: id, stage: "admins" }, { lastTry: true })).toBe("alerted")
+      } finally {
+        spy.mockRestore()
+      }
+      expect((await read(id)).admins_alerted_at).not.toBeNull()
+    })
+
     it("uses a new key when the email goes to other people, so the admins aren't skipped", async () => {
       const id = await report()
       memberships.mockRejectedValueOnce(new Error("clerk down"))

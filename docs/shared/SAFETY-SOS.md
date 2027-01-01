@@ -87,7 +87,9 @@ replies to the driver or resolves it, or the driver cancels. The times are in
   one admin phone if any is registered. A failed email is tried 3 times in the run,
   unless someone answers in between. Otherwise the column is cleared and the queue
   tries again, up to 10 times over at least 7 minutes. Phones that could be reached
-  ring each time; the same email to the same people goes out once. On the last try
+  ring each time; the same email to the same people normally goes out once. The third
+  email try of each run has its own key, in case Resend remembers a refusal, so a
+  second email is possible. On the last try
   the email is enough, and the log says `NO ADMIN PHONE REACHED`.
 - **If the last try crashes**, the queue delivers it up to 2 more times
   (`maxDeliveries` in `vercel.json` is 12), and each of those counts as a last try.

@@ -28,10 +28,10 @@ const DEAD_AFTER_MS = 300_000 + CLOCK_SLACK_MS
 /** A hung request must not use up the function's time: the claim would stay and nobody would be alerted. */
 const STEP_TIMEOUT_MS = 45_000
 
-async function within<T>(work: Promise<T>, what: string): Promise<T> {
+async function within<T>(work: Promise<T>, what: string, ms = STEP_TIMEOUT_MS): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`${what} took too long`)), STEP_TIMEOUT_MS)
+    timer = setTimeout(() => reject(new Error(`${what} took too long`)), ms)
   })
   try {
     return await Promise.race([work, late])
@@ -63,12 +63,13 @@ async function findAdmins(): Promise<OpsStaff[] | null> {
 }
 
 const EMAIL_TRIES = 3
+const STILL_WAITING_TIMEOUT_MS = 5_000
 
-/** `send` must use one idempotency key, so a try that did arrive isn't sent twice. Null when it stopped because `waiting` said no. */
-async function emailWithRetries(send: () => ReturnType<typeof sendEmail>, waiting: () => Promise<boolean>): Promise<number | null> {
+/** Null when it stopped because `waiting` said no. */
+async function emailWithRetries(send: (finalTry: boolean) => ReturnType<typeof sendEmail>, waiting: () => Promise<boolean>): Promise<number | null> {
   for (let attempt = 1; ; attempt++) {
     try {
-      const sent = await within(send(), "Email")
+      const sent = await within(send(attempt === EMAIL_TRIES), "Email")
       return "to" in sent && sent.to ? sent.to.length : 0
     } catch (error) {
       if (attempt === EMAIL_TRIES) throw error
@@ -171,11 +172,15 @@ export async function escalateIncident(
         const html = await incidentEmail(incident, dueAt)
         // The same for every run, so a run repeated for the phones doesn't email again. Made from the content
         // too: under an old key, Resend would drop an email that now goes to more people.
+        // Resend's docs don't say whether it also remembers a refusal under its key. If it does, every later run
+        // would get that refusal back and no admin an email, so the final try of each run has a key of its own.
+        // A second email is better than none.
         const content = createHash("sha256").update(JSON.stringify([to, subject, html])).digest("hex").slice(0, 32)
+        const key = `sos-${id}-${incident.created_at.getTime()}-${stage}-${content}`
         return emailWithRetries(
-          () => sendEmail(to, subject, html, { idempotencyKey: `sos-${id}-${incident.created_at.getTime()}-${stage}-${content}` }),
-          // If that can't be read, send: an extra email is better than a missed one.
-          () => prisma.safetyIncident.count({ where: stillWaiting(id) }).then((count) => count > 0, () => true),
+          (finalTry) => sendEmail(to, subject, html, { idempotencyKey: finalTry ? `${key}-${claimedAt.getTime()}` : key }),
+          // If that can't be read in time, send: an extra email is better than a missed one.
+          () => within(prisma.safetyIncident.count({ where: stillWaiting(id) }), "Checking for an answer", STILL_WAITING_TIMEOUT_MS).then((count) => count > 0, () => true),
         )
       }),
     ])
@@ -193,10 +198,15 @@ export async function escalateIncident(
         console.error(`[sos] ADMINS NOT FOUND for SOS #${id}. Alerted every ops phone and the shared inbox instead.`)
       } else if (phones === 0) {
         // Counted after sending, which removes the phones Expo says are gone.
-        const registered = await prisma.opsPushToken.count({ where: { clerk_user_id: { in: admins.map((person) => person.userId) } } })
-        if (registered > 0) {
+        const registered = await prisma.opsPushToken.count({ where: { clerk_user_id: { in: admins.map((person) => person.userId) } } }).catch((error) => {
+          // On the last try it's only for the log line, and must not undo an accepted email.
+          if (!lastTry) throw error
+          console.error(`[sos] Couldn't count the admin phones for SOS #${id}:`, error)
+          return null
+        })
+        if (registered !== 0) {
           if (!lastTry) throw new Error(`No admin phone could be reached about SOS #${id}`)
-          console.error(`[sos] NO ADMIN PHONE REACHED for SOS #${id}, though ${registered} are registered. The email was accepted.`)
+          console.error(`[sos] NO ADMIN PHONE REACHED for SOS #${id} (registered: ${registered ?? "unknown"}). The email was accepted.`)
         }
       }
     }
