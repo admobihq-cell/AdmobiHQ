@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import { checkCreativeForFormat } from "./creative-specs"
+import { checkCreativeForFormat, videoTooLong } from "./creative-specs"
 import type { CampaignFormat, OpsPermission } from "./enums"
 import { moneyOutcomeUnknown } from "./payout-ui"
 import { MEDIA_ASSET_NAME_MAX, campaignCreativeSlotSchema } from "./schemas"
@@ -55,11 +55,17 @@ export function messagePictureProblem(file: Pick<OpsMediaAssetDto, "resource_typ
 }
 
 /** Whether a booking can use this file. The API checks the same again. */
-export function bookingArtworkCheck(format: CampaignFormat, file: Pick<OpsMediaAssetDto, "message_only" | "width" | "height">): { level: "ok" | "warn" | "fail"; message: string | null } {
+export function bookingArtworkCheck(
+  campaign: { format: string; slot_seconds: number | null },
+  file: Pick<OpsMediaAssetDto, "message_only" | "width" | "height" | "duration_seconds">,
+): { level: "ok" | "warn" | "fail"; message: string | null } {
   if (file.message_only) return { level: "fail", message: MESSAGE_ONLY }
-  if (file.width == null || file.height == null) return { level: "ok", message: null }
-  const { level, message } = checkCreativeForFormat(format, file.width, file.height)
-  return { level, message: message ?? null }
+  const { width, height, duration_seconds } = file
+  const shape = width == null || height == null ? null : checkCreativeForFormat(campaign.format as CampaignFormat, width, height)
+  if (shape?.level === "fail") return { level: "fail", message: shape.message ?? null }
+  const tooLong = videoTooLong(campaign, { width, height, durationSeconds: duration_seconds === null ? null : Number(duration_seconds) })
+  if (tooLong) return { level: "fail", message: tooLong }
+  return { level: shape?.level ?? "ok", message: shape?.message ?? null }
 }
 export const MESSAGE_ONLY = "This picture was made for messages. Upload the artwork itself to use it in a booking."
 

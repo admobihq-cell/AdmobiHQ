@@ -10,13 +10,15 @@ import {
 import { auditFromCustomerUser } from "@/lib/audit"
 import { jsonError, parseId, requireCustomerPermissionAccess } from "@/lib/api-utils"
 import {
+  ALREADY_ON_CAMPAIGN,
+  addCreative,
   attachDirectUpload,
   attachNewFile,
   checkAgainstFormat,
   formatMismatch,
   validationError,
 } from "@/lib/campaigns/attach-creative"
-import { MAX_CREATIVES_PER_CAMPAIGN } from "@/lib/campaigns/campaign-creative-storage"
+import { CAMPAIGN_FULL, MAX_CREATIVES_PER_CAMPAIGN } from "@/lib/campaigns/campaign-creative-storage"
 import { toCampaignCreativeDto } from "@/lib/campaigns/campaign-dto"
 import {
   assetShape,
@@ -24,7 +26,6 @@ import {
   EDITABLE_STATUSES,
   getOwnedCampaign,
   videoTooLong,
-  whileEditable,
   type CampaignWithCreatives,
 } from "@/lib/campaigns/campaign-store"
 import { getOwnedMediaAsset, storeCreativeFile } from "@/lib/campaigns/media-asset-store"
@@ -60,7 +61,7 @@ export async function POST(req: Request, { params }: Params) {
     return jsonError(`Creative can't be changed while status is "${campaign.status}"`, 409)
   }
   if (campaign.creatives.length >= MAX_CREATIVES_PER_CAMPAIGN) {
-    return jsonError(`A campaign can hold at most ${MAX_CREATIVES_PER_CAMPAIGN} creatives`, 400)
+    return jsonError(CAMPAIGN_FULL, 400)
   }
 
   const isJson = req.headers.get("content-type")?.includes("application/json") ?? false
@@ -88,21 +89,17 @@ async function attachFromLibrary(body: unknown, campaign: CampaignWithCreatives,
 
   let created
   try {
-    created = await whileEditable(campaign.id, (tx) =>
-      tx.campaignCreative.create({
-        data: { campaign_id: campaign.id, media_asset_id: asset.id, slot: parsed.data.slot },
-        include: { media_asset: true },
-      }),
-    )
+    const added = await addCreative(campaign.id, parsed.data.slot, { connect: { id: asset.id } })
+    if (added.refused) return added.refused
+    created = added.created
   } catch (error) {
     // The unique index on (campaign, file, slot) is what stops a double click
     // from attaching the same file twice.
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      return jsonError("That file is already on this campaign", 409)
+      return jsonError(ALREADY_ON_CAMPAIGN, 409)
     }
     throw error
   }
-  if (!created) return jsonError(CAMPAIGN_LOCKED, 409)
 
   await auditFromCustomerUser(actor.userId, {
     action: "create",

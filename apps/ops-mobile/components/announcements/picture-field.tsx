@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Button, Notice, Text, radii, type as typeScale, useUi } from "@workspace/mobile-ui"
-import { OPS_PICTURE_ALT_MAX, messagePictureProblem, pictureSaveProblem, withinPictureLimit, type OpsMediaAssetDto, type PickedPicture } from "@workspace/ops-contracts"
+import { OPS_PICTURE_ALT_MAX, messagePictureProblem, createInFlightGuard, pictureSaveProblem, withinPictureLimit, type OpsMediaAssetDto, type PickedPicture } from "@workspace/ops-contracts"
 import { Image } from "expo-image"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { View } from "react-native"
 
 import { MediaPickerSheet } from "@/components/media/media-picker-sheet"
@@ -54,13 +54,20 @@ function MessagePicturePicker({ onPicked, onClose }: { onPicked: (picture: Picke
   const queryClient = useQueryClient()
   const [describing, setDescribing] = useState<OpsMediaAssetDto | null>(null)
   const [alt, setAlt] = useState("")
+  const guard = useMemo(() => createInFlightGuard(), [])
   const use = useMutation({
     // Offline it fails at once, instead of waiting in a sheet that can't be closed.
     networkMode: "always",
     mutationFn: (file: { id: number; alt?: string }) => withinPictureLimit(client.media.messagePicture(file.id, file.alt)),
     onSuccess: onPicked,
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: OPS_MEDIA_KEY }),
+    onSettled: () => {
+      guard.finish()
+      void queryClient.invalidateQueries({ queryKey: OPS_MEDIA_KEY })
+    },
   })
+  const choose = (file: { id: number; alt?: string }) => {
+    if (guard.tryStart()) use.mutate(file)
+  }
   const problem = use.isError ? pictureSaveProblem(use.error, formatOpsError(use.error, API_URL)) : null
 
   return (
@@ -74,8 +81,10 @@ function MessagePicturePicker({ onPicked, onClose }: { onPicked: (picture: Picke
       pendingId={use.isPending ? use.variables.id : null}
       problem={problem}
       onPick={(asset) => {
+        // A second tap must not clear the first one's progress.
+        if (use.isPending) return
+        if (asset.alt) return choose({ id: asset.id })
         use.reset()
-        if (asset.alt) return use.mutate({ id: asset.id })
         setAlt("")
         setDescribing(asset)
       }}
@@ -86,7 +95,7 @@ function MessagePicturePicker({ onPicked, onClose }: { onPicked: (picture: Picke
           <MediaThumb asset={describing} style={{ width: "100%", aspectRatio: ASPECT, borderRadius: radii.card }} />
           <DescriptionField value={alt} onChange={setAlt} editable={!use.isPending} />
           {problem ? <Notice title={problem} /> : null}
-          <Button label="Use this picture" loading={use.isPending} disabled={!alt.trim() || use.isPending} onPress={() => use.mutate({ id: describing.id, alt: alt.trim() })} />
+          <Button label="Use this picture" loading={use.isPending} disabled={!alt.trim() || use.isPending} onPress={() => choose({ id: describing.id, alt: alt.trim() })} />
           <Button kind="text" label="Back" disabled={use.isPending} onPress={() => setDescribing(null)} />
         </View>
       ) : undefined}

@@ -7,7 +7,7 @@ import { alertOpsBooking } from "@/lib/bookings/booking-notify"
 import { LINK_UPLOADER, linkCanEdit } from "@/lib/bookings/booking-store"
 import { openBooking } from "@/lib/bookings/public-booking"
 import { attachDirectUpload } from "@/lib/campaigns/attach-creative"
-import { MAX_CREATIVES_PER_CAMPAIGN } from "@/lib/campaigns/campaign-creative-storage"
+import { CAMPAIGN_FULL, MAX_CREATIVES_PER_CAMPAIGN } from "@/lib/campaigns/campaign-creative-storage"
 import { LINK_VIDEO_ADVICE } from "@/lib/campaigns/campaign-store"
 
 type Params = { params: Promise<{ token: string }> }
@@ -19,7 +19,7 @@ export async function POST(req: Request, { params }: Params) {
   const { booking } = opened
   if (!linkCanEdit(booking)) return jsonError("Artwork can't change now. Contact us if something is wrong.", 409)
   if (booking.creatives.length >= MAX_CREATIVES_PER_CAMPAIGN) {
-    return jsonError(`A campaign can hold at most ${MAX_CREATIVES_PER_CAMPAIGN} files`, 400)
+    return jsonError(CAMPAIGN_FULL, 400)
   }
 
   const response = await attachDirectUpload(await req.json().catch(() => null), booking, {

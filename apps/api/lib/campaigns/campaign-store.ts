@@ -1,8 +1,10 @@
 import type { Campaign, CampaignCreative, MediaAsset, Prisma } from "@prisma/client"
 
-import { DEFAULT_SLOT_SECONDS, missingPanels, OPEN_CREATIVE_CHANGE_STATUSES, panelForCreative, type CampaignFormat } from "@workspace/ops-contracts"
+import { missingPanels, OPEN_CREATIVE_CHANGE_STATUSES, overLength, videoTooLong, type CampaignFormat } from "@workspace/ops-contracts"
 
 import { prisma } from "@/lib/prisma"
+
+export { videoTooLong }
 
 /** Statuses in which an advertiser may still change a campaign. Mirrors
  * EDITABLE_STATUSES in lib/driver/driver-profile-store.ts. A campaign under review
@@ -156,31 +158,8 @@ export function missingCampaignCreatives(
   return missingPanels(format as CampaignFormat, creatives).map((spec) => spec.label)
 }
 
-/** A "15 second" export is often a few frames over. */
-const LENGTH_SLACK_SECONDS = 0.5
-
-/**
- * Why a video can't run on this campaign: it is longer than the seconds each play pays for. Null when it fits.
- * Bikes are paid for by the day, so artwork for them may be any length.
- */
-export function videoTooLong(
-  campaign: Pick<Campaign, "format" | "slot_seconds">,
-  file: { width: number | null; height: number | null; durationSeconds: number | null },
-  advice = "Use a shorter video or a longer ad length.",
-): string | null {
-  const over = overLength(campaign, file)
-  return over && `This video is ${over.seconds} seconds long, and this campaign's ad length is ${over.paid}. ${advice}`
-}
-
 /** For someone on a booking link, who can't change the ad length. */
 export const LINK_VIDEO_ADVICE = "Use a shorter video, or contact us."
-
-function overLength(campaign: Pick<Campaign, "format" | "slot_seconds">, file: { width: number | null; height: number | null; durationSeconds: number | null }) {
-  if (campaign.format === "delivery_bike" || panelForCreative(file) === "delivery_bike") return null
-  const paid = campaign.slot_seconds ?? DEFAULT_SLOT_SECONDS
-  if (file.durationSeconds == null || file.durationSeconds <= paid + LENGTH_SLACK_SECONDS) return null
-  return { seconds: Number(file.durationSeconds.toFixed(1)), paid }
-}
 
 type WithArtwork = Pick<Campaign, "format" | "slot_seconds"> & { creatives: CampaignCreativeWithAsset[] }
 

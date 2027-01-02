@@ -23,9 +23,18 @@ it("keeps videos and GIFs out of messages, and message pictures out of bookings"
   expect(messagePictureProblem({ resource_type: "image", content_type: "image/png" })).toBeNull()
   expect(messagePictureProblem({ resource_type: "image", content_type: "image/gif" })).toMatch(/GIF/)
   expect(messagePictureProblem({ resource_type: "video", content_type: "video/mp4" })).toMatch(/Videos/)
-  expect(bookingArtworkCheck("taxi_top", { message_only: false, width: 960, height: 320 }).level).toBe("ok")
-  expect(bookingArtworkCheck("taxi_top", { message_only: false, width: 500, height: 500 }).level).toBe("fail")
-  expect(bookingArtworkCheck("taxi_top", { message_only: true, width: 960, height: 320 }).level).toBe("fail")
+  const check = (over: object, campaign: object = {}) =>
+    bookingArtworkCheck({ format: "taxi_top", slot_seconds: 10, ...campaign }, { message_only: false, width: 960, height: 320, duration_seconds: null, ...over })
+  expect(check({}).level).toBe("ok")
+  expect(check({ width: 480, height: 160 }).level).toBe("warn")
+  expect(check({ width: 500, height: 500 }).level).toBe("fail")
+  expect(check({ message_only: true }).level).toBe("fail")
+  // A few frames over is fine, and bikes are paid for by the day.
+  expect(check({ duration_seconds: "10.4" }).level).toBe("ok")
+  expect(check({ duration_seconds: "12" })).toEqual({ level: "fail", message: "This video is 12 seconds long, and this campaign's ad length is 10. Use a shorter video or a longer ad length." })
+  expect(check({ duration_seconds: "12", width: null, height: null }).level).toBe("fail")
+  expect(check({ duration_seconds: "40", width: 320, height: 320 }, { format: "both" }).level).toBe("ok")
+  expect(check({ duration_seconds: "40", width: 320, height: 320 }, { format: "delivery_bike" }).level).toBe("ok")
 })
 
 it("gives up on a save after a minute, and ignores an answer that comes later", async () => {

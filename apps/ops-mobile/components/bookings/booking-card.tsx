@@ -15,7 +15,6 @@ import {
   moneyOutcomeUnknown,
   type BookingPaymentInput,
   type CampaignDto,
-  type CampaignFormat,
   type OpsBookingDto,
 } from "@workspace/ops-contracts"
 import { useRouter } from "expo-router"
@@ -205,19 +204,27 @@ export function BookingCard({ campaign }: { campaign: CampaignDto }) {
 function ArtworkSheet({ campaign, onClose, onDone }: { campaign: CampaignDto; onClose: () => void; onDone: (said: Result) => void }) {
   const client = useOpsClient()
   const queryClient = useQueryClient()
+  const guard = useMemo(() => createInFlightGuard(), [])
   const add = useMutation({
     networkMode: "always",
     mutationFn: (opsMediaId: number) => client.bookings.addArtworkFromMedia(campaign.id, opsMediaId),
     onSuccess: ({ warning }) => onDone({ text: warning ?? "Artwork added", ok: !warning }),
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: OPS_MEDIA_KEY }),
+    onSettled: () => {
+      guard.finish()
+      void queryClient.invalidateQueries({ queryKey: OPS_MEDIA_KEY })
+      // After an error too: it may be there, with only the answer lost.
+      void queryClient.invalidateQueries({ queryKey: ["campaigns"] })
+    },
   })
   return (
     <MediaPickerSheet
       title="Add artwork"
-      check={(asset) => bookingArtworkCheck(campaign.format as CampaignFormat, asset)}
+      check={(asset) => bookingArtworkCheck(campaign, asset)}
       pendingId={add.isPending ? add.variables : null}
       problem={add.error ? formatOpsError(add.error, API_URL) : null}
-      onPick={(asset) => add.mutate(asset.id)}
+      onPick={(asset) => {
+        if (guard.tryStart()) add.mutate(asset.id)
+      }}
       onClose={onClose}
     />
   )

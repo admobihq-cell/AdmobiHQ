@@ -51,7 +51,7 @@ const wrong = (error: unknown) => formatOpsError(error, API_URL)
 export default function MediaScreen() {
   const ui = useUi()
   const router = useRouter()
-  const folderId = Number(useLocalSearchParams<{ folder?: string }>().folder) || null
+  const askedFolder = Number(useLocalSearchParams<{ folder?: string }>().folder) || null
   const search = useSearch()
   const [filter, setFilter] = useState<MediaFilter>("all")
   const [sort, setSort] = useState<MediaSort>("newest")
@@ -64,6 +64,10 @@ export default function MediaScreen() {
 
   const foldersQuery = useOpsMediaFolders()
   const folders = foldersQuery.data ?? []
+  // Somebody deleted it: show all files instead. An old list may just not have a new folder yet.
+  const listIsNew = foldersQuery.isFetchedAfterMount || !foldersQuery.isFetching
+  const folderGone = askedFolder !== null && foldersQuery.data !== undefined && listIsNew && !folders.some((f) => f.id === askedFolder)
+  const folderId = folderGone ? null : askedFolder
   const folder = folders.find((f) => f.id === folderId)
   const query = useOpsMedia({ page, search: search.query, filter, sort, folderId })
   const upload = useUploadOpsMedia()
@@ -81,6 +85,10 @@ export default function MediaScreen() {
   const filtering = filter !== "all" || search.query !== ""
   const items = query.data?.items ?? []
   const close = () => setSheet(null)
+  const refresh = () => {
+    void query.refetch()
+    void foldersQuery.refetch()
+  }
 
   async function addFiles() {
     setProblem(null)
@@ -102,10 +110,7 @@ export default function MediaScreen() {
     <>
       <Screen
         refreshing={query.isRefetching}
-        onRefresh={() => {
-          void query.refetch()
-          void foldersQuery.refetch()
-        }}
+        onRefresh={refresh}
       >
         <SearchBox value={search.text} onChange={search.setText} placeholder="Search files">
           <Button size="medium" icon="upload" label="Upload" disabled={uploading !== null} onPress={() => void addFiles()} />
@@ -132,6 +137,8 @@ export default function MediaScreen() {
           </Text>
         ) : null}
         {problem ? <Notice title={problem} onPress={() => setProblem(null)} /> : null}
+        {folderGone ? <Notice title="That folder was deleted. Its files are still here, with all the others." /> : null}
+        {foldersQuery.isLoadingError && !query.isError ? <LoadError message={`The folders didn't load. ${wrong(foldersQuery.error)}`} onRetry={() => void foldersQuery.refetch()} /> : null}
 
         {!folderId && !filtering && folders.length > 0 ? (
           <Card flush>
@@ -143,7 +150,7 @@ export default function MediaScreen() {
           </Card>
         ) : null}
 
-        {query.isError ? <LoadError message={wrong(query.error)} onRetry={() => void query.refetch()} /> : null}
+        {query.isError ? <LoadError message={wrong(query.error)} onRetry={refresh} /> : null}
         {query.isPending ? (
           <SkeletonMediaGrid />
         ) : items.length > 0 ? (

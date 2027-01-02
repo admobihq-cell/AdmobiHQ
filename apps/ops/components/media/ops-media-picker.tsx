@@ -41,10 +41,9 @@ export function OpsMediaPicker({
   const [folderId, setFolderId] = useState<number | null>(null)
   const [pendingId, setPendingId] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const busy = upload.isPending || pendingId !== null
 
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && pendingId === null && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -73,6 +72,7 @@ export function OpsMediaPicker({
             <Upload data-icon="inline-start" />
             Upload
           </Button>
+          {upload.isPending ? <p className="text-sm text-muted-foreground">You can close this. The upload goes on while you stay on this site, and the file goes to the Media Manager.</p> : null}
           {error ? (
             <p role="alert" className="text-sm text-destructive">
               {error}

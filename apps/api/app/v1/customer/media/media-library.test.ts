@@ -241,6 +241,19 @@ describe.skipIf(!databaseUrl)("media library", () => {
       expect(asset?.cloudinary_public_id.startsWith(`media/${orgId}/`)).toBe(true)
     }, 30_000)
 
+    it("gives the last free place to one file, however many arrive at once", async () => {
+      const campaign = await createCampaign()
+      const ready = await Promise.all([1, 2, 3].map(async () => (await (await uploadToLibrary()).json()) as { id: number }))
+      for (const asset of ready) expect((await attach(campaign.id, asset.id)).status).toBe(201)
+      for (let i = 0; i < 2; i++) expect((await uploadInline(campaign.id)).status).toBe(201)
+      const extra = (await (await uploadToLibrary()).json()) as { id: number }
+
+      const answers = await Promise.all([uploadInline(campaign.id), attach(campaign.id, extra.id), uploadInline(campaign.id)])
+      expect(answers.map((a) => a.status).sort()).toEqual([201, 400, 400])
+      expect(await prisma.campaignCreative.count({ where: { campaign_id: campaign.id } })).toBe(6)
+      expect(await prisma.mediaAsset.findUnique({ where: { id: extra.id } })).not.toBeNull()
+    }, 60_000)
+
     it("rejects a wrong-shaped file and keeps nothing", async () => {
       const campaign = await createCampaign()
       const before = await prisma.mediaAsset.count({ where: { org_id: orgId } })

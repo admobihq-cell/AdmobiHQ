@@ -154,6 +154,7 @@ import {
   type PaystackResource,
   type PaystackRowDto,
   type PaystackSummaryDto,
+  moneyOutcomeUnknown,
   SearchResponseDto,
 } from "@workspace/ops-contracts"
 
@@ -815,7 +816,10 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
           body: JSON.stringify({ contentType: file.type, sizeBytes: file.size }),
         })
         const upload = await sendToStorage(ticket, file)
-        return request(`${apiPrefix}/ops/media`, { method: "POST", body: JSON.stringify({ ...upload, folderId }) })
+        return request<OpsMediaAssetDto>(`${apiPrefix}/ops/media`, { method: "POST", body: JSON.stringify({ ...upload, folderId }) }).catch((error: unknown) => {
+          if (!moneyOutcomeUnknown(error instanceof OpsApiError ? error.status : null)) throw error
+          throw new Error("We got no answer, so we don't know if the file was saved. Check your connection and look for the file in the Media Manager before you try again.")
+        })
       },
       update: (id, body) => request(`${apiPrefix}/ops/media/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
       remove: (id) => request(`${apiPrefix}/ops/media/${id}`, { method: "DELETE" }),

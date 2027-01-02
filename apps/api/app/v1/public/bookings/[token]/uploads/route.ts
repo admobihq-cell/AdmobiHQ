@@ -5,7 +5,7 @@ import { mediaUploadTicketRequestSchema } from "@workspace/ops-contracts"
 import { jsonError, parseJsonBody } from "@/lib/api-utils"
 import { linkCanEdit } from "@/lib/bookings/booking-store"
 import { openBooking } from "@/lib/bookings/public-booking"
-import { MAX_CREATIVES_PER_CAMPAIGN } from "@/lib/campaigns/campaign-creative-storage"
+import { CAMPAIGN_FULL, MAX_CREATIVES_PER_CAMPAIGN } from "@/lib/campaigns/campaign-creative-storage"
 import { createUploadTicket } from "@/lib/campaigns/media-asset-store"
 
 type Params = { params: Promise<{ token: string }> }
@@ -17,7 +17,7 @@ export async function POST(req: Request, { params }: Params) {
   const { booking } = opened
   if (!linkCanEdit(booking)) return jsonError("Artwork can't change now. Contact us if something is wrong.", 409)
   if (booking.creatives.length >= MAX_CREATIVES_PER_CAMPAIGN) {
-    return jsonError(`A campaign can hold at most ${MAX_CREATIVES_PER_CAMPAIGN} files`, 400)
+    return jsonError(CAMPAIGN_FULL, 400)
   }
   const parsed = await parseJsonBody(req, mediaUploadTicketRequestSchema)
   if ("error" in parsed) return parsed.error

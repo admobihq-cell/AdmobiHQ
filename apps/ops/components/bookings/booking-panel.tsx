@@ -18,7 +18,6 @@ import {
   readBookingBrief,
   readBookingContact,
   type CampaignDto,
-  type CampaignFormat,
   type OpsBookingDto,
 } from "@workspace/ops-contracts"
 import { OpsApiError, formatApiError } from "@workspace/ops-api-client"
@@ -173,7 +172,7 @@ export function BookingPanel({ campaign, canRecordPayment }: { campaign: Campaig
           description="The customer gets their own copy. Changing or deleting the file in the Media Manager doesn't touch it."
           accept={CREATIVE_FILE_EXTENSIONS}
           check={(asset) => {
-            const { level, message } = bookingArtworkCheck(campaign.format as CampaignFormat, asset)
+            const { level, message } = bookingArtworkCheck(campaign, asset)
             return { level, label: FIT[level], why: message ?? undefined }
           }}
           onPick={async (asset) => {

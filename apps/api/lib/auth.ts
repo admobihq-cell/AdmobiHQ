@@ -225,7 +225,8 @@ export async function requireOpsAdmin() {
 /** A list means any one of them is enough. */
 export async function requireOpsPermission(permission: OpsPermission | readonly OpsPermission[]) {
   const access = await requireOpsUser()
-  const anyOf = typeof permission === "string" ? [permission] : permission
+  // Nothing to ask for means nobody but an admin, not everybody.
+  const anyOf = typeof permission === "string" ? [permission] : (permission ?? [])
   if (!opsAllows(access, anyOf)) {
     throw new Response(
       JSON.stringify({ error: `Forbidden — ${anyOf.map((p) => `"${p}"`).join(" or ")} access required` }),

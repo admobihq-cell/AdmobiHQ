@@ -1,7 +1,7 @@
 import { Button, Card, EmptyState, LoadError, Notice, Pill, Sheet, Text, radii, type as typeScale, useUi } from "@workspace/mobile-ui"
 import type { OpsMediaAssetDto } from "@workspace/ops-contracts"
-import { useState } from "react"
-import { View } from "react-native"
+import { useEffect, useRef, useState } from "react"
+import { Alert, View } from "react-native"
 
 import { SkeletonMediaChoices } from "@/components/app/skeleton"
 import { MediaThumb } from "@/components/media/media-thumb"
@@ -47,6 +47,11 @@ export function MediaPickerSheet({
   const busy = upload.isPending || pendingId !== null
   const items = query.data?.items ?? []
   const pages = query.data?.totalPages ?? 1
+  const shown = useRef(true)
+  useEffect(() => {
+    shown.current = true
+    return () => void (shown.current = false)
+  }, [])
 
   async function add() {
     setUploadProblem(null)
@@ -57,17 +62,20 @@ export function MediaPickerSheet({
       search.setText("")
       setPage({ search: "", number: 1 })
     } catch (error) {
-      setUploadProblem(formatOpsError(error, API_URL))
+      const message = formatOpsError(error, API_URL)
+      if (shown.current) setUploadProblem(message)
+      else Alert.alert("The upload didn't finish", message)
     }
   }
 
   return (
-    <Sheet visible onClose={() => !busy && onClose()} title={title}>
+    <Sheet visible onClose={() => pendingId === null && onClose()} title={title}>
       {children ?? (
         <View style={{ gap: 12 }}>
           <SearchBox value={search.text} onChange={search.setText} placeholder="Search files">
             <Button size="medium" icon="upload" label="Upload" loading={upload.isPending} disabled={busy} onPress={() => void add()} />
           </SearchBox>
+          {upload.isPending ? <Text style={{ ...typeScale.meta, color: ui.muted }}>You can close this. The upload goes on while the app is open, and the file goes to the Media Manager.</Text> : null}
           {(problem ?? uploadProblem) ? <Notice title={(problem ?? uploadProblem)!} /> : null}
           {query.isError ? <LoadError message={formatOpsError(query.error, API_URL)} onRetry={() => void query.refetch()} /> : null}
           {query.isPending ? (

@@ -30,6 +30,8 @@ import {
 
 export { MAX_CREATIVE_BYTES, MAX_CREATIVES_PER_CAMPAIGN }
 
+export const CAMPAIGN_FULL = `A campaign can hold at most ${MAX_CREATIVES_PER_CAMPAIGN} files`
+
 const IMAGE_TYPES = new Set<string>(
   CREATIVE_MIME_TYPES.filter((type) => type.startsWith("image/")),
 )

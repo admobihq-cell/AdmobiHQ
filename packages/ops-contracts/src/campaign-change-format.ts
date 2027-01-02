@@ -2,7 +2,7 @@ import { nairobiDay, type StatusTone } from "./analytics"
 import { DEFAULT_SLOT_SECONDS } from "./area-slots"
 import { CAMPAIGN_COPY_MODES, type CampaignCopyMode, type LinkedCampaignDto } from "./campaign-copies"
 import { flightRange, shortTimestamp } from "./campaign-flight"
-import { checkCreativeForFormat, panelForCreative } from "./creative-specs"
+import { LENGTH_SLACK_SECONDS, checkCreativeForFormat, panelForCreative } from "./creative-specs"
 import {
   CREATIVE_CHANGE_LABELS,
   OPEN_CREATIVE_CHANGE_STATUSES,
@@ -126,9 +126,6 @@ export function canReplaceArtwork(
 export function panelToReplace(campaign: { format: string }, old: Sized): CampaignFormat {
   return panelForCreative(old) ?? (campaign.format as CampaignFormat)
 }
-
-/** The API's own tolerance: files are often a few frames over. */
-const LENGTH_SLACK_SECONDS = 0.5
 
 /** Why this file can't be sent, found before a long upload. What can't be measured here is left to the API. */
 export function newArtworkProblem(

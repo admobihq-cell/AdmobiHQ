@@ -1,3 +1,4 @@
+import { DEFAULT_SLOT_SECONDS } from "./area-slots"
 import type { CampaignFormat } from "./enums"
 
 /**
@@ -224,4 +225,24 @@ export function checkCreativeForFormat(
     results.find((r) => r.level === "warn") ??
     results[0]!
   )
+}
+
+/** A "15 second" export is often a few frames over. */
+export const LENGTH_SLACK_SECONDS = 0.5
+
+type AdLength = { format: string; slot_seconds: number | null }
+type TimedFile = Sized & { durationSeconds: number | null }
+
+/** Set when a video is longer than the seconds each play pays for. Bikes are paid for by the day, so artwork for them may be any length. */
+export function overLength(campaign: AdLength, file: TimedFile): { seconds: number; paid: number } | null {
+  if (campaign.format === "delivery_bike" || panelForCreative(file) === "delivery_bike") return null
+  const paid = campaign.slot_seconds ?? DEFAULT_SLOT_SECONDS
+  if (file.durationSeconds == null || file.durationSeconds <= paid + LENGTH_SLACK_SECONDS) return null
+  return { seconds: Number(file.durationSeconds.toFixed(1)), paid }
+}
+
+/** Why a video can't run on this campaign. Null when it fits. */
+export function videoTooLong(campaign: AdLength, file: TimedFile, advice = "Use a shorter video or a longer ad length."): string | null {
+  const over = overLength(campaign, file)
+  return over && `This video is ${over.seconds} seconds long, and this campaign's ad length is ${over.paid}. ${advice}`
 }

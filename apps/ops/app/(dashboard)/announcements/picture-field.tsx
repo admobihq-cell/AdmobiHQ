@@ -71,6 +71,8 @@ function MessagePicturePicker({ onPicked, onClose }: { onPicked: (picture: Picke
   const [describing, setDescribing] = useState<OpsMediaAssetDto | null>(null)
   const [alt, setAlt] = useState("")
   const use = useMutation({
+    // Offline it fails at once, instead of waiting in a dialog that can't be closed.
+    networkMode: "always",
     mutationFn: (file: { id: number; alt?: string }) => withinPictureLimit(client.media.messagePicture(file.id, file.alt)),
     onSuccess: onPicked,
     onSettled: () => void queryClient.invalidateQueries({ queryKey: OPS_MEDIA_KEY }),

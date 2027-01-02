@@ -34,6 +34,8 @@ function useMediaChange<V, R>(run: (client: OpsClient, variables: V) => Promise<
   const client = useOpsClient()
   const queryClient = useQueryClient()
   return useMutation({
+    // Offline it fails at once, instead of waiting in a dialog that can't be closed.
+    networkMode: "always",
     mutationFn: (variables: V) => run(client, variables),
     onSuccess: (result) => {
       if (done) toast.success(done(result))
@@ -64,6 +66,7 @@ export function useStarOpsMedia() {
       page && { ...page, items: page.items.map((file) => (file.id === id ? { ...file, starred } : file)) },
     )
   return useMutation({
+    networkMode: "always",
     mutationFn: ({ id, starred }: { id: number; starred: boolean }) => client.media.star(id, starred),
     onMutate: ({ id, starred }) => show(id, starred),
     onError: (error, { id, starred }) => {

@@ -105,7 +105,10 @@ export async function messagePicture(id: number, words: string | undefined): Pro
     if (!url) throw new Error("Storage didn't answer with a picture")
     // Nobody else's copy, and nothing deleted meanwhile.
     const saved = await prisma.opsMediaAsset.updateMany({ where: { id, url: null, archived_at: null }, data: { url } }).catch(async (error: unknown) => {
-      await unpublish(url)
+      // It can be saved with only the answer lost. Deleting the copy then would break every message that shows it.
+      const saved = await prisma.opsMediaAsset.findUnique({ where: { url }, select: { id: true } }).catch(() => undefined)
+      if (saved === null) await unpublish(url)
+      else console.error("[ops media] kept a public copy after a failed save:", url)
       throw error
     })
     made = saved.count === 1

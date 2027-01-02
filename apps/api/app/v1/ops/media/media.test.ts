@@ -2,7 +2,7 @@ import { deflateSync } from "node:zlib"
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { AUDIT_ENTITY_TYPES, MAX_CREATIVE_BYTES, nairobiDay, OPS_PICTURE_MAX_BYTES, type MediaFolderDto, type OpsMediaAssetDto, type PickedPicture } from "@workspace/ops-contracts"
+import { AUDIT_ENTITY_TYPES, MAX_CREATIVE_BYTES, MAX_CREATIVES_PER_CAMPAIGN, nairobiDay, OPS_PICTURE_MAX_BYTES, type MediaFolderDto, type OpsMediaAssetDto, type PickedPicture } from "@workspace/ops-contracts"
 
 import { testDatabaseUrl } from "@/lib/test-database-url"
 
@@ -18,7 +18,7 @@ const cloud = vi.hoisted(() => ({ upload: vi.fn(), destroy: vi.fn(), resource: v
 vi.mock("@clerk/nextjs/server", () => ({
   auth: async () => ({ userId: who }),
   currentUser: async () => ({ id: who, primaryEmailAddressId: "e", emailAddresses: [{ id: "e", emailAddress: `${who}@admobihq.com` }] }),
-  clerkClient: async () => ({ users: { getOrganizationMembershipList: async () => ({ data: [{ organization: { id: "org_test" }, role: "org:member" }] }) } }),
+  clerkClient: async () => ({ users: { getOrganizationMembershipList: async ({ userId }: { userId: string }) => ({ data: [{ organization: { id: "org_test" }, role: userId.endsWith("_admin") ? "org:admin" : "org:member" }] }) } }),
 }))
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }))
 vi.mock("@/lib/audit", async () => ({ ...(await vi.importActual<object>("@/lib/audit")), auditFromOpsUser: audit }))
@@ -40,6 +40,7 @@ import { POST as BOOKING_ARTWORK } from "@/app/v1/ops/bookings/[id]/creatives/ro
 import { GET as PUBLIC_FEED } from "@/app/v1/public/announcements/route"
 import { pictureForMessage } from "@/lib/ops-media/pictures"
 import { readPicture } from "@/lib/ops-media/read-picture"
+import { requireOpsPermissionAccess } from "@/lib/api-utils"
 import { attachDirectUpload } from "@/lib/campaigns/attach-creative"
 import { claimDirectUpload, getOwnedMediaAsset, toMediaAssetDto } from "@/lib/campaigns/media-asset-store"
 import { loadOpsBooking } from "@/lib/bookings/booking-links"
@@ -196,6 +197,13 @@ describe.skipIf(!testDatabaseUrl())("the ops Media Manager", { timeout: 60_000 }
       as("announcements")
       expect((await BOOKING_ARTWORK(send({ opsMediaId: 1 }), at(1))).status).toBe(403)
     })
+  })
+
+  it("refuses when there is no permission to ask for, except an admin", async () => {
+    for (const rule of [undefined, null, [], ""]) expect((await requireOpsPermissionAccess(rule as never)).error?.status, String(rule)).toBe(403)
+    expect((await requireOpsPermissionAccess("campaigns")).error).toBeUndefined()
+    who = `${tag}_admin`
+    expect((await requireOpsPermissionAccess(undefined as never)).error).toBeUndefined()
   })
 
   describe("uploads", () => {
@@ -382,6 +390,32 @@ describe.skipIf(!testDatabaseUrl())("the ops Media Manager", { timeout: 60_000 }
       expect(await row(file.id)).toMatchObject({ url: null, alt: null })
     })
 
+    it("keep a public copy that may be saved, when only the answer got lost", async () => {
+      const update = prisma.opsMediaAsset.updateMany.bind(prisma.opsMediaAsset)
+      const lost = async (args: Parameters<typeof update>[0]) => {
+        await update(args)
+        throw new Error("connection lost")
+      }
+      const file = await add("saved")
+      let spy = vi.spyOn(prisma.opsMediaAsset, "updateMany").mockImplementationOnce(lost as never)
+      expect((await pick(file.id)).status).toBe(502)
+      spy.mockRestore()
+      const { url } = (await row(file.id))!
+      expect(url).toBe(`${STORE}/${put.mock.lastCall![0]}`)
+      expect(del).not.toHaveBeenCalled()
+      expect(await (await pick(file.id)).json()).toMatchObject({ url, alt: "A flag at dawn" })
+      expect(put).toHaveBeenCalledTimes(1)
+
+      // Nobody can say if it was saved, so it stays.
+      const other = await add("unknown")
+      spy = vi.spyOn(prisma.opsMediaAsset, "updateMany").mockImplementationOnce(lost as never)
+      const read = vi.spyOn(prisma.opsMediaAsset, "findUnique").mockRejectedValueOnce(new Error("no database"))
+      expect((await pick(other.id)).status).toBe(502)
+      spy.mockRestore()
+      read.mockRestore()
+      expect(del).not.toHaveBeenCalled()
+    })
+
     it("still take a picture from before, without a second copy", async () => {
       const old = await oldPicture()
       expect((await list()).items[0]).toMatchObject({ message_only: true, public_url: old.url, alt: "The Kenyan flag" })
@@ -518,6 +552,79 @@ describe.skipIf(!testDatabaseUrl())("the ops Media Manager", { timeout: 60_000 }
       }
       expect(cloud.upload).not.toHaveBeenCalled()
       expect((await copies()).map((c) => c.id)).toEqual([filler.id])
+    })
+
+    /** Artwork already on a campaign. */
+    const fill = async (campaign: { id: number; org_id: number | null }, count: number) => {
+      const filler = await prisma.mediaAsset.create({ data: { org_id: campaign.org_id, name: `${tag} filler`, cloudinary_public_id: `${tag}-${campaign.id}`, content_type: "image/png", size_bytes: 1 } })
+      for (let i = 0; i < count; i++) await prisma.campaignCreative.create({ data: { campaign_id: campaign.id, media_asset_id: filler.id, slot: `s${i}` } })
+    }
+    const onIt = (id: number) => prisma.campaignCreative.findMany({ where: { campaign_id: id, slot: "all" }, include: { media_asset: true } })
+    /** Holds every copy until this many are under way, so that all of them have passed the first checks. */
+    const together = (count: number) => {
+      let waiting = 0
+      let go = () => {}
+      const all = new Promise<void>((resolve) => (go = resolve))
+      cloud.upload.mockImplementation(async () => {
+        if (++waiting === count) go()
+        await all
+        return stored()
+      })
+    }
+
+    it("give the last free place to one of two people", async () => {
+      const files = [await add("one"), await add("two")]
+      const campaign = await booking()
+      await fill(campaign, MAX_CREATIVES_PER_CAMPAIGN - 1)
+      together(2)
+      const answers = await Promise.all(files.map((file) => copy(campaign.id, file.id)))
+      expect(answers.map((a) => a.status).sort()).toEqual([201, 400])
+      expect(await prisma.campaignCreative.count({ where: { campaign_id: campaign.id } })).toBe(MAX_CREATIVES_PER_CAMPAIGN)
+      const [kept] = await onIt(campaign.id)
+      expect(destroyed()).toHaveLength(1)
+      expect(destroyed()).not.toContain(kept!.media_asset.cloudinary_public_id)
+      expect(await copies()).toHaveLength(2)
+    })
+
+    it("take a file once, and again after it was removed", async () => {
+      const file = await add("ad")
+      const campaign = await booking()
+      await fill(campaign, MAX_CREATIVES_PER_CAMPAIGN - 2)
+      together(2)
+      expect((await Promise.all([copy(campaign.id, file.id), copy(campaign.id, file.id)])).map((a) => a.status).sort()).toEqual([201, 409])
+      expect(destroyed()).toHaveLength(1)
+      const [first] = await onIt(campaign.id)
+      expect(destroyed()).not.toContain(first!.media_asset.cloudinary_public_id)
+
+      // On another booking, and after it was taken off, it is simply a new copy.
+      cloud.upload.mockResolvedValue(stored())
+      expect((await copy((await booking()).id, file.id)).status).toBe(201)
+      await prisma.campaignCreative.delete({ where: { id: first!.id } })
+      expect((await copy(campaign.id, file.id)).status).toBe(201)
+      expect(await onIt(campaign.id)).toHaveLength(1)
+    })
+
+    it("keep a copy that was saved when only the answer got lost, and don't add it again", async () => {
+      const file = await add("ad")
+      const campaign = await booking()
+      await fill(campaign, MAX_CREATIVES_PER_CAMPAIGN - 1)
+      const run = prisma.$transaction.bind(prisma) as (...args: unknown[]) => Promise<unknown>
+      const spy = vi.spyOn(prisma, "$transaction").mockImplementationOnce((async (...args: unknown[]) => {
+        await run(...args)
+        throw new Error("connection lost")
+      }) as never)
+      await expect(copy(campaign.id, file.id)).rejects.toThrow("connection lost")
+      spy.mockRestore()
+      expect(destroyed()).toEqual([])
+      expect(await onIt(campaign.id)).toHaveLength(1)
+
+      // The booking is full now, and the answer is still that it's there.
+      cloud.upload.mockClear()
+      const again = await copy(campaign.id, file.id)
+      expect(again.status).toBe(409)
+      expect(((await again.json()) as { error: string }).error).toBe("That file is already on this campaign")
+      expect(cloud.upload).not.toHaveBeenCalled()
+      expect(destroyed()).toEqual([])
     })
 
     it("leave no row and no file when a step fails", async () => {

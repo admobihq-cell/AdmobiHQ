@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import type { Prisma } from "@prisma/client"
 import type { z } from "zod"
 
 import {
@@ -10,9 +11,9 @@ import {
 } from "@workspace/ops-contracts"
 
 import { jsonError } from "@/lib/api-utils"
-import { destroyCampaignCreative } from "@/lib/campaigns/campaign-creative-storage"
+import { CAMPAIGN_FULL, MAX_CREATIVES_PER_CAMPAIGN, destroyCampaignCreative } from "@/lib/campaigns/campaign-creative-storage"
 import { toCampaignCreativeDto } from "@/lib/campaigns/campaign-dto"
-import { CAMPAIGN_LOCKED, videoTooLong, whileEditable, type CampaignWithCreatives } from "@/lib/campaigns/campaign-store"
+import { CAMPAIGN_LOCKED, videoTooLong, whileEditable, type CampaignCreativeWithAsset, type CampaignWithCreatives } from "@/lib/campaigns/campaign-store"
 import { claimDirectUpload, mediaAssetCreateData, type StoredCreativeFile } from "@/lib/campaigns/media-asset-store"
 import { prisma } from "@/lib/prisma"
 
@@ -60,6 +61,31 @@ export async function discardUpload({ uploaded, resourceType }: StoredCreativeFi
   if (!saved) await destroyCampaignCreative(uploaded.publicId, resourceType)
 }
 
+export const ALREADY_ON_CAMPAIGN = "That file is already on this campaign"
+
+/**
+ * Puts a file on a campaign, or says why not. The limit is counted with the campaign locked: the routes check it first
+ * to save an upload, but two people can both see the last free place. `source` is set on a copy of an ops file. Every
+ * copy is a new file, so the database can't tell that it's already there.
+ */
+export async function addCreative(
+  campaignId: number,
+  slot: CreativeSlot,
+  file: Prisma.CampaignCreativeCreateInput["media_asset"],
+  source?: string,
+): Promise<{ created: CampaignCreativeWithAsset; refused?: undefined } | { created?: undefined; refused: NextResponse }> {
+  const added = await whileEditable(campaignId, async (tx) => {
+    if (source && (await tx.campaignCreative.count({ where: { campaign_id: campaignId, slot, media_asset: { source } } })) > 0) {
+      return { refused: jsonError(ALREADY_ON_CAMPAIGN, 409) }
+    }
+    if ((await tx.campaignCreative.count({ where: { campaign_id: campaignId } })) >= MAX_CREATIVES_PER_CAMPAIGN) {
+      return { refused: jsonError(CAMPAIGN_FULL, 400) }
+    }
+    return { created: await tx.campaignCreative.create({ data: { campaign: { connect: { id: campaignId } }, slot, media_asset: file }, include: { media_asset: true } }) }
+  })
+  return added ?? { refused: jsonError(CAMPAIGN_LOCKED, 409) }
+}
+
 export async function attachDirectUpload(body: unknown, campaign: CampaignWithCreatives, actor: CreativeActor) {
   const parsed = campaignCreativeUploadSchema.safeParse(body)
   if (!parsed.success) return validationError(parsed.error)
@@ -90,26 +116,16 @@ export async function attachNewFile(
     return jsonError(tooLong, 400)
   }
 
-  const created = await whileEditable(campaign.id, (tx) =>
-    tx.campaignCreative.create({
-      data: {
-        campaign: { connect: { id: campaign.id } },
-        slot,
-        // Every upload lands in the org's Media Library, so it can be reused on
-        // another campaign without uploading it again.
-        media_asset: {
-          create: mediaAssetCreateData({ orgId: actor.orgId, userId: actor.userId, label: actor.label, filename, stored, source }),
-        },
-      },
-      include: { media_asset: true },
-    }),
-  ).catch(async (error: unknown) => {
+  // Every upload lands in the org's Media Library, so it can be reused on
+  // another campaign without uploading it again.
+  const file = { create: mediaAssetCreateData({ orgId: actor.orgId, userId: actor.userId, label: actor.label, filename, stored, source }) }
+  const { created, refused } = await addCreative(campaign.id, slot, file, source).catch(async (error: unknown) => {
     await discardUpload(stored).catch((left) => console.error("[media] a file may be left behind:", stored.uploaded.publicId, left))
     throw error
   })
-  if (!created) {
+  if (refused) {
     await discardUpload(stored)
-    return jsonError(CAMPAIGN_LOCKED, 409)
+    return refused
   }
 
   await actor.audit({
