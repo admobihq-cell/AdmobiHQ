@@ -2,8 +2,7 @@ import { auditFromOpsUser } from "@/lib/audit"
 import { jsonError, parseId, requireOpsPermissionAccess } from "@/lib/api-utils"
 import { bookingChanged } from "@/lib/bookings/booking-http"
 import { loadOpsBooking } from "@/lib/bookings/booking-links"
-import { attachDirectUpload, type CreativeActor } from "@/lib/campaigns/attach-creative"
-import { CAMPAIGN_FULL, MAX_CREATIVES_PER_CAMPAIGN } from "@/lib/campaigns/campaign-creative-storage"
+import { attachDirectUpload, fullBeforeUpload, type CreativeActor } from "@/lib/campaigns/attach-creative"
 import { EDITABLE_STATUSES } from "@/lib/campaigns/campaign-store"
 import { attachOpsMedia } from "@/lib/ops-media/booking-copy"
 
@@ -25,7 +24,8 @@ export async function POST(req: Request, { params }: Params) {
   const body: unknown = await req.json().catch(() => null)
   const fromMedia = typeof body === "object" && body !== null && "opsMediaId" in body
   // A copy is first looked for among the files already there, so it checks the limit itself.
-  if (!fromMedia && booking.creatives.length >= MAX_CREATIVES_PER_CAMPAIGN) return jsonError(CAMPAIGN_FULL, 400)
+  const full = fromMedia ? null : fullBeforeUpload(booking, body)
+  if (full) return full
 
   const actor: CreativeActor = {
     orgId: booking.org_id,

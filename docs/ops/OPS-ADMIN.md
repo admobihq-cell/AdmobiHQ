@@ -177,7 +177,7 @@ Ops admins only, except a payout hold, which needs `payouts`. Someone who can't 
 - **In a booking:** **Add artwork → From the Media Manager** makes the customer's own copy in their Media Manager, under your name. It gets the same checks as an upload, and a file that is already on the booking isn't added twice. Changing or deleting either file never touches the other.
 - **Deleting** is for everyone and can't be undone. The question names the coming greetings that use the file. They keep their picture, and so do messages already sent and bookings.
 - **Pictures from before the Media Manager** are here too. Only the 1200×600 copy of them exists, so they work in messages but not in bookings.
-- **Uploads** stop after a minute plus the time the file needs at 32 KB a second, which is 28 minutes for 50 MB ([`send-to-storage.ts`](../../packages/ops-api-client/src/send-to-storage.ts)). A picker can be closed while a file uploads: it still arrives here.
+- **Uploads** stop after a minute plus the time the file needs at 8 KB a second, which is 1 hour and 48 minutes for 50 MB ([`send-to-storage.ts`](../../packages/ops-api-client/src/send-to-storage.ts)). A picker can be closed while a file uploads: it still arrives here.
 
 The picker ([`ops-media-picker.tsx`](../../apps/ops/components/media/ops-media-picker.tsx)) is one component. A new place to use a file passes its own `check`, and adds its kind to "used in" in [`media-store.ts`](../../apps/api/lib/ops-media/media-store.ts).
 

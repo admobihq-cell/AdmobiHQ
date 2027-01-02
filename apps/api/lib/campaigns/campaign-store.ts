@@ -2,6 +2,7 @@ import type { Campaign, CampaignCreative, MediaAsset, Prisma } from "@prisma/cli
 
 import { missingPanels, OPEN_CREATIVE_CHANGE_STATUSES, overLength, videoTooLong, type CampaignFormat } from "@workspace/ops-contracts"
 
+import { lockOrg } from "@/lib/payments/funding"
 import { prisma } from "@/lib/prisma"
 
 export { videoTooLong }
@@ -83,11 +84,13 @@ export async function getOwnedCampaign(
 /**
  * Runs `write` with the campaign row locked, or returns null when the campaign stopped being editable
  * since it was read: a slow upload can outlast a submit from another tab, and artwork must not change
- * under a reviewer.
+ * under a reviewer. Pass `orgId` when `write` adds something of the organization's: saving that waits for its row, which
+ * payments lock before the campaign. Locking them in the other order would deadlock.
  */
-export function whileEditable<T>(campaignId: number, write: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T | null> {
+export function whileEditable<T>(campaignId: number, write: (tx: Prisma.TransactionClient) => Promise<T>, orgId?: number): Promise<T | null> {
   return prisma.$transaction(
     async (tx) => {
+      if (orgId !== undefined) await lockOrg(tx, orgId)
       const [row] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM campaigns WHERE id = ${campaignId} FOR UPDATE`
       return row && EDITABLE_STATUSES.has(row.status) ? write(tx) : null
     },

@@ -14,11 +14,11 @@ import {
   addCreative,
   attachDirectUpload,
   attachNewFile,
+  fullBeforeUpload,
   checkAgainstFormat,
   formatMismatch,
   validationError,
 } from "@/lib/campaigns/attach-creative"
-import { CAMPAIGN_FULL, MAX_CREATIVES_PER_CAMPAIGN } from "@/lib/campaigns/campaign-creative-storage"
 import { toCampaignCreativeDto } from "@/lib/campaigns/campaign-dto"
 import {
   assetShape,
@@ -60,15 +60,14 @@ export async function POST(req: Request, { params }: Params) {
   if (!EDITABLE_STATUSES.has(campaign.status)) {
     return jsonError(`Creative can't be changed while status is "${campaign.status}"`, 409)
   }
-  if (campaign.creatives.length >= MAX_CREATIVES_PER_CAMPAIGN) {
-    return jsonError(CAMPAIGN_FULL, 400)
-  }
 
   const isJson = req.headers.get("content-type")?.includes("application/json") ?? false
-  if (!isJson) return uploadInline(req, campaign, auth.access)
+  if (!isJson) return fullBeforeUpload(campaign) ?? uploadInline(req, campaign, auth.access)
 
   const body: unknown = await req.json().catch(() => undefined)
   if (body === undefined) return jsonError("Invalid JSON", 400)
+  const full = fullBeforeUpload(campaign, body)
+  if (full) return full
   return typeof body === "object" && body !== null && "uploadId" in body
     ? attachDirectUpload(body, campaign, asCustomer(auth.access))
     : attachFromLibrary(body, campaign, auth.access)
@@ -89,7 +88,7 @@ async function attachFromLibrary(body: unknown, campaign: CampaignWithCreatives,
 
   let created
   try {
-    const added = await addCreative(campaign.id, parsed.data.slot, { connect: { id: asset.id } })
+    const added = await addCreative({ campaignId: campaign.id, orgId: actor.orgId }, parsed.data.slot, { connect: { id: asset.id } })
     if (added.refused) return added.refused
     created = added.created
   } catch (error) {

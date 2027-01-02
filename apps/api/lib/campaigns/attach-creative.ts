@@ -69,7 +69,7 @@ export const ALREADY_ON_CAMPAIGN = "That file is already on this campaign"
  * copy is a new file, so the database can't tell that it's already there.
  */
 export async function addCreative(
-  campaignId: number,
+  { campaignId, orgId }: { campaignId: number; orgId: number },
   slot: CreativeSlot,
   file: Prisma.CampaignCreativeCreateInput["media_asset"],
   source?: string,
@@ -82,8 +82,14 @@ export async function addCreative(
       return { refused: jsonError(CAMPAIGN_FULL, 400) }
     }
     return { created: await tx.campaignCreative.create({ data: { campaign: { connect: { id: campaignId } }, slot, media_asset: file }, include: { media_asset: true } }) }
-  })
+  }, orgId)
   return added ?? { refused: jsonError(CAMPAIGN_LOCKED, 409) }
+}
+
+/** A full campaign, refused before any work. Not for an upload: its file is already in storage, and only `addCreative` refusing it removes it. */
+export function fullBeforeUpload(campaign: CampaignWithCreatives, body?: unknown): NextResponse | null {
+  const uploaded = typeof body === "object" && body !== null && "uploadId" in body
+  return !uploaded && campaign.creatives.length >= MAX_CREATIVES_PER_CAMPAIGN ? jsonError(CAMPAIGN_FULL, 400) : null
 }
 
 export async function attachDirectUpload(body: unknown, campaign: CampaignWithCreatives, actor: CreativeActor) {
@@ -119,7 +125,7 @@ export async function attachNewFile(
   // Every upload lands in the org's Media Library, so it can be reused on
   // another campaign without uploading it again.
   const file = { create: mediaAssetCreateData({ orgId: actor.orgId, userId: actor.userId, label: actor.label, filename, stored, source }) }
-  const { created, refused } = await addCreative(campaign.id, slot, file, source).catch(async (error: unknown) => {
+  const { created, refused } = await addCreative({ campaignId: campaign.id, orgId: actor.orgId }, slot, file, source).catch(async (error: unknown) => {
     await discardUpload(stored).catch((left) => console.error("[media] a file may be left behind:", stored.uploaded.publicId, left))
     throw error
   })

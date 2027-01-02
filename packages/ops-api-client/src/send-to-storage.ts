@@ -5,9 +5,9 @@ export type NativeFile = { uri: string; name: string; type: string; size?: numbe
 
 /**
  * How long an upload may take. fetch doesn't tell how far it is, so the limit grows with the file: a minute, plus the
- * time it needs on a line of 32 KB a second. That is 28 minutes for 50 MB.
+ * time it needs on a line of 8 KB a second. That is 1 hour and 48 minutes for 50 MB.
  */
-const uploadLimitMs = (bytes: number) => 60_000 + (bytes / (32 * 1024)) * 1000
+const uploadLimitMs = (bytes: number) => 60_000 + (bytes / (8 * 1024)) * 1000
 
 /**
  * Sends a file straight to storage with a ticket signed by the API. Vercel

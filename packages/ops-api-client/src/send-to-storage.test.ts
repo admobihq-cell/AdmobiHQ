@@ -21,14 +21,15 @@ it("lets go of a stalled upload, and gives a big file the time it needs", async 
   const small = vi.fn()
   const big = vi.fn()
   const both = Promise.all([sendToStorage(ticket, file(MB)).catch(small), sendToStorage(ticket, file(50 * MB)).catch(big)])
-  await vi.advanceTimersByTimeAsync(60_000)
+  // 1 MB at 8 KB a second takes just over two minutes.
+  await vi.advanceTimersByTimeAsync(129_000)
   expect(small).not.toHaveBeenCalled()
   await vi.advanceTimersByTimeAsync(60_000)
   expect(small).toHaveBeenCalledWith(expect.objectContaining({ message: "The upload took too long, so the file wasn't saved. Check your connection and try again." }))
-  // 50 MB at 300 kilobits a second takes 23 minutes.
-  await vi.advanceTimersByTimeAsync(23 * 60_000)
+  // And 50 MB an hour and 47 minutes.
+  await vi.advanceTimersByTimeAsync(104 * 60_000)
   expect(big).not.toHaveBeenCalled()
-  await vi.advanceTimersByTimeAsync(5 * 60_000)
+  await vi.advanceTimersByTimeAsync(3 * 60_000)
   expect(big).toHaveBeenCalled()
   await both
 })

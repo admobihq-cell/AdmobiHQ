@@ -5,6 +5,7 @@ import { SHARE_LINK_DAYS, toDayIso, type PublicCampaignReportDto, type ReportSha
 import { restrictionNow } from "@/lib/access/restrictions"
 import { resolveCustomerIdentities } from "@/lib/advertiser/advertiser-org"
 import { jsonError } from "@/lib/api-utils"
+import { lockOrg } from "@/lib/payments/funding"
 import { flagLaunchedAt } from "@/lib/platform-flags"
 import { prisma } from "@/lib/prisma"
 import { checkRateLimit } from "@/lib/rate-limit"
@@ -31,15 +32,19 @@ export async function listShareLinks(orgId: number, campaignId: number): Promise
 
 export async function createShareLink(orgId: number, campaignId: number, userId: string): Promise<ReportShareLinkCreatedDto> {
   const token = generateAccessToken()
-  const row = await prisma.reportShareLink.create({
-    data: {
-      campaign_id: campaignId,
-      org_id: orgId,
-      token_hash: hashAccessToken(token),
-      created_by: userId,
-      expires_at: new Date(Date.now() + SHARE_LINK_DAYS * 86_400_000),
-    },
-  })
+  const row = await prisma.$transaction(async (tx) => {
+    // The row points at both, and Postgres would hold the campaign first. Payments lock them in this order.
+    await lockOrg(tx, orgId)
+    return tx.reportShareLink.create({
+      data: {
+        campaign_id: campaignId,
+        org_id: orgId,
+        token_hash: hashAccessToken(token),
+        created_by: userId,
+        expires_at: new Date(Date.now() + SHARE_LINK_DAYS * 86_400_000),
+      },
+    })
+  }, { maxWait: 10_000, timeout: 20_000 })
   const people = await resolveCustomerIdentities([userId], { orgId })
   return { ...toDto(row, people.get(userId)?.name ?? null), url: appUrl(`/report/${token}`) }
 }

@@ -6,8 +6,7 @@ import { bookingChanged } from "@/lib/bookings/booking-http"
 import { alertOpsBooking } from "@/lib/bookings/booking-notify"
 import { LINK_UPLOADER, linkCanEdit } from "@/lib/bookings/booking-store"
 import { openBooking } from "@/lib/bookings/public-booking"
-import { attachDirectUpload } from "@/lib/campaigns/attach-creative"
-import { CAMPAIGN_FULL, MAX_CREATIVES_PER_CAMPAIGN } from "@/lib/campaigns/campaign-creative-storage"
+import { attachDirectUpload, fullBeforeUpload } from "@/lib/campaigns/attach-creative"
 import { LINK_VIDEO_ADVICE } from "@/lib/campaigns/campaign-store"
 
 type Params = { params: Promise<{ token: string }> }
@@ -18,11 +17,11 @@ export async function POST(req: Request, { params }: Params) {
   if (opened.error) return opened.error
   const { booking } = opened
   if (!linkCanEdit(booking)) return jsonError("Artwork can't change now. Contact us if something is wrong.", 409)
-  if (booking.creatives.length >= MAX_CREATIVES_PER_CAMPAIGN) {
-    return jsonError(CAMPAIGN_FULL, 400)
-  }
+  const body: unknown = await req.json().catch(() => null)
+  const full = fullBeforeUpload(booking, body)
+  if (full) return full
 
-  const response = await attachDirectUpload(await req.json().catch(() => null), booking, {
+  const response = await attachDirectUpload(body, booking, {
     orgId: booking.org_id,
     userId: null,
     label: LINK_UPLOADER,

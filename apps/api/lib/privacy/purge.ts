@@ -1,6 +1,7 @@
 import { FORMER_LABEL, nairobiDay, RETENTION } from "@workspace/ops-contracts"
 
 import { retireOrgRows } from "@/lib/advertiser/advertiser-org"
+import { lockOrg } from "@/lib/payments/funding"
 import { erasePersonRows } from "@/lib/privacy/person-rows"
 import { prisma } from "@/lib/prisma"
 import { destroyPrivateAssetConfirmed, type PrivateResourceType } from "@/lib/storage/private-media"
@@ -157,6 +158,8 @@ export async function purgeBookingOrg(org: Awaited<ReturnType<typeof staleBookin
   }
   await prisma.$transaction(
     async (tx) => {
+      // Before the campaigns, as payments do. `retireOrgRows` would take it after them.
+      await lockOrg(tx, org.id)
       await tx.campaignCreative.deleteMany({ where: { media_asset_id: { in: gone } } })
       await tx.mediaAsset.deleteMany({ where: { id: { in: gone } } })
       // A file that survived is found again next week, so the rest waits for it.

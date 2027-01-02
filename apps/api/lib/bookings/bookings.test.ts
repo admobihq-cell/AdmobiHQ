@@ -2,7 +2,7 @@ import { PrismaPg } from "@prisma/adapter-pg"
 import { PrismaClient } from "@prisma/client"
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { nairobiDay, toDayIso, type Daypart, type OpsBookingDto, type PublicBookingDto } from "@workspace/ops-contracts"
+import { MAX_CREATIVES_PER_CAMPAIGN, nairobiDay, toDayIso, type Daypart, type OpsBookingDto, type PublicBookingDto } from "@workspace/ops-contracts"
 
 import { testDatabaseUrl } from "@/lib/test-database-url"
 
@@ -76,6 +76,8 @@ import { GET as customers } from "@/app/v1/ops/bookings/customers/route"
 import { GET as opsView, PATCH as update } from "@/app/v1/ops/bookings/[id]/route"
 import { POST as cancel } from "@/app/v1/ops/bookings/[id]/cancel/route"
 import { POST as opsArtwork } from "@/app/v1/ops/bookings/[id]/creatives/route"
+import { POST as opsTicket } from "@/app/v1/ops/bookings/[id]/uploads/route"
+import { POST as customerArtwork } from "@/app/v1/customer/campaigns/[id]/creatives/route"
 import { POST as makeLink } from "@/app/v1/ops/bookings/[id]/link/route"
 import { POST as recordPayment } from "@/app/v1/ops/bookings/[id]/payments/route"
 import { POST as opsSubmit } from "@/app/v1/ops/bookings/[id]/submit/route"
@@ -90,7 +92,10 @@ import { POST as ticket } from "@/app/v1/public/bookings/[token]/uploads/route"
 import { runBookingReminders } from "@/lib/bookings/booking-reminders"
 import { reviewCampaign } from "@/lib/campaigns/review-campaign"
 import { settlePayment } from "@/lib/payments/settle-payment"
+import { lockOrg } from "@/lib/payments/funding"
 import { purgeBookingOrg, staleBookingOrgs } from "@/lib/privacy/purge"
+import { createShareLink } from "@/lib/reports/share-links"
+import { destroyPrivateAsset } from "@/lib/storage/private-media"
 import { loadCells } from "@/lib/slots/slot-store"
 
 const databaseUrl = testDatabaseUrl()
@@ -114,6 +119,8 @@ describe.skipIf(!databaseUrl)("campaigns ops books for a caller", { timeout: 120
 
   const json = (body?: unknown, method = "POST") =>
     new Request("http://localhost/x", { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+  /** The advertiser's route also takes forms, so it looks at the type. */
+  const typed = (body: unknown) => new Request("http://localhost/x", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
   const idp = (id: number) => ({ params: Promise.resolve({ id: String(id) }) })
   const tok = (token: string) => ({ params: Promise.resolve({ token }) })
   const tokenOf = (url: string) => decodeURIComponent(url.split("/").pop()!)
@@ -678,6 +685,61 @@ describe.skipIf(!databaseUrl)("campaigns ops books for a caller", { timeout: 120
       await upload(mine.token)
       const own = (await view(mine.token)).files.find((f) => f.removable)!
       expect((await remove(own.id)).status).toBe(200)
+    })
+
+    it("leaves no file in storage when the booking is full, and gives no ticket for one more", async () => {
+      const b = await book()
+      const { org_id } = await row(b.id)
+      const filler = await db.mediaAsset.create({ data: { org_id, name: `${tag} filler`, cloudinary_public_id: `${tag}-filler`, content_type: "image/png", size_bytes: 1, width: 960, height: 320 } })
+      for (let i = 0; i < MAX_CREATIVES_PER_CAMPAIGN; i++) await db.campaignCreative.create({ data: { campaign_id: b.id, media_asset_id: filler.id, slot: `s${i}` } })
+
+      customerOrgId = org_id!
+      for (const [name, add] of [
+        ["ops", (body: unknown) => opsArtwork(json(body), idp(b.id))],
+        ["link", (body: unknown) => addArtwork(json(body), tok(b.token))],
+        ["advertiser", (body: unknown) => customerArtwork(typed(body), idp(b.id))],
+      ] as const) {
+        const uploadId = crypto.randomUUID()
+        const answer = await add({ uploadId, resourceType: "image", filename: "ad.png", slot: "all" })
+        expect(answer.status, name).toBe(400)
+        expect(((await answer.json()) as { error: string }).error, name).toMatch(/at most 6 files/)
+        expect(destroyPrivateAsset, name).toHaveBeenLastCalledWith(`media/${org_id}/${uploadId}`, "image")
+      }
+      expect(destroyPrivateAsset).toHaveBeenCalledTimes(3)
+      const wanted = { contentType: "image/png", sizeBytes: 1000 }
+      expect((await opsTicket(json(wanted), idp(b.id))).status).toBe(400)
+      expect((await ticket(json(wanted), tok(b.token))).status).toBe(400)
+    })
+
+    it("waits for the organization before it holds the campaign, as payments do", async () => {
+      const b = await book()
+      const org_id = (await row(b.id)).org_id!
+      customerOrgId = org_id
+      const file = await db.mediaAsset.create({ data: { org_id, name: `${tag} file`, cloudinary_public_id: `${tag}-file`, content_type: "image/png", size_bytes: 1, width: 960, height: 320 } })
+      const direct = () => json({ uploadId: crypto.randomUUID(), resourceType: "image", filename: "ad.png", slot: "all" })
+      for (const [name, act] of [
+        ["ops", () => opsArtwork(direct(), idp(b.id))],
+        ["link", () => addArtwork(direct(), tok(b.token))],
+        ["library", () => customerArtwork(typed({ mediaAssetId: file.id }), idp(b.id))],
+        ["report link", () => createShareLink(org_id, b.id, "user_1")],
+        ["clean-up", () => purgeBookingOrg({ id: org_id, mediaAssets: [] })],
+      ] as [string, () => Promise<unknown>][]) {
+        // What a payment does: the organization, then the campaign. NOWAIT fails where the two would deadlock.
+        let other: Promise<unknown> | undefined
+        const payment = db.$transaction(async (tx) => {
+          await lockOrg(tx, org_id)
+          other = act()
+          other.catch(() => undefined)
+          await vi.waitFor(async () => {
+            const [waiting] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))`
+            expect(waiting!.n, `${name} waits`).toBe(1)
+          }, 5000)
+          await tx.$queryRaw`SELECT id FROM campaigns WHERE id = ${b.id} FOR UPDATE NOWAIT`
+        }, { timeout: 15_000 })
+        await expect(payment, name).resolves.toBeUndefined()
+        const answer = await other
+        if (answer instanceof Response) expect(answer.status, name).toBe(201)
+      }
     })
 
     it("refuses artwork of the wrong shape, and any artwork once in review", async () => {
