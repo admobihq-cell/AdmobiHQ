@@ -1,3 +1,4 @@
+import type { AdvertiserActivityKind, AdvertiserActivitySort } from "./advertiser-activity"
 import type { WalletTransactionKind } from "./analytics"
 
 /**
@@ -35,6 +36,20 @@ export function transactionsPath(params: TransactionParams, csv = false): string
   if (params.page && params.page > 1 && !csv) query.set("page", String(params.page))
   if (csv) query.set("format", "csv")
   return `/v1/customer/finance/transactions?${query}`
+}
+
+export type ActivityParams = {
+  range?: RangeParams
+  kind?: AdvertiserActivityKind
+  q?: string
+  sort?: AdvertiserActivitySort
+  cursor?: string
+}
+
+export function activityPath(params: ActivityParams): string {
+  const query = rangeQuery(params.range ?? {})
+  for (const key of ["kind", "q", "sort", "cursor"] as const) if (params[key]) query.set(key, params[key])
+  return `/v1/customer/org/activity?${query}`
 }
 
 /** Report filters as they travel in the URL: strings, each optional. */

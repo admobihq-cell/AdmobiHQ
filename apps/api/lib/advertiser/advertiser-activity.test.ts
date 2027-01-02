@@ -169,6 +169,53 @@ describe.skipIf(!databaseUrl)("GET /v1/customer/org/activity", () => {
   )
 
   it(
+    "searches what the row shows, never the internal summary, and filters by kind, period and order",
+    async () => {
+      const mine = await prisma.auditEvent.create({
+        data: {
+          app: "api",
+          actor_type: "customer",
+          actor_user_id: userId,
+          action: "create",
+          entity_type: "media_asset",
+          org_id: orgId,
+          summary: "INTERNAL upload",
+          created_at: new Date("2026-03-10T22:30:00Z"), // 11 March in Nairobi
+        },
+      })
+      eventIds.push(mine.id)
+      const review = eventIds[0]
+      const { GET } = await import("@/app/v1/customer/org/activity/route")
+      const ask = async (query: string) => {
+        const res = await GET(new Request(`http://localhost/v1/customer/org/activity?${query}`))
+        return { status: res.status, body: await res.json() }
+      }
+      const ids = async (query: string) => (await ask(query)).body.items.map((i: { id: number }) => i.id)
+
+      expect(await ids("q=feed+REVIEWED")).toEqual([review])
+      expect(await ids("q=nairobi+corridors")).toEqual([review])
+      expect(await ids("q=review+team")).toEqual([review])
+      expect(await ids("q=uploaded")).toEqual([mine.id])
+      expect(await ids("q=INTERNAL")).toEqual([])
+      expect(await ids("q=feed+uploaded")).toEqual([])
+      expect(await ids("kind=files")).toEqual([mine.id])
+      expect(await ids("kind=reviews")).toEqual([review])
+      expect(await ids("kind=team")).toEqual([])
+      expect(await ids("from=2026-03-11&to=2026-03-11")).toEqual([mine.id])
+      expect(await ids("from=2026-03-10&to=2026-03-10")).toEqual([])
+      expect(await ids("range=all&sort=newest")).toEqual([review, mine.id])
+
+      const first = await ask("sort=oldest&limit=1")
+      expect(first.body.items[0].id).toBe(mine.id)
+      expect(await ids(`sort=oldest&limit=1&cursor=${first.body.nextCursor}`)).toEqual([review])
+
+      expect((await ask("kind=nope")).status).toBe(400)
+      expect((await ask("from=2026-03-11")).status).toBe(400)
+    },
+    30_000,
+  )
+
+  it(
     "returns 403 for Member without activity:read",
     async () => {
       actingIsOwner = false

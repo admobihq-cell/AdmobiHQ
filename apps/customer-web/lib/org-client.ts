@@ -1,3 +1,4 @@
+import { activityPath, type ActivityParams } from "@workspace/ops-contracts/customer-paths"
 import type {
   AdvertiserAdminRequestCreateInput,
   AdvertiserAdminRequestDto,
@@ -207,13 +208,9 @@ export async function declineOrgInvitation(getToken: GetToken, token: string): P
 
 export async function listOrgActivity(
   getToken: GetToken,
-  options?: { cursor?: string; limit?: number },
+  params: ActivityParams,
 ): Promise<import("@workspace/ops-contracts").AdvertiserActivityPageDto> {
-  const params = new URLSearchParams()
-  if (options?.cursor) params.set("cursor", options.cursor)
-  if (options?.limit != null) params.set("limit", String(options.limit))
-  const qs = params.toString()
-  const res = await authedFetch(getToken, `/v1/customer/org/activity${qs ? `?${qs}` : ""}`)
+  const res = await authedFetch(getToken, activityPath(params))
   return res.json()
 }
 
