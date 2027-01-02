@@ -50,7 +50,7 @@ export function LiftDialog({
               {LIFT_LABELS[restriction.kind]}
               {target.name ? `: ${target.name}` : ""}
             </DialogTitle>
-            <DialogDescription>{liftFacts(target.subject, restriction.kind)}</DialogDescription>
+            <DialogDescription>{liftFacts(target.subject, restriction.kind, target.deleted)}</DialogDescription>
           </DialogHeader>
           <p className="whitespace-pre-line text-sm [overflow-wrap:anywhere]">
             <span className="font-medium">Why it was placed: </span>

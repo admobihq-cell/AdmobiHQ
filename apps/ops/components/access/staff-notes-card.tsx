@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import type { AccountHistoryDto, AccountNoteKind } from "@workspace/ops-contracts"
-import { sawNote } from "@workspace/ops-contracts/account-control-ui"
+import { NOTE_UNSEEN, sawNote } from "@workspace/ops-contracts/account-control-ui"
 
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
@@ -54,6 +54,7 @@ export function StaffNotesCard({ target, page }: { target: AccessTarget; page: A
                 send: () => target.addNote(note),
                 read: target.read,
                 seen: sawNote(page, note),
+                unseen: NOTE_UNSEEN,
                 onDone: async () => {
                   close()
                   setDone(words.done)

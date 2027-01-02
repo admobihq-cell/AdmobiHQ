@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { ArrowDownCircle } from "lucide-react"
 import { toast } from "sonner"
-import { canSendPayout, disburseBalanceCheck, disburseReceiptTitle, formatKes, moneyOutcomeUnknown, settleDisburse } from "@workspace/ops-contracts"
+import { canSendPayout, disburseBalanceCheck, disburseReceiptTitle, formatKes, isPayoutEditable, mergeAmounts, moneyOutcomeUnknown, savedAmounts, settleDisburse } from "@workspace/ops-contracts"
 import { OpsApiError, type PayoutRunDto } from "@workspace/ops-api-client"
 
 import { Button } from "@workspace/ui/components/button"
@@ -51,6 +51,8 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
   const [month, setMonth] = useState(thisMonth)
   const [run, setRun] = useState<PayoutRunDto | null>(null)
   const [amounts, setAmounts] = useState<Record<number, string>>({})
+  /** As last loaded. An amount that differs from it was typed here. */
+  const loaded = useRef<Record<number, string>>({})
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [confirming, setConfirming] = useState<{ balanceKes: number | null } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -67,6 +69,7 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
     shownMonth.current = next
     setMonth(next)
     setRun(null)
+    loaded.current = {}
     setAmounts({})
     setSelected(new Set())
   }
@@ -78,8 +81,10 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
       const data = await client.payouts.getRun(month)
       if (shownMonth.current !== month) return null
       setRun(data)
-      const saved = Object.fromEntries(data.drivers.map((d) => [d.driverProfileId, d.payout ? String(d.payout.amountKes) : ""]))
-      setAmounts((prev) => (keepTyped ? { ...saved, ...prev } : saved))
+      const before = loaded.current
+      const saved = savedAmounts(data.drivers)
+      loaded.current = saved
+      setAmounts((prev) => (keepTyped ? mergeAmounts(prev, before, data.drivers) : saved))
       // Keep ticks on rows that can still be sent; drop the rest (sent, or another month).
       const sendableIds = new Set(data.drivers.flatMap((d) => (d.payout && !d.hold && canSendPayout(d.payout.status) ? [d.payout.id] : [])))
       setSelected((prev) => new Set([...prev].filter((id) => sendableIds.has(id))))
@@ -95,7 +100,6 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
     else setSelected(new Set())
   }, [open, load])
 
-  const editable = (status: string | undefined) => status === undefined || status === "pending"
   const sendable = (run?.drivers ?? []).filter((d) => d.payout && !d.hold && canSendPayout(d.payout.status))
   const chosen = sendable.filter((d) => selected.has(d.payout!.id))
   const totalKes = chosen.reduce((sum, d) => sum + d.payout!.amountKes, 0)
@@ -107,11 +111,11 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
     // A row that can't be read must not be left out quietly: that driver would not be paid.
     const unreadable = run.drivers.find((d) => {
       const typed = (amounts[d.driverProfileId] ?? "").trim()
-      return editable(d.payout?.status) && typed !== "" && !(Number(typed) >= 0)
+      return isPayoutEditable(d.payout?.status) && typed !== "" && !(Number(typed) >= 0)
     })
     if (unreadable) return setError(`The amount for ${unreadable.name} isn't a number. Type digits only, like 12500.`)
     const items = run.drivers
-      .filter((d) => editable(d.payout?.status) && Number(amounts[d.driverProfileId]) > 0)
+      .filter((d) => isPayoutEditable(d.payout?.status) && Number(amounts[d.driverProfileId]) > 0)
       .map((d) => ({ driverProfileId: d.driverProfileId, amountKes: Number(amounts[d.driverProfileId]) }))
     if (!items.length) return setError("Enter at least one amount above zero.")
     startTransition(async () => {
@@ -335,7 +339,7 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
                               aria-label={`Amount for ${d.name}`}
                               className="ml-auto w-32 text-right"
                               inputMode="decimal"
-                              disabled={!editable(p?.status)}
+                              disabled={!isPayoutEditable(p?.status)}
                               value={amounts[d.driverProfileId] ?? ""}
                               onChange={(e) => setAmounts((prev) => ({ ...prev, [d.driverProfileId]: e.target.value }))}
                             />

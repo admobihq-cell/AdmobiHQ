@@ -18,6 +18,19 @@ import { appPublicUrl, webPublicUrl } from "@/lib/site-urls"
 const CODE_LENGTH = 6
 const HERO_PHOTO_SRC = "/auth/hero-driver.jpg"
 
+/** SOS needs an account, so someone who was signed out must find help here. */
+function EmergencyLine() {
+  return (
+    <p className="text-center text-sm">
+      If someone is hurt or in danger,{" "}
+      <a href="tel:999" className="font-medium underline underline-offset-4">
+        call 999
+      </a>{" "}
+      first: police, ambulance, fire.
+    </p>
+  )
+}
+
 export function DriverSignIn() {
   const { signIn } = useSignIn()
   const router = useRouter()
@@ -157,6 +170,7 @@ export function DriverSignIn() {
           >
             Use a different email
           </Button>
+          <EmergencyLine />
         </div>
       ) : (
         <div className="flex flex-col gap-5">
@@ -202,6 +216,7 @@ export function DriverSignIn() {
             <GoogleIcon className="size-4" />
             Continue with Google
           </Button>
+          <EmergencyLine />
           <AuthLegalLine
             termsHref={`${webPublicUrl()}/terms`}
             privacyHref={`${webPublicUrl()}/privacy`}

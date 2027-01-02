@@ -30,7 +30,7 @@ export function AccountControlsCard({ target, page, warning }: { target: AccessT
   const refresh = () => Promise.all(target.queryKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })))
   const block = blockOf(page)
   const hold = holdOf(page)
-  const can = SUBJECT_RESTRICTIONS[target.subject].filter((kind) => (kind === "payout_hold" ? !hold : !block))
+  const can = target.deleted ? [] : SUBJECT_RESTRICTIONS[target.subject].filter((kind) => (kind === "payout_hold" ? !hold : !block))
 
   const placed = async (kind: RestrictionKind, result: RestrictionResultDto | null) => {
     setAdding(null)

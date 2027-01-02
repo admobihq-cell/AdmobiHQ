@@ -5,6 +5,7 @@ import { useState, useSyncExternalStore } from "react"
 import { Check, Copy, Link2, Share2 } from "lucide-react"
 import { CANCEL_QUESTION, COPY_NOW, SHARE_INTRO, canShareReport, shareLinkRows } from "@workspace/ops-contracts/report-sharing-ui"
 
+import { BlockableButton, useBlockedReason } from "@workspace/ui/components/account-restriction"
 import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
@@ -29,6 +30,7 @@ function ShareLinks({ campaign, canChange }: { campaign: { id: number; name: str
   const { getToken } = useAuth()
   const [store] = useState(() => reportSharing(getToken, campaign.id))
   const state = useSyncExternalStore(store.subscribe, store.get, store.get)
+  const blocked = useBlockedReason()
   const [open, setOpen] = useState(false)
   /** The link they're asked about. The question takes over the dialog, so there are never two on top of each other. */
   const [asking, setAsking] = useState<number | null>(null)
@@ -106,7 +108,7 @@ function ShareLinks({ campaign, canChange }: { campaign: { id: number; name: str
               ) : (
                 <>
                   {canChange ? (
-                    <Button
+                    <BlockableButton
                       type="button"
                       variant={state.made ? "outline" : "default"}
                       className="w-fit"
@@ -116,10 +118,12 @@ function ShareLinks({ campaign, canChange }: { campaign: { id: number; name: str
                       onClick={() => void make()}
                     >
                       {state.made ? "Make another link" : "Make a link"}
-                    </Button>
+                    </BlockableButton>
                   ) : (
                     <p className="text-sm text-muted-foreground">Your role can see these links, but can&apos;t make or cancel them.</p>
                   )}
+                  {/* The banner with the reason is behind this dialog. */}
+                  {canChange && blocked ? <p className="text-sm text-muted-foreground">{blocked} You can still cancel a link.</p> : null}
                   <section className="grid gap-1">
                     <h3 className="text-sm font-semibold">Links</h3>
                     {rows.length === 0 ? (
