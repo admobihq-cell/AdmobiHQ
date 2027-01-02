@@ -13,7 +13,7 @@ export async function fetchInTime(url: string, init: RequestInit = {}, ms = 45_0
   } catch (error) {
     // Stopped by whoever asked, so there is nobody to tell.
     if (init.signal?.aborted) throw error
-    throw new Error("We couldn't reach Admobi. Check your connection and try again.")
+    throw new Error("We couldn't reach Admobi. Check your connection and try again.", { cause: error })
   } finally {
     clearTimeout(timer)
     init.signal?.removeEventListener("abort", stop)
