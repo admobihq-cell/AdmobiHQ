@@ -366,7 +366,7 @@ Full guide: [MOBILE-BUILDS.md](./MOBILE-BUILDS.md) — local dev, debug APKs, EA
 | `npm run update:preview -w customer-mobile` | Push OTA JS update to customer preview installs |
 | `npm run update:preview -w driver-mobile` | Push OTA JS update to driver preview installs |
 
-**Team APK workflow:** `npx eas-cli login` → `cd apps/ops-mobile` or `apps/customer-mobile` → `npx eas-cli build -p android --profile preview` → share download link. After first build: `npx eas-cli update:configure`, then `eas update --channel preview` for JS-only changes (no reinstall).
+**Team APK workflow:** `npx eas-cli login` → `cd apps/ops-mobile` or `apps/customer-mobile` → `npx eas-cli build -p android --profile preview` → share download link. After first build: `npx eas-cli update:configure`, then `eas update --channel preview --environment preview` for JS-only changes (no reinstall).
 
 Per-app docs: [MOBILE-OPS.md](../ops/MOBILE-OPS.md) · [APP-MOBILE.md](../customer/APP-MOBILE.md)
 

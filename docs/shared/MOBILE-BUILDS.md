@@ -330,7 +330,7 @@ There is no local option — iOS builds require macOS + Xcode, so these always r
 2. **Share** the EAS download links; team installs APK on Android phones.
 3. **Run** `eas update:configure` once per app.
 4. **Develop** with `npm run dev -w ops-mobile` / `customer-mobile` as usual.
-5. **Ship JS changes:** `eas update --channel preview` — team gets updates without reinstalling.
+5. **Ship JS changes:** `eas update --channel preview --environment preview` — team gets updates without reinstalling.
 6. **New native dependency?** Bump `version` + `runtimeVersion`, run `eas build` again.
 
 ---
