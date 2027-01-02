@@ -220,7 +220,7 @@ Sending waits up to 310 seconds, because a large send takes minutes. If no answe
 
 `/(ops)/users`, from **Browse → Users**, ops admins only (as on web, where `/users` needs `requireOpsAdmin`; `GET /v1/users` is `requireOpsAdminAccess`). Anyone else gets a no-access screen and no request is made. **Advertisers** and **Drivers** come from `GET /v1/users?type=` with a debounced search (name, email, phone) and 25-row pages loaded as you scroll; each row shows name, company (customers), email, phone, joined date and status (Active / Banned / Locked). **Staff** is the ops team list (`GET /v1/team`), searched on the phone by email or role and filtered by Admins or Members. Tap an advertiser or driver for their screen (`/(ops)/users/[type]/[id]`).
 
-**Account controls** work as on the web: [OPS-ADMIN.md § Account controls](./OPS-ADMIN.md#account-controls-bans-suspensions-payout-holds). They are on the person's screen, on an organization's screen (ops admins) and, for payout holds, in the payout run. The person's screen isn't saved on the phone, because it holds private reasons.
+**Account controls** work as on the web: [OPS-ADMIN.md § Account controls](./OPS-ADMIN.md#account-controls-bans-suspensions-payout-holds). They are on the person's screen, on an organization's screen (ops admins) and, for payout holds, in the payout run. The person's screen, the organization's and the payout run aren't saved on the phone, because they hold private reasons.
 
 ## Bulk approve and reject
 

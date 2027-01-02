@@ -166,6 +166,8 @@ export function usePayoutRun(month: string) {
     queryFn: () => client.payouts.getRun(month),
     enabled: useFinanceEnabled(),
     staleTime: 0,
+    // It carries the private reason of a payout hold, which isn't kept on the phone.
+    gcTime: 0,
     // Amounts the person is typing live in screen state, so a background refetch must not replace them.
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,

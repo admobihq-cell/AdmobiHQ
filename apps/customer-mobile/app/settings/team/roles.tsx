@@ -24,6 +24,7 @@ import {
   type AdvertiserRoleDto,
 } from "@workspace/ops-contracts"
 
+import { OrgNotice } from "@/components/account-gate"
 import { Field } from "@/components/ui/field"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
 import { createOrgRole, deleteOrgRole, listOrgRoles, updateOrgRole } from "@/lib/org-client"
@@ -170,6 +171,7 @@ export default function RolesScreen() {
         isOwner ? <BlockableButton icon="plus" label="New role" onPress={() => setOpen("new")} style={{ flex: 1 }} /> : undefined
       }
     >
+      <OrgNotice />
       <Text style={{ ...type.body, color: ui.muted }}>
         A role decides what someone can see and do. The owner can always do everything.
       </Text>

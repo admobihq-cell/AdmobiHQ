@@ -1,7 +1,7 @@
 import { Button, Card, CardHeader, Divided, Notice, Sheet, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
 import type { AccessTarget } from "@workspace/ops-api-client"
 import { formatDateTime, SUBJECT_RESTRICTIONS, type AccountHistoryDto, type AccountNoteKind, type AccountRestrictionDto, type RestrictionKind, type RestrictionResultDto } from "@workspace/ops-contracts"
-import { ACTION_LABELS, activeOf, blockOf, controlProblem, holdOf, LIFT_LABELS, restrictionLine, sawNote, sendControl, stillSignedIn } from "@workspace/ops-contracts/account-control-ui"
+import { ACTION_LABELS, activeOf, blockOf, controlProblem, holdOf, LIFT_LABELS, NOTE_UNSEEN, restrictionLine, sawNote, sendControl, stillSignedIn } from "@workspace/ops-contracts/account-control-ui"
 import { useState, type ReactNode } from "react"
 import { View } from "react-native"
 
@@ -25,7 +25,7 @@ export function AccountControls({ target, page, refresh, warning }: Props & { wa
 
   const block = blockOf(page)
   const hold = holdOf(page)
-  const can = SUBJECT_RESTRICTIONS[target.subject].filter((kind) => (kind === "payout_hold" ? !hold : !block))
+  const can = target.deleted ? [] : SUBJECT_RESTRICTIONS[target.subject].filter((kind) => (kind === "payout_hold" ? !hold : !block))
   const open = activeOf(page)
   const unsigned = stillSignedIn(target.subject)
 
@@ -142,6 +142,7 @@ export function StaffNotes({ target, page, refresh }: Props) {
       send: () => target.addNote(note),
       read: target.read,
       seen: sawNote(page, note),
+      unseen: NOTE_UNSEEN,
       onDone: async () => {
         setKind(null)
         setBody("")

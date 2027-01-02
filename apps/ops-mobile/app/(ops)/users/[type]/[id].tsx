@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Button, Card, CardHeader, Divided, EmptyState, InfoRow, Notice, Screen, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
-import { OpsApiError, personTarget } from "@workspace/ops-api-client"
+import { deletedPersonTarget, OpsApiError, personTarget } from "@workspace/ops-api-client"
 import { formatDate, formatDateTime, orgConfirmName, type AccountPersonDto, type PlatformUserType } from "@workspace/ops-contracts"
 import { isSignInServiceDown, SIGN_IN_DOWN_HELP } from "@workspace/ops-contracts/account-control-ui"
 import { useLocalSearchParams, useRouter } from "expo-router"
@@ -39,16 +39,27 @@ export default function PersonScreen() {
   const person = query.data
   const refresh = () => Promise.all(["ops-users", "ops-finance"].map((key) => queryClient.invalidateQueries({ queryKey: [key] })))
 
+  // Once shown, these stay through the reads that happen by themselves (coming back to the app), which clear the error for a
+  // moment: someone may be typing a ban. Only Try again leaves the first.
+  const [down, setDown] = useState(false)
+  const [missing, setMissing] = useState(false)
+  if (!down && isSignInServiceDown(query.error)) setDown(true)
+  const isMissing = query.error instanceof OpsApiError && query.error.status === 404
+  if (!missing && isMissing) setMissing(true)
+
+  if (down) {
+    const retry = async () => {
+      const { error } = await query.refetch()
+      if (!isSignInServiceDown(error)) setDown(false)
+    }
+    return <SignInDown type={type} id={id} onRetry={retry} />
+  }
   if (!person) {
+    if (missing) return <DeletedPerson type={type} id={id} />
     if (query.isPending) return <SkeletonDetailRecord actions={0} sections={[2, 3, 3]} />
-    if (isSignInServiceDown(query.error)) return <SignInDown type={type} id={id} onRetry={() => void query.refetch()} />
     return (
       <Screen>
-        {query.error instanceof OpsApiError && query.error.status === 404 ? (
-          <EmptyState icon="user-x" title="We can't find this person" detail="They may have deleted their account." />
-        ) : (
-          <ApiErrorBanner message={formatOpsError(query.error, API_URL)} onRetry={() => void query.refetch()} />
-        )}
+        <ApiErrorBanner message={formatOpsError(query.error, API_URL)} onRetry={() => void query.refetch()} />
       </Screen>
     )
   }
@@ -104,6 +115,7 @@ export default function PersonScreen() {
 function Hints({ person }: { person: AccountPersonDto }) {
   const router = useRouter()
   const { org, repeatSignup, otherAccount, isStaffEmail } = person
+  const banned = repeatSignup?.account
   return (
     <>
       {org?.soleOwner ? (
@@ -118,7 +130,8 @@ function Hints({ person }: { person: AccountPersonDto }) {
         <Notice
           tone="review"
           title="This may be someone signing up again"
-          detail={`The same ${repeatSignup.matched === "email" ? "email address" : "phone number"} was on an account banned on ${formatDate(repeatSignup.bannedAt)}. It isn't proof: people share phones and numbers change hands.`}
+          detail={`The same ${repeatSignup.matched === "email" ? "email address" : "phone number"} was on an account banned on ${formatDate(repeatSignup.bannedAt)}. It isn't proof: people share phones and numbers change hands.${banned ? " Open the banned account." : ""}`}
+          onPress={banned ? () => router.push(`/(ops)/users/${banned.type}/${encodeURIComponent(banned.id)}` as never) : undefined}
         />
       ) : null}
       {otherAccount ? (
@@ -135,11 +148,42 @@ function Hints({ person }: { person: AccountPersonDto }) {
   )
 }
 
+/** They deleted their account. A ban or hold can outlive it, so what still stands is shown, and nothing else about them. */
+function DeletedPerson({ type, id }: { type: PlatformUserType; id: string }) {
+  const client = useOpsClient()
+  const query = useQuery({
+    queryKey: ["ops-users", "standing", type, id],
+    queryFn: () => client.users.restrictions(type, id),
+    // Private reasons aren't kept on the phone.
+    gcTime: 0,
+  })
+  // Stays after the last one is lifted, to say that it worked.
+  const [found, setFound] = useState(false)
+  if (!found && query.data?.length) setFound(true)
+
+  if (query.isPending && !found) return <SkeletonDetailRecord actions={0} sections={[2]} />
+  return (
+    <Screen>
+      {found ? (
+        <>
+          <Notice tone="neutral" icon="user-x" title="This person deleted their account" detail="Only what still stands against them is kept." />
+          <AccountControls target={deletedPersonTarget(client, type, id)} page={{ restrictions: query.data ?? [], notes: [], timeline: [] }} refresh={() => query.refetch()} />
+        </>
+      ) : query.error ? (
+        <ApiErrorBanner message={formatOpsError(query.error, API_URL)} onRetry={() => void query.refetch()} />
+      ) : (
+        <EmptyState icon="user-x" title="We can't find this person" detail="They may have deleted their account." />
+      )}
+    </Screen>
+  )
+}
+
 /** Clerk is down, so there is no page to show. A ban still works, by user id. */
-function SignInDown({ type, id, onRetry }: { type: PlatformUserType; id: string; onRetry: () => void }) {
+function SignInDown({ type, id, onRetry }: { type: PlatformUserType; id: string; onRetry: () => Promise<unknown> }) {
   const client = useOpsClient()
   const [banning, setBanning] = useState(false)
-  const [done, setDone] = useState(false)
+  const [done, setDone] = useState<string | null>(null)
+  const [trying, setTrying] = useState(false)
   return (
     <Screen>
       <Notice tone="review" title="We can't show this person right now" detail={SIGN_IN_DOWN_HELP} />
@@ -155,10 +199,17 @@ function SignInDown({ type, id, onRetry }: { type: PlatformUserType; id: string;
       </Card>
       {done ? (
         <View accessibilityLiveRegion="polite">
-          <Notice tone="good" icon="check" title="The ban is in place" detail="We couldn't sign them out yet, so open this page again later and choose Sign out everywhere." />
+          <Notice tone="good" icon="check" title="The ban is in place" detail={done} />
         </View>
       ) : null}
-      <Button label="Try again" onPress={onRetry} />
+      <Button
+        label="Try again"
+        loading={trying}
+        onPress={() => {
+          setTrying(true)
+          void onRetry().finally(() => setTrying(false))
+        }}
+      />
       {done ? null : <Button kind="dangerSoft" label="Ban with the user id" onPress={() => setBanning(true)} />}
       {banning ? (
         <RestrictSheet
@@ -166,9 +217,9 @@ function SignInDown({ type, id, onRetry }: { type: PlatformUserType; id: string;
           kind="ban"
           before={{ restrictions: [] }}
           onClose={() => setBanning(false)}
-          onDone={() => {
+          onDone={(result) => {
             setBanning(false)
-            setDone(true)
+            setDone(result?.signedOut ? "They are signed out everywhere." : "They may still be signed in somewhere, so open this page again later and choose Sign out everywhere.")
           }}
         />
       ) : null}

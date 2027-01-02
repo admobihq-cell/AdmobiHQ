@@ -49,7 +49,7 @@ export function LiftSheet({
         </>
       }
     >
-      <Text style={typeScale.body}>{liftFacts(target.subject, restriction.kind)}</Text>
+      <Text style={typeScale.body}>{liftFacts(target.subject, restriction.kind, target.deleted)}</Text>
       <Text style={{ ...typeScale.body, color: ui.muted }}>{`Why it was placed: ${restriction.reason}`}</Text>
       {isHold ? null : <ConfirmField name={target.name} value={typed} onChange={setTyped} disabled={control.busy} />}
       <ControlProblem control={control} />

@@ -4,7 +4,6 @@ import { nairobiDay, type AccountHistoryDto, type RestrictionKind, type Restrict
 import {
   ACTION_LABELS,
   confirmMatches,
-  isSignInServiceDown,
   PRIVATE_REASON,
   PUBLIC_MESSAGE,
   restrictionFacts,
@@ -51,7 +50,7 @@ export function RestrictSheet({
   const isHold = kind === "payout_hold"
   const isOrg = target.subject === "org"
   const facts = restrictionFacts(target.subject, kind)
-  const signInDown = target.name === null || isSignInServiceDown(control.error)
+  const signInDown = target.name === null || control.signInDown
   // Only a ban has this way round.
   const userId = signInDown && kind === "ban" && !isOrg ? target.id : null
   const ready =

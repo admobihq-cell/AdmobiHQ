@@ -4,6 +4,7 @@ import { useState } from "react"
 import { Card, EmptyState, LoadError, Screen, SkeletonFields, Text, type, useUi, BlockableButton } from "@workspace/mobile-ui"
 import { orgCan, type AdvertiserOrgDto } from "@workspace/ops-contracts"
 
+import { OrgNotice } from "@/components/account-gate"
 import { Field } from "@/components/ui/field"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
 import { updateOrg } from "@/lib/org-client"
@@ -36,6 +37,7 @@ function BillingForm({ org }: { org: AdvertiserOrgDto }) {
         ) : undefined
       }
     >
+      <OrgNotice />
       <Text style={{ ...type.body, color: ui.muted }}>
         Where invoices go, and the KRA PIN they&apos;re issued against.
         {canWrite ? "" : " Your role can see these but not change them."}

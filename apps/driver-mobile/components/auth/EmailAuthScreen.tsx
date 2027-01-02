@@ -7,6 +7,7 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 import { SafeAreaView } from "react-native-safe-area-context"
 import { Button, EDGE, IconButton, LoadError, Text, TextInput, radii, type, useUi } from "@workspace/mobile-ui"
 
+import { EmergencyLine } from "@/components/auth/EmergencyLine"
 import { OtpCodeInput } from "@/components/auth/OtpCodeInput"
 import { clerkErrorMessage, isUnknownAccount } from "@/lib/auth/clerk-error"
 
@@ -231,6 +232,7 @@ function FormStep({
         {children}
         {error ? <LoadError message={error} /> : null}
         <View style={{ gap: 4 }}>{action}</View>
+        <EmergencyLine />
       </KeyboardAwareScrollView>
     </SafeAreaView>
   )

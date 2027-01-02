@@ -117,6 +117,7 @@ The app reads `GET /v1/customer/account-status` at sign-in and when the tab come
 - **Banned or suspended person:** "Your account is restricted" replaces the page, with Admobi's message, the end date if there is one, and links to what still works: support, Finance & Billing (receipts, refunds), notifications, data export and account settings (leaving, deletion). Those pages open with a banner on top.
 - **Suspended organization:** everything can still be read, under a banner. Buttons that create, change, pay, upload or invite are off and give the reason. Leaving, withdrawing, declining, removing someone and cancelling an invitation still work.
 - **A `503` or a lost connection is not a restriction.** It never shows the screen, and never lifts one we already know about.
+- **The server's answer decides, not the device's clock.** An end date that has passed lifts a restriction only when the status can't be read.
 - While restricted the app checks every minute. Once lifted, it opens and reloads by itself, without signing in again.
 
 A button for something a restricted organization can't do is a `BlockableButton`. A new fetch client must call `noticeRefusal(body)` when an answer isn't OK.

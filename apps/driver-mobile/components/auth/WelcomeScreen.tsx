@@ -9,6 +9,7 @@ import { Button, DISPLAY, EDGE, LoadError, Text, UiProvider, darkUi, type } from
 
 import { AuthHandoff } from "@/components/AuthHandoff"
 import { AuthLegalLine } from "@/components/auth/AuthLegalLine"
+import { EmergencyLine } from "@/components/auth/EmergencyLine"
 import { GoogleButton } from "@/components/auth/GoogleButton"
 import { RoofSign } from "@/components/auth/roof-sign"
 import { clerkErrorMessage } from "@/lib/auth/clerk-error"
@@ -87,6 +88,7 @@ export function WelcomeScreen() {
           {error ? <LoadError message={error} /> : null}
           <GoogleButton label="Continue with Google" disabled={!isLoaded} onPress={() => void continueWithGoogle()} />
           <Button label="Continue with email" icon="mail" onPress={() => router.push("/sign-in/email")} />
+          <EmergencyLine />
           <View style={{ paddingTop: 8 }}>
             <AuthLegalLine />
           </View>

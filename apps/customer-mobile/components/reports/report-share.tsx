@@ -1,7 +1,7 @@
 import * as Clipboard from "expo-clipboard"
 import { useRef, useState, useSyncExternalStore } from "react"
 import { Share, View } from "react-native"
-import { Button, Card, Divided, LoadError, Notice, Pill, Sheet, SkeletonRows, Text, type, useUi } from "@workspace/mobile-ui"
+import { BlockableButton, Button, Card, Divided, LoadError, Notice, Pill, Sheet, SkeletonRows, Text, type, useBlockedReason, useUi } from "@workspace/mobile-ui"
 import { SECOND_PRESS_MS } from "@workspace/ops-contracts/campaign-change-format"
 import { CANCEL_QUESTION, COPY_NOW, SHARE_INTRO, canShareReport, shareLinkRows } from "@workspace/ops-contracts/report-sharing-ui"
 
@@ -21,6 +21,7 @@ export function ReportShare({ campaign }: { campaign: { id: number; name: string
 
 function ShareLinks({ campaign, canChange }: { campaign: { id: number; name: string }; canChange: boolean }) {
   const ui = useUi()
+  const blocked = useBlockedReason()
   const getToken = useTokenGetter()
   const [store] = useState(() => reportSharing(getToken, campaign.id))
   const state = useSyncExternalStore(store.subscribe, store.get, store.get)
@@ -84,7 +85,7 @@ function ShareLinks({ campaign, canChange }: { campaign: { id: number; name: str
               <Button kind="text" label={CANCEL_QUESTION.keep} disabled={state.cancelling !== null} onPress={() => !tooSoon() && setAsking(null)} />
             </>
           ) : canChange && state.status === "ready" ? (
-            <Button
+            <BlockableButton
               kind={url ? "secondary" : "primary"}
               label={url ? "Make another link" : "Make a link"}
               loading={state.busy && !state.unsure}
@@ -99,6 +100,7 @@ function ShareLinks({ campaign, canChange }: { campaign: { id: number; name: str
         ) : (
           <>
             <Text style={{ ...type.body, color: ui.muted }}>{SHARE_INTRO}</Text>
+            {canChange && blocked ? <Notice tone="neutral" icon="info" title={blocked} detail="You can still cancel a link." /> : null}
             {made ? (
               <Card>
                 <Text style={type.row}>Your link is ready</Text>

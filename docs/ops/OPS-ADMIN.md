@@ -160,7 +160,8 @@ Ops admins only, except a payout hold, which needs `payouts`. Someone who can't 
 - **"Blocked, still signed in"** means the block is in place but their sessions couldn't be ended. Press **Try again**. They can't use the app meanwhile.
 - **If the answer is lost**, the dialog looks again before it says anything, so it never calls a saved ban a failure.
 - **The only owner.** When nobody else can run the person's organization, their page says so and links to **Move ownership** on the organization's page.
-- **A repeat sign-up** is a hint: a banned person had the same email or phone number. It isn't proof, and blocks nobody.
+- **A repeat sign-up** is a hint: a banned person had the same email or phone number. It isn't proof, and blocks nobody. **Open the banned account** leads to the other person.
+- **Someone who deleted their account** has no page any more. If a ban, suspension or payout hold still stands, their address shows only that, with the button to lift it; type the user id to confirm. The way there is the repeat sign-up hint, or the user id in the address (`/users/customers/[id]`): they are no longer in the **Users** list.
 - **Campaigns of a suspended organization** can't be approved, one by one or in bulk, and neither can new artwork: the button is off and says why. Rejecting and asking for changes still work. Before a running campaign is unapproved, ops is warned that it can't be approved again until the suspension is lifted.
 - **A payment for a suspended organization** that came from a booking link alerts finance by email, with who to contact and how. We don't tell the customer automatically that it is held.
 
