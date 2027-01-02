@@ -212,7 +212,7 @@ Clerk proves identity only. Authorization lives in Postgres: `OpsRole` for staff
 - fleet partner confirmation
 - support case confirmation, support case reply
 
-**Sent by daily jobs**, each behind a platform flag that starts off: campaign live, ending soon, campaign finished with its report, feedback request, weekly summary, win-back and the monthly report. See "Campaign life messages and reports" in EMAIL.md. Welcome and driver payout emails go when the event happens.
+**Sent by daily jobs**, each behind a platform flag that starts on and that ops can switch off: campaign live, ending soon, campaign finished with its report, feedback request, weekly summary, win-back and the monthly report. See "Campaign life messages and reports" in EMAIL.md. Welcome and driver payout emails go when the event happens.
 
 Transactional mail sends from `mail.admobihq.com`, and marketing broadcasts from `news.admobihq.com`. Email is backend-only: no web or mobile app calls Resend directly.
 

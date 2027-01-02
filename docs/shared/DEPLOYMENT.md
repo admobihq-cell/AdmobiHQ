@@ -574,12 +574,12 @@ Nothing applies migrations to prod for you — CI deliberately never connects to
 
 Merging first means the new code queries columns prod doesn't have yet, and every affected route 500s until the migration lands.
 
-**This release: customer lifecycle and ops controls** (migrations `20270101000000`, `20270101010000` and `20270102000000`). In this order:
+**This release: customer lifecycle and ops controls** (migrations `20270101000000`, `20270101010000`, `20270102000000` and `20270102010000`). In this order:
 
 1. **Migrations before the merge, at a quiet hour.** They lock `advertiser_orgs`, `campaigns`, `payments`, `billing_documents` and `safety_incidents` for a moment, and a payment or an SOS waits that long. Stay away from 00:30 Nairobi, when the finance job runs. If one fails, nothing is half done: run `npx prisma migrate resolve --rolled-back <name>` in `apps/web` with the production `DATABASE_URL`, then deploy again.
 2. **Merge, and make sure the ops web is live straight after the API. Then ask all staff to reload the page.** The health answer has three new jobs that the old ops web doesn't know, so its Settings → Health breaks. The bell breaks too, on every page, if one of those jobs fails or is late.
 3. **Update the phone apps** over the air ([OTA updates](#ota-updates-no-reinstall)), always with `--environment`: without it the update carries the API address of your own computer, and the phones lose the API. There are no native changes.
-4. **Switch the new flags on, one at a time,** once the phones have updated. An old customer app can't open a feedback request, and the old ops app shows the new flags by their raw names. A flag takes up to 5 minutes to arrive. Before the first one, check that the live API has `UNSUBSCRIBE_SECRET`. Before `invoice_payments`, pay, refund and dispute an invoice in the Paystack sandbox.
+4. **The six new flags start on.** Migration `20270102010000` switches them on, except one that ops already used and switched off, and its time is their launch date. So apply it last, right before the API goes live. To hold a feature back, switch its flag off in ops → Settings → Flags. An old customer app can't open a feedback request, and the old ops app shows the new flags by their raw names. A flag takes up to 5 minutes to arrive. Before the API goes live, check that it has `UNSUBSCRIBE_SECRET`. Until an invoice has been paid, refunded and disputed in the Paystack sandbox, keep `invoice_payments` switched off.
 
 **Going back to the older API isn't safe in two cases, so fix forward where you can:**
 
