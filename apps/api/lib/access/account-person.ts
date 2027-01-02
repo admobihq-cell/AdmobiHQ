@@ -71,7 +71,12 @@ async function findRepeatSignup(subject: "customer" | "driver", id: string, emai
   const ban = await prisma.accountRestriction.findFirst({
     where: { kind: "ban", lifted_at: null, AND: [{ OR: same }, { NOT: { subject_type: subject, subject_id: id } }] },
     orderBy: { created_at: "desc" },
-    select: { email_hash: true, created_at: true },
+    select: { subject_type: true, subject_id: true, email_hash: true, created_at: true },
   })
-  return ban ? { matched: email && ban.email_hash === email ? "email" : "phone", bannedAt: ban.created_at.toISOString() } : null
+  if (!ban) return null
+  return {
+    matched: email && ban.email_hash === email ? "email" : "phone",
+    bannedAt: ban.created_at.toISOString(),
+    account: { type: ban.subject_type === "driver" ? "drivers" : "customers", id: ban.subject_id },
+  }
 }

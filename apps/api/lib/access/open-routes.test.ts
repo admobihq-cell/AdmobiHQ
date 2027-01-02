@@ -15,7 +15,7 @@ type Guard = { endpoint: string; allow: "restricted" | "suspended_org" | null }
 function guards(): Guard[] {
   return (readdirSync(ROOT, { recursive: true }) as string[])
     .map((file) => file.replaceAll("\\", "/"))
-    .filter((file) => /^(customer|driver)\/.*route\.ts$/.test(file))
+    .filter((file) => /^(customer|driver)\/.*route\.tsx?$/.test(file))
     .flatMap((file) => {
       let method = ""
       return [...readFileSync(join(ROOT, file), "utf8").matchAll(TOKEN)].flatMap((m): Guard[] => {
@@ -24,7 +24,7 @@ function guards(): Guard[] {
           return []
         }
         const allow = /allow: "(restricted|suspended_org)"/.exec(m[2]!)?.[1] as Guard["allow"] | undefined
-        return [{ endpoint: `${method} ${file.replace("/route.ts", "")}`, allow: allow ?? null }]
+        return [{ endpoint: `${method} ${file.replace(/\/route\.tsx?$/, "")}`, allow: allow ?? null }]
       })
     })
 }
@@ -37,7 +37,9 @@ const OPEN_TO_ALL: string[] = [
   "GET customer/finance/documents",
   "GET customer/finance/documents/[id]/pdf",
   "GET customer/finance/invoices",
+  "GET customer/finance/invoices/[id]/pdf",
   "GET customer/finance/statements",
+  "GET customer/finance/statements/[month]/pdf",
   "GET customer/finance/summary",
   "GET customer/finance/transactions",
   "GET customer/notification-preferences",
@@ -85,7 +87,9 @@ const OPEN_TO_SUSPENDED_ORG: string[] = [
   "GET customer/campaigns/[id]",
   "DELETE customer/campaigns/[id]/creative-changes/[changeId]",
   "GET customer/campaigns/[id]/creatives/[creativeId]/file",
+  "GET customer/campaigns/[id]/proof-of-play",
   "POST customer/campaigns/[id]/withdraw",
+  "GET customer/campaigns/statement",
   "POST customer/finance/documents/[id]/decision",
   "GET customer/live",
   "GET customer/media",

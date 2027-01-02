@@ -26,7 +26,7 @@ export async function POST(req: Request) {
       { allowUnapprove: false },
     )
     if (outcome.ok) result.updated.push(id)
-    else result.skipped.push({ id, error: outcome.error })
+    else result.skipped.push({ id, error: outcome.error, code: outcome.code })
   }
 
   return NextResponse.json(result)

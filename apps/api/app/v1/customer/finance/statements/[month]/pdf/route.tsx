@@ -10,7 +10,7 @@ type Params = { params: Promise<{ month: string }> }
 
 /** One month of the wallet ledger as a PDF. A month with no rows answers 404. */
 export async function GET(_req: Request, { params }: Params) {
-  const auth = await requireCustomerPermissionAccess("billing:read")
+  const auth = await requireCustomerPermissionAccess("billing:read", { allow: "restricted" })
   if (auth.error) return auth.error
 
   const { month } = await params

@@ -19,7 +19,7 @@ import { renderPdf } from "@/lib/pdf/render-pdf"
  * Admobi letterhead. listOwnedCampaigns scopes to the caller.
  */
 export async function GET() {
-  const auth = await requireCustomerPermissionAccess("reports:read")
+  const auth = await requireCustomerPermissionAccess("reports:read", { allow: "suspended_org" })
   if (auth.error) return auth.error
 
   const campaigns = await listOwnedCampaigns(auth.access.orgId)

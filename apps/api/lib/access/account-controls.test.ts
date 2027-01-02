@@ -79,7 +79,7 @@ import { POST as suspendOrgRoute } from "@/app/v1/advertiser-orgs/[id]/restricti
 import { POST as transferRoute } from "@/app/v1/advertiser-orgs/[id]/transfer-ownership/route"
 import { POST as noteRoute } from "@/app/v1/users/[type]/[id]/notes/route"
 import { POST as liftRoute } from "@/app/v1/users/[type]/[id]/restrictions/[restrictionId]/lift/route"
-import { POST as restrictRoute } from "@/app/v1/users/[type]/[id]/restrictions/route"
+import { GET as standingRoute, POST as restrictRoute } from "@/app/v1/users/[type]/[id]/restrictions/route"
 import { GET as personRoute } from "@/app/v1/users/[type]/[id]/route"
 import { POST as signOutRoute } from "@/app/v1/users/[type]/[id]/sign-out/route"
 import { GET as listRoute } from "@/app/v1/users/route"
@@ -256,6 +256,30 @@ describe.skipIf(!databaseUrl)("ops account controls", { timeout: 60_000 }, () =>
     expect((await lift(advertiser(member), `${tag} Member`)).status).toBe(404)
     expect((await lift(advertiser(owner), `${owner}@x.test`)).body).toMatchObject({ active: false, liftedByEmail: "admin@admobihq.com" })
     expect((await lift(advertiser(owner), `${tag} Owner`)).status).toBe(409)
+  })
+
+  it("forgets the email and phone of a ban once it's lifted", async () => {
+    const { id } = (await call(restrictRoute, advertiser(owner), ban(`${tag} Owner`))).body.restriction
+    const hashes = () => prisma.accountRestriction.findUniqueOrThrow({ where: { id }, select: { email_hash: true, phone_hash: true } })
+    expect(await hashes()).toEqual({ email_hash: expect.any(String), phone_hash: expect.any(String) })
+    await call(liftRoute, { ...advertiser(owner), restrictionId: String(id) }, { confirm: `${tag} Owner` })
+    expect(await hashes()).toEqual({ email_hash: null, phone_hash: null })
+  })
+
+  it("still shows what stands against someone who deleted their account, and lifts it by user id", async () => {
+    const { id } = (await call(restrictRoute, advertiser(owner), ban(`${tag} Owner`))).body.restriction
+    mocks.customer.people.delete(owner)
+    expect((await call(personRoute, advertiser(owner))).status).toBe(404)
+    const standing = await call(standingRoute, advertiser(owner))
+    expect(standing).toMatchObject({ status: 200, body: [{ id, kind: "ban", active: true, reason: PRIVATE }] })
+    // The way there: someone else with the same email.
+    expect((await call(personRoute, aDriver)).body.repeatSignup).toMatchObject({ matched: "email", account: { type: "customers", id: owner } })
+    const lift = (confirm: string) => call(liftRoute, { ...advertiser(owner), restrictionId: String(id) }, { confirm })
+    expect((await lift(`${tag} Owner`)).status).toBe(400)
+    expect((await lift(owner)).status).toBe(200)
+    expect((await call(standingRoute, advertiser(owner))).body).toEqual([])
+    as("member", "payouts")
+    expect((await call(standingRoute, advertiser(owner))).status).toBe(403)
   })
 
   it("shows the other account, a repeat sign-up and the only owner, and flags block nobody", async () => {

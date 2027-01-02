@@ -1,4 +1,4 @@
-import type { CampaignDto } from "@workspace/ops-contracts"
+import { ORG_SUSPENDED_CODE, type CampaignDto } from "@workspace/ops-contracts"
 
 import { restrictionNow } from "@/lib/access/restrictions"
 import { auditFromOpsUser } from "@/lib/audit"
@@ -27,7 +27,7 @@ export type OpsAccess = NonNullable<
 
 export type ReviewOutcome<T> =
   | { ok: true; value: T }
-  | { ok: false; status: 400 | 404 | 409; error: string }
+  | { ok: false; status: 400 | 404 | 409; error: string; code?: typeof ORG_SUSPENDED_CODE }
 
 const NOTIFICATION_COPY: Record<
   CampaignDecisionKind,
@@ -120,7 +120,7 @@ export async function reviewCampaign(
     },
     { maxWait: 10_000, timeout: 20_000 },
   )
-  if (refused) return { ok: false, status: 409, error: refused }
+  if (refused) return { ok: false, status: 409, error: refused, ...(refused === ORG_SUSPENDED ? { code: ORG_SUSPENDED_CODE } : {}) }
   if (count === 0) {
     return { ok: false, status: 409, error: "The campaign changed while you were reviewing it. Refresh and try again." }
   }

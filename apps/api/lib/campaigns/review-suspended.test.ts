@@ -55,9 +55,9 @@ describe.skipIf(!databaseUrl)("reviewing campaigns of a suspended organization",
     const [a, b, c, running] = [await campaign(), await campaign(), await campaign(), await campaign({ status: "approved" })]
     await suspend()
     const error = "This organization is suspended. Lift the suspension first."
-    expect(await reviewCampaign(access, a.id, { decision: "approved" })).toEqual({ ok: false, status: 409, error })
+    expect(await reviewCampaign(access, a.id, { decision: "approved" })).toEqual({ ok: false, status: 409, error, code: "org_suspended" })
     const bulk = await bulkRoute(new Request("http://localhost", { method: "POST", body: JSON.stringify({ ids: [a.id, b.id], decision: "approved" }) }))
-    expect(await bulk.json()).toEqual({ updated: [], skipped: [{ id: a.id, error }, { id: b.id, error }] })
+    expect(await bulk.json()).toEqual({ updated: [], skipped: [{ id: a.id, error, code: "org_suspended" }, { id: b.id, error, code: "org_suspended" }] })
     expect(await statusOf(a.id)).toBe("submitted")
     expect(await reviewCampaign(access, b.id, { decision: "rejected", reason: "No" })).toMatchObject({ ok: true })
     expect(await reviewCampaign(access, c.id, { decision: "changes_requested", reason: "Blurry" })).toMatchObject({ ok: true })

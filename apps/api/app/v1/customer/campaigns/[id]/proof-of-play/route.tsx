@@ -22,7 +22,7 @@ type Params = { params: Promise<{ id: string }> }
  * issuing a document that says a day was delivered when nothing was booked.
  */
 export async function GET(_req: Request, { params }: Params) {
-  const auth = await requireCustomerPermissionAccess("reports:read")
+  const auth = await requireCustomerPermissionAccess("reports:read", { allow: "suspended_org" })
   if (auth.error) return auth.error
 
   const id = parseId((await params).id)

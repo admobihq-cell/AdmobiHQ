@@ -266,6 +266,12 @@ export async function findRestriction(subject: AccountSubject, subjectId: string
   return row
 }
 
+/** What is in force, newest first. It doesn't ask Clerk, so it also answers for someone who deleted their account. */
+export async function standingRestrictions(subject: AccountSubject, subjectId: string): Promise<AccountRestrictionDto[]> {
+  const rows = await prisma.accountRestriction.findMany({ where: { subject_type: subject, subject_id: subjectId, lifted_at: null }, orderBy: { id: "desc" } })
+  return rows.map(toRestrictionDto).filter((r) => r.active)
+}
+
 export async function liftRestriction(row: AccountRestriction, input: RestrictionLiftInput, actor: Actor): Promise<AccountRestrictionDto> {
   const subject = row.subject_type as AccountSubject
   let label = row.subject_id
@@ -285,7 +291,8 @@ export async function liftRestriction(row: AccountRestriction, input: Restrictio
     return await prisma.$transaction(async (tx) => {
       const lifted = await tx.accountRestriction.updateMany({
         where: { id: row.id, lifted_at: null, OR: [{ ends_at: null }, { ends_at: { gt: new Date() } }] },
-        data: { lifted_at: new Date(), lifted_by_email: actor.email },
+        // The privacy policy promises that the email and phone we recognise a banned person by go with the ban.
+        data: { lifted_at: new Date(), lifted_by_email: actor.email, email_hash: null, phone_hash: null },
       })
       if (lifted.count === 0) throw new ControlError("This has already ended.", 409)
       await auditControl(tx, actor, {
