@@ -170,6 +170,7 @@ export function Chip({
   selected = false,
   tone = "neutral",
   check = false,
+  menu = false,
   disabled = false,
   onPress,
 }: {
@@ -179,6 +180,8 @@ export function Chip({
   tone?: Tone
   /** Shows a tick when selected, for lists where several can be on. */
   check?: boolean
+  /** It opens a list to choose from: shows the dropdown arrow. */
+  menu?: boolean
   disabled?: boolean
   onPress?: () => void
 }) {
@@ -208,6 +211,7 @@ export function Chip({
     >
       {check && selected ? <Icon name="check" size={15} color={fg} /> : null}
       <Text style={{ ...type.label, fontSize: compact ? 13 : 14, color: fg }}>{label}</Text>
+      {menu ? <Icon name="chevron-down" size={14} color={fg} /> : null}
     </Pressable>
   )
 }

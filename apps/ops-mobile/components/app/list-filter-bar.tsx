@@ -2,7 +2,7 @@ import { Chip, Notice } from "@workspace/mobile-ui"
 import { droppedFiltersNote, filterLabels, filterOptions, filterValueLabel, OPS_LISTS } from "@workspace/ops-contracts"
 import { useState, type ReactNode } from "react"
 
-import { FilterMenus } from "@/components/app/filter-menus"
+import { FilterMenus, type FilterMenu } from "@/components/app/filter-menus"
 import { openView, SavedViewsSheet } from "@/components/app/saved-views-sheet"
 import { budgetLabel, sentence } from "@/lib/sentence"
 import type { ListView } from "@/lib/use-list-view"
@@ -12,17 +12,20 @@ const short = (text: string) => (text.length > 24 ? `${text.slice(0, 23).trimEnd
 const valueLabel = (name: string, value: string) => (name === "budget" ? budgetLabel(value) : sentence(filterValueLabel(name, value)))
 
 /**
- * Saved views, then a menu for each of the list's filters. Every filter in force shows here or in the screen's own
- * chips: a saved view can hold one the screen has no menu for, and a hidden filter reads as "nothing waiting".
+ * Saved views, then a menu for each of the list's filters. Every filter in force shows here, in `lead` or in a
+ * tag: a saved view can hold one the screen has no menu for, and a hidden filter reads as "nothing waiting".
  */
 export function ListFilterBar({
   list,
+  lead,
   chips = {},
   menus = true,
   children,
 }: {
   list: ListView
-  /** Filters the screen shows as its own chips, with the values those chips cover. */
+  /** The screen's main filter, such as a status: the first dropdown in the row. */
+  lead?: FilterMenu
+  /** Filters the screen shows itself, such as in `lead`, with the values it covers. */
   chips?: Record<string, readonly string[]>
   /** False when the rows on screen aren't a filtered list. */
   menus?: boolean
@@ -43,9 +46,10 @@ export function ListFilterBar({
   return (
     <>
       <FilterMenus
+        lead={lead}
         before={
           <>
-            <Chip label={current ? `View: ${short(current.name)}` : "Views"} selected={current !== undefined} onPress={() => setOpen(true)} />
+            <Chip menu label={current ? `View: ${short(current.name)}` : "Views"} selected={current !== undefined} onPress={() => setOpen(true)} />
             {tags.map((name) => (
               <Chip
                 key={name}

@@ -15,7 +15,6 @@ import { useState } from "react"
 import { View } from "react-native"
 
 import { FilteredExportButton } from "@/components/app/export-button"
-import { FilterChips } from "@/components/app/filter-chips"
 import { ListFilterBar } from "@/components/app/list-filter-bar"
 import { ListRow } from "@/components/app/list-row"
 import { pagedSource, RecordList } from "@/components/app/record-list"
@@ -45,7 +44,7 @@ const STAGE_VARIANT: Record<CampaignStage, StatusChipVariant> = {
 const QUEUE = { status: "submitted", sort: "oldest" }
 /** A search looks through everything, whichever stage was open. */
 const WIDE = ["status", "sort"]
-/** The other statuses have no chip of their own, so a saved view that holds one shows it beside the filters. */
+/** The other statuses aren't a stage, so a saved view that holds one shows it beside the filters. */
 const CHIPS = { status: ["submitted"] }
 
 /** Every campaign past draft. Opens on what's waiting for a decision, longest wait first. */
@@ -137,19 +136,23 @@ export default function CampaignsScreen() {
                 selectedIds={selection.ids}
               />
             </SearchBox>
-            <TourTarget id="campaigns-stages">
-              <FilterChips
-                options={STAGES.map((key) => {
-                  const total = board.data?.columns.find((c) => c.stage === key)?.total
-                  return { key, label: total ? `${CAMPAIGN_STAGE_LABELS[key]} · ${total}` : CAMPAIGN_STAGE_LABELS[key] }
-                })}
-                // A status with no chip of its own is neither a stage nor "All".
-                selected={stage ?? filters.status ?? null}
-                onSelect={(key) => openStage(key as CampaignStage | null)}
-                embedded
+            <TourTarget id="campaigns-stages" style={{ gap: 10 }}>
+              <ListFilterBar
+                list={view}
+                lead={{
+                  label: "Stage",
+                  options: STAGES.map((key) => {
+                    const total = board.data?.columns.find((c) => c.stage === key)?.total
+                    return { value: key, label: total ? `${CAMPAIGN_STAGE_LABELS[key]} · ${total}` : CAMPAIGN_STAGE_LABELS[key] }
+                  }),
+                  // A status that isn't a stage is neither one of these nor "All".
+                  value: stage ?? filters.status ?? null,
+                  onChange: (key) => openStage(key as CampaignStage | null),
+                }}
+                chips={CHIPS}
+                menus={paged}
               />
             </TourTarget>
-            <ListFilterBar list={view} chips={CHIPS} menus={paged} />
             {filters.search ? null : (
               <View style={{ flexDirection: "row", gap: 8 }}>
                 <Button size="medium" icon="phone-call" label="Book for a customer" onPress={() => router.push("/(ops)/campaigns/book" as never)} style={{ flex: 1 }} />

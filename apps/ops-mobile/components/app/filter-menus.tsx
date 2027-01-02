@@ -17,8 +17,13 @@ export type FilterMenu = {
 const ALL = "all"
 
 /** Several filters in one row, each opening its own list. For one short list of choices use `FilterChips`. */
-export function FilterMenus({ menus, before, children }: { menus: FilterMenu[]; before?: ReactNode; children?: ReactNode }) {
+export function FilterMenus({ lead, menus, before, children }: { lead?: FilterMenu; menus: FilterMenu[]; before?: ReactNode; children?: ReactNode }) {
   const [open, setOpen] = useState<string | null>(null)
+  const chip = (menu: FilterMenu) => {
+    const chosen = menu.value === null ? (menu.all ?? "All") : menu.options.find((o) => o.value === menu.value)?.label
+    // A value that isn't one of the options is never called "All".
+    return <Chip key={menu.label} menu label={chosen ? `${menu.label}: ${chosen}` : menu.label} selected={menu.value !== null} onPress={() => setOpen(menu.label)} />
+  }
   return (
     <>
       <ScrollView
@@ -28,18 +33,12 @@ export function FilterMenus({ menus, before, children }: { menus: FilterMenu[]; 
         contentContainerStyle={{ gap: 8, paddingHorizontal: EDGE }}
         keyboardShouldPersistTaps="handled"
       >
+        {lead ? chip(lead) : null}
         {before}
-        {menus.map((menu) => (
-          <Chip
-            key={menu.label}
-            label={`${menu.label}: ${menu.options.find((o) => o.value === menu.value)?.label ?? menu.all ?? "All"}`}
-            selected={menu.value !== null}
-            onPress={() => setOpen(menu.label)}
-          />
-        ))}
+        {menus.map(chip)}
         {children}
       </ScrollView>
-      {menus.map((menu) => (
+      {(lead ? [lead, ...menus] : menus).map((menu) => (
         <BottomSheetPicker
           key={menu.label}
           visible={open === menu.label}

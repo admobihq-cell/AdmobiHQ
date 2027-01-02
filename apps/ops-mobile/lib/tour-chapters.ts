@@ -43,7 +43,7 @@ const CHAPTERS: TourChapter[] = [
         route: "/campaigns",
         target: "campaigns-stages",
         title: "Campaigns by stage",
-        description: "It opens on the ones in review, longest wait first. Tap another stage to see the rest.",
+        description: "It opens on the ones in review, longest wait first. Tap Stage to see the others.",
       },
       {
         route: "/campaigns",

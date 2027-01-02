@@ -22,6 +22,7 @@ import { formatOpsError } from "@/lib/format-error"
 import { API_URL } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
 import { entityKeys } from "@/lib/query-keys"
+import { sentence } from "@/lib/sentence"
 import { useListView } from "@/lib/use-list-view"
 import { useSelection } from "@/lib/use-selection"
 
@@ -145,10 +146,20 @@ export function EntityList<T extends { id: number; created_at?: string }>({
                 ) : null}
               </SearchBox>
             </TourTarget>
-            {filterOptions?.length ? (
-              <FilterChips options={filterOptions} selected={list.filters.status ?? null} onSelect={(status) => list.change({ status })} embedded />
-            ) : null}
-            <ListFilterBar list={list} chips={filterOptions?.length ? { status: filterOptions.map((option) => option.key) } : undefined} />
+            <ListFilterBar
+              list={list}
+              lead={
+                filterOptions?.length
+                  ? {
+                      label: "Status",
+                      options: filterOptions.map((option) => ({ value: option.key, label: sentence(option.label) })),
+                      value: list.filters.status ?? null,
+                      onChange: (status) => list.change({ status }),
+                    }
+                  : undefined
+              }
+              chips={filterOptions?.length ? { status: filterOptions.map((option) => option.key) } : undefined}
+            />
             {bulkError ? <ApiErrorBanner message={bulkError} onDismiss={() => setBulkError(null)} /> : null}
           </>
         }

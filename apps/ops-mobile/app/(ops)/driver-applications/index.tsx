@@ -6,7 +6,6 @@ import { useState } from "react"
 import { View } from "react-native"
 
 import { FilteredExportButton } from "@/components/app/export-button"
-import { FilterChips } from "@/components/app/filter-chips"
 import { ListFilterBar } from "@/components/app/list-filter-bar"
 import { ListRow } from "@/components/app/list-row"
 import { pagedSource, RecordList } from "@/components/app/record-list"
@@ -77,20 +76,23 @@ export default function DriverApplicationsScreen() {
             <SearchBox value={search.text} onChange={search.setText} placeholder="Search name, phone or city">
               <FilteredExportButton list={list} listKey="driver_applications" rows={source.items} total={query.data?.pages[0]?.total} selectedIds={selection.ids} />
             </SearchBox>
-            <TourTarget id="applications-status">
-              <FilterChips
-                options={[
-                  { key: "submitted", label: waiting > 0 ? `To review · ${waiting}` : "To review" },
-                  { key: "changes_requested", label: "Changes requested" },
-                  { key: "approved", label: "Approved" },
-                  { key: "rejected", label: "Rejected" },
-                ]}
-                selected={status}
-                onSelect={(key) => list.change({ search: null, status: key })}
-                embedded
+            <TourTarget id="applications-status" style={{ gap: 10 }}>
+              <ListFilterBar
+                list={list}
+                lead={{
+                  label: "Status",
+                  options: [
+                    { value: "submitted", label: waiting > 0 ? `To review · ${waiting}` : "To review" },
+                    { value: "changes_requested", label: "Changes requested" },
+                    { value: "approved", label: "Approved" },
+                    { value: "rejected", label: "Rejected" },
+                  ],
+                  value: status,
+                  onChange: (next) => list.change({ search: null, status: next }),
+                }}
+                chips={CHIPS}
               />
             </TourTarget>
-            <ListFilterBar list={list} chips={CHIPS} />
             {result ? <Notice tone={result.ok ? "good" : "review"} title={result.text} onPress={() => setResult(null)} /> : null}
           </>
         }

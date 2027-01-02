@@ -214,7 +214,7 @@ Sending waits up to 310 seconds, because a large send takes minutes. If no answe
 
 ## Shared list, record and form screens
 
-- Lists use `RecordList` (`components/app/record-list.tsx`): search, filter chips, rows, paging, pull to refresh, and loading rows shaped like the real ones.
+- Lists use `RecordList` (`components/app/record-list.tsx`): search, filters, rows, paging, pull to refresh, and loading rows shaped like the real ones.
 - Records and forms use `components/entity/*`.
 - Controls come from `@workspace/mobile-ui`. Charts in `@workspace/mobile-charts` use the same fonts.
 
@@ -230,7 +230,7 @@ On **Campaigns** and **Driver applications**, long-press a row to start selectin
 
 ## Filters and saved views
 
-Campaigns, Leads, Fleet, Drivers, Waitlist, Media kit, Driver applications, Advertisers, Support, Activity, Announcements, SOS and the Advertisers and Drivers parts of Users have the web list's filters and a **Views** chip. Views are the same ones as on ops web ([OPS-ADMIN.md](./OPS-ADMIN.md), "Saved views"): save, open, rename, delete, or make one open by itself. SOS has no default. A view holds filters, not the "Oldest first" order. If a saved filter no longer exists, it is left out and a note names it.
+Campaigns, Leads, Fleet, Drivers, Waitlist, Media kit, Driver applications, Advertisers, Support, Activity, Announcements, SOS and the Advertisers and Drivers parts of Users have the web list's filters and a **Views** chip, in one row under the search. A chip with an arrow opens a list to choose from. On Campaigns (**Stage**), Driver applications, Leads, Fleet and Drivers (**Status**) the main filter comes first in that row, with counts where there are any. Views are the same ones as on ops web ([OPS-ADMIN.md](./OPS-ADMIN.md), "Saved views"): save, open, rename, delete, or make one open by itself. SOS has no default. A view holds filters, not the "Oldest first" order. If a saved filter no longer exists, it is left out and a note names it.
 
 On Campaigns, the In review stage and All can be filtered and saved. Live, Scheduled, Needs changes, Completed and Closed show the board's column, without filters. A search looks through every stage, and clearing it brings the stage back. The code is `lib/use-list-view.ts`, `lib/list-state.ts` and `components/app/list-filter-bar.tsx`.
 
