@@ -10,6 +10,7 @@ import {
   SAFETY_TERMINAL_STATUSES,
   escalationNote,
   formatLabel,
+  sosEmptyText,
   type SafetyIncidentDto,
 } from "@workspace/ops-contracts"
 import { formatApiError } from "@workspace/ops-api-client"
@@ -259,8 +260,8 @@ export function SosView() {
         sortDir,
       }),
     placeholderData: keepPreviousData,
-    // Poll hard while anything is live, back off when the queue is quiet — a
-    // 15s window on an idle queue is pointless load on Neon.
+    // Every 15 s while anything is live, every minute when it's quiet. The count of new reports below is always
+    // asked for every 15 s, and reads this list again when it finds one that isn't shown.
     refetchInterval: (query) => {
       const items = query.state.data?.items ?? []
       const live = items.some((i) => i.status === "new" || i.status === "acknowledged")
@@ -294,6 +295,12 @@ export function SosView() {
   })
   const shownUnacked = rows.filter(isAwaitingAck).length
   const unackedCount = Math.max(shownUnacked, waitingQuery.data?.total ?? 0)
+  const behind = unackedCount > shownUnacked
+  const { refetch: refetchList } = sosQuery
+  const countedAt = waitingQuery.dataUpdatedAt
+  useEffect(() => {
+    if (behind) void refetchList({ cancelRefetch: false })
+  }, [behind, countedAt, refetchList])
   const showingNew = filters.status === "new" && Object.keys(filters).length === 1 && sorting.length === 0 && page === 1
 
   const selection = useRowSelection(rows, list.rowsKey)
@@ -312,7 +319,7 @@ export function SosView() {
         >
           <TriangleAlert className="size-4 shrink-0" aria-hidden />
           {unackedCount} unacknowledged {unackedCount === 1 ? "report" : "reports"} — respond now.
-          {unackedCount > shownUnacked && !showingNew ? (
+          {behind && !showingNew ? (
             <Button variant="outline" size="sm" className="ml-auto" onClick={() => list.openFilters({ status: "new" })}>
               Show new reports
             </Button>
@@ -370,7 +377,7 @@ export function SosView() {
         ) : rows.length === 0 ? (
           <div className="flex h-40 flex-col items-center justify-center gap-1.5 text-center">
             <ShieldCheck className="size-5 text-muted-foreground" />
-            <p className="text-sm font-medium text-foreground">{list.filtered ? "No reports match these filters." : waitingQuery.isError ? "No reports loaded." : "No incidents. Good."}</p>
+            <p className="text-sm font-medium text-foreground">{sosEmptyText({ filtered: list.filtered, unacked: unackedCount, count: waitingQuery.isError ? "failed" : waitingQuery.isPending ? "pending" : "known" })}</p>
             {list.filtered ? null : <p className="text-xs text-muted-foreground">SOS reports appear here immediately.</p>}
           </div>
         ) : (

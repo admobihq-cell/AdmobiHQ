@@ -55,8 +55,8 @@ export function outcomeUnknown(error: unknown): boolean {
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong")
 
-/** `hasOpenChange`: on the campaign as it was last read. */
-export function artworkProblem(error: unknown, action: "send" | "withdraw", check: SendCheck, hasOpenChange: boolean): string {
+/** `found`: on the campaign as it was last read, the open change after sending, or the one they withdrew. */
+export function artworkProblem(error: unknown, action: "send" | "withdraw", check: SendCheck, found: CreativeChangeDto | null): string {
   const { status, name, notSent } = (error ?? {}) as { status?: number; name?: string; notSent?: boolean }
   if (notSent) {
     const noReason = error instanceof TypeError || name === "AbortError" || name === "TimeoutError" || (status !== undefined && status >= 500)
@@ -66,13 +66,24 @@ export function artworkProblem(error: unknown, action: "send" | "withdraw", chec
   if (check === "checking") return "We lost the connection. We're checking the campaign now."
   if (check === "unchecked") return "We lost the connection and couldn't check the campaign yet. Check again before you try a second time."
   if (action === "send") {
-    return hasOpenChange
+    return found
       ? "We lost the connection for a moment, but your new artwork arrived."
       : "We lost the connection, and we don't see your new artwork yet. You can send it again."
   }
-  return hasOpenChange
-    ? "We lost the connection, and we don't see it withdrawn yet. You can try again."
-    : "We lost the connection for a moment, but the new artwork is withdrawn."
+  if (!found) return "We lost the connection for a moment. The new artwork isn't waiting any more."
+  switch (found.status) {
+    case "loaded":
+      return "We lost the connection for a moment. The new artwork is already on the screens, so it can't be withdrawn."
+    case "rejected":
+      return "We lost the connection for a moment. Our team had already rejected the new artwork, so there is nothing to withdraw."
+    case "cancelled":
+      // Without a reason they withdrew it themselves.
+      return found.review_reason
+        ? "We lost the connection for a moment. The new artwork was already closed, so there is nothing to withdraw."
+        : "We lost the connection for a moment, but the new artwork is withdrawn."
+    default:
+      return "We lost the connection, and we don't see it withdrawn yet. You can try again."
+  }
 }
 
 /** `message` is the app's own wording of the error, used when the API did answer. */
@@ -307,9 +318,14 @@ export function copyStep(mode: CampaignCopyMode, canPay: boolean): { title: stri
   }
 }
 
-/** Drafts that may be the copy whose answer was lost: same name, made after the original. Newest first. */
-export function sameNameDrafts<T extends Pick<CampaignDto, "id" | "name" | "status">>(campaigns: T[], source: Pick<CampaignDto, "id" | "name">): T[] {
-  return campaigns.filter((c) => c.status === "draft" && c.name === source.name && c.id > source.id).sort((a, b) => b.id - a.id).slice(0, 3)
+/** Drafts that may be the copy whose answer was lost: same name, made after the original. Newest first. `before`: the
+ * campaigns that were there before it was sent, such as an older copy. */
+export function sameNameDrafts<T extends Pick<CampaignDto, "id" | "name" | "status">>(
+  campaigns: T[],
+  source: Pick<CampaignDto, "id" | "name">,
+  before: ReadonlySet<number> = new Set(),
+): T[] {
+  return campaigns.filter((c) => c.status === "draft" && c.name === source.name && c.id > source.id && !before.has(c.id)).sort((a, b) => b.id - a.id).slice(0, 3)
 }
 
 // Linked campaigns

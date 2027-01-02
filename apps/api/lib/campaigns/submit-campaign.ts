@@ -35,14 +35,18 @@ export function markCampaignSubmitted(db: Db, campaignId: number): Promise<Submi
   })
 }
 
-export const ARTWORK_NEEDED = "Your campaign is paid for and its space is booked. Send us your artwork so we can review it."
+const PAID_AND_BOOKED = "Your campaign is paid for and its space is booked."
+export const ARTWORK_NEEDED = `${PAID_AND_BOOKED} Send us your artwork so we can review it.`
+
+/** The reason is a reviewer's own words, not what `markAwaitingArtwork` writes. */
+export const isReviewersReason = (reason: string | null) => reason !== null && !reason.startsWith(PAID_AND_BOOKED)
 
 /** A paid ops booking whose artwork is missing, or is a video longer than the ad. `changes_requested` already keeps the money and the space, stays
  * editable and can't run, which is exactly what waiting for artwork means. */
 export async function markAwaitingArtwork(db: Db, campaignId: number) {
   const campaign = await db.campaign.findUniqueOrThrow({ where: { id: campaignId }, include: CREATIVES_INCLUDE })
   const review_reason = attachedVideoTooLong(campaign)
-    ? `Your campaign is paid for and its space is booked. Before we can review it, we need ${artworkNeeded(campaign).join(", ")}.`
+    ? `${PAID_AND_BOOKED} Before we can review it, we need ${artworkNeeded(campaign).join(", ")}.`
     : ARTWORK_NEEDED
   return db.campaign.update({ where: { id: campaignId }, data: { status: "changes_requested", review_reason } })
 }

@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
-import { createInFlightGuard } from "./in-flight"
+import { createInFlightGuard, createSecondTapGuard } from "./in-flight"
 
 describe("createInFlightGuard", () => {
   it("lets the first tap through and turns away a second one that arrives before the first finishes", () => {
@@ -28,5 +28,25 @@ describe("createInFlightGuard", () => {
     const guard = createInFlightGuard()
     guard.finish()
     expect(guard.tryStart()).toBe(true)
+  })
+})
+
+describe("createSecondTapGuard", () => {
+  it("ignores taps until there has been a pause, and every ignored tap starts the wait again", () => {
+    vi.useFakeTimers()
+    try {
+      const guard = createSecondTapGuard(500)
+      expect(guard.ignore()).toBe(false)
+      guard.opened()
+      for (let i = 0; i < 4; i++) {
+        vi.advanceTimersByTime(300)
+        expect(guard.ignore()).toBe(true)
+      }
+      vi.advanceTimersByTime(500)
+      expect(guard.ignore()).toBe(false)
+      expect(guard.ignore()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

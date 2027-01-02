@@ -123,6 +123,14 @@ describe("notifyPaymentReceived", () => {
     )
   })
 
+  it("a booking payment we hold back: a receipt for the booking, and only people who can open the balance hear about it", async () => {
+    const { notifyPaymentReceived } = await m()
+    const held = { orgId: 1, payerUserId: null, amountKes: 2000, channel: "card", invoiceNumber: "INV-3", campaign: { id: 7, name: "Launch" }, heldBack: true }
+    await notifyPaymentReceived(held)
+    expect(sendEmail.mock.calls[0]![1]).toBe("Receipt: KES 2,000 for Launch")
+    expect(notifyCustomerUsers).toHaveBeenCalledWith(["user_a", "user_b"], expect.objectContaining({ body: "KES 2,000 added to your balance." }))
+  })
+
   it("sends no email when neither address exists", async () => {
     getCustomerEmail.mockResolvedValue(null)
     orgFindUnique.mockResolvedValue({ name: "Acme", billing_email: null })

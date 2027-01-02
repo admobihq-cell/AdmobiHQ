@@ -140,6 +140,8 @@ export function notifyPaymentReceived(p: {
   channel: string | null
   invoiceNumber: string
   campaign: CampaignRef | null
+  /** Paid from a booking link, and kept in the balance instead of starting the campaign. */
+  heldBack?: boolean
 }): Promise<void> {
   const payer = safely("notifyPaymentReceived", async () => {
     const to = await receiptAddresses(p.orgId, p.payerUserId)
@@ -157,12 +159,12 @@ export function notifyPaymentReceived(p: {
       const subject = `Receipt: ${kes(p.amountKes)} for ${p.campaign?.name ?? "account top-up"}`
       await sendEmail(to, subject, html, booking ? BOOKING_MAIL : {})
     }
-    if (!p.campaign) {
-      await noticeBillingReaders(p.orgId, {
-        type: "payment_received",
-        title: "Payment received",
-        body: `${kes(p.amountKes)} added to your balance.`,
-      })
+    const added = { type: "payment_received", title: "Payment received", body: `${kes(p.amountKes)} added to your balance.` }
+    if (!p.campaign) await noticeBillingReaders(p.orgId, added)
+    else if (p.heldBack) {
+      // Only people who can open the balance. The contact hears it from `tellBookingPaymentWaits`.
+      const ids = await listOrgMemberIdsWithPermission(p.orgId, "billing:read")
+      if (ids.length) await notifyCustomerUsers(ids, { orgId: p.orgId, href: BILLING_HREF, ...added })
     }
   })
   // O1: every settled payment reaches the admins too. Separate from the payer

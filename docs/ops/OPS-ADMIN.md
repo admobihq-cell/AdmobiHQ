@@ -79,7 +79,9 @@ float to the top regardless of the active sort, a live clock counts up beside
 each one and turns red past `ACK_TARGET_SECONDS` (5 min), and a red banner
 counts all of them, including any that filters, sorting or the page hide, with
 **Show new reports** to open just those. If that count fails, the page says so
-and offers **Retry**: it never reads as "none waiting". It polls every 15s while anything is live, 60s when quiet.
+and offers **Retry**: it never reads as "none waiting". The list is read every 15s while anything is live and
+every 60s when quiet. The count is read every 15s, and when it finds a new report
+that isn't shown, the list is read again at once.
 
 | Action | Effect | Driver-visible? |
 |--------|--------|-----------------|
@@ -163,7 +165,7 @@ Ops admins only, except a payout hold, which needs `payouts`. Someone who can't 
 - **A repeat sign-up** is a hint: a banned person had the same email or phone number. It isn't proof, and blocks nobody. **Open the banned account** leads to the other person.
 - **Someone who deleted their account** has no page any more. If a ban, suspension or payout hold still stands, their address shows only that, with the button to lift it; type the user id to confirm. The way there is the repeat sign-up hint, or the user id in the address (`/users/customers/[id]`): they are no longer in the **Users** list.
 - **Campaigns of a suspended organization** can't be approved, one by one or in bulk, and neither can new artwork: the button is off and says why. Rejecting and asking for changes still work. Before a running campaign is unapproved, ops is warned that it can't be approved again until the suspension is lifted.
-- **A payment for a suspended organization** that came from a booking link alerts finance by email, with who to contact and how. We don't tell the customer automatically that it is held.
+- **A payment for a suspended organization** that came from a booking link alerts finance by email, with who to contact and how. The customer gets a receipt that names the booking and a note that someone will be in touch. We don't tell them automatically that it is held.
 
 ### Announcements
 
@@ -200,7 +202,7 @@ Emails are personalised per person, say why they got it ("owner or admin of {org
 
 The fourth tab (`?view=pictures`, [`picture-library.tsx`](../../apps/ops/app/(dashboard)/announcements/picture-library.tsx)) is the team's own picture library (`ops_media_assets`), shared by everyone with `announcements`. It is separate from advertisers' files. Add, search, rename, describe or remove pictures here.
 
-- **Adding one.** JPEG, PNG or WebP up to 5 MB, cropped to 1200×600 in the browser or on the phone. It needs a name and a description of what it shows, which is read out to people who can't see it. The API reads the type and size from the file's own bytes, whatever its name says.
+- **Adding one.** JPEG, PNG or WebP up to 5 MB, cropped to 1200×600 in the browser or on the phone. It needs a name and a description of what it shows, which is read out to people who can't see it. The API reads the type and size from the file's own bytes, whatever its name says. A save that takes longer than a minute stops with an error. It may have arrived anyway, so look in the library before trying again.
 - **Using one.** A message to whole apps, a message to organizations and a holiday greeting can each have one. Choose it from the library, or add it there and then, which also saves it in the library. It shows in the inbox of all four apps, in the phone alert (Android only for now) and in the email. Phones and inboxes can hide pictures, so the message has to make sense without it. Sending never loads the picture, so a broken one can't stop a send.
 - **Only ours.** A message accepts a picture from the library, or one uploaded by an older phone app. Any other address is refused, including an advertiser's file.
 - **Removing one** only hides it. The dialog names the coming greetings that use it: they keep it until someone edits them. Messages already sent keep showing it, and sending one again keeps its picture.

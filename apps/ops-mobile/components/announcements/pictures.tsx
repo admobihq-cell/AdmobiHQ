@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { Button, Card, EmptyState, LoadError, Notice, Sheet, SkeletonRows, Text, radii, type as typeScale, useUi } from "@workspace/mobile-ui"
-import { OPS_PICTURE_ALT_MAX, OPS_PICTURE_NAME_MAX, createInFlightGuard, pictureNameFromFile, removePictureNote, type OpsPictureDto, type PickedPicture } from "@workspace/ops-contracts"
+import { OPS_PICTURE_ALT_MAX, OPS_PICTURE_NAME_MAX, createInFlightGuard, pictureNameFromFile, pictureSaveProblem, removePictureNote, withinPictureLimit, type OpsPictureDto, type PickedPicture } from "@workspace/ops-contracts"
 import { Image } from "expo-image"
 import * as ImagePicker from "expo-image-picker"
 import { useMemo, useState } from "react"
@@ -48,9 +48,9 @@ function PictureForm({ picture, onSaved, onCancel, cancelLabel = "Cancel" }: { p
     networkMode: "always",
     mutationFn: () => {
       const words = { name: name.trim(), alt: alt.trim() }
-      return picture ? client.pictures.update(picture.id, words) : client.pictures.upload({ uri: file!, name: "picture.jpg", type: "image/jpeg" }, words)
+      return withinPictureLimit(picture ? client.pictures.update(picture.id, words) : client.pictures.upload({ uri: file!, name: "picture.jpg", type: "image/jpeg" }, words))
     },
-    onError: (error) => setProblem(`The picture wasn't saved. ${formatOpsError(error, API_URL)}`),
+    onError: (error) => setProblem(pictureSaveProblem(error, formatOpsError(error, API_URL))),
     onSettled: () => {
       guard.finish()
       void queryClient.invalidateQueries({ queryKey: PICTURES_KEY })

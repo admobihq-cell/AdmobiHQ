@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router"
-import { useRef, useState } from "react"
+import { useMemo, useState } from "react"
 import { View } from "react-native"
 import {
   Button,
@@ -15,7 +15,7 @@ import {
   BlockableButton,
   useBlockedReason,
 } from "@workspace/mobile-ui"
-import { customerDocumentActions, type CustomerBillingDocumentDto } from "@workspace/ops-contracts"
+import { createSecondTapGuard, customerDocumentActions, type CustomerBillingDocumentDto } from "@workspace/ops-contracts"
 import { billingDocumentStatus, customerDocumentNotes, documentProblem, exactKes, formatDate } from "@workspace/ops-contracts/billing-format"
 
 import { Field } from "@/components/ui/field"
@@ -61,12 +61,11 @@ export function DocumentSheet({
   const step = canAnswer ? answering : null
   const status = billingDocumentStatus(doc)
   const done = () => setAnswering(null)
-  const stepOpenedAt = useRef(0)
+  const secondTap = useMemo(() => createSecondTapGuard(DOUBLE_TAP_MS), [])
   function openStep(next: "accepted" | "declined") {
-    stepOpenedAt.current = Date.now()
+    secondTap.opened()
     setAnswering(next)
   }
-  const doubleTap = () => Date.now() - stepOpenedAt.current < DOUBLE_TAP_MS
 
   const save = <Button kind={canPay || canAnswer ? "text" : "primary"} icon="download" label="Download PDF" onPress={onDownload} />
   const footer =
@@ -77,7 +76,7 @@ export function DocumentSheet({
           disabled={actions.busy || (step === "accepted" && blocked)}
           loading={actions.answering}
           onPress={() => {
-            if (doubleTap()) return
+            if (secondTap.ignore()) return
             actions.answer(step === "accepted" ? { decision: "accepted" } : { decision: "declined", reason: reason.trim() || undefined }, done)
           }}
         />

@@ -370,8 +370,10 @@ export async function settlePayment(reference: string, { quiet = false } = {}): 
         amountKes,
         channel: ps.channel,
         invoiceNumber: outcome.invoiceNumber,
-        // Then it is only money in the balance, and that is what the payer is told.
-        campaign: outcome.restricted ? null : outcome.campaign,
+        // Then it is only money in the balance, and that is what the payer is told. Someone with a booking link has
+        // no balance to open: their receipt names the booking.
+        campaign: outcome.restricted && promised === null ? null : outcome.campaign,
+        heldBack: promised !== null,
       })
       if (promised !== null) await tellBookingPaymentWaits(promised, amountKes)
       if (outcome.submitted) {

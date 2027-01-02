@@ -32,7 +32,7 @@ import {
   isReadyToSubmit,
   LINK_VIDEO_ADVICE,
 } from "@/lib/campaigns/campaign-store"
-import { markAwaitingArtwork, markCampaignSubmitted, type SubmittedCampaign } from "@/lib/campaigns/submit-campaign"
+import { isReviewersReason, markAwaitingArtwork, markCampaignSubmitted, type SubmittedCampaign } from "@/lib/campaigns/submit-campaign"
 import { availableKes, dueNowKes, flightEnded, lockOrg, unspentBudgetKes } from "@/lib/payments/funding"
 import { fundAndBook } from "@/lib/payments/settle-payment"
 import { prisma } from "@/lib/prisma"
@@ -250,7 +250,7 @@ export const canCancelBooking = (c: Pick<Campaign, "status" | "starts_on">) =>
   canWithdrawCampaign({ status: c.status, starts_on: c.starts_on && toDayIso(c.starts_on) }, nairobiDay(new Date()))
 
 /** Frees the space and stops the links. Money already paid becomes the customer's credit. */
-export async function cancelBooking(id: number): Promise<{ campaign: Campaign; releasedKes: number }> {
+export async function cancelBooking(id: number): Promise<{ campaign: Campaign; releasedKes: number; closedChanges: number }> {
   return prisma.$transaction(async (tx) => {
     const { org_id } = await opsBookingRef(tx, id)
     await lockOrg(tx, org_id)
@@ -262,8 +262,8 @@ export async function cancelBooking(id: number): Promise<{ campaign: Campaign; r
       data: { status: "cancelled", funded_at: null, ops_hold_until: null, slots_held_until: null },
     })
     await revokeBookingLinks(id, tx)
-    await closeOpenChanges(tx, { campaign_id: id }, CAMPAIGN_STOPPED)
-    return { campaign, releasedKes }
+    const closedChanges = await closeOpenChanges(tx, { campaign_id: id }, CAMPAIGN_STOPPED)
+    return { campaign, releasedKes, closedChanges }
   }, TX)
 }
 
@@ -383,7 +383,7 @@ async function summary(c: Booking, due: typeof linkDueKes) {
   const missingArtwork = artworkNeeded(c)
   const holdUntil = c.ops_hold_until?.toISOString() ?? null
   return {
-    stage: bookingStage({ status: c.status, holdUntil, missingArtwork: missingArtwork.length > 0 }),
+    stage: bookingStage({ status: c.status, holdUntil, missingArtwork: missingArtwork.length > 0, reviewerAsked: isReviewersReason(c.review_reason) }),
     company: c.org?.name ?? "",
     campaignName: c.name,
     market: c.market,

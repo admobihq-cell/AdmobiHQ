@@ -1,4 +1,5 @@
 import {
+  PICTURE_SAVE_LIMIT_MS,
   buildListQueryParams,
   type BookingCreatedDto,
   type BookingCreateInput,
@@ -798,7 +799,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
         form.append("file", file as Blob)
         form.append("name", name)
         form.append("alt", alt)
-        return request(`${apiPrefix}/ops/media`, { method: "POST", body: form }, SLOW_TIMEOUT_MS)
+        return request(`${apiPrefix}/ops/media`, { method: "POST", body: form }, PICTURE_SAVE_LIMIT_MS)
       },
       update: (id, body) => request(`${apiPrefix}/ops/media/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
       remove: (id) => request(`${apiPrefix}/ops/media/${id}`, { method: "DELETE" }),

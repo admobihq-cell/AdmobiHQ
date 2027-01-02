@@ -45,6 +45,28 @@ export function removePictureNote(picture: Pick<OpsPictureDto, "used_by">): stri
   return `${names} ${one ? "uses" : "use"} it and will keep it. To change that, edit ${one ? "that greeting" : "those greetings"}. ${kept}`
 }
 
+/** One limit around a whole save: the sign-in, the upload and the answer. Its dialog can't be closed until it ends. */
+export const PICTURE_SAVE_LIMIT_MS = 60_000
+
+class PictureSaveTimeout extends Error {
+  constructor() {
+    super("We waited a minute and got no answer, so we don't know if the picture was saved. Check your connection and look in the library before you try again.")
+  }
+}
+
+/** Fails a save that takes too long. An answer that comes after that is ignored. */
+export function withinPictureLimit<T>(save: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new PictureSaveTimeout()), PICTURE_SAVE_LIMIT_MS)
+  })
+  return Promise.race([save, limit]).finally(() => clearTimeout(timer))
+}
+
+/** `message` is the app's own wording of the error. */
+export const pictureSaveProblem = (error: unknown, message: string): string =>
+  error instanceof PictureSaveTimeout ? error.message : `The picture wasn't saved. ${message}`
+
 /** A file name as a starting point for the picture's name: "jamhuri_day-2.png" becomes "jamhuri day 2". */
 export const pictureNameFromFile = (fileName: string): string =>
   fileName.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim().slice(0, OPS_PICTURE_NAME_MAX)

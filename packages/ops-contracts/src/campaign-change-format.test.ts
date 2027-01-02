@@ -185,23 +185,35 @@ describe("opsArtworkState", () => {
 
 describe("what to say when sending artwork went wrong", () => {
   it("repeats the API's own words when it answered", () => {
-    expect(artworkProblem(answered(409, "This campaign has ended"), "send", "checking", false)).toBe("This campaign has ended")
+    expect(artworkProblem(answered(409, "This campaign has ended"), "send", "checking", null)).toBe("This campaign has ended")
   })
 
   it("is sure that nothing was sent when the upload itself failed", () => {
-    expect(artworkProblem(notSent(new TypeError("Failed to fetch")), "send", "checked", false)).toBe(
+    expect(artworkProblem(notSent(new TypeError("Failed to fetch")), "send", "checked", null)).toBe(
       "The upload didn't finish, so nothing was sent. Check your connection and try again.",
     )
-    expect(artworkProblem(notSent(new Error("Upload failed: too large")), "send", "checked", false)).toBe("Upload failed: too large")
+    expect(artworkProblem(notSent(new Error("Upload failed: too large")), "send", "checked", null)).toBe("Upload failed: too large")
   })
 
   it("only says whether it arrived after reading the campaign again", () => {
-    expect(artworkProblem(lost, "send", "checking", false)).toContain("We're checking")
-    expect(artworkProblem(lost, "send", "unchecked", false)).toContain("couldn't check")
-    expect(artworkProblem(lost, "send", "checked", true)).toContain("your new artwork arrived")
-    expect(artworkProblem(lost, "send", "checked", false)).toContain("don't see your new artwork yet")
-    expect(artworkProblem(lost, "withdraw", "checked", false)).toContain("is withdrawn")
-    expect(artworkProblem(lost, "withdraw", "checked", true)).toContain("don't see it withdrawn yet")
+    expect(artworkProblem(lost, "send", "checking", null)).toContain("We're checking")
+    expect(artworkProblem(lost, "send", "unchecked", null)).toContain("couldn't check")
+    expect(artworkProblem(lost, "send", "checked", change("pending"))).toContain("your new artwork arrived")
+    expect(artworkProblem(lost, "send", "checked", null)).toContain("don't see your new artwork yet")
+    expect(artworkProblem(lost, "withdraw", "checked", change("cancelled"))).toContain("is withdrawn")
+    for (const open of ["pending", "approved"] as const) {
+      expect(artworkProblem(lost, "withdraw", "checked", change(open))).toContain("don't see it withdrawn yet")
+    }
+  })
+
+  it("never says withdrawn when something else happened to it meanwhile", () => {
+    const say = (found: CreativeChangeDto | null) => artworkProblem(lost, "withdraw", "checked", found)
+    expect(say(change("loaded"))).toContain("already on the screens")
+    expect(say(change("rejected", { review_reason: "Too much text" }))).toContain("already rejected")
+    // We closed it, for example because the campaign ended.
+    expect(say(change("cancelled", { review_reason: "The campaign ended" }))).toContain("already closed")
+    expect(say(null)).toContain("isn't waiting any more")
+    for (const found of [change("loaded"), change("rejected"), change("cancelled", { review_reason: "x" }), null]) expect(say(found)).not.toContain("is withdrawn")
   })
 
   it("tells ops to look at where it stands", () => {
@@ -288,6 +300,9 @@ describe("copies", () => {
       campaign({ id: 11, status: "draft" }),
     ]
     expect(sameNameDrafts(drafts, campaign()).map((c) => c.id)).toEqual([11, 8])
+    // One that was there before sending isn't the copy.
+    expect(sameNameDrafts(drafts, campaign(), new Set([8])).map((c) => c.id)).toEqual([11])
+    expect(sameNameDrafts(drafts, campaign(), new Set([8, 11]))).toEqual([])
   })
 
   it("never invites a second duplicate before the campaigns were read again", () => {

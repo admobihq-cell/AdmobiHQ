@@ -53,4 +53,8 @@ describe("bookingStage", () => {
     expect(stage("submitted", null)).toBe("in_review")
     expect(stage("approved", null)).toBe("approved")
   })
+
+  it("puts what a reviewer asked for before artwork that is missing", () => {
+    expect(bookingStage({ status: "changes_requested", holdUntil: null, missingArtwork: true, reviewerAsked: true }, now)).toBe("changes_requested")
+  })
 })

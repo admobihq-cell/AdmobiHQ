@@ -9,3 +9,11 @@ export function escalationNote(incident: Pick<SafetyIncidentDto, "escalated_at" 
   ].filter(Boolean)
   return notes.length > 0 ? notes.join(" · ") : null
 }
+
+/** What an empty SOS list says. `unacked` and `count` are the separate count of new reports, which the list can be behind on. */
+export function sosEmptyText(p: { filtered: boolean; unacked: number; count: "pending" | "failed" | "known" }): string {
+  if (p.filtered) return "No reports match these filters."
+  if (p.unacked > 0) return "There are new reports that aren't shown here yet."
+  if (p.count === "pending") return "Checking for new reports…"
+  return p.count === "failed" ? "No reports loaded." : "No incidents. Good."
+}

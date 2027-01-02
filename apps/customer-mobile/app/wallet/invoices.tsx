@@ -19,7 +19,7 @@ import {
   type,
   useUi,
 } from "@workspace/mobile-ui"
-import { exportFileName, formatKes, type CustomerBillingDocumentDto, type InvoiceDto } from "@workspace/ops-contracts"
+import { exportFileName, type CustomerBillingDocumentDto, type InvoiceDto } from "@workspace/ops-contracts"
 import { INVOICE_STATUS, billingDocumentStatus, exactKes, formatDate } from "@workspace/ops-contracts/billing-format"
 
 import { DocumentSheet } from "@/components/wallet/document-sheet"
@@ -197,11 +197,11 @@ export default function InvoicesScreen() {
           <Card flush>
             <Divided>
               {selected.lines.map((line, i) => (
-                <InfoRow key={`l${i}`} label={line.description} value={formatKes(line.amountKes)} />
+                <InfoRow key={`l${i}`} label={line.description} value={exactKes(line.amountKes)} />
               ))}
-              <InfoRow label="Subtotal" value={formatKes(selected.subtotalKes)} />
-              <InfoRow label="Tax" value={formatKes(selected.taxKes)} />
-              <InfoRow label="Total" value={<Text style={{ ...type.amount, fontWeight: "800" }}>{formatKes(current.total)}</Text>} />
+              <InfoRow label="Subtotal" value={exactKes(selected.subtotalKes)} />
+              <InfoRow label="Tax" value={exactKes(selected.taxKes)} />
+              <InfoRow label="Total" value={<Text style={{ ...type.amount, fontWeight: "800" }}>{exactKes(current.total)}</Text>} />
             </Divided>
           </Card>
           <Text style={{ ...type.meta, color: ui.muted }}>

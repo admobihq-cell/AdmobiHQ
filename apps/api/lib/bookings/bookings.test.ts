@@ -319,6 +319,19 @@ describe.skipIf(!databaseUrl)("campaigns ops books for a caller", { timeout: 120
       expect(await db.payment.count({ where: { campaign_id: b.id } })).toBe(1)
     })
 
+    it("shows what the reviewer asked for, also when a video is too long", async () => {
+      const b = await book({}, { slot_seconds: 30, budget_kes: QUARTER })
+      video(30)
+      expect((await upload(b.token, "video/mp4")).status).toBe(201)
+      await pay(b.token)
+      expect((await row(b.id)).status).toBe("submitted")
+      expect((await reviewCampaign(ops as never, b.id, { decision: "changes_requested", reason: "The logo is blurry." })).ok).toBe(true)
+      expect((await update(json({ brief: { slot_seconds: 10 } }, "PATCH"), idp(b.id))).status).toBe(200)
+      const shown = { stage: "changes_requested", reviewReason: "The logo is blurry.", missingArtwork: [expect.stringMatching(/shorter video/)] }
+      expect(await view(b.token)).toMatchObject(shown)
+      expect(await opsBooking(b.id)).toMatchObject(shown)
+    })
+
     it("goes through once ops makes the ad longer again", async () => {
       const b = await shortened()
       await bank(b.id, QUARTER)
@@ -438,6 +451,10 @@ describe.skipIf(!databaseUrl)("campaigns ops books for a caller", { timeout: 120
     const notice = mailTo(email()).find((m) => m.subject.startsWith("We received your payment"))
     expect(notice?.props.body).toMatch(/will be in touch/)
     expect(JSON.stringify(mailTo(email()))).not.toMatch(/suspend|restrict|Unpaid invoices/i)
+    // The receipt names the booking they paid for, and nothing talks about a balance they can't open.
+    const receipt = mail.find((m) => m.subject.startsWith("Receipt:"))
+    expect(receipt).toMatchObject({ subject: expect.stringContaining(`for ${tag} launch`), props: { campaignName: `${tag} launch`, booking: { id: b.id }, url: expect.stringContaining("/booking/") } })
+    expect(mail.filter((m) => m.to !== "ADMIN").map((m) => JSON.stringify(m)).join()).not.toMatch(/balance|top-up/i)
     // That was a promise, so finance is asked to keep it, and told who and how.
     const finance = mailTo("ADMIN").find((m) => m.subject.startsWith("Payment from a restricted organization"))
     expect(finance?.props.body).toContain(`We told them someone from Admobi will be in touch, so please contact Amina: ${email()}.`)
@@ -760,6 +777,18 @@ describe.skipIf(!databaseUrl)("campaigns ops books for a caller", { timeout: 120
     expect(await row(b.id)).toMatchObject({ status: "cancelled", funded_at: null })
     expect(await freeUnits()).toBe(210)
     expect(String(mailTo(email()).pop()!.props.body)).toContain("in your balance")
+    expect(String(mailTo(email()).pop()!.props.body)).not.toContain("new artwork")
+  })
+
+  it("says that new artwork won't be used either when the booking is cancelled", async () => {
+    const b = await book()
+    await upload(b.token)
+    await bank(b.id, FULL_DAY_KES)
+    await db.campaign.update({ where: { id: b.id }, data: { status: "approved" } })
+    await db.campaignCreativeChange.create({ data: { campaign_id: b.id, status: "pending", slot: "all", old_name: "old.png", new_name: "new.png", requested_by: "x" } })
+    expect((await cancel(json(), idp(b.id))).status).toBe(200)
+    expect(await db.campaignCreativeChange.findFirst({ where: { campaign_id: b.id } })).toMatchObject({ status: "cancelled" })
+    expect(String(mailTo(email()).pop()!.props.body)).toContain("The new artwork you sent won't be used either.")
   })
 
   it("won't let the budget change once paid, but the dates can move", async () => {

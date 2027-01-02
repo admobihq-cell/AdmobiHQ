@@ -99,8 +99,9 @@ export const BOOKING_STAGE_LABELS: Record<BookingStage, string> = {
   cancelled: "Cancelled",
 }
 
+/** `reviewerAsked`: a reviewer said what to change. They must read that, also when artwork is missing. */
 export function bookingStage(
-  c: { status: string; holdUntil: string | null; missingArtwork: boolean },
+  c: { status: string; holdUntil: string | null; missingArtwork: boolean; reviewerAsked?: boolean },
   now: Date = new Date(),
 ): BookingStage {
   switch (c.status) {
@@ -111,7 +112,7 @@ export function bookingStage(
     case "cancelled":
       return c.status
     case "changes_requested":
-      return c.missingArtwork ? "needs_artwork" : "changes_requested"
+      return c.missingArtwork && !c.reviewerAsked ? "needs_artwork" : "changes_requested"
     default:
       return c.holdUntil && new Date(c.holdUntil) > now ? "awaiting_payment" : "hold_lapsed"
   }

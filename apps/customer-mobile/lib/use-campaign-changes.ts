@@ -1,5 +1,5 @@
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import type { CampaignCopyDto, CampaignCopyMode, CampaignDto, CreativeChangeDto } from "@workspace/ops-contracts"
 import {
   artworkProblem,
@@ -43,8 +43,8 @@ export function useArtworkChange(campaignId: number) {
   const queryClient = useQueryClient()
   const invalidate = useInvalidate()
   const mutationKey = ["artwork-change", campaignId]
-  // `open` is kept from that reading: the change can move on while the message about it is still on the screen.
-  const [reading, setReading] = useState<{ check: SendCheck; open: boolean }>({ check: "checking", open: false })
+  // `found` is kept from that reading: the change can move on while the message about it is still on the screen.
+  const [reading, setReading] = useState<{ check: SendCheck; found: CreativeChangeDto | null }>({ check: "checking", found: null })
 
   /** `withdrawing`: the change they tried to withdraw. Otherwise they sent a new one. */
   async function readAgain(withdrawing?: number) {
@@ -52,16 +52,17 @@ export function useArtworkChange(campaignId: number) {
       const open = openChangeOf(c)
       return withdrawing === undefined ? open !== null : open?.id === withdrawing
     }
-    setReading({ check: "checking", open: false })
+    setReading({ check: "checking", found: null })
     try {
       const fresh = await readUntilSeen(
         () => getCampaign(getToken, campaignId, timeoutSignal(READ_MS)),
         (c) => isOpen(c) === (withdrawing === undefined),
       )
       queryClient.setQueryData(detailKey(campaignId), fresh)
-      setReading({ check: "checked", open: isOpen(fresh) })
+      const found = withdrawing === undefined ? openChangeOf(fresh) : fresh.creative_changes?.find((c) => c.id === withdrawing)
+      setReading({ check: "checked", found: found ?? null })
     } catch {
-      setReading({ check: "unchecked", open: false })
+      setReading({ check: "unchecked", found: null })
     }
   }
 
@@ -103,7 +104,7 @@ export function useArtworkChange(campaignId: number) {
     busy,
     sending: running && !withdraw.isPending,
     withdrawing: withdraw.isPending,
-    problem: error && artworkProblem(error, send.error ? "send" : "withdraw", reading.check, reading.open),
+    problem: error && artworkProblem(error, send.error ? "send" : "withdraw", reading.check, reading.found),
     /** Set when the campaign couldn't be read again. */
     checkAgain: unsure && reading.check === "unchecked" ? () => void readAgain(send.error ? undefined : withdraw.variables) : null,
     clear: () => {
@@ -130,16 +131,19 @@ export function useCopyCampaign(source: CampaignDto) {
   const invalidate = useInvalidate()
   const mutationKey = ["campaign-copy", source.id]
   const [reading, setReading] = useState<{ check: SendCheck; drafts: CampaignDto[] }>({ check: "checking", drafts: [] })
+  // The campaigns there before sending: an older copy has the same name, and must not pass for the new one. Kept while
+  // an answer is lost, so a second try still recognises the first one's copy.
+  const before = useRef<ReadonlySet<number> | undefined>(undefined)
 
   async function readAgain() {
     setReading({ check: "checking", drafts: [] })
     try {
       const all = await readUntilSeen(
         () => listCampaigns(getToken, timeoutSignal(READ_MS)),
-        (list) => sameNameDrafts(list, source).length > 0,
+        (list) => sameNameDrafts(list, source, before.current).length > 0,
       )
       queryClient.setQueryData(CAMPAIGNS_QUERY_KEY, all)
-      setReading({ check: "checked", drafts: sameNameDrafts(all, source) })
+      setReading({ check: "checked", drafts: sameNameDrafts(all, source, before.current) })
     } catch {
       setReading({ check: "unchecked", drafts: [] })
     }
@@ -148,15 +152,25 @@ export function useCopyCampaign(source: CampaignDto) {
   const copy = useMutation({
     mutationKey,
     networkMode,
-    mutationFn: (mode: CampaignCopyMode) => copyCampaign(getToken, source.id, mode),
+    mutationFn: async (mode: CampaignCopyMode) => {
+      if (mode === "duplicate" && !before.current) {
+        // Read now, because the list on hand can be old. Without an answer, that list is the best there is.
+        const there = await listCampaigns(getToken, timeoutSignal(5_000)).catch(() => queryClient.getQueryData<CampaignDto[]>(CAMPAIGNS_QUERY_KEY))
+        before.current = new Set(there?.map((c) => c.id))
+      }
+      return copyCampaign(getToken, source.id, mode)
+    },
     onMutate: () => setReading({ check: "checking", drafts: [] }),
     onSuccess: ({ campaign }) => {
+      before.current = undefined
       invalidate(campaign.id)
       invalidate(source.id)
     },
     onError: (error, mode) => {
-      if (!outcomeUnknown(error)) invalidate(source.id)
-      else if (mode === "duplicate") void readAgain()
+      if (!outcomeUnknown(error)) {
+        before.current = undefined
+        invalidate(source.id)
+      } else if (mode === "duplicate") void readAgain()
       // The API hands back the open draft of a linked kind, so there is nothing to look for.
       else setReading({ check: "checked", drafts: [] })
     },

@@ -1,7 +1,7 @@
 "use client"
 
 import { FileDown } from "lucide-react"
-import { exportFileName, formatKes, type InvoiceDto } from "@workspace/ops-contracts"
+import { exportFileName, type InvoiceDto } from "@workspace/ops-contracts"
 
 import { Button } from "@workspace/ui/components/button"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
@@ -12,7 +12,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@workspace/ui/components/sheet"
-import { INVOICE_STATUS, formatDate } from "@workspace/ops-contracts/billing-format"
+import { INVOICE_STATUS, exactKes, formatDate } from "@workspace/ops-contracts/billing-format"
 import { useDownloadPdf } from "@/lib/use-campaigns"
 
 /** A preview of one invoice, laid out like the PDF, with the org's billing details. */
@@ -78,22 +78,22 @@ export function InvoiceSheet({
                   {invoice.lines.map((line, index) => (
                     <tr key={index} className="border-b">
                       <td className="py-2 pr-3">{line.description}</td>
-                      <td className="py-2 text-right tabular-nums">{formatKes(line.amountKes)}</td>
+                      <td className="py-2 text-right tabular-nums">{exactKes(line.amountKes)}</td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot className="tabular-nums">
                   <tr>
                     <td className="pt-3 text-muted-foreground">Subtotal</td>
-                    <td className="pt-3 text-right">{formatKes(invoice.subtotalKes)}</td>
+                    <td className="pt-3 text-right">{exactKes(invoice.subtotalKes)}</td>
                   </tr>
                   <tr>
                     <td className="py-1 text-muted-foreground">Tax</td>
-                    <td className="py-1 text-right">{formatKes(invoice.taxKes)}</td>
+                    <td className="py-1 text-right">{exactKes(invoice.taxKes)}</td>
                   </tr>
                   <tr className="font-semibold">
                     <td className="pt-1">Total</td>
-                    <td className="pt-1 text-right">{formatKes(invoice.totalKes)}</td>
+                    <td className="pt-1 text-right">{exactKes(invoice.totalKes)}</td>
                   </tr>
                 </tfoot>
               </table>

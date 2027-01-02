@@ -22,7 +22,8 @@ export async function POST(_req: Request, { params }: Params) {
   } catch (error) {
     return bookingErrorResponse(error)
   }
-  const { campaign, releasedKes } = result
+  const { campaign, releasedKes, closedChanges } = result
+  const artworkToo = closedChanges > 0 ? " The new artwork you sent won't be used either." : ""
   await auditFromOpsUser(auth.access, {
     action: "update",
     entity_type: "campaign",
@@ -35,8 +36,8 @@ export async function POST(_req: Request, { params }: Params) {
     title: "Your booking was cancelled",
     body:
       releasedKes > 0
-        ? `${campaign.name} won't run. The ${formatKes(releasedKes)} you paid is in your balance. Reply to this email to use it for another campaign or have it refunded.`
-        : `${campaign.name} won't run and nothing was charged. Reply to this email if you'd like to book again.`,
+        ? `${campaign.name} won't run.${artworkToo} The ${formatKes(releasedKes)} you paid is in your balance. Reply to this email to use it for another campaign or have it refunded.`
+        : `${campaign.name} won't run and nothing was charged.${artworkToo} Reply to this email if you'd like to book again.`,
   })
   return opsBookingResponse(id)
 }

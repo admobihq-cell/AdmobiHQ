@@ -19,3 +19,22 @@ export function createInFlightGuard(): { tryStart: () => boolean; finish: () => 
     },
   }
 }
+
+/**
+ * For a button that replaces the one just tapped: a quick second tap lands on it. Call `opened()` when it appears, and
+ * return from its handler when `ignore()` says so. Every ignored tap starts the wait again, so someone who keeps
+ * tapping has to pause first.
+ */
+export function createSecondTapGuard(waitMs: number): { opened: () => void; ignore: () => boolean } {
+  let last = 0
+  return {
+    opened: () => {
+      last = Date.now()
+    },
+    ignore: () => {
+      if (Date.now() - last >= waitMs) return false
+      last = Date.now()
+      return true
+    },
+  }
+}

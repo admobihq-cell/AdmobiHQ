@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { ImagePlus, Loader2 } from "lucide-react"
 
-import { OPS_PICTURE_ALT_MAX, OPS_PICTURE_NAME_MAX, pictureNameFromFile, type OpsPictureDto } from "@workspace/ops-contracts"
+import { OPS_PICTURE_ALT_MAX, OPS_PICTURE_NAME_MAX, pictureNameFromFile, pictureSaveProblem, withinPictureLimit, type OpsPictureDto } from "@workspace/ops-contracts"
 import { formatApiError } from "@workspace/ops-api-client"
 
 import { Button } from "@workspace/ui/components/button"
@@ -98,8 +98,9 @@ export function PictureUpload({ onSaved, onCancel }: { onSaved: (picture: OpsPic
     ...PICTURE_UPLOAD,
     // Offline it fails at once, instead of waiting in a dialog that can't be closed.
     networkMode: "always",
-    mutationFn: () => client.pictures.upload(new File([cropped!.blob], "picture.jpg", { type: "image/jpeg" }), { name: name.trim(), alt: alt.trim() }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: PICTURES_KEY }),
+    mutationFn: () => withinPictureLimit(client.pictures.upload(new File([cropped!.blob], "picture.jpg", { type: "image/jpeg" }), { name: name.trim(), alt: alt.trim() })),
+    // Also after an error: it may have been saved.
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: PICTURES_KEY }),
   })
 
   async function choose(file: File | undefined) {
@@ -120,7 +121,7 @@ export function PictureUpload({ onSaved, onCancel }: { onSaved: (picture: OpsPic
   }
 
   const busy = cropping || save.isPending
-  const error = problem ?? (save.isError ? `The picture wasn't saved. ${formatApiError(save.error)}` : null)
+  const error = problem ?? (save.isError ? pictureSaveProblem(save.error, formatApiError(save.error)) : null)
 
   return (
     <form
