@@ -1,38 +1,26 @@
-.flight-calendar {
-  --fc-border-color: var(--border);
-  --fc-page-bg-color: var(--card);
-  --fc-neutral-bg-color: var(--muted);
-  --fc-neutral-text-color: var(--muted-foreground);
-  --fc-today-bg-color: color-mix(in oklch, var(--primary) 8%, transparent);
-  --fc-now-indicator-color: var(--primary);
-  --fc-highlight-color: color-mix(in oklch, var(--primary) 14%, transparent);
-  --fc-event-bg-color: var(--primary);
-  --fc-event-border-color: var(--primary);
-  --fc-event-text-color: var(--primary-foreground);
-  --fc-list-event-hover-bg-color: var(--muted);
-  --fc-page-text-color: var(--foreground);
-  --fc-small-font-size: 0.75rem;
-}
-
-.flight-calendar .fc {
+/* On the calendar, its popover and the bar being dragged, which FullCalendar moves to <body>. */
+.flight-scope {
+  --fc-classic-background: var(--card);
+  --fc-classic-foreground: var(--foreground);
+  --fc-classic-faint: var(--muted);
+  --fc-classic-muted: var(--muted);
+  --fc-classic-strong: var(--muted);
+  --fc-classic-faint-foreground: var(--muted-foreground);
+  --fc-classic-muted-foreground: var(--muted-foreground);
+  --fc-classic-border: var(--border);
+  --fc-classic-strong-border: var(--border);
+  --fc-classic-primary: var(--primary);
+  --fc-classic-primary-foreground: var(--primary-foreground);
+  --fc-classic-event: var(--primary);
+  --fc-classic-event-contrast: var(--primary-foreground);
+  --fc-classic-today: color-mix(in oklch, var(--primary) 8%, transparent);
+  --fc-classic-now: var(--primary);
+  --fc-classic-highlight: color-mix(in oklch, var(--primary) 14%, transparent);
+  --fc-classic-event-radius: 0.35rem;
   font-family: var(--font-sans);
 }
 
-.flight-calendar .fc-theme-standard .fc-scrollgrid,
-.flight-calendar .fc-theme-standard td,
-.flight-calendar .fc-theme-standard th {
-  border-color: var(--border);
-}
-
-.flight-calendar .fc-col-header-cell-cushion,
-.flight-calendar .fc-daygrid-day-number,
-.flight-calendar .fc-list-day-cushion,
-.flight-calendar .fc-timegrid-slot-label-cushion {
-  color: var(--foreground);
-  text-decoration: none;
-}
-
-.flight-calendar .fc-col-header-cell-cushion {
+.flight-scope .flight-day-header {
   font-size: 0.6875rem;
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -41,18 +29,18 @@
   padding: 0.65rem 0.25rem;
 }
 
-.flight-calendar .fc-daygrid-day-number {
+.flight-scope .flight-day-top {
+  justify-content: flex-start;
+}
+
+.flight-scope .flight-day-number {
   font-size: 0.75rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   padding: 0.4rem 0.5rem;
 }
 
-.flight-calendar .fc-daygrid-day-top {
-  flex-direction: row;
-}
-
-.flight-calendar .fc-day-today .fc-daygrid-day-number {
+.flight-scope .flight-day-number--today {
   background: var(--primary);
   color: var(--primary-foreground);
   border-radius: 999px;
@@ -65,88 +53,80 @@
   margin: 0.35rem 0.4rem;
 }
 
-.flight-calendar .fc-day-other {
+.flight-scope .flight-month-day {
+  min-height: 1.5rem;
+}
+
+.flight-scope .flight-day-other {
   background: color-mix(in oklch, var(--muted) 55%, transparent);
 }
 
-.flight-calendar .fc-event {
+.flight-event.flight-event {
   border: 0;
-  border-radius: 0.35rem;
   font-size: 0.6875rem;
   font-weight: 500;
-  padding: 0.05rem 0.35rem;
   cursor: pointer;
 }
 
-/* FullCalendar colours the text inside the bar itself, which hides the variant colours below. */
-.flight-calendar .fc-event .fc-event-main {
+.flight-scope .flight-bar {
+  padding: 0.05rem 0.35rem;
+}
+
+/* FullCalendar sets its own colour and size on the text inside the bar, which hides the variants below. */
+.flight-event.flight-event * {
   color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
 }
 
 /* Variants come from eventVariant() in flight-calendar.tsx: an approved
    campaign is coloured by its flight phase, everything else by where it sits
    in review. */
-.flight-calendar .flight-event--live {
+.flight-event.flight-event--live {
   background: var(--primary);
   color: var(--primary-foreground);
 }
 
-.flight-calendar .flight-event--submitted {
+.flight-event.flight-event--submitted {
   background: color-mix(in oklch, var(--warning, oklch(0.83 0.15 85)) 22%, var(--card));
   color: color-mix(in oklab, oklch(0.83 0.15 85) 35%, var(--foreground));
   box-shadow: inset 0 0 0 1px color-mix(in oklch, oklch(0.83 0.15 85) 45%, transparent);
 }
 
-.flight-calendar .flight-event--needs-changes {
+.flight-event.flight-event--needs-changes {
   background: color-mix(in oklch, var(--destructive) 16%, var(--card));
   color: color-mix(in oklab, var(--destructive) 80%, var(--foreground));
   box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--destructive) 35%, transparent);
 }
 
-.flight-calendar .flight-event--cancelled {
+.flight-event.flight-event--cancelled {
   background: var(--muted);
   color: var(--muted-foreground);
   text-decoration: line-through;
 }
 
-.flight-calendar .flight-event--scheduled {
+.flight-event.flight-event--scheduled {
   background: color-mix(in oklch, var(--primary) 18%, var(--card));
   color: var(--primary);
   box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--primary) 28%, transparent);
 }
 
-.flight-calendar .flight-event--draft {
+.flight-event.flight-event--draft {
   background: var(--muted);
   color: var(--muted-foreground);
   box-shadow: inset 0 0 0 1px var(--border);
 }
 
-.flight-calendar .flight-event--completed {
+.flight-event.flight-event--completed {
   background: var(--secondary);
   color: var(--secondary-foreground);
 }
 
-.flight-calendar .fc-timegrid-event {
-  padding: 0.2rem 0.4rem;
-}
-
-.flight-calendar .fc-list-event-dot {
-  border-color: var(--primary);
-}
-
-.flight-calendar .fc-list-day-cushion {
+.flight-scope .flight-list-day {
   background: var(--muted);
 }
 
-.flight-calendar .fc-more-link {
+.flight-scope .flight-more-link {
   color: var(--primary);
   font-weight: 600;
-}
-
-.flight-calendar .fc-highlight {
-  background: var(--fc-highlight-color);
-}
-
-.flight-calendar .fc .fc-daygrid-body-unbalanced .fc-daygrid-day-events {
-  min-height: 2.5rem;
 }

@@ -252,7 +252,7 @@ The ops Map runs a **simulated** demo fleet over these layers. Mobile apps rende
 
 ### Calendar — FullCalendar
 
-`@fullcalendar` powers the customer-web campaign planner (`components/calendar/campaign-calendar-view.tsx`). customer-mobile has its own native calendar view.
+`@fullcalendar/react` 7 (classic theme, restyled in `flight-calendar.css`) powers the customer-web campaign planner (`components/calendar/campaign-calendar-view.tsx`). customer-mobile has its own native calendar view.
 
 ### Push notifications — Expo push service (raw HTTP, not the Expo Server SDK)
 
