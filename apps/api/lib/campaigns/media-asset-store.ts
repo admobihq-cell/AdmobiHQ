@@ -17,6 +17,7 @@ import {
   buildMediaAssetPublicId,
   resourceTypeForMime,
   uploadCampaignCreative,
+  type MediaOwner,
 } from "@/lib/campaigns/campaign-creative-storage"
 import {
   destroyPrivateAsset,
@@ -104,9 +105,9 @@ export async function storeCreativeFile(orgId: number, file: File): Promise<Stor
   }
 }
 
-/** Signs a direct-to-Cloudinary upload for a file this org is about to add. */
+/** Signs a direct-to-Cloudinary upload for a file this org, or ops, is about to add. */
 export function createUploadTicket(
-  orgId: number,
+  owner: MediaOwner,
   input: { contentType: string; sizeBytes?: number },
 ): { ticket: MediaUploadTicketDto; error?: undefined } | { ticket?: undefined; error: NextResponse } {
   const checked = checkCreativeFile(input.contentType, input.sizeBytes)
@@ -115,7 +116,7 @@ export function createUploadTicket(
 
   const uploadId = crypto.randomUUID()
   const signed = signPrivateUpload(
-    buildMediaAssetPublicId(orgId, uploadId),
+    buildMediaAssetPublicId(owner, uploadId),
     resourceType,
     ALLOWED_FORMATS[resourceType],
   )
@@ -124,21 +125,19 @@ export function createUploadTicket(
 
 /**
  * Takes over a file the client uploaded with a ticket. The public_id is
- * rebuilt from this org's id, so one org can't claim another's upload, and
+ * rebuilt from the owner, so one org can't claim another's upload or ops's, and
  * everything saved about the file comes from Cloudinary, not the client. A
  * file that breaks the rules is deleted rather than left in storage.
  */
 export async function claimDirectUpload(
-  orgId: number,
+  owner: MediaOwner,
   upload: DirectUploadInput,
 ): Promise<StoreResult> {
-  const publicId = buildMediaAssetPublicId(orgId, upload.uploadId)
+  const publicId = buildMediaAssetPublicId(owner, upload.uploadId)
   const resourceType: PrivateResourceType = upload.resourceType
 
-  const taken = await prisma.mediaAsset.findUnique({
-    where: { cloudinary_public_id: publicId },
-    select: { id: true },
-  })
+  const saved = { where: { cloudinary_public_id: publicId }, select: { id: true } }
+  const taken = owner === "ops" ? await prisma.opsMediaAsset.findUnique(saved) : await prisma.mediaAsset.findUnique(saved)
   if (taken) return { error: jsonError("That upload is already saved", 409) }
 
   let details
@@ -184,6 +183,7 @@ export function mediaAssetCreateData(input: {
   filename: string | null | undefined
   stored: StoredCreativeFile
   folderId?: number | null
+  source?: string
 }) {
   const { uploaded } = input.stored
   return {
@@ -202,7 +202,17 @@ export function mediaAssetCreateData(input: {
     original_filename: input.filename || null,
     created_by_clerk_user_id: input.userId,
     uploaded_by_label: input.label ?? null,
+    source: input.source,
   }
+}
+
+export const FROM_OPS_MEDIA = "ops_media:"
+
+/** `source` of a customer's own copy of an ops file. It only says where the copy came from. */
+export const opsMediaSource = (id: number) => `${FROM_OPS_MEDIA}${id}`
+
+export function opsMediaIdOf(source: string): number | null {
+  return source.startsWith(FROM_OPS_MEDIA) ? Number(source.slice(FROM_OPS_MEDIA.length)) : null
 }
 
 /** Which campaigns a file is on, or is about to be on through an open artwork change — for "used in N
@@ -263,7 +273,8 @@ export function toMediaAssetDto(
     duration_seconds: asset.duration_seconds?.toString() ?? null,
     original_filename: asset.original_filename,
     status: asset.status,
-    source: asset.source,
+    // Where ops got a file from is nothing for an advertiser to see.
+    source: opsMediaIdOf(asset.source) === null ? asset.source : "upload",
     folder_id: asset.folder_id,
     starred: viewer?.starred ?? false,
     created_by_name: viewer?.createdByName ?? null,

@@ -73,9 +73,9 @@ export async function attachDirectUpload(body: unknown, campaign: CampaignWithCr
 export async function attachNewFile(
   campaign: CampaignWithCreatives,
   actor: CreativeActor,
-  input: { stored: StoredCreativeFile; filename: string | undefined; slot: CreativeSlot },
+  input: { stored: StoredCreativeFile; filename: string | undefined; slot: CreativeSlot; source?: string },
 ) {
-  const { stored, filename, slot } = input
+  const { stored, filename, slot, source } = input
   const format = campaign.format as CampaignFormat
   const check = checkAgainstFormat(format, stored.uploaded.width, stored.uploaded.height)
   if (!check.ok) {
@@ -98,12 +98,15 @@ export async function attachNewFile(
         // Every upload lands in the org's Media Library, so it can be reused on
         // another campaign without uploading it again.
         media_asset: {
-          create: mediaAssetCreateData({ orgId: actor.orgId, userId: actor.userId, label: actor.label, filename, stored }),
+          create: mediaAssetCreateData({ orgId: actor.orgId, userId: actor.userId, label: actor.label, filename, stored, source }),
         },
       },
       include: { media_asset: true },
     }),
-  )
+  ).catch(async (error: unknown) => {
+    await discardUpload(stored).catch((left) => console.error("[media] a file may be left behind:", stored.uploaded.publicId, left))
+    throw error
+  })
   if (!created) {
     await discardUpload(stored)
     return jsonError(CAMPAIGN_LOCKED, 409)

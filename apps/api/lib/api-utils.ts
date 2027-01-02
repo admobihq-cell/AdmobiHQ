@@ -69,7 +69,7 @@ export async function requireOpsAdminAccess(): Promise<
 
 /** Same as requireOpsAccess, but the caller must also hold the given section permission. */
 export async function requireOpsPermissionAccess(
-  permission: OpsPermission,
+  permission: OpsPermission | readonly OpsPermission[],
 ): Promise<
   | { access: Awaited<ReturnType<typeof requireOpsPermission>>; error?: undefined }
   | { access?: undefined; error: NextResponse }

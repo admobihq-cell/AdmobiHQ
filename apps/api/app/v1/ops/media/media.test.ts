@@ -1,31 +1,60 @@
 import { deflateSync } from "node:zlib"
 
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { AUDIT_ENTITY_TYPES, nairobiDay, OPS_PICTURE_MAX_BYTES, type OpsPictureDto } from "@workspace/ops-contracts"
+import { AUDIT_ENTITY_TYPES, MAX_CREATIVE_BYTES, nairobiDay, OPS_PICTURE_MAX_BYTES, type MediaFolderDto, type OpsMediaAssetDto, type PickedPicture } from "@workspace/ops-contracts"
 
 import { testDatabaseUrl } from "@/lib/test-database-url"
 
-const access = vi.hoisted(() => vi.fn())
+const tag = `opm${Date.now()}`
+/** Who asks. The real permission check runs: only Clerk is a stand-in. */
+let who = ""
+const as = (role: "campaigns" | "announcements" | "both" | "neither") => void (who = `${tag}_${role}`)
+
 const audit = vi.hoisted(() => vi.fn())
 const put = vi.hoisted(() => vi.fn())
 const del = vi.hoisted(() => vi.fn())
-vi.mock("@/lib/api-utils", async () => ({ ...(await vi.importActual<object>("@/lib/api-utils")), requireOpsPermissionAccess: access }))
-vi.mock("@/lib/audit", () => ({ auditFromOpsUser: audit }))
+const cloud = vi.hoisted(() => ({ upload: vi.fn(), destroy: vi.fn(), resource: vi.fn() }))
+vi.mock("@clerk/nextjs/server", () => ({
+  auth: async () => ({ userId: who }),
+  currentUser: async () => ({ id: who, primaryEmailAddressId: "e", emailAddresses: [{ id: "e", emailAddress: `${who}@admobihq.com` }] }),
+  clerkClient: async () => ({ users: { getOrganizationMembershipList: async () => ({ data: [{ organization: { id: "org_test" }, role: "org:member" }] }) } }),
+}))
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }))
+vi.mock("@/lib/audit", async () => ({ ...(await vi.importActual<object>("@/lib/audit")), auditFromOpsUser: audit }))
+vi.mock("@/lib/realtime", async () => ({ ...(await vi.importActual<object>("@/lib/realtime")), publishLive: vi.fn() }))
 // Nothing is ever uploaded for real.
 vi.mock("@vercel/blob", () => ({ put, del }))
+vi.mock("@/lib/storage/cloudinary", () => ({
+  cloudinary: {
+    config: () => ({ cloud_name: "test", api_key: "key", api_secret: "secret" }),
+    url: (id: string, options: Record<string, unknown>) => `https://cloud.test/${id}?${new URLSearchParams(Object.entries(options).map(([k, v]) => [k, String(v)]))}`,
+    utils: { api_sign_request: () => "sig" },
+    api: { resource: cloud.resource },
+    uploader: { upload: cloud.upload, destroy: cloud.destroy },
+  },
+}))
 
 import { POST as OLD_UPLOAD } from "@/app/v1/notifications/broadcast-image/route"
+import { POST as BOOKING_ARTWORK } from "@/app/v1/ops/bookings/[id]/creatives/route"
 import { GET as PUBLIC_FEED } from "@/app/v1/public/announcements/route"
 import { pictureForMessage } from "@/lib/ops-media/pictures"
 import { readPicture } from "@/lib/ops-media/read-picture"
+import { attachDirectUpload } from "@/lib/campaigns/attach-creative"
+import { claimDirectUpload, getOwnedMediaAsset, toMediaAssetDto } from "@/lib/campaigns/media-asset-store"
+import { loadOpsBooking } from "@/lib/bookings/booking-links"
 import { prisma } from "@/lib/prisma"
 import { addDays, dayDate } from "@/lib/reports/period"
 
+import { GET as FILE } from "./[id]/file/route"
+import { POST as FOR_MESSAGE } from "./[id]/message-picture/route"
 import { DELETE, PATCH } from "./[id]/route"
+import { DELETE as UNSTAR, PUT as STAR } from "./[id]/star/route"
+import { DELETE as DELETE_FOLDER, PATCH as RENAME_FOLDER } from "./folders/[id]/route"
+import { GET as FOLDERS, POST as NEW_FOLDER } from "./folders/route"
 import { GET, POST } from "./route"
+import { POST as TICKET } from "./uploads/route"
 
-const tag = `pic${Date.now()}`
 const STORE = "https://teststore1.public.blob.vercel-storage.com"
 
 const ascii = (text: string) => [...text].map((c) => c.charCodeAt(0))
@@ -56,145 +85,463 @@ describe("readPicture", () => {
   })
 })
 
-describe.skipIf(!testDatabaseUrl())("the ops picture library", { timeout: 60_000 }, () => {
-  const form = (bytes: Uint8Array<ArrayBuffer>, fields: Record<string, string> = { name: `${tag} flag`, alt: "The Kenyan flag" }, type = "image/png", fileName = "flag.png") => {
-    const data = new FormData()
-    data.set("file", new File([bytes], fileName, { type }))
-    for (const [key, value] of Object.entries(fields)) data.set(key, value)
-    return new Request("http://localhost/v1/ops/media", { method: "POST", body: data })
-  }
+describe.skipIf(!testDatabaseUrl())("the ops Media Manager", { timeout: 60_000 }, () => {
   const at = (id: number | string) => ({ params: Promise.resolve({ id: String(id) }) })
-  const patch = (body: unknown) => new Request("http://localhost", { method: "PATCH", body: JSON.stringify(body) })
-  const list = async (query = `?search=${tag}`) => (await (await GET(new Request(`http://localhost/v1/ops/media${query}`))).json()) as { items: OpsPictureDto[]; total: number }
-  const add = async (fields?: Record<string, string>) => (await (await POST(form(PNG, fields))).json()) as OpsPictureDto
+  const send = (body: unknown, method = "POST") => new Request("http://localhost/x", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+  const plain = () => new Request("http://localhost/x")
+  const form = (bytes: Uint8Array<ArrayBuffer>) => {
+    const data = new FormData()
+    data.set("file", new File([bytes], "flag.png", { type: "image/png" }))
+    return new Request("http://localhost/x", { method: "POST", body: data })
+  }
+  const list = async (query = "") => (await (await GET(new Request(`http://localhost/v1/ops/media?search=${tag}${query}`))).json()) as { items: OpsMediaAssetDto[]; total: number }
+  const names = async (query = "") => (await list(query)).items.map((file) => file.name.replace(`${tag} `, ""))
+  const folders = async () => ((await (await FOLDERS()).json()) as MediaFolderDto[]).filter((folder) => folder.name.startsWith(tag))
 
+  /** What Cloudinary says it stored. */
+  const stored = (over: Record<string, unknown> = {}) => ({ format: "png", bytes: 1000, width: 960, height: 320, ...over })
+  /** A file uploaded with a ticket, as the app does it. */
+  const upload = async (name = "file", over: Record<string, unknown> = {}, folderId?: number) => {
+    const contentType = { png: "image/png", jpg: "image/jpeg", gif: "image/gif", mp4: "video/mp4" }[(over.format as string) ?? "png"] ?? "image/png"
+    const ticket = (await (await TICKET(send({ contentType }))).json()) as { uploadId: string; resourceType: string }
+    cloud.resource.mockResolvedValueOnce(stored(over))
+    return POST(send({ uploadId: ticket.uploadId, resourceType: ticket.resourceType, filename: `${tag} ${name}`, folderId }))
+  }
+  const add = async (...args: Parameters<typeof upload>) => (await (await upload(...args)).json()) as OpsMediaAssetDto
+  /** A picture from before the Media Manager: public, described, and with no private file. */
+  const oldPicture = (name = "old") =>
+    prisma.opsMediaAsset.create({
+      data: { name: `${tag} ${name}`, alt: "The Kenyan flag", url: `${STORE}/ops-pictures/${tag}-${name}.jpg`, content_type: "image/jpeg", size_bytes: 5, width: 1200, height: 600, created_by_email: "ops@admobihq.com" },
+    })
+  const row = (id: number) => prisma.opsMediaAsset.findUnique({ where: { id } })
+  const pick = (id: number, body: object = { alt: "A flag at dawn" }) => FOR_MESSAGE(send(body), at(id))
+  const greeting = (key: string, image_url: string | null, over: object = {}) =>
+    prisma.holidayGreeting.create({
+      data: { holiday_key: `custom_${tag}${key}`, year: 2089, name: `Day ${key}`, date: dayDate(addDays(nairobiDay(new Date()), 30)), channels: ["in_app"], audiences: ["customer"], title: "Hi", body: "Hi", image_url, image_alt: "Before", ...over },
+    })
+  const destroyed = () => cloud.destroy.mock.calls.map((call) => call[0] as string)
+
+  beforeAll(async () => {
+    for (const role of ["campaigns", "announcements", "both", "neither"] as const) {
+      const permissions = role === "both" ? ["campaigns", "announcements"] : role === "neither" ? ["support", "finances"] : [role]
+      const made = await prisma.opsRole.create({ data: { name: `${tag} ${role}`, permissions } })
+      await prisma.opsRoleAssignment.create({ data: { clerk_user_id: `${tag}_${role}`, role_id: made.id } })
+    }
+  })
   beforeEach(() => {
     vi.clearAllMocks()
+    cloud.resource.mockReset()
     vi.stubEnv("BLOB_READ_WRITE_TOKEN", "vercel_blob_rw_TestStore1_secret")
-    access.mockResolvedValue({ access: { userId: "ops_1", email: "ops@admobihq.com" } })
+    vi.stubEnv("CLERK_ORG_ID", "org_test")
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JPEG)))
+    as("both")
     put.mockImplementation(async (path: string) => ({ url: `${STORE}/${path}` }))
     del.mockResolvedValue(undefined)
+    cloud.destroy.mockResolvedValue({ result: "ok" })
+    cloud.upload.mockResolvedValue(stored())
   })
   afterEach(async () => {
+    vi.unstubAllGlobals()
     await prisma.holidayGreeting.deleteMany({ where: { holiday_key: { startsWith: `custom_${tag}` } } })
     await prisma.opsMediaAsset.deleteMany({ where: { name: { startsWith: tag } } })
-    await prisma.announcementBroadcast.deleteMany({ where: { title: tag } })
+    await prisma.opsMediaFolder.deleteMany({ where: { name: { startsWith: tag } } })
+    await prisma.announcementBroadcast.deleteMany({ where: { title: { startsWith: tag } } })
+    await prisma.campaign.deleteMany({ where: { name: { startsWith: tag } } })
+    await prisma.mediaAsset.deleteMany({ where: { name: { startsWith: tag } } })
+    await prisma.advertiserOrg.deleteMany({ where: { name: { startsWith: tag } } })
   })
   afterAll(async () => {
     vi.unstubAllEnvs()
+    await prisma.opsRoleAssignment.deleteMany({ where: { clerk_user_id: { startsWith: tag } } })
+    await prisma.opsRole.deleteMany({ where: { name: { startsWith: tag } } })
     await prisma.$disconnect()
   })
 
-  it("asks for the announcements permission on every route, and stores nothing without it", async () => {
-    const picture = await add()
-    vi.clearAllMocks()
-    access.mockResolvedValue({ error: new Response(null, { status: 403 }) })
-    const answers = [await GET(new Request("http://localhost/v1/ops/media")), await POST(form(PNG)), await PATCH(patch({ name: "No" }), at(picture.id)), await DELETE(patch({}), at(picture.id)), await OLD_UPLOAD(form(PNG))]
-    expect(answers.map((a) => a.status)).toEqual([403, 403, 403, 403, 403])
-    expect(access.mock.calls).toEqual(Array(5).fill(["announcements"]))
-    expect(put).not.toHaveBeenCalled()
-    expect(await prisma.opsMediaAsset.findUnique({ where: { id: picture.id } })).toMatchObject({ name: picture.name, archived_at: null })
-  })
-
-  it("saves a picture by what its bytes say, whatever the name and type claim", async () => {
-    const answer = await POST(form(JPEG, undefined, "image/png", "flag.exe"))
-    expect(answer.status).toBe(201)
-    expect(await answer.json()).toMatchObject({ name: `${tag} flag`, alt: "The Kenyan flag", width: 1200, height: 600, size_bytes: JPEG.length, created_by_email: "ops@admobihq.com", used_by: [] })
-    expect(put).toHaveBeenCalledWith(expect.stringMatching(/^ops-pictures\/.*\.jpg$/), expect.anything(), { access: "public", contentType: "image/jpeg" })
-    expect(audit.mock.calls[0]![1]).toMatchObject({ action: "create", entity_type: "ops_media_asset" })
-    expect(AUDIT_ENTITY_TYPES).toContain("ops_media_asset")
-  })
-
-  it("refuses a file that isn't really a picture, one that is too big and one without a description", async () => {
-    const fake = new Uint8Array(ascii("<html><script>alert(1)</script></html>".repeat(3)))
-    const huge = new Uint8Array(OPS_PICTURE_MAX_BYTES + 1)
-    huge.set(PNG)
-    expect((await POST(form(fake))).status).toBe(400)
-    expect((await OLD_UPLOAD(form(fake))).status).toBe(400)
-    expect((await POST(form(huge))).status).toBe(400)
-    expect((await POST(form(PNG, { name: tag }))).status).toBe(400)
-    expect((await POST(form(PNG, { name: tag, alt: "  " }))).status).toBe(400)
-    expect(put).not.toHaveBeenCalled()
-  })
-
-  it("leaves no file behind when the entry can't be saved, and says so when the upload fails", async () => {
-    const spy = vi.spyOn(prisma.opsMediaAsset, "create").mockRejectedValueOnce(new Error("no database"))
-    expect((await POST(form(PNG))).status).toBe(500)
-    expect(del).toHaveBeenCalledWith(expect.stringContaining("/ops-pictures/"))
-    spy.mockRestore()
-    put.mockRejectedValueOnce(new Error("store is down"))
-    expect((await POST(form(PNG))).status).toBe(500)
-    expect((await list()).total).toBe(0)
-  })
-
-  it("finds by name or description, newest first, in pages", async () => {
-    await add({ name: `${tag} one`, alt: "Matatus at dusk" })
-    await add({ name: `${tag} two`, alt: `Lanterns ${tag}` })
-    expect((await list()).items.map((p) => p.name)).toEqual([`${tag} two`, `${tag} one`])
-    expect((await list("?search=matatus%20AT")).items.map((p) => p.name)).toContain(`${tag} one`)
-    expect(await list(`?search=${tag}&pageSize=1&page=2`)).toMatchObject({ total: 2, items: [{ name: `${tag} one` }] })
-  })
-
-  it("renames one, and gives a new description to the coming greetings that use it", async () => {
-    const picture = await add()
-    const greeting = await prisma.holidayGreeting.create({
-      data: { holiday_key: `custom_${tag}`, year: 2089, name: "Our day", date: dayDate(addDays(nairobiDay(new Date()), 30)), channels: ["in_app"], audiences: ["customer"], title: "Hi", body: "Hi", image_url: picture.url, image_alt: picture.alt },
+  describe("who", () => {
+    it("lets in campaigns or announcements, and nobody else, on every route", async () => {
+      const file = await add()
+      const folder = (await (await NEW_FOLDER(send({ name: `${tag} f` }))).json()) as MediaFolderDto
+      const calls = (): (() => Promise<Response>)[] => [
+        () => GET(plain()),
+        () => TICKET(send({ contentType: "image/png" })),
+        () => upload("second"),
+        () => FILE(plain(), at(file.id)),
+        () => STAR(plain(), at(file.id)),
+        () => UNSTAR(plain(), at(file.id)),
+        () => pick(file.id),
+        () => PATCH(send({ name: `${tag} again` }), at(file.id)),
+        () => FOLDERS(),
+        () => NEW_FOLDER(send({ name: `${tag} ${who}` })),
+        () => RENAME_FOLDER(send({ name: `${tag} f2` }), at(folder.id)),
+      ]
+      for (const role of ["campaigns", "announcements"] as const) {
+        as(role)
+        for (const [i, call] of calls().entries()) expect((await call()).status, `${role}, route ${i}`).toBeLessThan(300)
+      }
+      as("neither")
+      const before = await row(file.id)
+      put.mockClear()
+      for (const [i, call] of [...calls(), () => DELETE(plain(), at(file.id)), () => DELETE_FOLDER(plain(), at(folder.id))].entries()) {
+        expect((await call()).status, `route ${i}`).toBe(403)
+      }
+      expect(await row(file.id)).toEqual(before)
+      expect(put).not.toHaveBeenCalled()
+      as("campaigns")
+      expect((await DELETE(plain(), at(file.id))).status).toBe(200)
+      as("announcements")
+      expect((await DELETE_FOLDER(plain(), at(folder.id))).status).toBe(200)
+      // Making announcements is still its own permission, and so is booking.
+      as("campaigns")
+      expect((await OLD_UPLOAD(form(PNG))).status).toBe(403)
+      as("announcements")
+      expect((await BOOKING_ARTWORK(send({ opsMediaId: 1 }), at(1))).status).toBe(403)
     })
-    expect(await (await PATCH(patch({ name: `${tag} new`, alt: "A flag at dawn" }), at(picture.id))).json()).toMatchObject({ name: `${tag} new`, alt: "A flag at dawn", used_by: ["Our day"] })
-    expect((await prisma.holidayGreeting.findUniqueOrThrow({ where: { id: greeting.id } })).image_alt).toBe("A flag at dawn")
-    expect((await PATCH(patch({ alt: "" }), at(picture.id))).status).toBe(400)
-    expect((await PATCH(patch({ name: "x" }), at(999_999_999))).status).toBe(404)
-    expect((await PATCH(patch({ name: "x" }), at("abc"))).status).toBe(400)
   })
 
-  it("names the coming greetings that use one, and removing only hides it", async () => {
-    const picture = await add()
-    const today = nairobiDay(new Date())
-    const greeting = { year: 2089, channels: ["in_app"], audiences: ["customer"], title: "Hi", body: "Hi", image_url: picture.url }
-    await prisma.holidayGreeting.createMany({
-      data: [
-        { ...greeting, holiday_key: `custom_${tag}a`, name: "Coming", date: dayDate(addDays(today, 30)) },
-        { ...greeting, holiday_key: `custom_${tag}b`, name: "Sent", date: dayDate(addDays(today, -30)), status: "sent" },
-        { ...greeting, holiday_key: `custom_${tag}c`, name: "Other picture", date: dayDate(addDays(today, 30)), image_url: null },
-      ],
+  describe("uploads", () => {
+    it("signs them under ops's own prefix, and saves what storage says, not the client", async () => {
+      const ticket = (await (await TICKET(send({ contentType: "image/png" }))).json()) as { uploadId: string; fields: Record<string, string> }
+      expect(ticket.fields).toMatchObject({ public_id: `ops-media/${ticket.uploadId}`, type: "authenticated", overwrite: "false" })
+      expect((await TICKET(send({ contentType: "image/webp" }))).status).toBe(400)
+      expect((await TICKET(send({ contentType: "image/png", sizeBytes: MAX_CREATIVE_BYTES + 1 }))).status).toBe(400)
+
+      const answer = await upload("clip", { format: "mp4", width: 960, height: 320, duration: 9.5 })
+      expect(answer.status).toBe(201)
+      expect(await answer.json()).toMatchObject({ name: `${tag} clip`, resource_type: "video", content_type: "video/mp4", duration_seconds: "9.5", created_by_name: `${tag}_both@admobihq.com`, alt: null, public_url: null, message_only: false, used_in: [] })
+      expect(put).not.toHaveBeenCalled()
+      expect(AUDIT_ENTITY_TYPES).toEqual(expect.arrayContaining(["ops_media_asset", "ops_media_folder"]))
     })
-    const picked = (await pictureForMessage(picture.url))!
-    await prisma.announcementBroadcast.create({ data: { title: tag, body: "Hi", sent_by_clerk_id: "ops_1", sent_by_email: "ops@admobihq.com", audience: "apps", target_apps: ["customer-web"], channels: ["in_app"], status: "sent", ...picked } })
-    expect((await list()).items[0]!.used_by).toEqual(["Coming"])
-    expect((await DELETE(patch({}), at(picture.id))).status).toBe(200)
-    expect((await list()).total).toBe(0)
-    expect(del).not.toHaveBeenCalled()
-    expect(await prisma.opsMediaAsset.findUnique({ where: { id: picture.id } })).toMatchObject({ archived_by_email: "ops@admobihq.com" })
-    expect((await DELETE(patch({}), at(picture.id))).status).toBe(404)
-    expect((await PATCH(patch({ name: "x" }), at(picture.id))).status).toBe(404)
-    const feed = (await (await PUBLIC_FEED(new Request("http://localhost/v1/public/announcements?app=customer-web"))).json()) as { items: { title: string }[] }
-    expect(feed.items.find((item) => item.title === tag)).toMatchObject({ image_url: picture.url, image_alt: "The Kenyan flag" })
-    // A greeting that has it, and a message sent again, keep theirs.
-    expect(await pictureForMessage(picture.url)).toEqual({ image_url: picture.url, image_alt: "The Kenyan flag" })
+
+    it("refuses a wrong type and one that is too big, and removes them from storage", async () => {
+      expect((await upload("fake", { format: "svg" })).status).toBe(400)
+      expect((await upload("huge", { bytes: MAX_CREATIVE_BYTES + 1 })).status).toBe(400)
+      expect(destroyed()).toHaveLength(2)
+      expect(destroyed().every((id) => id.startsWith("ops-media/"))).toBe(true)
+      expect((await list()).total).toBe(0)
+    })
+
+    it("saves one upload once, and leaves no file when the folder is gone or the database fails", async () => {
+      const ticket = (await (await TICKET(send({ contentType: "image/png" }))).json()) as { uploadId: string }
+      cloud.resource.mockResolvedValue(stored())
+      const body = { uploadId: ticket.uploadId, resourceType: "image", filename: `${tag} twice` }
+      const both = await Promise.all([POST(send(body)), POST(send(body))])
+      expect(both.map((a) => a.status).sort()).toEqual([201, 409])
+      expect(destroyed()).toEqual([])
+
+      expect((await upload("nowhere", {}, 999_999_999)).status).toBe(404)
+      expect(destroyed()).toHaveLength(1)
+      const spy = vi.spyOn(prisma.opsMediaAsset, "create").mockRejectedValueOnce(new Error("no database"))
+      expect((await upload("lost")).status).toBe(500)
+      spy.mockRestore()
+      expect(destroyed()).toHaveLength(2)
+      expect(await names()).toEqual(["twice"])
+    })
+
+    it("streams a private file, and the public one of an old picture", async () => {
+      const file = await add()
+      const old = await oldPicture()
+      for (const [id, from] of [[file.id, "https://cloud.test/ops-media/"], [old.id, old.url!]] as const) {
+        const answer = await FILE(plain(), at(id))
+        expect(answer.status).toBe(200)
+        expect(answer.headers.get("cache-control")).toMatch(/private/)
+        expect(vi.mocked(fetch).mock.lastCall![0]).toEqual(expect.stringContaining(from))
+      }
+      vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 500 }))
+      expect((await FILE(plain(), at(old.id))).status).toBe(502)
+    })
   })
 
-  it("lets a message carry only our own pictures", async () => {
-    const picture = await add()
-    expect(await pictureForMessage(null)).toEqual({ image_url: null, image_alt: null })
-    expect(await pictureForMessage(picture.url)).toEqual({ image_url: picture.url, image_alt: "The Kenyan flag" })
-    const old = (await (await OLD_UPLOAD(form(PNG))).json()) as { url: string }
-    expect(old.url).toMatch(/\/announcements\/.*\.png$/)
-    expect(await pictureForMessage(old.url)).toEqual({ image_url: old.url, image_alt: null })
-    for (const other of [
-      "https://example.com/announcements/x.png",
-      "https://otherstore.public.blob.vercel-storage.com/announcements/x.png",
-      "https://res.cloudinary.com/admobi/image/upload/org_12/creative.png",
-      `${STORE}/orgs/12/logo.png`,
-      `${STORE}/announcements/../orgs/12/logo.png`,
-      `${STORE}/announcements/..%2Forgs%2F12%2Flogo.png`,
-      `${STORE}/announcements/orgs/12/logo.png`,
-      `${STORE}/announcements/`,
-      `${STORE}/ops-pictures/never-saved.png`,
-      `${STORE.replace("https", "http")}/announcements/x.png`,
-      `https://teststore1.public.blob.vercel-storage.com@example.com/announcements/x.png`,
-      "not an address",
-    ]) expect(await pictureForMessage(other), other).toBeNull()
-    vi.stubEnv("BLOB_READ_WRITE_TOKEN", "")
-    expect(await pictureForMessage(old.url)).toBeNull()
+  describe("the list", () => {
+    it("finds, filters and sorts like an advertiser's", async () => {
+      const used = await add("b used", { bytes: 10 })
+      await add("a clip", { format: "mp4", bytes: 30 })
+      await oldPicture("c old")
+      expect(await names()).toEqual(["c old", "a clip", "b used"])
+      expect(await names("&sort=name")).toEqual(["a clip", "b used", "c old"])
+      expect(await names("&sort=size")).toEqual(["a clip", "b used", "c old"])
+      expect(await names("&type=video")).toEqual(["a clip"])
+      expect((await (await GET(new Request("http://localhost/x?search=kenyan%20FLAG"))).json() as { items: OpsMediaAssetDto[] }).items.map((f) => f.name)).toContain(`${tag} c old`)
+      expect(await list("&pageSize=1&page=2")).toMatchObject({ total: 3, items: [{ name: `${tag} a clip` }] })
+
+      const { url } = (await (await pick(used.id)).json()) as PickedPicture
+      await greeting("a", url)
+      expect(await names("&usage=used")).toEqual(["b used"])
+      expect(await names("&usage=unused")).toEqual(["c old", "a clip"])
+    })
+
+    it("keeps stars to the person", async () => {
+      const file = await add()
+      as("campaigns")
+      for (let i = 0; i < 2; i++) expect((await STAR(plain(), at(file.id))).status).toBe(200)
+      expect((await list()).items[0]!.starred).toBe(true)
+      expect(await names("&starred=true")).toEqual(["file"])
+      as("announcements")
+      expect((await list()).items[0]!.starred).toBe(false)
+      expect((await UNSTAR(plain(), at(file.id))).status).toBe(200)
+      expect(await names("&starred=true")).toEqual([])
+      as("campaigns")
+      expect((await list()).items[0]!.starred).toBe(true)
+      expect((await UNSTAR(plain(), at(file.id))).status).toBe(200)
+      expect((await list()).items[0]!.starred).toBe(false)
+      expect((await STAR(plain(), at(999_999_999))).status).toBe(404)
+    })
+
+    it("has nothing of an advertiser's, and gives an advertiser nothing of ours", async () => {
+      const org = await prisma.advertiserOrg.create({ data: { name: `${tag} org` } })
+      const theirs = await prisma.mediaAsset.create({ data: { org_id: org.id, name: `${tag} theirs`, cloudinary_public_id: `media/${org.id}/${tag}`, content_type: "image/png", size_bytes: 1, width: 960, height: 320 } })
+      const ours = await add("ours")
+      expect(await names()).toEqual(["ours"])
+      const mine = await row(ours.id)
+      if (!(await row(theirs.id))) expect((await pick(theirs.id)).status).toBe(404)
+      expect(await pictureForMessage(`https://cloud.test/${theirs.cloudinary_public_id}`)).toBeNull()
+      if (!(await prisma.mediaAsset.findUnique({ where: { id: ours.id } }))) expect(await getOwnedMediaAsset(org.id, ours.id)).toBeNull()
+
+      // An advertiser who somehow knew the upload id of an ops file: their claim looks under their own prefix.
+      cloud.resource.mockImplementation(async (id: string) => {
+        if (id === mine!.cloudinary_public_id) return stored()
+        throw { http_code: 404 }
+      })
+      const uploadId = mine!.cloudinary_public_id!.split("/")[1]!
+      expect((await claimDirectUpload(org.id, { uploadId, resourceType: "image" })).error?.status).toBe(400)
+      const campaign = await booking()
+      const answer = await attachDirectUpload({ uploadId, resourceType: "image" }, (await loadOpsBooking(campaign.id))!, { orgId: org.id, userId: "user_1", audit: async () => {} })
+      expect(answer.status).toBe(400)
+    })
+  })
+
+  describe("folders", () => {
+    const folder = async (name: string) => (await (await NEW_FOLDER(send({ name: `${tag} ${name}` }))).json()) as MediaFolderDto
+
+    it("have one name each, and keep their files when deleted", async () => {
+      const a = await folder("Holidays")
+      const b = await folder("Brand")
+      expect((await NEW_FOLDER(send({ name: `${tag} Holidays` }))).status).toBe(409)
+      expect((await RENAME_FOLDER(send({ name: `${tag} Holidays` }), at(b.id))).status).toBe(409)
+      expect((await RENAME_FOLDER(send({ name: `${tag} Logos` }), at(b.id))).status).toBe(200)
+      expect((await NEW_FOLDER(send({ name: "  " }))).status).toBe(400)
+
+      const file = await add("inside", { bytes: 70 }, a.id)
+      expect(file.folder_id).toBe(a.id)
+      expect(await names(`&folder=${a.id}`)).toEqual(["inside"])
+      expect(await folders()).toMatchObject([{ name: `${tag} Holidays`, file_count: 1, size_bytes: 70 }, { name: `${tag} Logos`, file_count: 0 }])
+
+      expect((await PATCH(send({ folderId: 999_999_999 }, "PATCH"), at(file.id))).status).toBe(404)
+      expect((await row(file.id))!.folder_id).toBe(a.id)
+      expect(await (await PATCH(send({ folderId: null }, "PATCH"), at(file.id))).json()).toMatchObject({ folder_id: null })
+      await PATCH(send({ folderId: a.id }, "PATCH"), at(file.id))
+
+      expect((await DELETE_FOLDER(plain(), at(a.id))).status).toBe(200)
+      expect((await DELETE_FOLDER(plain(), at(a.id))).status).toBe(404)
+      expect(await row(file.id)).toMatchObject({ folder_id: null, archived_at: null })
+    })
+  })
+
+  describe("messages", () => {
+    it("get one public copy of a file, however often it is chosen", async () => {
+      const file = await add()
+      expect((await pick(file.id, {})).status).toBe(400)
+      expect(put).not.toHaveBeenCalled()
+
+      const first = (await (await pick(file.id)).json()) as PickedPicture
+      expect(first).toEqual({ url: expect.stringMatching(/\/ops-pictures\/.*\.jpg$/), alt: "A flag at dawn", name: `${tag} file` })
+      expect(vi.mocked(fetch).mock.lastCall![0]).toMatch(/width=1200&height=600&crop=fill/)
+      expect(put).toHaveBeenCalledWith(expect.any(String), expect.anything(), { access: "public", contentType: "image/jpeg" })
+      // The words are asked once: they belong to the file from then on.
+      expect(await (await pick(file.id, {})).json()).toEqual(first)
+      expect(await (await pick(file.id, { alt: "Something else" })).json()).toEqual(first)
+      expect(put).toHaveBeenCalledTimes(1)
+      expect(await pictureForMessage(first.url)).toEqual({ image_url: first.url, image_alt: "A flag at dawn" })
+    })
+
+    it("end with one copy when two people choose at once", async () => {
+      const file = await add()
+      const answers = await Promise.all([pick(file.id), pick(file.id), pick(file.id)])
+      const urls = new Set(await Promise.all(answers.map(async (a) => ((await a.json()) as PickedPicture).url)))
+      expect(urls.size).toBe(1)
+      expect(put.mock.calls.length - del.mock.calls.length).toBe(1)
+      expect(del.mock.calls.flat()).not.toContain([...urls][0])
+      expect((await row(file.id))!.url).toBe([...urls][0])
+    })
+
+    it("refuse videos and GIFs, and leave nothing behind when storage or the database fails", async () => {
+      for (const over of [{ format: "mp4" }, { format: "gif" }]) {
+        const answer = await pick((await add("moving", over)).id)
+        expect(answer.status).toBe(400)
+        expect(((await answer.json()) as { error: string }).error).toMatch(/can't go in messages/)
+      }
+      const file = await add()
+      vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 500 }))
+      expect((await pick(file.id)).status).toBe(502)
+      vi.mocked(fetch).mockResolvedValueOnce(new Response("not a picture"))
+      expect((await pick(file.id)).status).toBe(502)
+      expect(put).not.toHaveBeenCalled()
+      const spy = vi.spyOn(prisma.opsMediaAsset, "updateMany").mockRejectedValueOnce(new Error("no database"))
+      expect((await pick(file.id)).status).toBe(502)
+      spy.mockRestore()
+      expect(del).toHaveBeenCalledTimes(1)
+      expect(await row(file.id)).toMatchObject({ url: null, alt: null })
+    })
+
+    it("still take a picture from before, without a second copy", async () => {
+      const old = await oldPicture()
+      expect((await list()).items[0]).toMatchObject({ message_only: true, public_url: old.url, alt: "The Kenyan flag" })
+      expect(await (await pick(old.id, {})).json()).toEqual({ url: old.url, alt: "The Kenyan flag", name: old.name })
+      expect(put).not.toHaveBeenCalled()
+      await greeting("old", old.url)
+      const picked = (await pictureForMessage(old.url))!
+      await prisma.announcementBroadcast.create({ data: { title: `${tag} sent`, body: "Hi", sent_by_clerk_id: "ops_1", sent_by_email: "ops@admobihq.com", audience: "apps", target_apps: ["customer-web"], channels: ["in_app"], status: "sent", ...picked } })
+      expect((await list()).items[0]!.used_in).toEqual([{ kind: "greeting", label: "Day old" }, { kind: "announcement", label: `${tag} sent` }])
+
+      expect((await DELETE(plain(), at(old.id))).status).toBe(200)
+      expect(destroyed()).toEqual([])
+      const feed = (await (await PUBLIC_FEED(new Request("http://localhost/v1/public/announcements?app=customer-web"))).json()) as { items: { title: string }[] }
+      expect(feed.items.find((item) => item.title === `${tag} sent`)).toMatchObject({ image_url: old.url, image_alt: "The Kenyan flag" })
+    })
+
+    it("give a new description to the coming greetings, not to sent ones", async () => {
+      const file = await add()
+      const { url } = (await (await pick(file.id)).json()) as PickedPicture
+      const coming = await greeting("coming", url)
+      const sent = await greeting("sent", url, { status: "sent", date: dayDate(addDays(nairobiDay(new Date()), -30)) })
+      expect(await (await PATCH(send({ name: `${tag} new`, alt: "Dusk" }, "PATCH"), at(file.id))).json()).toMatchObject({ name: `${tag} new`, alt: "Dusk", used_in: [{ kind: "greeting", label: "Day coming" }] })
+      expect((await prisma.holidayGreeting.findUniqueOrThrow({ where: { id: coming.id } })).image_alt).toBe("Dusk")
+      expect((await prisma.holidayGreeting.findUniqueOrThrow({ where: { id: sent.id } })).image_alt).toBe("Before")
+      expect((await PATCH(send({ alt: "" }, "PATCH"), at(file.id))).status).toBe(400)
+      expect((await PATCH(send({ name: "x" }, "PATCH"), at(999_999_999))).status).toBe(404)
+      expect((await PATCH(send({ name: "x" }, "PATCH"), at("abc"))).status).toBe(400)
+    })
+
+    it("accept only our own pictures", async () => {
+      expect(await pictureForMessage(null)).toEqual({ image_url: null, image_alt: null })
+      const old = (await (await OLD_UPLOAD(form(PNG))).json()) as { url: string }
+      expect(old.url).toMatch(/\/announcements\/.*\.png$/)
+      expect(await pictureForMessage(old.url)).toEqual({ image_url: old.url, image_alt: null })
+      for (const other of [
+        "https://example.com/announcements/x.png",
+        "https://otherstore.public.blob.vercel-storage.com/announcements/x.png",
+        "https://res.cloudinary.com/admobi/image/upload/org_12/creative.png",
+        `${STORE}/orgs/12/logo.png`,
+        `${STORE}/announcements/../orgs/12/logo.png`,
+        `${STORE}/announcements/..%2Forgs%2F12%2Flogo.png`,
+        `${STORE}/announcements/orgs/12/logo.png`,
+        `${STORE}/announcements/`,
+        `${STORE}/ops-pictures/never-saved.png`,
+        `${STORE.replace("https", "http")}/announcements/x.png`,
+        `https://teststore1.public.blob.vercel-storage.com@example.com/announcements/x.png`,
+        "not an address",
+      ]) expect(await pictureForMessage(other), other).toBeNull()
+      vi.stubEnv("BLOB_READ_WRITE_TOKEN", "")
+      expect(await pictureForMessage(old.url)).toBeNull()
+    })
+
+    it("from older phones are still checked by their own bytes", async () => {
+      const huge = new Uint8Array(OPS_PICTURE_MAX_BYTES + 1)
+      huge.set(PNG)
+      for (const bad of [new Uint8Array(ascii("<html><script>alert(1)</script></html>".repeat(3))), huge]) expect((await OLD_UPLOAD(form(bad))).status).toBe(400)
+      expect(put).not.toHaveBeenCalled()
+    })
+  })
+
+  describe("deleting", () => {
+    it("removes the file and its row when no message has it", async () => {
+      const file = await add()
+      const { cloudinary_public_id } = (await row(file.id))!
+      await STAR(plain(), at(file.id))
+      expect((await DELETE(plain(), at(file.id))).status).toBe(200)
+      expect(await row(file.id)).toBeNull()
+      expect(destroyed()).toEqual([cloudinary_public_id])
+      for (const answer of [await DELETE(plain(), at(file.id)), await FILE(plain(), at(file.id)), await pick(file.id)]) expect(answer.status).toBe(404)
+    })
+
+    it("lets a coming greeting go out with its picture", async () => {
+      const file = await add()
+      const { cloudinary_public_id } = (await row(file.id))!
+      const { url } = (await (await pick(file.id)).json()) as PickedPicture
+      const planned = await greeting("coming", url)
+      expect((await list()).items[0]!.used_in).toEqual([{ kind: "greeting", label: "Day coming" }])
+      expect((await DELETE(plain(), at(file.id))).status).toBe(200)
+
+      expect((await list()).total).toBe(0)
+      expect(destroyed()).toEqual([cloudinary_public_id])
+      expect(del).not.toHaveBeenCalled()
+      expect(await row(file.id)).toMatchObject({ url, alt: "A flag at dawn", archived_by_email: `${tag}_both@admobihq.com`, cloudinary_public_id: null })
+      const { image_url, image_alt } = await prisma.holidayGreeting.findUniqueOrThrow({ where: { id: planned.id } })
+      expect({ image_url, image_alt }).toEqual({ image_url: url, image_alt: "Before" })
+      // What sending, repeating and saving a greeting ask.
+      expect(await pictureForMessage(image_url)).toEqual({ image_url: url, image_alt: "A flag at dawn" })
+      expect((await DELETE(plain(), at(file.id))).status).toBe(404)
+    })
+  })
+
+  const booking = async (over: object = {}) => {
+    const org = await prisma.advertiserOrg.create({ data: { name: `${tag} customer ${Math.random()}` } })
+    return prisma.campaign.create({ data: { org_id: org.id, clerk_user_id: "", name: `${tag} booking`, format: "taxi_top", slot_seconds: 10, booked_by_ops_id: "ops_1", ...over } })
+  }
+
+  describe("bookings", () => {
+    const copy = (campaignId: number, opsMediaId: number) => BOOKING_ARTWORK(send({ opsMediaId }), at(campaignId))
+    const copies = () => prisma.mediaAsset.findMany({ where: { name: { startsWith: tag } }, include: { attachments: true } })
+
+    it("get the customer's own copy, which outlives ours", async () => {
+      const file = await add("ad")
+      const ours = (await row(file.id))!.cloudinary_public_id!
+      const campaign = await booking()
+      const answer = await copy(campaign.id, file.id)
+      expect(answer.status).toBe(201)
+
+      const [theirs] = await copies()
+      expect(theirs).toMatchObject({ org_id: campaign.org_id, name: `${tag} ad`, uploaded_by_label: `${tag}_both@admobihq.com`, created_by_clerk_user_id: null, attachments: [{ campaign_id: campaign.id, slot: "all" }] })
+      expect(theirs!.cloudinary_public_id).toMatch(new RegExp(`^media/${campaign.org_id}/`))
+      expect(cloud.upload).toHaveBeenCalledWith(expect.stringContaining(ours), expect.objectContaining({ public_id: theirs!.cloudinary_public_id, type: "authenticated" }))
+      expect(toMediaAssetDto((await getOwnedMediaAsset(campaign.org_id!, theirs!.id))!).source).toBe("upload")
+      expect((await list()).items[0]!.used_in).toEqual([{ kind: "booking", label: `Booking #${campaign.id}` }])
+      expect(await names("&usage=used")).toEqual(["ad"])
+
+      expect((await DELETE(plain(), at(file.id))).status).toBe(200)
+      expect(destroyed()).toEqual([ours])
+      expect(await copies()).toHaveLength(1)
+    })
+
+    it("leave no row and no file when the file or the campaign isn't right", async () => {
+      const good = await add("good")
+      const square = await add("square", { width: 500, height: 500 })
+      const long = await add("long", { format: "mp4", duration: 40 })
+      const old = await oldPicture()
+      const open = await booking()
+      const inReview = await booking({ status: "submitted" })
+      const full = await booking()
+      const filler = await prisma.mediaAsset.create({ data: { org_id: full.org_id, name: `${tag} filler`, cloudinary_public_id: `${tag}-filler`, content_type: "image/png", size_bytes: 1 } })
+      for (let i = 0; i < 10; i++) await prisma.campaignCreative.create({ data: { campaign_id: full.id, media_asset_id: filler.id, slot: `s${i}` } })
+
+      for (const [campaign, file, status] of [[open, square, 400], [open, long, 400], [open, old, 400], [full, good, 400], [inReview, good, 409], [open, { id: 999_999_999 }, 404]] as const) {
+        expect((await copy(campaign.id, file.id)).status).toBe(status)
+      }
+      expect(cloud.upload).not.toHaveBeenCalled()
+      expect((await copies()).map((c) => c.id)).toEqual([filler.id])
+    })
+
+    it("leave no row and no file when a step fails", async () => {
+      const file = await add("ad")
+      const campaign = await booking()
+      cloud.upload.mockRejectedValueOnce(new Error("storage is down"))
+      expect((await copy(campaign.id, file.id)).status).toBe(502)
+      expect(destroyed()).toEqual([expect.stringMatching(new RegExp(`^media/${campaign.org_id}/`))])
+
+      // Sent to review while the copy was being made.
+      cloud.upload.mockImplementationOnce(async () => {
+        await prisma.campaign.update({ where: { id: campaign.id }, data: { status: "submitted" } })
+        return stored()
+      })
+      expect((await copy(campaign.id, file.id)).status).toBe(409)
+      expect(destroyed()).toHaveLength(2)
+
+      await prisma.campaign.update({ where: { id: campaign.id }, data: { status: "draft" } })
+      const spy = vi.spyOn(prisma, "$transaction").mockRejectedValueOnce(new Error("no database"))
+      await expect(copy(campaign.id, file.id)).rejects.toThrow("no database")
+      spy.mockRestore()
+      expect(destroyed()).toHaveLength(3)
+      expect(await copies()).toEqual([])
+      expect(destroyed().every((id) => id.startsWith("media/"))).toBe(true)
+    })
   })
 })

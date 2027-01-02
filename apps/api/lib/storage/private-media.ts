@@ -93,6 +93,34 @@ export async function uploadPrivateAsset(
   }
 }
 
+/**
+ * Makes a second private file from one we already hold. Cloudinary reads the original itself, so the bytes never pass
+ * through a function. After a failure nothing is left at `to`.
+ */
+export async function copyPrivateAsset(from: string, to: string, resourceType: PrivateResourceType, contentType: string): Promise<UploadedAsset> {
+  try {
+    const result = await cloudinary.uploader.upload(signedUrl(from, resourceType, {}), {
+      public_id: to,
+      asset_folder: assetFolderFor(to),
+      type: "authenticated",
+      resource_type: resourceType,
+      overwrite: false,
+    })
+    return {
+      publicId: to,
+      contentType,
+      sizeBytes: Number(result.bytes),
+      width: typeof result.width === "number" ? result.width : null,
+      height: typeof result.height === "number" ? result.height : null,
+      durationSeconds: typeof result.duration === "number" ? result.duration : null,
+    }
+  } catch (error) {
+    // An answer that never came can still have made the file.
+    await destroyPrivateAsset(to, resourceType)
+    throw error
+  }
+}
+
 export type SignedUpload = { uploadUrl: string; fields: Record<string, string> }
 
 /**
@@ -251,12 +279,22 @@ export async function fetchPrivateAsset(
 ): Promise<Response> {
   const { resourceType, contentType, maxWidth = 800 } = options
 
-  const signedUrl = cloudinary.url(publicId, {
+  return fetchSigned(publicId, resourceType, deliveryTransform(resourceType, contentType, maxWidth))
+}
+
+/** A JPEG of a picture cut to exactly this size around its middle, for a place that can't show a private file. */
+export async function fetchPrivatePicture(publicId: string, size: { width: number; height: number }): Promise<Uint8Array<ArrayBuffer>> {
+  const response = await fetchSigned(publicId, "image", { ...size, crop: "fill", gravity: "center", background: "white", quality: 85, format: "jpg" })
+  return new Uint8Array(await response.arrayBuffer())
+}
+
+function signedUrl(publicId: string, resourceType: PrivateResourceType, transform: Record<string, unknown>): string {
+  return cloudinary.url(publicId, {
     type: "authenticated",
     resource_type: resourceType,
     sign_url: true,
     secure: true,
-    ...deliveryTransform(resourceType, contentType, maxWidth),
+    ...transform,
     // The Node SDK's default analytics query param requires resolving its own
     // package version at runtime, which throws "Must supply sdk_semver" under
     // Next.js's bundled/webpack dev runtime — disabling it (a purely cosmetic
@@ -264,8 +302,10 @@ export async function fetchPrivateAsset(
     // avoids that crash entirely.
     analytics: false,
   })
+}
 
-  const response = await fetch(signedUrl)
+async function fetchSigned(publicId: string, resourceType: PrivateResourceType, transform: Record<string, unknown>): Promise<Response> {
+  const response = await fetch(signedUrl(publicId, resourceType, transform))
   if (!response.ok) {
     throw new Error(`Cloudinary fetch failed: ${response.status}`)
   }
