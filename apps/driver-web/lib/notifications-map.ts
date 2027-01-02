@@ -39,10 +39,17 @@ export function announcementToFeedItem(
   }
 }
 
+/** By the type's prefix, as in the phone app. */
+const ACCOUNT_PAGES: { prefix: string; href: string }[] = [
+  { prefix: "application_", href: "/settings/profile" },
+  { prefix: "payout_", href: "/earnings" },
+  { prefix: "support_", href: "/settings/support" },
+  { prefix: "sos_", href: "/sos" },
+]
+
 export function lifecycleToFeedItem(
   n: DriverNotificationDto,
 ): NotificationFeedItem {
-  const isApplication = n.type.startsWith("application_")
   const { label, tone } = inboxKind("driver", n.type)
   return {
     id: `driver-notification:${n.id}`,
@@ -50,7 +57,7 @@ export function lifecycleToFeedItem(
     body: n.body,
     category: label,
     tone: n.type === "application_rejected" ? "danger" : tone,
-    href: isApplication ? "/settings/profile" : n.type.startsWith("support_") ? "/settings/support" : undefined,
+    href: ACCOUNT_PAGES.find((p) => n.type.startsWith(p.prefix))?.href,
     imageUrl: n.image_url,
     imageAlt: n.image_alt,
     createdAt: n.created_at,
