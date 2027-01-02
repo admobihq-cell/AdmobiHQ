@@ -94,6 +94,7 @@ describe.skipIf(!databaseUrl)("December sweep", { timeout: 60_000 }, () => {
 
   afterAll(async () => {
     const orgs = { org: { name: tag } }
+    await prisma.accountRestriction.deleteMany({ where: { reason: tag } })
     await prisma.supportCase.deleteMany({ where: orgs })
     await prisma.campaign.deleteMany({ where: orgs })
     await prisma.mediaAsset.deleteMany({ where: orgs })
@@ -125,6 +126,26 @@ describe.skipIf(!databaseUrl)("December sweep", { timeout: 60_000 }, () => {
     const answers = await Promise.all([POST(req({ memberId: a.id })), POST(req({ memberId: b.id }))])
     expect(answers.map((r) => r.status).sort()).toEqual([200, 403])
     expect(await prisma.advertiserMember.count({ where: { org_id: orgId, is_owner: true, removed_at: null } })).toBe(1)
+  })
+
+  it("a banned member can't be made the owner, and the caller isn't told about the ban", async () => {
+    const transfer = await import("./customer/org/transfer-ownership/route")
+    const team = await import("./customer/org/members/[id]/route")
+    const next = await member()
+    const ban = await prisma.accountRestriction.create({
+      data: { subject_type: "customer", subject_id: next.clerk_user_id, kind: "ban", reason: tag, created_by_clerk_id: "x", created_by_email: "x" },
+    })
+    const answers = [
+      await transfer.POST(req({ memberId: next.id })),
+      await team.PATCH(req({ isOwner: true }, "PATCH"), at({ id: String(next.id) })),
+    ]
+    for (const res of answers) {
+      expect([res.status, await res.json()]).toEqual([409, { error: "This person can't be an owner right now." }])
+    }
+    const owners = { where: { org_id: orgId, is_owner: true, removed_at: null }, select: { clerk_user_id: true } }
+    expect(await prisma.advertiserMember.findMany(owners)).toEqual([{ clerk_user_id: me.userId }])
+    await prisma.accountRestriction.delete({ where: { id: ban.id } })
+    expect((await team.PATCH(req({ isOwner: true }, "PATCH"), at({ id: String(next.id) }))).status).toBe(200)
   })
 
   it("an org with a checkout still open can't be deleted", async () => {

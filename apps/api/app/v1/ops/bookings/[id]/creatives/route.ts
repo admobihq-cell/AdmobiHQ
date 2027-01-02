@@ -2,7 +2,7 @@ import { auditFromOpsUser } from "@/lib/audit"
 import { jsonError, parseId, requireOpsPermissionAccess } from "@/lib/api-utils"
 import { bookingChanged } from "@/lib/bookings/booking-http"
 import { loadOpsBooking } from "@/lib/bookings/booking-links"
-import { attachDirectUpload, fullBeforeUpload, type CreativeActor } from "@/lib/campaigns/attach-creative"
+import { attachDirectUpload, fullBeforeUpload, isDirectUpload, type CreativeActor } from "@/lib/campaigns/attach-creative"
 import { EDITABLE_STATUSES } from "@/lib/campaigns/campaign-store"
 import { attachOpsMedia } from "@/lib/ops-media/booking-copy"
 
@@ -19,9 +19,9 @@ export async function POST(req: Request, { params }: Params) {
   if (!id) return jsonError("Invalid id", 400)
   const booking = await loadOpsBooking(id)
   if (!booking) return jsonError("Not found", 404)
-  if (!EDITABLE_STATUSES.has(booking.status)) return jsonError("Artwork can't change while it's in review or approved", 409)
 
   const body: unknown = await req.json().catch(() => null)
+  if (!EDITABLE_STATUSES.has(booking.status) && !isDirectUpload(body)) return jsonError("Artwork can't change while it's in review or approved", 409)
   const fromMedia = typeof body === "object" && body !== null && "opsMediaId" in body
   // A copy is first looked for among the files already there, so it checks the limit itself.
   const full = fromMedia ? null : fullBeforeUpload(booking, body)

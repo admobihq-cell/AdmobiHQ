@@ -156,6 +156,8 @@ export async function createBooking(actor: OpsActor, input: CreateInput): Promis
   }
 
   return prisma.$transaction(async (tx) => {
+    // A suspension or a deletion takes this lock too, so neither can land between the check and the booking.
+    if (input.orgId) await lockOrg(tx, input.orgId)
     const org = input.orgId
       ? await tx.advertiserOrg.findFirst({ where: { id: input.orgId, deleted_at: null } })
       : await tx.advertiserOrg.create({ data: { name: input.company, billing_email: input.email } })
@@ -195,6 +197,7 @@ export async function updateBooking(
     await lockOrg(tx, org_id)
     const current = await lockCampaign(tx, id)
     const { brief, contact, holdDays } = input
+    if (brief || holdDays) await assertMayBook(tx, org_id)
     if ((brief || holdDays) && !(current.status === "draft" || (current.status === "changes_requested" && current.funded_at))) {
       throw new BookingError("This booking can't be changed now. Ask for changes in review first.")
     }

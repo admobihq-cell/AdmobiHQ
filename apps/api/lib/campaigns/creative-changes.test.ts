@@ -220,7 +220,8 @@ describe.skipIf(!testDatabaseUrl())("new artwork for an approved campaign", { ti
     expect(unreadable.status).toBe(409)
     const long = await ask(both, { mediaAssetId: (await asset({ seconds: 20 })).id })
     expect(long.status).toBe(400)
-    expect((await long.json()).error).toMatch(/20 seconds.*15/)
+    // The ad length can't change any more, so a longer one isn't suggested.
+    expect((await long.json()).error).toMatch(/20 seconds.*15\. Use a shorter video\.$/)
     expect((await ask(both, { mediaAssetId: both.art.media_asset_id })).status).toBe(409)
     expect((await request(json({ creativeId: 999_999_999, mediaAssetId: (await asset()).id }), idp(both.id))).status).toBe(404)
     // A 15 second export is often a little over.

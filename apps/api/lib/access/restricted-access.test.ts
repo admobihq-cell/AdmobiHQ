@@ -204,6 +204,30 @@ describe.skipIf(!databaseUrl)("what a restricted person can still do", { timeout
     await expectRestricted(await (await import("@/app/v1/customer/payments/top-up/route")).POST(post({ amountKes: 100 })), "person")
   })
 
+  it("a banned person can read their announcements and mark them as read, on the web and the phone", async () => {
+    await restrict("customer", owner)
+    await restrict("driver", driver)
+    const routes = {
+      customer: [
+        [await import("@/app/v1/customer/announcements/route"), await import("@/app/v1/customer/announcements/[id]/route"), await import("@/app/v1/customer/announcements/read/route")],
+        [await import("@/app/v1/customer/mobile-announcements/route"), await import("@/app/v1/customer/mobile-announcements/[id]/route"), await import("@/app/v1/customer/mobile-announcements/read/route")],
+      ],
+      driver: [
+        [await import("@/app/v1/driver/announcements/route"), await import("@/app/v1/driver/announcements/[id]/route"), await import("@/app/v1/driver/announcements/read/route")],
+        [await import("@/app/v1/driver/mobile-announcements/route"), await import("@/app/v1/driver/mobile-announcements/[id]/route"), await import("@/app/v1/driver/mobile-announcements/read/route")],
+      ],
+    } as const
+    for (const app of ["customer", "driver"] as const) {
+      as(app, app === "customer" ? owner : driver)
+      for (const [list, one, all] of routes[app]) {
+        expect((await list.GET(get())).status).toBe(200)
+        // Past the guard: there is just no such announcement.
+        expect((await one.PATCH(post({ read: true }), at({ id: "999999999" }))).status).toBe(404)
+        expect((await all.PATCH()).status).toBe(200)
+      }
+    }
+  })
+
   it("members of a suspended organization can look, but not create, pay or invite", async () => {
     await restrict("org", String(orgId))
     as("customer", owner)
@@ -256,7 +280,7 @@ describe.skipIf(!databaseUrl)("what a restricted person can still do", { timeout
     as("customer", owner)
     expect((await (await import("@/app/v1/customer/campaigns/route")).GET()).status).toBe(200)
     as("driver", driver)
-    const { GET } = await import("@/app/v1/driver/announcements/route")
+    const { GET } = await import("@/app/v1/driver/search/route")
     await expectRestricted(await GET(get()), "person")
     await new Promise((resolve) => setTimeout(resolve, 1600))
     // Straight from the cache: nobody had to lift it.

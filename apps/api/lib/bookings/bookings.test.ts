@@ -419,6 +419,35 @@ describe.skipIf(!databaseUrl)("campaigns ops books for a caller", { timeout: 120
     })
   }
 
+  it("can't be booked for an organization that is being suspended at that moment", async () => {
+    const first = await book({}, { budget_kes: FULL_DAY_KES / 4 })
+    const { org_id } = await row(first.id)
+    let booking: Promise<Response> | undefined
+    await db.$transaction(async (tx) => {
+      await lockOrg(tx, org_id!)
+      booking = create(json(body({ orgId: org_id, confirmed: true }, { budget_kes: FULL_DAY_KES / 4, name: `${tag} second` })))
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+      await tx.accountRestriction.create({
+        data: { subject_type: "org", subject_id: String(org_id), kind: "suspend", reason: run, created_by_clerk_id: "x", created_by_email: "x" },
+      })
+    }, { timeout: 20_000 })
+    const res = await booking!
+    expect([res.status, (await res.json()).error]).toEqual([409, expect.stringMatching(/suspended/)])
+    expect(await db.campaign.count({ where: { org_id } })).toBe(1)
+  })
+
+  it("keeps its hold and its brief while the organization is suspended, and only the contact can change", async () => {
+    const b = await book({}, { budget_kes: FULL_DAY_KES / 4 })
+    await suspendOrgOf(b.id)
+    const was = await row(b.id)
+    for (const change of [{ holdDays: 7 }, { brief: { name: `${tag} other` } }]) {
+      const res = await update(json(change, "PATCH"), idp(b.id))
+      expect([res.status, (await res.json()).error]).toEqual([409, expect.stringMatching(/suspended/)])
+    }
+    expect(await row(b.id)).toMatchObject({ name: was.name, ops_hold_until: was.ops_hold_until })
+    expect((await update(json({ contact: { contactName: "Otieno", email: email(), phone: "0712 345 678" } }, "PATCH"), idp(b.id))).status).toBe(200)
+  })
+
   it("stays readable while the organization is suspended, and takes nothing in", async () => {
     const b = await book()
     expect((await upload(b.token)).status).toBe(201)
@@ -685,6 +714,26 @@ describe.skipIf(!databaseUrl)("campaigns ops books for a caller", { timeout: 120
       await upload(mine.token)
       const own = (await view(mine.token)).files.find((f) => f.removable)!
       expect((await remove(own.id)).status).toBe(200)
+    })
+
+    it("leaves no file in storage when the booking went to review during the upload", async () => {
+      const b = await book()
+      const { org_id } = await row(b.id)
+      customerOrgId = org_id!
+      await db.campaign.update({ where: { id: b.id }, data: { status: "submitted" } })
+      for (const [name, add] of [
+        ["ops", (body: unknown) => opsArtwork(json(body), idp(b.id))],
+        ["link", (body: unknown) => addArtwork(json(body), tok(b.token))],
+        ["advertiser", (body: unknown) => customerArtwork(typed(body), idp(b.id))],
+      ] as const) {
+        const uploadId = crypto.randomUUID()
+        expect((await add({ uploadId, resourceType: "image", filename: "ad.png", slot: "all" })).status, name).toBe(409)
+        expect(destroyPrivateAsset, name).toHaveBeenLastCalledWith(`media/${org_id}/${uploadId}`, "image")
+        // Without an upload there is nothing to clean up.
+        expect((await add({ mediaAssetId: 1, slot: "all" })).status, name).toBe(409)
+      }
+      expect(destroyPrivateAsset).toHaveBeenCalledTimes(3)
+      expect(await db.campaignCreative.count({ where: { campaign_id: b.id } })).toBe(0)
     })
 
     it("leaves no file in storage when the booking is full, and gives no ticket for one more", async () => {

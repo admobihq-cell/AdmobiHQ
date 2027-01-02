@@ -488,7 +488,7 @@ export async function runLifecycleDaily(now: Date = new Date()): Promise<Partial
   if (!launchedAt) return { off: true }
   const ctx: Context = { now, today: nairobiDay(now), launchDay: nairobiDay(launchedAt), failedSteps: new Set(), addresses: new Map(), noFeedbackLink: new Set() }
 
-  const notices: Notice[] = []
+  let notices: Notice[] = []
   for (const { step, plan } of PLANNERS) {
     try {
       notices.push(...(await plan(ctx)))
@@ -498,8 +498,8 @@ export async function runLifecycleDaily(now: Date = new Date()): Promise<Partial
     }
   }
 
-  // The links must work before anyone gets them.
-  await prisma.campaignFeedback.createMany({
+  // The links must work before anyone gets them. Without them only the requests wait for the next run.
+  const links = {
     data: notices.flatMap((n) =>
       n.kind === "campaign_feedback"
         ? {
@@ -511,7 +511,14 @@ export async function runLifecycleDaily(now: Date = new Date()): Promise<Partial
         : [],
     ),
     skipDuplicates: true,
-  })
+  }
+  try {
+    await prisma.campaignFeedback.createMany(links)
+  } catch (error) {
+    console.error("[lifecycle] saving the feedback links failed:", error)
+    ctx.failedSteps.add("feedback requests")
+    notices = notices.filter((n) => n.kind !== "campaign_feedback")
+  }
 
   const sent = await sendTwice(notices, {
     stopAt,

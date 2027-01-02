@@ -86,10 +86,12 @@ export async function addCreative(
   return added ?? { refused: jsonError(CAMPAIGN_LOCKED, 409) }
 }
 
-/** A full campaign, refused before any work. Not for an upload: its file is already in storage, and only `addCreative` refusing it removes it. */
+/** The file is already in storage. Refuse such a request only through `addCreative`, as that removes the file. */
+export const isDirectUpload = (body: unknown): boolean => typeof body === "object" && body !== null && "uploadId" in body
+
+/** A full campaign, refused before any work. Not for an upload. */
 export function fullBeforeUpload(campaign: CampaignWithCreatives, body?: unknown): NextResponse | null {
-  const uploaded = typeof body === "object" && body !== null && "uploadId" in body
-  return !uploaded && campaign.creatives.length >= MAX_CREATIVES_PER_CAMPAIGN ? jsonError(CAMPAIGN_FULL, 400) : null
+  return !isDirectUpload(body) && campaign.creatives.length >= MAX_CREATIVES_PER_CAMPAIGN ? jsonError(CAMPAIGN_FULL, 400) : null
 }
 
 export async function attachDirectUpload(body: unknown, campaign: CampaignWithCreatives, actor: CreativeActor) {

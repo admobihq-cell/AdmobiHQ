@@ -17,6 +17,7 @@ import {
   fullBeforeUpload,
   checkAgainstFormat,
   formatMismatch,
+  isDirectUpload,
   validationError,
 } from "@/lib/campaigns/attach-creative"
 import { toCampaignCreativeDto } from "@/lib/campaigns/campaign-dto"
@@ -57,20 +58,16 @@ export async function POST(req: Request, { params }: Params) {
 
   const campaign = await getOwnedCampaign(auth.access.orgId, id)
   if (!campaign) return jsonError("Not found", 404)
-  if (!EDITABLE_STATUSES.has(campaign.status)) {
-    return jsonError(`Creative can't be changed while status is "${campaign.status}"`, 409)
-  }
+  const closed = EDITABLE_STATUSES.has(campaign.status) ? null : jsonError(`Creative can't be changed while status is "${campaign.status}"`, 409)
 
   const isJson = req.headers.get("content-type")?.includes("application/json") ?? false
-  if (!isJson) return fullBeforeUpload(campaign) ?? uploadInline(req, campaign, auth.access)
+  if (!isJson) return closed ?? fullBeforeUpload(campaign) ?? uploadInline(req, campaign, auth.access)
 
   const body: unknown = await req.json().catch(() => undefined)
+  if (isDirectUpload(body)) return attachDirectUpload(body, campaign, asCustomer(auth.access))
+  if (closed) return closed
   if (body === undefined) return jsonError("Invalid JSON", 400)
-  const full = fullBeforeUpload(campaign, body)
-  if (full) return full
-  return typeof body === "object" && body !== null && "uploadId" in body
-    ? attachDirectUpload(body, campaign, asCustomer(auth.access))
-    : attachFromLibrary(body, campaign, auth.access)
+  return fullBeforeUpload(campaign, body) ?? attachFromLibrary(body, campaign, auth.access)
 }
 
 async function attachFromLibrary(body: unknown, campaign: CampaignWithCreatives, actor: Actor) {

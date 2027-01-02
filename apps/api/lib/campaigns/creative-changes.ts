@@ -114,7 +114,7 @@ export async function requestCreativeChange(
   const panel: CampaignFormat = panelForCreative(old.media_asset) ?? (campaign.format as CampaignFormat)
   const check = checkAgainstFormat(panel, shape.width, shape.height)
   if (!check.ok) return refuse(formatMismatch(panel, check.message))
-  const tooLong = videoTooLong(campaign, shape)
+  const tooLong = videoTooLong(campaign, shape, "Use a shorter video.")
   if (tooLong) return refuse(jsonError(tooLong, 400))
 
   let change

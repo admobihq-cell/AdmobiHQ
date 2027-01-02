@@ -424,6 +424,21 @@ describe.skipIf(!testDatabaseUrl())("lifecycle messages", { timeout: 60_000 }, (
     expect(await prisma.campaignFeedback.findMany({ where: { campaign_id: c.id } })).toMatchObject([{ token_hash: hashAccessToken(token), recipient_key: owner, submitted_at: null }])
   })
 
+  it("still sends the rest when the feedback links can't be saved, and the feedback request on the next run", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    await campaign("2031-03-01", "2031-03-12")
+    await campaign("2031-03-15", "2031-03-25")
+    const save = vi.spyOn(prisma.campaignFeedback, "createMany").mockRejectedValueOnce(new Error("db down"))
+    const types = async () => new Set((await kinds()).map((k) => k.split(":")[0]))
+    const run = await runLifecycleDaily(at("2031-03-15"))
+    save.mockRestore()
+    expect(run.failedSteps).toEqual(["feedback requests"])
+    expect(await types()).toEqual(new Set(["campaign_live", "campaign_wrap_up"]))
+    expect((await runLifecycleDaily(at("2031-03-15"))).failedSteps).toEqual([])
+    expect(await types()).toEqual(new Set(["campaign_live", "campaign_wrap_up", "campaign_feedback"]))
+    log.mockRestore()
+  })
+
   describe("weekly summary", () => {
     const ask = (id: string) => prisma.notificationPreference.create({ data: { audience: "customer", clerk_user_id: id, type: "weekly_summary", channel: "email", enabled: true } })
     const weekly = () => email.mock.calls.filter((call) => (call[1] as string).startsWith("Your week"))

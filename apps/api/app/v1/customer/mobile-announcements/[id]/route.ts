@@ -7,7 +7,7 @@ type Params = { params: Promise<{ id: string }> }
 
 /** Flip one announcement's read state in the phone inbox. Body: `{ read: boolean }` (defaults to true). */
 export async function PATCH(req: Request, { params }: Params) {
-  const auth = await requireCustomerAccess({ allow: "suspended_org" })
+  const auth = await requireCustomerAccess({ allow: "restricted" })
   if (auth.error) return auth.error
 
   const id = parseId((await params).id)

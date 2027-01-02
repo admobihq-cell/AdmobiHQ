@@ -2,11 +2,13 @@ import { NextResponse } from "next/server"
 
 import { advertiserMemberUpdateSchema } from "@workspace/ops-contracts"
 
-import { canGrantRole, getAssignableRole, keepingAnOwner, toMemberDto } from "@/lib/advertiser/advertiser-org"
+import { restrictionNow } from "@/lib/access/restrictions"
+import { CANT_OWN, canGrantRole, getAssignableRole, keepingAnOwner, toMemberDto } from "@/lib/advertiser/advertiser-org"
 import { auditFromCustomerUser } from "@/lib/audit"
 import { jsonError, parseId, parseJsonBody, requireCustomerPermissionAccess } from "@/lib/api-utils"
 import { invalidateAdvertiserAccessCache } from "@/lib/customer/customer-auth"
 import { notifyMemberRemoved, notifyRoleChanged } from "@/lib/notifications/account-notices"
+import { lockOrg } from "@/lib/payments/funding"
 import { prisma } from "@/lib/prisma"
 
 type Params = { params: Promise<{ id: string }> }
@@ -72,8 +74,14 @@ export async function PATCH(req: Request, { params }: Params) {
       data: { is_owner: nextIsOwner, role_id: nextRoleId },
       include: { role: true },
     })
-  const updated = !nextIsOwner ? await keepingAnOwner(auth.access.orgId, member.id, save) : await save(prisma)
-  if (!updated) return jsonError("Cannot demote the last owner", 409)
+  const makeOwner = () =>
+    prisma.$transaction(async (tx) => {
+      await lockOrg(tx, auth.access.orgId)
+      return (await restrictionNow("customer", member.clerk_user_id, tx)) ? null : save(tx)
+    })
+  const becomesOwner = nextIsOwner && !member.is_owner
+  const updated = !nextIsOwner ? await keepingAnOwner(auth.access.orgId, member.id, save) : becomesOwner ? await makeOwner() : await save(prisma)
+  if (!updated) return jsonError(becomesOwner ? CANT_OWN : "Cannot demote the last owner", 409)
 
   invalidateAdvertiserAccessCache(updated.clerk_user_id)
   const roleName = (m: { is_owner: boolean; role: { name: string } | null }) => (m.is_owner ? "Owner" : (m.role?.name ?? "no role"))

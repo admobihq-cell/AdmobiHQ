@@ -45,6 +45,9 @@ export async function countOrgOwners(orgId: number, excludeMemberId?: number): P
   })
 }
 
+/** To a teammate about someone banned. They aren't told about the ban. */
+export const CANT_OWN = "This person can't be an owner right now."
+
 /**
  * For a change that takes `memberId` out of the owners: runs `write`, or returns null when they are
  * the org's last one. The org row is locked and their ownership read again, so two owners stepping

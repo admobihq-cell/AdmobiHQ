@@ -909,6 +909,22 @@ describe.skipIf(!databaseUrl).each(["wallet", "invoice"] as const)("one payment'
       expect(failedAlerts()[0]).toContain("If it doesn't, it is taken off as well")
     })
 
+    it.each([["is another dispute's payout", 400], ["fails", 600]] as const)("a whole payout in doubt is clear once the part beside it %s", async (then, kes) => {
+      const big = dispute(400)
+      partsOf(big, [200, 200], 2)
+      lose(big, 400)
+      const other = then === "fails" ? null : dispute(200)
+      const part = refund(200, { status: "pending" })
+      refund(400)
+      await hearAll()
+      expect([await left(), checks().length, notices()]).toEqual([0, 2, []])
+      if (other) lose(other, 200)
+      else part.status = "failed"
+      await hearAll()
+      await nightly()
+      expect([await left(), notices()]).toEqual([kes, []])
+    })
+
     it("takes one refund of the whole amount for the payout when every part failed, as the alert says", async () => {
       await inParts({ both: true })
       expect(failedAlerts()[0]).toContain("If all parts fail and none went out again, a refund of the whole 600 KES counts as the payout and isn't taken off")

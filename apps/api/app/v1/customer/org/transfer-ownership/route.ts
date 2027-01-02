@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
 
+import { restrictionNow } from "@/lib/access/restrictions"
+import { CANT_OWN } from "@/lib/advertiser/advertiser-org"
 import { auditFromCustomerUser } from "@/lib/audit"
 import { jsonError, parseJsonBody, requireCustomerPermissionAccess } from "@/lib/api-utils"
 import { invalidateAdvertiserAccessCache } from "@/lib/customer/customer-auth"
@@ -46,6 +48,7 @@ export async function POST(req: Request) {
   const transferred = await prisma.$transaction(async (tx) => {
     // The same lock as keepingAnOwner, so the new owner can't be leaving at this moment.
     await lockOrg(tx, auth.access.orgId)
+    if (await restrictionNow("customer", target.clerk_user_id, tx)) return "cant_own" as const
     // Conditional: a second transfer sent at the same time finds the caller no longer the owner.
     const demoted = await tx.advertiserMember.updateMany({
       where: { id: caller.id, org_id: auth.access.orgId, is_owner: true, removed_at: null },
@@ -64,6 +67,7 @@ export async function POST(req: Request) {
     return "done" as const
   })
   if (transferred === "not_owner") return jsonError("Only the owner can transfer ownership", 403)
+  if (transferred === "cant_own") return jsonError(CANT_OWN, 409)
   if (transferred === "target_left") return jsonError("Member not found", 404)
 
   invalidateAdvertiserAccessCache(auth.access.userId)

@@ -34,6 +34,12 @@ const listed = (allow: Guard["allow"]) => [...new Set(guards().filter((g) => g.a
 /** Anyone banned or suspended, too. The restriction isn't even looked up. */
 const OPEN_TO_ALL: string[] = [
   "GET customer/account-status",
+  "GET customer/announcements",
+  "PATCH customer/announcements/[id]",
+  "PATCH customer/announcements/read",
+  "GET customer/mobile-announcements",
+  "PATCH customer/mobile-announcements/[id]",
+  "PATCH customer/mobile-announcements/read",
   "GET customer/finance/documents",
   "GET customer/finance/documents/[id]/pdf",
   "GET customer/finance/invoices",
@@ -58,6 +64,12 @@ const OPEN_TO_ALL: string[] = [
   "GET customer/privacy/exports",
   "GET customer/support-links",
   "GET driver/account-status",
+  "GET driver/announcements",
+  "PATCH driver/announcements/[id]",
+  "PATCH driver/announcements/read",
+  "GET driver/mobile-announcements",
+  "PATCH driver/mobile-announcements/[id]",
+  "PATCH driver/mobile-announcements/read",
   "GET driver/live",
   "GET driver/notification-preferences",
   "PATCH driver/notification-preferences",
@@ -80,9 +92,6 @@ const OPEN_TO_ALL: string[] = [
 
 /** Members of a suspended organization, but nobody who is banned or suspended themselves. Reports go through reportRequest. */
 const OPEN_TO_SUSPENDED_ORG: string[] = [
-  "GET customer/announcements",
-  "PATCH customer/announcements/[id]",
-  "PATCH customer/announcements/read",
   "GET customer/campaigns",
   "GET customer/campaigns/[id]",
   "DELETE customer/campaigns/[id]/creative-changes/[changeId]",
@@ -97,9 +106,6 @@ const OPEN_TO_SUSPENDED_ORG: string[] = [
   "DELETE customer/media/[id]/star",
   "PUT customer/media/[id]/star",
   "GET customer/media/folders",
-  "GET customer/mobile-announcements",
-  "PATCH customer/mobile-announcements/[id]",
-  "PATCH customer/mobile-announcements/read",
   "GET customer/org/activity",
   "GET customer/org/admin-requests",
   "DELETE customer/org/invitations/[invitationId]",

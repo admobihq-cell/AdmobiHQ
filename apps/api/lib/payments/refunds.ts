@@ -489,7 +489,9 @@ export async function matchPayouts(tx: Prisma.TransactionClient, payment: Paymen
     const isLater = isNoted(payout) || (!rows.has(String(payout.id)) && memory.seen(payout) === null)
     const oneFailed = theirs.some((item) => {
       if (item.status !== "failed") return false
-      if (item.dispute === d.id || isNoted(item)) return !isLater
+      // A part that failed before the whole went out doesn't count, as that whole was in doubt only for another part beside it.
+      const isPartBefore = memory.isQuiet(payout) && item.amount < payout.amount && madeAt(item) < madeAt(payout)
+      if (item.dispute === d.id || isNoted(item)) return !isLater && !isPartBefore
       return mayPay(item, d) && item.amount === payout.amount
     })
     if (oneFailed) unclear.add(payout.id)

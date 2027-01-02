@@ -104,6 +104,8 @@ export async function DELETE(_req: Request, { params }: Params) {
   })
   await prisma.opsRoleAssignment.deleteMany({ where: { clerk_user_id: userId } })
   await prisma.opsMediaStar.deleteMany({ where: { clerk_user_id: userId } })
+  await prisma.savedView.deleteMany({ where: { clerk_user_id: userId, audience: "ops" } })
+  await prisma.opsAlertPreference.deleteMany({ where: { clerk_user_id: userId } })
   // Staff alerts go to every registered phone, and theirs can no longer unregister itself.
   await prisma.opsPushToken.deleteMany({ where: { clerk_user_id: userId } })
 
