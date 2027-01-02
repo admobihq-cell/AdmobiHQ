@@ -130,6 +130,7 @@ function HomeScreen() {
       <Screen
         scrollRef={scrollRef}
         flush
+        topColor={onMoney ? ui.money : ui.card}
         refreshing={payouts.isRefetching}
         onRefresh={() => {
           void payouts.refetch()

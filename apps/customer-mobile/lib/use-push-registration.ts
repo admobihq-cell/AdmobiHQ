@@ -30,7 +30,8 @@ export function usePushRegistration() {
     if (!pushSupported || !isLoaded) return
     const signedOut = !userId
 
-    void registerCustomerPushToken(getToken, { signedOut, prompt: true }).catch((error) => {
+    // Asked once they are in: before that there is nothing to be told about, and a "no" is hard to undo.
+    void registerCustomerPushToken(getToken, { signedOut, prompt: !signedOut }).catch((error) => {
       console.warn("[push] register failed:", error)
     })
 

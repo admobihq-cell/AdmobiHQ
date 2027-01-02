@@ -83,12 +83,14 @@ result, a notification or a shared link opens the same thing in both.
 | Legal | `/legal/[doc]` | Privacy policy and terms, readable before signing in |
 | Product tour | `/tour` | Opened from Account. A short tour plays once by itself on Home after approval; this replays it and has a guide for each other task. When you move or rename something a chapter describes, update `lib/tour-chapters.ts` and keep its `TourTarget`. See [PRODUCT-TOUR.md](../shared/PRODUCT-TOUR.md#phone-apps) |
 
-The red **SOS** button is mounted once in `app/_layout.tsx`. It only navigates, so a pocket-tap never
+The red **SOS** button (a siren over the word, `components/sos/siren-icon.tsx`) is mounted once in `app/_layout.tsx`. It only navigates, so a pocket-tap never
 files a report. It hides where it would cover a form or a reply box (`HIDDEN_PREFIXES` in
 `components/sos/sos-fab.tsx`); Account lists SOS too.
 
 **Live:** `components/live-updates.tsx` listens to `/v1/driver/live` while the app is open and refreshes
 what each event names (`driverKeysForEvent`). A tapped push opens its `data.href`, also from a cold start.
+The phone asks to allow notifications after the driver signs in, never over the introduction or the sign-in screens.
+
 Drivers get a push for payouts, application decisions, SOS updates and support replies (`notifyDriver` in
 `apps/api/lib/driver/notify-driver.ts`).
 

@@ -98,6 +98,7 @@ export function Screen({
   refreshing = false,
   onRefresh,
   flush = false,
+  topColor,
   scrollRef,
 }: {
   header?: ReactNode
@@ -107,10 +108,13 @@ export function Screen({
   onRefresh?: () => void
   /** Drops the side padding, for a body that opens with a full-width band. */
   flush?: boolean
+  /** With `flush`, the band's colour: it stays behind the clock once the band has scrolled away. */
+  topColor?: string
   /** Lets a tab scroll back to its top when it's tapped again. */
   scrollRef?: Ref<ScrollView>
 }) {
   const ui = useUi()
+  const { endRoom } = useUiContext()
   const insets = useSafeAreaInsets()
 
   // The body scrolls a focused field clear of the keyboard, and of the footer riding on top of it.
@@ -150,7 +154,7 @@ export function Screen({
         contentContainerStyle={{
           paddingHorizontal: flush ? 0 : EDGE,
           paddingTop: flush ? 0 : 4,
-          paddingBottom: 24 + (footer ? 0 : insets.bottom),
+          paddingBottom: 24 + (footer ? 0 : insets.bottom + endRoom),
           gap: GAP,
         }}
         keyboardShouldPersistTaps="handled"
@@ -172,6 +176,9 @@ export function Screen({
         <View ref={marker} collapsable={false} style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1 }} />
         <RevealContext.Provider value={reveal}>{children}</RevealContext.Provider>
       </KeyboardAwareScrollView>
+      {topColor ? (
+        <View style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top, backgroundColor: topColor }} />
+      ) : null}
       {footer ? (
         // Opened, the keyboard covers the home indicator, so the footer drops the space it kept for it.
         <KeyboardStickyView

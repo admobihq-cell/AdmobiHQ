@@ -1,4 +1,5 @@
 import { UiProvider } from "@workspace/mobile-ui"
+import { SOS_ROOM } from "@/components/sos/incident-types"
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import {
   createContext,
@@ -128,7 +129,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   return (
     <ThemeContext.Provider value={value}>
-      <UiProvider mode={resolvedTheme}>{children}</UiProvider>
+      <UiProvider mode={resolvedTheme} endRoom={SOS_ROOM}>{children}</UiProvider>
     </ThemeContext.Provider>
   )
 }

@@ -219,7 +219,7 @@ export default function HomeScreen() {
   const name = org?.name ?? (orgLoading ? "" : (user?.firstName ?? "Admobi"))
   const recent = inbox.items.slice(0, 4)
   return (
-    <Screen scrollRef={scrollRef} flush refreshing={campaignsQuery.isRefetching} onRefresh={refresh}>
+    <Screen scrollRef={scrollRef} flush topColor={ui.money} refreshing={campaignsQuery.isRefetching} onRefresh={refresh}>
       <LightStatusBar />
       <MoneyBand>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>

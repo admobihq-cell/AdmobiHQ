@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { DISPLAY, EDGE, Text, TourTarget } from "@workspace/mobile-ui"
 
 import { SOS_RED } from "@/components/sos/incident-types"
+import { SirenIcon } from "@/components/sos/siren-icon"
 
 /**
  * Where it would cover a form's button or a reply box, where nobody is signed in, or where the
@@ -54,9 +55,9 @@ export function SosFab() {
         position: "absolute",
         right: EDGE,
         bottom: insets.bottom + (TABS.has(pathname) ? TAB_BAR : 0) + 16,
-        width: 60,
-        height: 60,
-        borderRadius: 30,
+        width: 64,
+        height: 64,
+        borderRadius: 32,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: SOS_RED,
@@ -66,7 +67,14 @@ export function SosFab() {
     >
       {/* Inside rather than around it: a wrapper would cut hitSlop off at its own edges. */}
       <TourTarget id="sos-button" style={StyleSheet.absoluteFill} />
-      <Text style={{ fontFamily: DISPLAY, fontSize: 17, fontWeight: "800", color: "#FFFFFF" }}>SOS</Text>
+      <SirenIcon width={30} color="#FFFFFF" shine={SOS_RED} />
+      {/* Drawn at one size: larger phone text would push it out of the circle. */}
+      <Text
+        allowFontScaling={false}
+        style={{ fontFamily: DISPLAY, fontSize: 14, lineHeight: 17, fontWeight: "800", color: "#FFFFFF" }}
+      >
+        SOS
+      </Text>
     </Pressable>
   )
 }

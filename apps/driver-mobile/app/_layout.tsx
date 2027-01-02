@@ -1,4 +1,4 @@
-import { ClerkProvider } from "@clerk/expo"
+import { ClerkProvider, useAuth } from "@clerk/expo"
 import { tokenCache } from "@clerk/expo/token-cache"
 import * as Sentry from "@sentry/react-native"
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client"
@@ -10,6 +10,7 @@ import { useEffect, useState } from "react"
 import { InteractionManager, StyleSheet, useColorScheme, View } from "react-native"
 import { StackHeader, Text } from "@workspace/mobile-ui"
 import { KeyboardProvider } from "react-native-keyboard-controller"
+import Animated, { FadeOut } from "react-native-reanimated"
 import { SafeAreaProvider } from "react-native-safe-area-context"
 import { enableFreeze } from "react-native-screens"
 
@@ -72,23 +73,44 @@ function PushRegistrationBridge({ children }: { children: React.ReactNode }) {
   return <>{children}</>
 }
 
+/** The sign-in screen is drawn under the intro, so finishing it fades straight there. Someone still signed in from
+ * before (iOS keeps that through a reinstall) gets the app, and its tour, only after the intro. */
+function UnderIntro({ intro, children }: { intro: React.ReactNode; children: React.ReactNode }) {
+  const { isSignedIn } = useAuth()
+  return (
+    <>
+      {intro && isSignedIn ? null : children}
+      {intro ? (
+        <Animated.View exiting={FadeOut.duration(240)} style={StyleSheet.absoluteFill} accessibilityViewIsModal>
+          {intro}
+        </Animated.View>
+      ) : null}
+    </>
+  )
+}
+
 function AuthenticatedApp({
   children,
   publishableKey,
+  intro,
 }: {
   children: React.ReactNode
   publishableKey: string
+  /** Covers the app on a new phone. */
+  intro: React.ReactNode
 }) {
   return (
     <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
-      <LiveUpdates />
-      <PushRegistrationBridge>
-        <AuthGate>
-          <ProfileSetupGate>
-            <AppTour>{children}</AppTour>
-          </ProfileSetupGate>
-        </AuthGate>
-      </PushRegistrationBridge>
+      <UnderIntro intro={intro}>
+        <LiveUpdates />
+        <PushRegistrationBridge>
+          <AuthGate>
+            <ProfileSetupGate>
+              <AppTour>{children}</AppTour>
+            </ProfileSetupGate>
+          </AuthGate>
+        </PushRegistrationBridge>
+      </UnderIntro>
     </ClerkProvider>
   )
 }
@@ -113,10 +135,6 @@ function RootNavigator({
     return <BrandedSplashScreen />
   }
 
-  if (!onboardingCompleted) {
-    return <OnboardingScreen onDone={onCompleteOnboarding} />
-  }
-
   const publishableKey = CLERK_PUBLISHABLE_KEY?.trim()
   if (!publishableKey?.startsWith("pk_")) {
     return (
@@ -125,7 +143,10 @@ function RootNavigator({
   }
 
   return (
-    <AuthenticatedApp publishableKey={publishableKey}>
+    <AuthenticatedApp
+      publishableKey={publishableKey}
+      intro={onboardingCompleted ? null : <OnboardingScreen onDone={onCompleteOnboarding} />}
+    >
       <StatusBar style={statusBarStyle} />
       <Stack
         screenOptions={{

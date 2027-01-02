@@ -16,9 +16,10 @@ type UiValue = {
   fontsLoaded: boolean
   /** The ops app's tighter scale: 44 and 36 buttons, 32 chips, smaller titles. */
   compact: boolean
+  endRoom: number
 }
 
-const UiContext = createContext<UiValue>({ colors: lightUi, mode: "light", fontsLoaded: false, compact: false })
+const UiContext = createContext<UiValue>({ colors: lightUi, mode: "light", fontsLoaded: false, compact: false, endRoom: 0 })
 
 /**
  * Sits inside each app's ThemeProvider. Fonts load from the bundle, so they ship over the air; until
@@ -27,10 +28,13 @@ const UiContext = createContext<UiValue>({ colors: lightUi, mode: "light", fonts
 export function UiProvider({
   mode,
   compact = false,
+  endRoom = 0,
   children,
 }: {
   mode: "light" | "dark"
   compact?: boolean
+  /** Extra space after the last thing on a scrolling page, for a button that floats over all of them. */
+  endRoom?: number
   children: ReactNode
 }) {
   const [fontsLoaded] = useFonts({
@@ -42,8 +46,8 @@ export function UiProvider({
     SchibstedGrotesk_800ExtraBold,
   })
   const value = useMemo(
-    () => ({ colors: mode === "dark" ? darkUi : lightUi, mode, fontsLoaded, compact }),
-    [mode, fontsLoaded, compact],
+    () => ({ colors: mode === "dark" ? darkUi : lightUi, mode, fontsLoaded, compact, endRoom }),
+    [mode, fontsLoaded, compact, endRoom],
   )
   return <UiContext.Provider value={value}>{children}</UiContext.Provider>
 }

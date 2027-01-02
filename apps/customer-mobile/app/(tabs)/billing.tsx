@@ -132,7 +132,7 @@ export default function WalletScreen() {
 
   return (
     <>
-      <Screen scrollRef={scrollRef} flush refreshing={wallet.isRefetching} onRefresh={refresh}>
+      <Screen scrollRef={scrollRef} flush topColor={ui.money} refreshing={wallet.isRefetching} onRefresh={refresh}>
         <LightStatusBar />
         <MoneyBand>
           <Text style={{ ...type.section, color: ui.onMoney }} accessibilityRole="header">

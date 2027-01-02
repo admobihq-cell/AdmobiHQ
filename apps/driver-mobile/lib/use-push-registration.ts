@@ -28,7 +28,8 @@ export function usePushRegistration() {
     // Tells the API to stop sending this phone the last person's alerts.
     const signedOut = !userId
 
-    void registerDriverPushToken(getToken, { signedOut, prompt: true }).catch((error) => {
+    // Asked once they are in: before that there is nothing to be told about, and a "no" is hard to undo.
+    void registerDriverPushToken(getToken, { signedOut, prompt: !signedOut }).catch((error) => {
       console.warn("[push] register failed:", error)
     })
 

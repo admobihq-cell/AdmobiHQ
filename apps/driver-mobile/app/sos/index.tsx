@@ -124,6 +124,7 @@ export default function SosSubmitScreen() {
           <Button
             kind="danger"
             label="Send SOS"
+            style={{ backgroundColor: SOS_RED }}
             loading={submitting}
             disabled={!type}
             accessibilityHint={type ? undefined : "Choose what happened first"}

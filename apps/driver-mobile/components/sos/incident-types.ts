@@ -14,4 +14,6 @@ export const INCIDENT_TYPES: Record<SafetyIncidentType, { label: string; icon: I
 export const incidentLabel = (value: string) => INCIDENT_TYPES[value as SafetyIncidentType]?.label ?? formatLabel(value)
 
 /** The same in dark mode: the theme's lighter red would leave the white words on it hard to read. */
-export const SOS_RED = "#B3402A"
+export const SOS_RED = "#DC1C22"
+/** What the floating SOS button needs at the end of a page, so the last thing on it can scroll clear. */
+export const SOS_ROOM = 64

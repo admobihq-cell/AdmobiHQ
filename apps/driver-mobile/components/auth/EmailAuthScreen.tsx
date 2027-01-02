@@ -2,8 +2,8 @@ import { useAuth } from "@clerk/expo"
 import { useSignIn, useSignUp } from "@clerk/expo/legacy"
 import { usePreventRemove } from "@react-navigation/native"
 import { useNavigation, useRouter } from "expo-router"
-import { useState, type ReactNode } from "react"
-import { View, type TextInputProps } from "react-native"
+import { useRef, useState, type ReactNode, type RefObject } from "react"
+import { View, type TextInput as NativeTextInput, type TextInputProps } from "react-native"
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 import { SafeAreaView } from "react-native-safe-area-context"
 import { Button, EDGE, IconButton, LoadError, Text, TextInput, radii, type, useUi } from "@workspace/mobile-ui"
@@ -33,6 +33,7 @@ export function EmailAuthScreen() {
   const [email, setEmail] = useState("")
   const [firstName, setFirstName] = useState("")
   const [lastName, setLastName] = useState("")
+  const lastNameField = useRef<NativeTextInput>(null)
   const [code, setCode] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -167,8 +168,8 @@ export function EmailAuthScreen() {
           />
         }
       >
-        <Field label="First name" value={firstName} onChangeText={setFirstName} autoComplete="given-name" autoFocus />
-        <Field label="Last name" value={lastName} onChangeText={setLastName} autoComplete="family-name" />
+        <Field label="First name" value={firstName} onChangeText={setFirstName} autoComplete="given-name" autoFocus returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => lastNameField.current?.focus()} />
+        <Field inputRef={lastNameField} label="Last name" value={lastName} onChangeText={setLastName} autoComplete="family-name" returnKeyType="done" onSubmitEditing={() => void createAccount()} />
       </FormStep>
     )
   }
@@ -241,12 +242,13 @@ function FormStep({
   )
 }
 
-function Field({ label, ...input }: { label: string } & TextInputProps) {
+function Field({ label, inputRef, ...input }: { label: string; inputRef?: RefObject<NativeTextInput | null> } & TextInputProps) {
   const ui = useUi()
   return (
     <View style={{ gap: 8 }}>
       <Text style={type.label}>{label}</Text>
       <TextInput
+        ref={inputRef}
         accessibilityLabel={label}
         placeholderTextColor={ui.muted}
         {...input}
