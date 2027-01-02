@@ -574,6 +574,18 @@ Nothing applies migrations to prod for you — CI deliberately never connects to
 
 Merging first means the new code queries columns prod doesn't have yet, and every affected route 500s until the migration lands.
 
+**This release: customer lifecycle and ops controls** (migrations `20270101000000`, `20270101010000` and `20270102000000`). In this order:
+
+1. **Migrations before the merge, at a quiet hour.** They lock `advertiser_orgs`, `campaigns`, `payments`, `billing_documents` and `safety_incidents` for a moment, and a payment or an SOS waits that long. Stay away from 00:30 Nairobi, when the finance job runs. If one fails, nothing is half done: run `npx prisma migrate resolve --rolled-back <name>` in `apps/web` with the production `DATABASE_URL`, then deploy again.
+2. **Merge, and make sure the ops web is live straight after the API. Then ask all staff to reload the page.** The health answer has three new jobs that the old ops web doesn't know, so its Settings → Health breaks. The bell breaks too, on every page, if one of those jobs fails or is late.
+3. **Update the phone apps** over the air ([OTA updates](#ota-updates-no-reinstall)). There are no native changes.
+4. **Switch the new flags on, one at a time,** once the phones have updated. An old customer app can't open a feedback request, and the old ops app shows the new flags by their raw names. A flag takes up to 5 minutes to arrive. Before `invoice_payments`, pay, refund and dispute an invoice in the Paystack sandbox.
+
+**Going back to the older API isn't safe in two cases, so fix forward where you can:**
+
+- **Invoice payments.** The old code doesn't know `payments.billing_document_id` and would add an invoice payment to the balance as a top-up. First switch `invoice_payments` off. That only stops new payment pages, so wait until the open ones have settled.
+- **An SOS logged by phone.** It can have no driver account, and the old code can't read such a row, so the SOS list fails. Once there is one, don't go back.
+
 **One-off: advertiser organizations.** After step 1, also run `npm run seed:advertiser-roles:prod -w web` — no migration seeds the shared starter roles (`Admin`, `Member`), and without them invites have no role to assign and admin-request approval has no role to grant. It's idempotent and the pre-org code never reads the table, so it's safe before the merge. The release scopes every campaign read by `org_id`, so right after step 2 run `npm run backfill:advertiser-orgs:prod -w api`. It gives every customer Clerk user an owner org and stamps their campaigns; anyone lazily bootstrapped between deploy and backfill has their campaigns adopted into the org they own. Until it runs, existing advertisers see an empty campaign list. It must print `WARNING: … campaigns still have no org_id` **zero** times on this first run. Don't re-run it later: once advertisers can leave their workspace to join a team, an org-less campaign can be one they deliberately left behind — and if they've since become that team's owner, a re-run would pull it into the team.
 
 ### Migration commands by environment

@@ -9,7 +9,7 @@ import { AccountRestrictionProvider, AccountWall, Button, Card, Row, useAccountR
 import { authedFetch } from "@/lib/driver-profile"
 
 /** What someone who is banned or suspended can still open. SOS first: it must never depend on anything here. */
-const OPEN = ["/sos", "/settings/support", "/earnings", "/payouts", "/notifications", "/settings/data"]
+const OPEN = ["/sos", "/settings/support", "/earnings", "/payouts", "/notifications", "/settings/preferences", "/settings/data"]
 const PUBLIC = ["/sign-in", "/sign-up", "/legal"]
 
 export function AccountGate({ children }: { children: ReactNode }) {

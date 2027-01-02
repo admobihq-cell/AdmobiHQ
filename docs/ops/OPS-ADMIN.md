@@ -121,7 +121,7 @@ How space is counted and held is in [APP.md](../customer/APP.md).
 
 The ops phone app can do all of this too: [MOBILE-OPS.md](./MOBILE-OPS.md#book-for-a-customer).
 
-**Waiting** (beside Calendar) lists bookings not yet in review. The booking card on the campaign has **Resend email** (also offered right after booking), **Change hold**, **Edit**, **Add artwork** for files they sent you (from your computer or the [Media Manager](#media-manager)), **Send for review** and **Cancel booking**. **Record payment** (needs `finances` as well) is for bank or paybill money. A paid booking can't be cancelled there: withdraw or reject it, and the money stays on their account.
+**Waiting** (beside Calendar) lists bookings not yet in review. The booking card on the campaign has **Resend email** (also offered right after booking), **Change hold**, **Edit**, **Add artwork** for files they sent you (from your computer or the [Media Manager](#media-manager)), **Send for review** and **Cancel booking**. **Record payment** (needs `finances` as well) is for bank or paybill money. **Cancel booking** works until the campaign starts, also for a paid or approved one: the space is freed, the links stop working, and what wasn't spent becomes credit on their account. A rejected campaign can't be cancelled.
 
 If payment arrives after the hold ended and the space has gone, the money is kept on their account, the booking shows as unfunded, and both ops and the customer are told, so you can move the dates or refund.
 
@@ -164,6 +164,7 @@ Ops admins only, except a payout hold, which needs `payouts`. Someone who can't 
 - **The only owner.** When nobody else can run the person's organization, their page says so and links to **Move ownership** on the organization's page.
 - **A repeat sign-up** is a hint: a banned person had the same email or phone number. It isn't proof, and blocks nobody. **Open the banned account** leads to the other person.
 - **Someone who deleted their account** has no page any more. If a ban, suspension or payout hold still stands, their address shows only that, with the button to lift it; type the user id to confirm. The way there is the repeat sign-up hint, or the user id in the address (`/users/customers/[id]`): they are no longer in the **Users** list.
+- **Bookings for a suspended organization** can't be made, and an existing one can't get a longer hold or a changed campaign. Its contact can still be corrected.
 - **Campaigns of a suspended organization** can't be approved, one by one or in bulk, and neither can new artwork: the button is off and says why. Rejecting and asking for changes still work. Before a running campaign is unapproved, ops is warned that it can't be approved again until the suspension is lifted.
 - **A payment for a suspended organization** that came from a booking link alerts finance by email, with who to contact and how. The customer gets a receipt that names the booking and a note that someone will be in touch. We don't tell them automatically that it is held.
 

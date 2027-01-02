@@ -102,7 +102,7 @@ Both deletion routes share `erasePersonRows` (`lib/privacy/person-rows.ts`), whi
 | Notes and suspensions of an **organization** | Kept with the organization's record | Not about one person |
 
 - **Unsubscribe links do nothing after deletion.** The link still opens, says the emails are off, and saves no row for the old id.
-- **Staff records.** Who added a holiday greeting, uploaded a file to the ops Media Manager or deleted one, wrote a note, logged an SOS or lifted a ban is kept as a staff email or name. It is never in a customer's or driver's export. Their stars in the ops Media Manager are deleted when they are removed from the team. Folders hold no name.
+- **Staff records.** Who added a holiday greeting, uploaded a file to the ops Media Manager or deleted one, wrote a note, logged an SOS or lifted a ban is kept as a staff email or name. It is never in a customer's or driver's export. Their stars in the ops Media Manager, saved views and alert settings are deleted when they are removed from the team. Folders hold no name.
 - **Activity the person caused** stays, without their email.
 - **Still holds an email:** lines that name an invited person ("Invited jane@…", "New link for the invitation to …"), and the line for a support case, which keeps the address typed in its form.
 

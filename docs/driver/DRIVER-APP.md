@@ -136,7 +136,7 @@ holding a bad entry drop it on next launch.
 
 ## When a driver's account is restricted
 
-Both apps read `GET /v1/driver/account-status`, and again when a request answers `403` with `code: "account_restricted"`. A banned or suspended driver sees "Your account is restricted" with Admobi's message and the end date if there is one. They can still open support, payouts, notifications and their data (download or delete). Once it is lifted the app opens by itself, without signing in again.
+Both apps read `GET /v1/driver/account-status`, and again when a request answers `403` with `code: "account_restricted"`. A banned or suspended driver sees "Your account is restricted" with Admobi's message and the end date if there is one. They can still open support, payouts, notifications, their message choices and their data (download or delete). Once it is lifted the app opens by itself, without signing in again.
 
 - **SOS is always there.** The screen starts with an SOS button, `/sos` opens without any banner in the way, and the phone's Help and Your data screens carry an SOS row. None of it waits for the status.
 - **SOS needs an account.** A ban signs the driver out (unless they have an open SOS), so both sign-in screens carry one line with a link that calls 999.
