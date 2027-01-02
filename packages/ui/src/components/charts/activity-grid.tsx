@@ -4,6 +4,7 @@ import { toWeekGrid, type DailyPoint } from "@workspace/ops-contracts"
 
 import { defaultFormat } from "@workspace/ui/components/charts/shared"
 import { cn } from "@workspace/ui/lib/utils"
+import { useMoneyFormatter } from "@workspace/ui/components/private-amounts"
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -30,7 +31,7 @@ function dayLabel(weekStart: string, index: number): string {
 export function ActivityGrid({
   points,
   valueKey,
-  valueFormatter = defaultFormat,
+  valueFormatter: formatValue = defaultFormat,
   label,
   className,
 }: {
@@ -41,6 +42,7 @@ export function ActivityGrid({
   label: string
   className?: string
 }) {
+  const valueFormatter = useMoneyFormatter(formatValue)
   const { weeks, max } = toWeekGrid(points, valueKey)
   const active = weeks.flatMap((w) => w.days).filter((d): d is number => d !== null && d > 0).length
   const summary = `${label}: ${active} active days over ${weeks.length} weeks${max > 0 ? `, busiest ${valueFormatter(max)}` : ""}`

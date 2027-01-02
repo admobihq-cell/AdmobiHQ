@@ -32,6 +32,7 @@ import { Separator } from "@workspace/ui/components/separator"
 import { ThemeToggle } from "@workspace/ui/components/theme-toggle"
 import { navMatch, TourProvider } from "@workspace/ui/components/tour-provider"
 
+import { AmountsToggle } from "@workspace/ui/components/private-amounts"
 import { driverNavItems, navItemForPath, visibleNavItems } from "@/lib/navigation"
 import { driverTourChapters } from "@/lib/tour-chapters"
 import { BottomTabs } from "@/components/shell/bottom-tabs"
@@ -158,6 +159,7 @@ function Shell({ children, enabledFlags, profileStatus }: AppShellProps) {
             <div className="ml-auto flex items-center gap-1">
               <DriverCommandPalette enabledFlags={enabledFlags} />
               <NotificationBell />
+              <AmountsToggle />
               <ThemeToggle />
             </div>
           </header>

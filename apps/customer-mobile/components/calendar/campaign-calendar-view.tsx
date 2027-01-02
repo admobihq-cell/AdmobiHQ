@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import { useRouter } from "expo-router"
 import { Alert, View } from "react-native"
-import { Card, CardHeader, GAP, LoadError, Row, Text, TourTarget, type, useUi, useBlockedReason } from "@workspace/mobile-ui"
+import { Card, CardHeader, GAP, LoadError, Row, Text, TourTarget, type, useBlockedReason, useHideAmounts, useUi } from "@workspace/mobile-ui"
 import { formatKes, type CampaignDto } from "@workspace/ops-contracts"
 import { flightRange } from "@workspace/ops-contracts/campaign-flight"
 
@@ -42,6 +42,7 @@ function toFlight(campaign: CampaignDto, canPlan: boolean): Flight | null {
 }
 
 export function CampaignCalendarView({ campaigns }: { campaigns: CampaignDto[] }) {
+  const { hideAll } = useHideAmounts()
   const router = useRouter()
   const ui = useUi()
   const update = useUpdateCampaign()
@@ -144,7 +145,7 @@ export function CampaignCalendarView({ campaigns }: { campaigns: CampaignDto[] }
         tile={<View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: flightColors(ui, flight).bg }} />}
         title={flight.name}
         detail={`${campaignPill(campaign).label} · ${flightRange(flight.startsOn, flight.endsOn)}`}
-        value={budget === null ? undefined : plainKes(budget)}
+        value={budget === null ? undefined : hideAll(plainKes(budget))}
         onPress={() => router.push(`/campaigns/${flight.id}`)}
       />
     )

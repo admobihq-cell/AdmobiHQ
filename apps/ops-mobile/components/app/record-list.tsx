@@ -1,5 +1,5 @@
 import type { InfiniteData, UseInfiniteQueryResult } from "@tanstack/react-query"
-import { EDGE, EmptyState, Icon, IconButton, LoadError, RevealContext, Text, radii, type as typeScale, useUi, type IconName } from "@workspace/mobile-ui"
+import { EDGE, EmptyState, Icon, IconButton, LoadError, RevealContext, Text, radii, type as typeScale, useUi, type IconName, usePull } from "@workspace/mobile-ui"
 import { useCallback, useRef, type ReactElement, type ReactNode } from "react"
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, View } from "react-native"
 
@@ -97,6 +97,7 @@ export function RecordList<T extends { id: number | string }>({
   const ui = useUi()
   const theme = useResolvedTheme()
   const { items, loading, refreshing, error, refetch, more, loadingMore } = source
+  const pull = usePull(refreshing, refetch)
   const selecting = selection?.active ?? false
   const waiting = loading && items.length === 0
   const list = useRef<FlatList<T>>(null)
@@ -120,7 +121,7 @@ export function RecordList<T extends { id: number | string }>({
         contentContainerStyle={{ paddingBottom: 28, flexGrow: 1 }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refetch} tintColor={ui.muted} colors={[ui.text]} />}
+        refreshControl={<RefreshControl {...pull} tintColor={ui.muted} colors={[ui.text]} />}
         onEndReached={more}
         onEndReachedThreshold={0.4}
         ListHeaderComponent={

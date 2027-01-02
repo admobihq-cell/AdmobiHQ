@@ -1,7 +1,7 @@
 import { useRef, useState } from "react"
 import { Pressable, ScrollView, StyleSheet, View } from "react-native"
 import Svg, { Rect } from "react-native-svg"
-import { Text } from "@workspace/mobile-ui"
+import { Text, useHideAmounts } from "@workspace/mobile-ui"
 import { formatCompact, toWeekGrid, type DailyPoint } from "@workspace/ops-contracts"
 
 import { withAlpha } from "../color"
@@ -25,7 +25,7 @@ export function ActivityGrid({
   valueKey,
   label,
   palette,
-  format = formatCompact,
+  format: formatValue = formatCompact,
 }: {
   points: DailyPoint[]
   valueKey: string
@@ -34,6 +34,8 @@ export function ActivityGrid({
   palette: ChartPalette
   format?: (value: number) => string
 }) {
+  const { hide } = useHideAmounts()
+  const format = (value: number) => hide(formatValue(value))
   const { width, onLayout } = useWidth()
   const scroll = useRef<ScrollView>(null)
   const [picked, setPicked] = useState<{ week: string; day: number } | null>(null)

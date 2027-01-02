@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter, type Href } from "expo-router"
 import { type ScrollView, View } from "react-native"
 import {
   BigAmount,
+  BlockableButton,
   Button,
   Card,
   CardHeader,
@@ -18,6 +19,7 @@ import {
   ProgressBar,
   Row,
   Screen,
+  SelectChip,
   SkeletonAmount,
   SkeletonBars,
   SkeletonRows,
@@ -26,10 +28,9 @@ import {
   TourTarget,
   radii,
   type,
-  useUi,
   useBlockedReason,
-  BlockableButton,
-  SelectChip,
+  useHideAmounts,
+  useUi,
 } from "@workspace/mobile-ui"
 import { exportFileName, formatKes, type TransactionDto } from "@workspace/ops-contracts"
 import { fundingCopy } from "@workspace/ops-contracts/billing-format"
@@ -53,16 +54,17 @@ const NO_LEDGER = "Your transactions appear here after your first top-up."
 
 /** Named amounts with a bar each, largest first. */
 function Bars({ rows, empty }: { rows: { name: string; value: number }[]; empty: string }) {
+  const { hide, hideAll } = useHideAmounts()
   const ui = useUi()
   const top = Math.max(...rows.map((r) => r.value), 0)
   if (top <= 0) return <Text style={{ ...type.body, color: ui.muted }}>{empty}</Text>
   return rows.map((row) => (
-    <View key={row.name} style={{ gap: 6 }} accessible accessibilityLabel={`${row.name}, ${formatKes(row.value)}`}>
+    <View key={row.name} style={{ gap: 6 }} accessible accessibilityLabel={hide(`${row.name}, ${formatKes(row.value)}`)}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
         <Text style={{ ...type.label, flexShrink: 1 }} numberOfLines={1}>
           {row.name}
         </Text>
-        <Text style={{ ...type.amount, fontSize: 14 }}>{plainKes(row.value)}</Text>
+        <Text style={{ ...type.amount, fontSize: 14 }}>{hideAll(plainKes(row.value))}</Text>
       </View>
       <ProgressBar fraction={row.value / top} tone="money" height={8} />
     </View>
@@ -70,6 +72,7 @@ function Bars({ rows, empty }: { rows: { name: string; value: number }[]; empty:
 }
 
 export default function WalletScreen() {
+  const { hideAll } = useHideAmounts()
   const ui = useUi()
   const router = useRouter()
   const scrollRef = useRef<ScrollView>(null)
@@ -255,7 +258,7 @@ export default function WalletScreen() {
                       }}
                     >
                       {row.value < 0 ? "−" : ""}
-                      {plainKes(Math.abs(row.value))}
+                      {hideAll(plainKes(Math.abs(row.value)))}
                     </Text>
                   </View>
                 ))}
@@ -275,7 +278,7 @@ export default function WalletScreen() {
                   icon="calendar"
                   title={c.campaignName}
                   detail={`Starts ${shortDate(c.startsOn)}`}
-                  value={plainKes(c.remainingKes)}
+                  value={hideAll(plainKes(c.remainingKes))}
                   onPress={() => router.push(`/campaigns/${c.campaignId}`)}
                 />
               ))}
@@ -289,8 +292,8 @@ export default function WalletScreen() {
                 {[...s.moneyInOut].reverse().map((m) => (
                   <View key={m.period} style={{ flexDirection: "row", gap: 12, paddingHorizontal: 14, paddingVertical: 12 }}>
                     <Text style={{ ...type.row, flex: 1 }}>{monthLabel(m.period)}</Text>
-                    <Text style={{ ...type.amount, fontSize: 14, color: ui.onGoodSoft }}>+{plainKes(m.inKes)}</Text>
-                    <Text style={{ ...type.amount, fontSize: 14 }}>−{plainKes(m.outKes)}</Text>
+                    <Text style={{ ...type.amount, fontSize: 14, color: ui.onGoodSoft }}>+{hideAll(plainKes(m.inKes))}</Text>
+                    <Text style={{ ...type.amount, fontSize: 14 }}>−{hideAll(plainKes(m.outKes))}</Text>
                   </View>
                 ))}
               </Divided>

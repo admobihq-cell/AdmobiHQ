@@ -6,6 +6,7 @@ import type { FlowGraph } from "@workspace/ops-contracts"
 
 import { DIM_TRANSITION, MARK, chartColor, defaultFormat } from "@workspace/ui/components/charts/shared"
 import { cn } from "@workspace/ui/lib/utils"
+import { useMoneyFormatter } from "@workspace/ui/components/private-amounts"
 
 /** Fixed meanings keep their colour wherever they appear. */
 const FIXED: Record<string, string> = {
@@ -51,13 +52,14 @@ type LinkProps = {
  */
 export function SankeyChart({
   graph,
-  valueFormatter = defaultFormat,
+  valueFormatter: formatValue = defaultFormat,
   className,
 }: {
   graph: FlowGraph
   valueFormatter?: (value: number) => string
   className?: string
 }) {
+  const valueFormatter = useMoneyFormatter(formatValue)
   const [activeLink, setActiveLink] = React.useState<number | null>(null)
   const colors = React.useMemo(() => colorsFor(graph), [graph])
   const maxColumn = Math.max(0, ...graph.nodes.map((n) => n.column))

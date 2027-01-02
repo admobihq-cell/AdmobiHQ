@@ -23,6 +23,7 @@ import { DeltaPill } from "@workspace/ui/components/dashboard/delta-pill"
 import { KpiStrip, type KpiItem } from "@workspace/ui/components/dashboard/kpi-strip"
 import { LedgerCard, type LedgerColumn } from "@workspace/ui/components/dashboard/ledger-card"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
+import { useCompactMoney } from "@workspace/ui/components/private-amounts"
 import { percentOrDash } from "@/components/dashboards/format"
 
 const BLOCKER: Record<AtRiskRow["blocker"], string> = {
@@ -40,6 +41,7 @@ export function AdvertisersDashboard({
   /** The viewer holds the announcements permission, so they can message accounts from here. */
   canMessage?: boolean
 }) {
+  const compactMoney = useCompactMoney()
   // Reset by the page's Suspense key whenever the range changes, so no stale ids linger.
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const toggle = (orgId: number, on: boolean) =>
@@ -201,7 +203,7 @@ export function AdvertisersDashboard({
               emptyMessage="Revenue appears here once advertisers are charged."
               table={{ columns: ["Account", "KES"], rows: (data.concentration ?? []).map((a) => [a.name, a.value]) }}
             >
-              <ShareBar data={data.concentration ?? []} valueFormatter={(v) => formatCompact(v)} />
+              <ShareBar data={data.concentration ?? []} valueFormatter={compactMoney} />
             </ChartCard>
           </>
         ) : null}

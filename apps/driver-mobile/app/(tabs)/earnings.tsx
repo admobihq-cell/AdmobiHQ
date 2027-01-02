@@ -12,12 +12,13 @@ import {
   Notice,
   Pill,
   Screen,
+  SelectChip,
   TabHeader,
   Text,
   TourTarget,
   type,
+  useHideAmounts,
   useUi,
-  SelectChip,
 } from "@workspace/mobile-ui"
 import {
   PAYOUT_STATUS_LABEL,
@@ -51,6 +52,7 @@ const CHART_HEIGHT = 96
 
 /** A bar per month; the best paid one in ink, money still on its way outlined. */
 function MonthChart({ items }: { items: DriverPayoutDto[] }) {
+  const { hide } = useHideAmounts()
   const ui = useUi()
   const bars = payoutMonthBars(items).map((b) => ({
     label: b.label,
@@ -69,7 +71,7 @@ function MonthChart({ items }: { items: DriverPayoutDto[] }) {
             key={i}
             style={{ flex: 1, gap: 6, alignItems: "center" }}
             accessible
-            accessibilityLabel={`${bar.label}: ${formatKes(bar.value)}${coming ? ", on its way" : bar.kind === "failed" ? ", didn't go through" : ", paid"}`}
+            accessibilityLabel={hide(`${bar.label}: ${formatKes(bar.value)}${coming ? ", on its way" : bar.kind === "failed" ? ", didn't go through" : ", paid"}`)}
           >
             <View
               style={{

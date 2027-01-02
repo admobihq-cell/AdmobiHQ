@@ -9,6 +9,7 @@ import {
 } from "react-native"
 
 import { faceOf, familyFor, type FontFace } from "./font"
+import { hideInChildren, useHideAmounts } from "./private-amounts"
 import { useUiContext } from "./theme"
 import { DISPLAY } from "./tokens"
 
@@ -22,9 +23,10 @@ function withFont(style: TextStyle, face: FontFace | null, loaded: boolean): Tex
 
 /**
  * Drop-in for React Native's Text. Write `fontWeight` as usual (and `fontFamily: DISPLAY` for
- * headings and money); it picks the matching font file.
+ * headings and money); it picks the matching font file. Amounts in KES turn to dots while the person has them hidden.
  */
-export const Text = forwardRef<NativeText, TextProps>(function Text({ style, ...props }, ref) {
+export const Text = forwardRef<NativeText, TextProps>(function Text({ style, children, accessibilityLabel, ...props }, ref) {
+  const { hidden, hide } = useHideAmounts()
   const { colors, fontsLoaded } = useUiContext()
   const parent = useContext(ParentFace)
   const flat = StyleSheet.flatten(style) ?? {}
@@ -33,7 +35,14 @@ export const Text = forwardRef<NativeText, TextProps>(function Text({ style, ...
   const base = parent ? undefined : { color: colors.text }
   return (
     <ParentFace.Provider value={face}>
-      <NativeText ref={ref} style={[base, withFont(flat, face, fontsLoaded)]} {...props} />
+      <NativeText
+        ref={ref}
+        style={[base, withFont(flat, face, fontsLoaded)]}
+        accessibilityLabel={accessibilityLabel && hide(accessibilityLabel)}
+        {...props}
+      >
+        {hidden ? hideInChildren(children) : children}
+      </NativeText>
     </ParentFace.Provider>
   )
 })

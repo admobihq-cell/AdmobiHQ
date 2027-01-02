@@ -7,6 +7,7 @@ import type { DriverDocumentDto, DriverProfileDto } from "@workspace/ops-contrac
 import { Button } from "@workspace/ui/components/button"
 import { ImageLightbox } from "@workspace/ui/components/image-lightbox"
 
+import { Secret } from "@workspace/ui/components/private-amounts"
 import { ChangePayoutForm } from "@/components/payouts/change-payout-form"
 import { fetchDriverDocumentBlob, type GetToken } from "@/lib/driver-profile-client"
 
@@ -28,7 +29,7 @@ function Section({ title, id, children }: { title: string; id?: string; children
   )
 }
 
-function Field({ label, value }: { label: string; value: string }) {
+function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="space-y-1">
       <p className="text-xs text-muted-foreground">{label}</p>
@@ -117,8 +118,8 @@ export function SubmittedInfoView({
           <Field label="Full name" value={profile.full_name ?? "—"} />
           <Field label="Phone" value={profile.phone ?? "—"} />
           <Field label="City" value={profile.city ?? "—"} />
-          <Field label="National ID" value={profile.national_id_number ?? "—"} />
-          <Field label="KRA PIN" value={profile.kra_pin ?? "—"} />
+          <Field label="National ID" value={<Secret value={profile.national_id_number} label="National ID" />} />
+          <Field label="KRA PIN" value={<Secret value={profile.kra_pin} label="KRA PIN" />} />
         </div>
       </Section>
 
@@ -138,11 +139,11 @@ export function SubmittedInfoView({
               }
             />
             {profile.payout_method === "mpesa" ? (
-              <Field label="M-Pesa number" value={profile.payout_mpesa_msisdn ?? "—"} />
+              <Field label="M-Pesa number" value={<Secret value={profile.payout_mpesa_msisdn} label="M-Pesa number" />} />
             ) : profile.payout_method === "bank" ? (
               <>
                 <Field label="Bank" value={profile.payout_bank_name ?? "—"} />
-                <Field label="Account number" value={profile.payout_bank_account ?? "—"} />
+                <Field label="Account number" value={<Secret value={profile.payout_bank_account} label="account number" />} />
               </>
             ) : null}
             {profile.status === "approved" ? (

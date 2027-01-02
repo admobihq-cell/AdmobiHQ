@@ -12,6 +12,7 @@ import {
   SkeletonRows,
   Text,
   type,
+  useHideAmounts,
   useUi,
 } from "@workspace/mobile-ui"
 import { exportFileName, formatKes, type StatementRowDto } from "@workspace/ops-contracts"
@@ -23,6 +24,7 @@ import { formatCampaignError, useDownloadFile } from "@/lib/use-campaigns"
 import { useOrgPermissions } from "@/lib/use-org"
 
 export default function StatementsScreen() {
+  const { hideAll } = useHideAmounts()
   const ui = useUi()
   const { can, isLoading: orgLoading } = useOrgPermissions()
   const canRead = can("billing:read")
@@ -69,8 +71,8 @@ export default function StatementsScreen() {
                   key={r.month}
                   icon="file-text"
                   title={monthLabel(r.month)}
-                  detail={`Opened at ${plainKes(r.opening)}`}
-                  value={plainKes(r.closing)}
+                  detail={`Opened at ${hideAll(plainKes(r.opening))}`}
+                  value={hideAll(plainKes(r.closing))}
                   onPress={() => setSelected(r)}
                 />
               ))}

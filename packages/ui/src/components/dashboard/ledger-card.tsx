@@ -22,6 +22,7 @@ import {
   TableRow,
 } from "@workspace/ui/components/table"
 import { cn } from "@workspace/ui/lib/utils"
+import { Money } from "@workspace/ui/components/private-amounts"
 
 export type LedgerColumn<T> = {
   key: string
@@ -171,7 +172,7 @@ export function LedgerCard<T>({
                           col.className
                         )}
                       >
-                        {col.render(row)}
+                        <Money>{col.render(row)}</Money>
                       </TableCell>
                     ))}
                   </TableRow>

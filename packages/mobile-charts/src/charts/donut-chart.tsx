@@ -1,6 +1,6 @@
 import { View } from "react-native"
 import Svg, { Path, Text as SvgText } from "react-native-svg"
-import { familyFor } from "@workspace/mobile-ui"
+import { familyFor, useHideAmounts } from "@workspace/mobile-ui"
 import { formatCompact, type NamedValue } from "@workspace/ops-contracts"
 
 import { donutArcs } from "../geometry"
@@ -12,7 +12,7 @@ export function DonutChart({
   data,
   palette,
   size = 140,
-  format = formatCompact,
+  format: formatValue = formatCompact,
   centerLabel,
   centerValue,
   accessibilityLabel,
@@ -27,6 +27,8 @@ export function DonutChart({
   centerValue?: string
   accessibilityLabel?: string
 }) {
+  const { hide } = useHideAmounts()
+  const format = (value: number) => hide(formatValue(value))
   const arcs = donutArcs(
     data.map((d) => d.value),
     size / 2,

@@ -27,6 +27,7 @@ import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent } from "@workspace/ui/components/card"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
+import { Money } from "@workspace/ui/components/private-amounts"
 import { CampaignStatusBadge } from "@/components/campaign-status-badge"
 import { ApprovedArtwork, ClosedArtwork } from "@/components/campaigns/approved-artwork"
 import { CampaignActions } from "@/components/campaigns/campaign-actions"
@@ -83,8 +84,8 @@ function Figure({ label, value, hint }: { label: string; value: string; hint?: s
   return (
     <div className="min-w-0">
       <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-      <dd className="mt-1 text-lg font-semibold tracking-tight tabular-nums">{value}</dd>
-      {hint ? <dd className="text-xs text-muted-foreground">{hint}</dd> : null}
+      <dd className="mt-1 text-lg font-semibold tracking-tight tabular-nums"><Money>{value}</Money></dd>
+      {hint ? <dd className="text-xs text-muted-foreground"><Money>{hint}</Money></dd> : null}
     </div>
   )
 }
@@ -329,12 +330,12 @@ export function CampaignDetailView({ id, replaceArtwork, copies }: { id: number;
       {shortKes > 0 ? (
         <div className="flex flex-col gap-3 rounded-lg border border-amber-300/60 bg-amber-50 p-4 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
             <div className="min-w-0 space-y-1">
-              <p className="font-medium">Not sent for review yet: {formatKesNumber(shortKes)} still to pay</p>
+              <p className="font-medium">Not sent for review yet: <Money>{formatKesNumber(shortKes)}</Money> still to pay</p>
               <p>
                 A campaign goes to our team once your available balance covers its budget.
-                {availableKes != null && availableKes < 0
+                <Money>{availableKes != null && availableKes < 0
                   ? ` Your balance is ${formatKesNumber(-availableKes)} below zero, and any payment covers that first.`
-                  : ` You have ${formatKesNumber(availableKes ?? 0)} available.`}
+                  : ` You have ${formatKesNumber(availableKes ?? 0)} available.`}</Money>
               </p>
             </div>
             <BlockableButton size="sm" className="shrink-0" asChild>

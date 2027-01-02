@@ -23,6 +23,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { Icon, IconButton, type IconName } from "./controls"
 import { Text } from "./text"
+import { ShowAmounts, toggleAmounts, useHideAmounts } from "./private-amounts"
 import { useUi, useUiContext } from "./theme"
 import { EDGE, GAP, lightUi, radii, type } from "./tokens"
 import { RevealContext } from "./tour"
@@ -91,6 +92,26 @@ export function StackHeader({
 }
 
 /** Fixed header, scrolling body, optional pinned footer: the shape of almost every screen. */
+/**
+ * What a RefreshControl needs. `refreshing` is true for any refetch, but the spinner is only for one they pulled for:
+ * otherwise it drops over the page whenever something loads in the background.
+ */
+export function usePull(refreshing: boolean, onRefresh?: () => void) {
+  const [pulled, setPulled] = useState(false)
+  const [wasRefreshing, setWasRefreshing] = useState(refreshing)
+  if (wasRefreshing !== refreshing) {
+    setWasRefreshing(refreshing)
+    if (!refreshing) setPulled(false)
+  }
+  return {
+    refreshing: pulled && refreshing,
+    onRefresh: () => {
+      setPulled(true)
+      onRefresh?.()
+    },
+  }
+}
+
 export function Screen({
   header,
   footer,
@@ -121,13 +142,7 @@ export function Screen({
   const [footerHeight, setFooterHeight] = useState(0)
   const footerInset = Math.max(insets.bottom, 12)
 
-  // `refreshing` is true for any refetch. The spinner is only for one they pulled for.
-  const [pulled, setPulled] = useState(false)
-  const [wasRefreshing, setWasRefreshing] = useState(refreshing)
-  if (wasRefreshing !== refreshing) {
-    setWasRefreshing(refreshing)
-    if (!refreshing) setPulled(false)
-  }
+  const pull = usePull(refreshing, onRefresh)
 
   // Lets the tour bring what it points at into view. The marker sits at the content's top, so the
   // distance between the two is how far to scroll, whatever the position now.
@@ -162,11 +177,7 @@ export function Screen({
         refreshControl={
           onRefresh ? (
             <RefreshControl
-              refreshing={pulled && refreshing}
-              onRefresh={() => {
-                setPulled(true)
-                onRefresh()
-              }}
+              {...pull}
               tintColor={ui.muted}
               colors={[ui.ink]}
             />
@@ -213,25 +224,52 @@ export function MoneyBand({ children }: { children: ReactNode }) {
   )
 }
 
-/** "KES 120,000" with the unit small. `null` is a dash: no figure is not zero. */
+/** The eye. Hides or shows every amount in the app. Not drawn where amounts always show. */
+export function AmountsToggle({ color, size = 20 }: { color?: string; size?: number }) {
+  const ui = useUi()
+  const { hidden, alwaysShown } = useHideAmounts()
+  if (alwaysShown) return null
+  return (
+    <Pressable
+      onPress={toggleAmounts}
+      accessibilityRole="button"
+      accessibilityLabel={hidden ? "Show amounts" : "Hide amounts"}
+      hitSlop={12}
+      style={({ pressed }) => ({ padding: 2, opacity: pressed ? 0.6 : 1 })}
+    >
+      <Icon name={hidden ? "eye-off" : "eye"} size={size} color={color ?? ui.muted} />
+    </Pressable>
+  )
+}
+
+/** "KES 120,000" with the unit small, and the eye that hides every amount. `null` is a dash: no figure is not zero. */
 export function BigAmount({ value, onMoney = false }: { value: number | null; onMoney?: boolean }) {
   const ui = useUi()
-  const text = value === null ? "—" : Math.abs(value).toLocaleString("en-KE", { maximumFractionDigits: 0 })
+  const { hidden, hideAll } = useHideAmounts()
+  const text = value === null ? "—" : hideAll(Math.abs(value).toLocaleString("en-KE", { maximumFractionDigits: 0 }))
+  const negative = value !== null && value < 0 && !hidden
   const fg = onMoney ? ui.onMoney : ui.text
-  return (
+  const amount = (
     <View
       accessible
-      accessibilityLabel={value === null ? "Amount not available" : `${value < 0 ? "minus " : ""}KES ${text}`}
-      style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "center", gap: 6 }}
+      accessibilityLabel={value === null ? "Amount not available" : hidden ? "Amount hidden" : `${negative ? "minus " : ""}KES ${text}`}
+      style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "center", gap: 6, flexShrink: 1 }}
     >
       {value === null ? null : (
         <Text style={{ ...type.row, fontSize: 18, lineHeight: 24, color: onMoney ? ui.onMoneyMuted : ui.muted }}>
           KES
         </Text>
       )}
-      <Text style={{ ...type.hero, color: fg, flexShrink: 1 }} numberOfLines={1} adjustsFontSizeToFit>
-        {value !== null && value < 0 ? `−${text}` : text}
+      <Text style={{ ...type.hero, ...(hidden ? { fontSize: 20 } : null), color: fg, flexShrink: 1 }} numberOfLines={1} adjustsFontSizeToFit>
+        {negative ? `−${text}` : text}
       </Text>
+    </View>
+  )
+  if (value === null) return amount
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 }}>
+      {amount}
+      <AmountsToggle color={onMoney ? ui.onMoneyMuted : ui.muted} />
     </View>
   )
 }
@@ -278,7 +316,15 @@ function useSheetTurn(visible: boolean): boolean {
   return visible && ready
 }
 
-export function Sheet({
+/** `showAmounts` for a sheet where money is typed or approved. */
+export function Sheet({ showAmounts = false, ...props }: SheetProps & { showAmounts?: boolean }) {
+  const sheet = <SheetBody {...props} />
+  return showAmounts ? <ShowAmounts>{sheet}</ShowAmounts> : sheet
+}
+
+type SheetProps = Parameters<typeof SheetBody>[0]
+
+function SheetBody({
   visible,
   onClose,
   title,

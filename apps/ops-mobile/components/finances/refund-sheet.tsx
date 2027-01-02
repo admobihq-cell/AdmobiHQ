@@ -58,13 +58,13 @@ export function RefundSheet({ visible, onClose, orgs }: { visible: boolean; onCl
     const outcome = refundOutcome(refund.data)
     if (!outcome.ok) {
       return (
-        <Sheet visible={visible} onClose={close} title="Refund not completed" footer={<Button label="Close" onPress={close} />}>
+        <Sheet showAmounts visible={visible} onClose={close} title="Refund not completed" footer={<Button label="Close" onPress={close} />}>
           <Text style={typeScale.body}>{outcome.title}</Text>
         </Sheet>
       )
     }
     return (
-      <Sheet visible={visible} onClose={close} title="Refund sent" footer={<Button label="Done" onPress={close} />}>
+      <Sheet showAmounts visible={visible} onClose={close} title="Refund sent" footer={<Button label="Done" onPress={close} />}>
         <Text style={typeScale.body}>
           {`${formatKes(amountKes)} is on its way back to ${org}, across ${count} payment${count === 1 ? "" : "s"}. Paystack can take up to 10 business days.`}
         </Text>
@@ -73,7 +73,7 @@ export function RefundSheet({ visible, onClose, orgs }: { visible: boolean; onCl
   }
   if (refund.error && moneyOutcomeUnknown(refund.error instanceof OpsApiError ? refund.error.status : null)) {
     return (
-      <Sheet visible={visible} onClose={close} title="We didn't get an answer" footer={<Button label="Close" onPress={close} />}>
+      <Sheet showAmounts visible={visible} onClose={close} title="We didn't get an answer" footer={<Button label="Close" onPress={close} />}>
         <Text style={typeScale.body}>
           {`The refund of ${formatKes(amountKes)} to ${org} may or may not have gone through. Look for it in the Ledger before you send another, or they could be paid twice.`}
         </Text>
@@ -81,7 +81,7 @@ export function RefundSheet({ visible, onClose, orgs }: { visible: boolean; onCl
     )
   }
   return (
-    <Sheet
+    <Sheet showAmounts
       visible={visible}
       onClose={close}
       title="Refund unused credit"

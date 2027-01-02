@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Pressable, StyleSheet, View } from "react-native"
-import { Text } from "@workspace/mobile-ui"
+import { Text, useHideAmounts } from "@workspace/mobile-ui"
 import { formatCompact, type HeatCell } from "@workspace/ops-contracts"
 
 import { heatAlpha, withAlpha } from "../color"
@@ -18,7 +18,7 @@ export function Heatmap({
   columns,
   columnHints,
   palette,
-  format = formatCompact,
+  format: formatValue = formatCompact,
   accessibilityLabel,
 }: {
   cells: HeatCell[]
@@ -30,6 +30,8 @@ export function Heatmap({
   format?: (value: number) => string
   accessibilityLabel?: string
 }) {
+  const { hide } = useHideAmounts()
+  const format = (value: number) => hide(formatValue(value))
   const [selected, setSelected] = useState<{ row: string; column: string } | null>(null)
 
   const byKey = new Map(cells.map((c) => [`${c.x}\u0000${c.y}`, c.value]))

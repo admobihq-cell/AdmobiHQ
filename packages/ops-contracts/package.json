@@ -33,6 +33,7 @@
     "./fetch-in-time": "./src/fetch-in-time.ts",
     "./session-device": "./src/session-device.ts",
     "./format": "./src/format.ts",
+    "./private-amounts": "./src/private-amounts.ts",
     "./form-fields": "./src/form-fields.ts",
     "./attention": "./src/attention.ts",
     "./billing-format": "./src/billing-format.ts",

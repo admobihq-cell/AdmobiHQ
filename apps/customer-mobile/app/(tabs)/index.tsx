@@ -6,6 +6,7 @@ import { useRef } from "react"
 import { Pressable, type ScrollView, View } from "react-native"
 import {
   BigAmount,
+  BlockableButton,
   Button,
   Card,
   CardHeader,
@@ -26,10 +27,10 @@ import {
   radii,
   toneColors,
   type,
+  useBlockedReason,
+  useHideAmounts,
   useUi,
   type IconName,
-  BlockableButton,
-  useBlockedReason,
 } from "@workspace/mobile-ui"
 import { formatKes, type AdvertiserPermission, type CampaignDto } from "@workspace/ops-contracts"
 import { buildAttentionItems } from "@workspace/ops-contracts/attention"
@@ -150,6 +151,7 @@ function FirstVisit({ onStart }: { onStart?: () => void }) {
 }
 
 export default function HomeScreen() {
+  const { hideAll } = useHideAmounts()
   const ui = useUi()
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -332,7 +334,7 @@ export default function HomeScreen() {
                         title={c.name}
                         detail={`${pill.label} · ${running && c.ends_on ? `ends ${shortDate(c.ends_on)}` : campaignMoment(c).split(" · ").pop()}`}
                         detailTone={pill.tone}
-                        value={budget === null ? undefined : plainKes(budget)}
+                        value={budget === null ? undefined : hideAll(plainKes(budget))}
                         onPress={() => go(`/campaigns/${c.id}`)}
                       />
                       {rate === null ? null : (

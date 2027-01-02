@@ -41,7 +41,7 @@ export function TopUpSheet({
   })
 
   return (
-    <Sheet
+    <Sheet showAmounts
       visible={visible}
       onClose={onClose}
       title="Top up your wallet"

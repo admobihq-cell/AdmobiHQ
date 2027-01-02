@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { Pressable, StyleSheet, View } from "react-native"
 import Svg, { G, Line, Path, Text as SvgText } from "react-native-svg"
-import { familyFor } from "@workspace/mobile-ui"
+import { familyFor, useHideAmounts } from "@workspace/mobile-ui"
 import { formatCompact, type DailyPoint } from "@workspace/ops-contracts"
 
 import { linePath, niceMax, pointIndexAt } from "../geometry"
@@ -39,6 +39,8 @@ export function TrendChart({
   accessibilityLabel?: string
 }) {
   const { width, onLayout } = useWidth()
+  const { hideAll } = useHideAmounts()
+  const money = series.some((s) => s.format?.(1).startsWith("KES"))
   const [selected, setSelected] = useState<number | null>(null)
 
   const keys = series.flatMap((s) => (s.previousKey ? [s.key, s.previousKey] : [s.key]))
@@ -73,7 +75,7 @@ export function TrendChart({
             <Line key={f} x1={0} x2={width} y1={plotH * (1 - f)} y2={plotH * (1 - f)} stroke={palette.grid} strokeWidth={1} />
           ))}
           <SvgText x={0} y={10} fontSize={10} fontFamily={familyFor({ display: false, weight: 400 })} fill={palette.muted}>
-            {formatCompact(max)}
+            {money ? hideAll(formatCompact(max)) : formatCompact(max)}
           </SvgText>
           {width > 0
             ? series.map((s, i) => (

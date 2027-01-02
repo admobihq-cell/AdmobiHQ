@@ -1,5 +1,5 @@
 import { StyleSheet, View } from "react-native"
-import { Text } from "@workspace/mobile-ui"
+import { Text, useHideAmounts } from "@workspace/mobile-ui"
 import { formatCompact, type NamedValue } from "@workspace/ops-contracts"
 
 import type { ChartPalette } from "../palette"
@@ -13,7 +13,7 @@ import { seriesColor } from "./parts"
 export function RankBars({
   data,
   palette,
-  format = formatCompact,
+  format: formatValue = formatCompact,
   max,
   accessibilityLabel,
 }: {
@@ -23,6 +23,8 @@ export function RankBars({
   max?: number
   accessibilityLabel?: string
 }) {
+  const { hide } = useHideAmounts()
+  const format = (value: number) => hide(formatValue(value))
   const top = max ?? Math.max(0, ...data.map((d) => d.value))
   if (data.length === 0 || !(top > 0)) return null
 

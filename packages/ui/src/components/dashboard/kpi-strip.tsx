@@ -8,6 +8,7 @@ import {
 } from "@workspace/ui/components/dashboard/delta-pill"
 import { cn } from "@workspace/ui/lib/utils"
 import { CountUp } from "@workspace/ui/components/dashboard/count-up"
+import { Money } from "@workspace/ui/components/private-amounts"
 
 export type KpiItem = {
   label: React.ReactNode
@@ -76,7 +77,7 @@ export function KpiStrip({
                   </p>
                   {item.delta ? <DeltaPill {...item.delta} className="h-6 px-2" /> : null}
                 </div>
-                {item.note ? <p className="mt-0.5 text-xs text-muted-foreground">{item.note}</p> : null}
+                {item.note ? <p className="mt-0.5 text-xs text-muted-foreground"><Money>{item.note}</Money></p> : null}
               </div>
             </Tile>
           )
@@ -115,7 +116,7 @@ export function KpiStrip({
               ) : null}
             </div>
             {item.note ? (
-              <p className="mt-0.5 text-xs text-muted-foreground">{item.note}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground"><Money>{item.note}</Money></p>
             ) : null}
           </div>
         ))}

@@ -108,7 +108,7 @@ export function RecordTransactionSheet({
 
   const busy = record.isPending
   return (
-    <Sheet
+    <Sheet showAmounts
       visible={visible}
       onClose={close}
       title="Record a transaction"

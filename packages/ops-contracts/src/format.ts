@@ -3,7 +3,7 @@ import { nairobiDay } from "./analytics"
 export function formatLabel(value: string | null | undefined): string {
   if (!value) return "—"
   // Some actions in Activity are stored as `billing_document.created`. Other dots, as in an address, stay.
-  return value.replace(/^billing_document\./, "billing document ").replace(/_/g, " ")
+  return value.replace(/^billing_document\./, "billing document ").replace(/(\d)_(?=\d)/g, "$1–").replace(/_/g, " ")
 }
 
 /** A kind of record in Activity, where its stored name doesn't say enough. */

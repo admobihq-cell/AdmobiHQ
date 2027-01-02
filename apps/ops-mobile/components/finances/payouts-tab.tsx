@@ -1,4 +1,4 @@
-import { Button, Card, Divided, EDGE, Icon, Pill, Skeleton, Text, Bone, BoneText, type as typeScale, useUi, type Tone } from "@workspace/mobile-ui"
+import { Bone, BoneText, Button, Card, Divided, EDGE, Icon, Pill, Skeleton, Text, useHideAmounts, useUi, type Tone, type as typeScale } from "@workspace/mobile-ui"
 import { ChartCard, ProgressCard, StackedBars } from "@workspace/mobile-charts"
 import { canSendPayout, estimateTransferFeeKes, formatCompact, formatDate, formatKes, monthLabel, nairobiDay, payoutDetailsChangedLabel, payoutStatus } from "@workspace/ops-contracts"
 import { useRouter } from "expo-router"
@@ -21,6 +21,7 @@ const TONE: Record<string, Tone> = { settled: "good", pending: "review", process
  * thing with one row, so a failed payout goes through the same balance check and the same hold.
  */
 export function PayoutsTab() {
+  const { hide, hideAll } = useHideAmounts()
   const ui = useUi()
   const palette = useChartPalette()
   const router = useRouter()
@@ -115,7 +116,7 @@ export function PayoutsTab() {
                       {failed && row.failureReason ? <Text style={{ ...typeScale.meta, fontWeight: "600", color: ui.bad }}>{`${status.label} · ${row.failureReason}`}</Text> : null}
                     </View>
                     <View style={{ alignItems: "flex-end", gap: 4 }}>
-                      <Text style={typeScale.amount}>{row.amountKes.toLocaleString("en-KE")}</Text>
+                      <Text style={typeScale.amount}>{hideAll(row.amountKes.toLocaleString("en-KE"))}</Text>
                       {failed && open ? (
                         <Button size="medium" kind="secondary" label="Retry" onPress={() => setSending([row.id])} accessibilityHint={`Send ${row.driverName}'s payout again`} />
                       ) : (
@@ -133,7 +134,7 @@ export function PayoutsTab() {
                     onPress={() => toggle(row.id)}
                     accessibilityRole="checkbox"
                     accessibilityState={{ checked: on }}
-                    accessibilityLabel={[row.driverName, formatKes(row.amountKes), status.label, payoutDetailsChangedLabel(row.detailsChangedAt)].filter(Boolean).join(", ")}
+                    accessibilityLabel={[row.driverName, hide(formatKes(row.amountKes)), status.label, payoutDetailsChangedLabel(row.detailsChangedAt)].filter(Boolean).join(", ")}
                     style={({ pressed }) => [style, pressed ? { backgroundColor: ui.hairline } : null]}
                   >
                     <Icon name={on ? "check-square" : "square"} size={22} color={on ? ui.text : ui.faint} />
@@ -191,7 +192,7 @@ export function PayoutsTab() {
                 { key: "pending", label: "Pending" },
                 { key: "failed", label: "Failed" },
               ]}
-              format={formatCompact}
+              format={(value) => hideAll(formatCompact(value))}
               palette={palette}
             />
           </ChartCard>

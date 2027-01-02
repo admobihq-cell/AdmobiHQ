@@ -34,6 +34,7 @@ import { Separator } from "@workspace/ui/components/separator"
 import { ThemeToggle } from "@workspace/ui/components/theme-toggle"
 import { navMatch, TourProvider } from "@workspace/ui/components/tour-provider"
 
+import { AmountsToggle } from "@workspace/ui/components/private-amounts"
 import { appNavItems, navItemForPath, visibleNavItems } from "@/lib/navigation"
 import { customerTourChapters } from "@/lib/tour-chapters"
 import { useOrg } from "@/lib/use-org"
@@ -183,6 +184,7 @@ function Shell({ children, enabledFlags }: AppShellProps) {
               ) : null}
               <CustomerCommandPalette enabledFlags={enabledFlags} />
               <NotificationBell />
+              <AmountsToggle />
               <ThemeToggle />
             </div>
           </header>

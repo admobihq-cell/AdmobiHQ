@@ -2,6 +2,7 @@
 
 import * as React from "react"
 
+import { HIDDEN } from "@workspace/ops-contracts/private-amounts"
 import {
   Tooltip,
   TooltipContent,
@@ -69,6 +70,8 @@ export function axisFormatter(
   values: number[],
   valueFormatter: (value: number) => string
 ): (value: number) => string {
+  // Amounts are hidden, so the axis mustn't give the scale away either.
+  if (valueFormatter(1).includes(HIDDEN)) return () => HIDDEN
   const max = Math.max(0, ...values.map((v) => Math.abs(v)))
   if (max < 10_000) return valueFormatter
   return (value) => {

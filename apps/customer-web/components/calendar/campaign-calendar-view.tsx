@@ -7,6 +7,7 @@ import { CalendarDays, FileDown, List, MapPin, Plus, Wallet } from "lucide-react
 import { exportFileName, formatKes, type CampaignDto } from "@workspace/ops-contracts"
 
 import { BlockableButton, useBlockedReason } from "@workspace/ui/components/account-restriction"
+import { Money } from "@workspace/ui/components/private-amounts"
 import { CampaignStatusBadge } from "@/components/campaign-status-badge"
 import { FlightCalendarSkeleton } from "@/components/calendar/campaign-calendar-skeleton"
 import {
@@ -137,7 +138,7 @@ export function CampaignCalendarView() {
               Active campaign budget
             </p>
             <p className="text-2xl font-semibold tabular-nums">
-              {campaignsQuery.data ? formatKes(activeBudget) : "—"}
+              <Money>{campaignsQuery.data ? formatKes(activeBudget) : "—"}</Money>
             </p>
           </div>
         </div>

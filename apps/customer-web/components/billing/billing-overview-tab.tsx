@@ -7,6 +7,7 @@ import { DonutChart } from "@workspace/ui/components/charts/donut-chart"
 import { MirrorBars } from "@workspace/ui/components/charts/mirror-bars"
 import { SankeyChart } from "@workspace/ui/components/charts/sankey-chart"
 import { ShareBar } from "@workspace/ui/components/charts/share-bar"
+import { useCompactMoney } from "@workspace/ui/components/private-amounts"
 import { FundingStatement, ShortcutsCard, UpcomingChargesCard } from "@/components/billing/billing-panels"
 import { leader, pct } from "@workspace/ops-contracts/report-takeaways"
 import { monthLabel } from "@workspace/ops-contracts/wallet"
@@ -28,6 +29,7 @@ export function BillingOverviewTab({
   /** Absent without billing:write or with nothing available to refund. */
   onRequestRefund?: () => void
 }) {
+  const compactMoney = useCompactMoney()
   const { hasLedgerRows } = summary
   const spendEmpty = hasLedgerRows ? "No spending in this period." : NO_LEDGER_MESSAGE
   const spendTotal = summary.spendByCategory.reduce((sum, row) => sum + row.value, 0)
@@ -110,7 +112,7 @@ export function BillingOverviewTab({
           rows: moneyFlow.links.map((l) => [moneyFlow.nodes[l.source]!.name, moneyFlow.nodes[l.target]!.name, l.value]),
         }}
       >
-        <SankeyChart graph={moneyFlow} valueFormatter={formatCompact} />
+        <SankeyChart graph={moneyFlow} valueFormatter={compactMoney} />
       </ChartCard>
     </div>
   )

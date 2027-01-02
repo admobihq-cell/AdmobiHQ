@@ -20,6 +20,7 @@ import { DashboardTabs } from "@workspace/ui/components/dashboard/dashboard-tabs
 import { KpiStrip } from "@workspace/ui/components/dashboard/kpi-strip"
 import { LedgerCard, type LedgerColumn } from "@workspace/ui/components/dashboard/ledger-card"
 import { StatusPill, type StatusTone } from "@workspace/ui/components/dashboard/status-pill"
+import { Money } from "@workspace/ui/components/private-amounts"
 import { refreshFinance } from "@/app/(dashboard)/finances/actions"
 import { useOpsClient } from "@/lib/ops-client"
 import { useAddressValue } from "@/lib/use-list-params"
@@ -151,7 +152,7 @@ function columns(reload: () => void): { [R in PaystackResource]: LedgerColumn<Pa
       { key: "status", header: "Status", render: (s) => status(s.status) },
       { key: "total", header: "Collected", align: "right", render: (s) => formatKes(s.totalKes) },
       { key: "fees", header: "Fees", align: "right", render: (s) => formatKes(s.feesKes) },
-      { key: "net", header: "Paid out", align: "right", render: (s) => <span className="font-medium">{formatKes(s.netKes)}</span> },
+      { key: "net", header: "Paid out", align: "right", render: (s) => <span className="font-medium"><Money>{formatKes(s.netKes)}</Money></span> },
     ],
     transfers: [
       { key: "date", header: "Date", render: (t) => when(t.createdAt) },

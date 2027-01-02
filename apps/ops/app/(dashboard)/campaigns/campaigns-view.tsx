@@ -10,6 +10,7 @@ import { formatApiError } from "@workspace/ops-api-client"
 
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
+import { Money } from "@workspace/ui/components/private-amounts"
 import { BookingsWaiting } from "@/components/bookings/bookings-waiting"
 import { StatusBadge } from "@/components/entity/status-badge"
 import { DataTable, type ColumnDef } from "@/components/ui/data-table"
@@ -111,7 +112,7 @@ const columns: ColumnDef<CampaignListItemDto, any>[] = [
     meta: { cellClassName: "p-0" },
     cell: ({ row }) => (
       <CampaignLink id={row.original.id} className="block px-2 py-2 tabular-nums">
-        {formatBudget(row.original.budget_kes)}
+        <Money>{formatBudget(row.original.budget_kes)}</Money>
       </CampaignLink>
     ),
   },

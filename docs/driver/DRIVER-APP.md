@@ -103,6 +103,8 @@ npm run env:pull -w driver-mobile
 npm run dev:mobile:driver          # Metro :8083, cleared cache
 ```
 
+The eye beside the main amount hides every amount in the app. See [Hiding amounts](../shared/HIDDEN-AMOUNTS.md).
+
 ### Signing in and forms
 
 Google opens as an account picker over the app once its client IDs are set, and in the browser until

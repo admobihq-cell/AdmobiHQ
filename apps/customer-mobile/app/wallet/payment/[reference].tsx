@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter, type Href } from "expo-router"
 import { useEffect } from "react"
 import { View } from "react-native"
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from "react-native-reanimated"
-import { BigAmount, Button, Card, Divided, Icon, InfoRow, LoadError, Screen, Text, toneColors, type, useUi, type IconName, type Tone } from "@workspace/mobile-ui"
+import { BigAmount, Button, Card, Divided, Icon, InfoRow, LoadError, Screen, Text, toneColors, type, useUi, type IconName, type Tone, ShowAmounts } from "@workspace/mobile-ui"
 import { exactKes, formatDate, invoicePaymentCopy, invoiceStanding } from "@workspace/ops-contracts/billing-format"
 import { PAYMENT_CHANNELS } from "@workspace/ops-contracts/wallet"
 
@@ -127,91 +127,93 @@ export default function PaymentScreen() {
             : { title: "Waiting for your payment", body: `Finish paying on the Paystack page. ${view ? "We'll add the money the moment it clears." : "This updates the moment it clears."}` }
 
   return (
-    <Screen
-      footer={
-        <View style={{ flex: 1, gap: 4 }}>
-          {hidden ? (
-            <Button label="Go to Home" onPress={() => leave("/")} />
-          ) : forInvoice && status !== "pending" ? (
-            <Button label="Back to the invoice" onPress={() => leave(toInvoice)} />
-          ) : paid && view?.campaignId ? (
-            <Button label={waiting ? "Open campaign" : "Back to campaign"} onPress={() => leave(`/campaigns/${view.campaignId}`)} />
-          ) : paid || status === "amount_mismatch" ? (
-            <Button label="Back to wallet" onPress={() => leave("/billing")} />
-          ) : stopped ? (
-            <Button
-              label="Try again"
-              loading={retry.isPending}
-              onPress={() =>
-                view?.campaignId ? retry.mutate(view.campaignId) : leave(`/billing?topup=${Math.round(view?.amountKes ?? 0)}` as Href)
-              }
-            />
-          ) : (
-            <>
-              {/* The same Paystack payment, so opening it twice can't charge twice. */}
-              {checkoutUrl ? <Button label="Open payment page" onPress={() => void openPaystack(checkoutUrl)} /> : null}
+    <ShowAmounts>
+      <Screen
+        footer={
+          <View style={{ flex: 1, gap: 4 }}>
+            {hidden ? (
+              <Button label="Go to Home" onPress={() => leave("/")} />
+            ) : forInvoice && status !== "pending" ? (
+              <Button label="Back to the invoice" onPress={() => leave(toInvoice)} />
+            ) : paid && view?.campaignId ? (
+              <Button label={waiting ? "Open campaign" : "Back to campaign"} onPress={() => leave(`/campaigns/${view.campaignId}`)} />
+            ) : paid || status === "amount_mismatch" ? (
+              <Button label="Back to wallet" onPress={() => leave("/billing")} />
+            ) : stopped ? (
               <Button
-                kind={checkoutUrl ? "secondary" : "primary"}
-                label="Check again"
-                loading={payment.isFetching && !checking}
-                onPress={payment.checkAgain}
+                label="Try again"
+                loading={retry.isPending}
+                onPress={() =>
+                  view?.campaignId ? retry.mutate(view.campaignId) : leave(`/billing?topup=${Math.round(view?.amountKes ?? 0)}` as Href)
+                }
               />
-            </>
-          )}
-          {hidden || (forInvoice && status !== "pending") ? null : forInvoice ? (
-            <Button kind="text" label="Back to the invoice" onPress={() => leave(toInvoice)} />
-          ) : paid ? (
-            <Button kind="text" label="See the receipt" onPress={() => leave("/billing?tab=invoices")} />
-          ) : status === "amount_mismatch" ? null : (
-            <Button
-              kind="text"
-              label={checking ? "Back to wallet, tell me when it's done" : "Back to wallet"}
-              onPress={() => leave("/billing")}
-            />
+            ) : (
+              <>
+                {/* The same Paystack payment, so opening it twice can't charge twice. */}
+                {checkoutUrl ? <Button label="Open payment page" onPress={() => void openPaystack(checkoutUrl)} /> : null}
+                <Button
+                  kind={checkoutUrl ? "secondary" : "primary"}
+                  label="Check again"
+                  loading={payment.isFetching && !checking}
+                  onPress={payment.checkAgain}
+                />
+              </>
+            )}
+            {hidden || (forInvoice && status !== "pending") ? null : forInvoice ? (
+              <Button kind="text" label="Back to the invoice" onPress={() => leave(toInvoice)} />
+            ) : paid ? (
+              <Button kind="text" label="See the receipt" onPress={() => leave("/billing?tab=invoices")} />
+            ) : status === "amount_mismatch" ? null : (
+              <Button
+                kind="text"
+                label={checking ? "Back to wallet, tell me when it's done" : "Back to wallet"}
+                onPress={() => leave("/billing")}
+              />
+            )}
+          </View>
+        }
+      >
+        <View style={{ alignItems: "center", gap: 16, paddingTop: 32 }}>
+          <Badge
+            icon={paid ? "check" : status === "abandoned" && forInvoice ? "clock" : stopped ? "x" : checking ? "smartphone" : "clock"}
+            tone={paid ? "good" : stopped && !(status === "abandoned" && forInvoice) ? "bad" : "review"}
+            spinning={checking}
+          />
+          <View style={{ gap: 8 }} accessibilityLiveRegion="polite">
+            <Text style={{ ...type.title, fontSize: 28, lineHeight: 32, textAlign: "center" }} accessibilityRole="header">
+              {copy.title}
+            </Text>
+            <Text style={{ ...type.body, fontSize: 16, color: ui.muted, textAlign: "center" }}>{copy.body}</Text>
+          </View>
+          {kes === null || hidden ? null : Number.isInteger(kes) ? (
+            <BigAmount value={kes} />
+          ) : (
+            // The large figure has no cents.
+            <Text style={{ ...type.hero, fontSize: 30, lineHeight: 36, textAlign: "center" }} numberOfLines={1} adjustsFontSizeToFit>
+              {exactKes(kes)}
+            </Text>
           )}
         </View>
-      }
-    >
-      <View style={{ alignItems: "center", gap: 16, paddingTop: 32 }}>
-        <Badge
-          icon={paid ? "check" : status === "abandoned" && forInvoice ? "clock" : stopped ? "x" : checking ? "smartphone" : "clock"}
-          tone={paid ? "good" : stopped && !(status === "abandoned" && forInvoice) ? "bad" : "review"}
-          spinning={checking}
-        />
-        <View style={{ gap: 8 }} accessibilityLiveRegion="polite">
-          <Text style={{ ...type.title, fontSize: 28, lineHeight: 32, textAlign: "center" }} accessibilityRole="header">
-            {copy.title}
-          </Text>
-          <Text style={{ ...type.body, fontSize: 16, color: ui.muted, textAlign: "center" }}>{copy.body}</Text>
-        </View>
-        {kes === null || hidden ? null : Number.isInteger(kes) ? (
-          <BigAmount value={kes} />
-        ) : (
-          // The large figure has no cents.
-          <Text style={{ ...type.hero, fontSize: 30, lineHeight: 36, textAlign: "center" }} numberOfLines={1} adjustsFontSizeToFit>
-            {exactKes(kes)}
-          </Text>
-        )}
-      </View>
 
-      {paid && view ? (
-        <Card flush>
-          <Divided>
-            <InfoRow label="Date" value={view.paidAt ? formatDate(view.paidAt) : "—"} />
-            <InfoRow label="Reference" value={view.reference} />
-            <InfoRow label="Method" value={view.channel ? (PAYMENT_CHANNELS[view.channel] ?? view.channel.replace(/_/g, " ")) : "—"} />
-            <InfoRow label="Invoice" value={view.documentNumber ?? view.invoiceNumber ?? "—"} />
-            <InfoRow label="For" value={forInvoice ? "Invoice payment" : view.campaignId ? "Campaign payment" : "Wallet top-up"} />
-          </Divided>
-        </Card>
-      ) : status === "pending" && !hidden ? (
-        <Card style={{ gap: 12 }}>
-          <Step label="Payment started" state="done" />
-          <Step label="Checking with Paystack" state="current" />
-          <Step label={forInvoice ? "Recorded on the invoice" : view ? "Added to your wallet" : "Confirmed"} state="todo" />
-        </Card>
-      ) : null}
-      {retry.error ? <LoadError message={formatCampaignError(retry.error)} /> : null}
-    </Screen>
+        {paid && view ? (
+          <Card flush>
+            <Divided>
+              <InfoRow label="Date" value={view.paidAt ? formatDate(view.paidAt) : "—"} />
+              <InfoRow label="Reference" value={view.reference} />
+              <InfoRow label="Method" value={view.channel ? (PAYMENT_CHANNELS[view.channel] ?? view.channel.replace(/_/g, " ")) : "—"} />
+              <InfoRow label="Invoice" value={view.documentNumber ?? view.invoiceNumber ?? "—"} />
+              <InfoRow label="For" value={forInvoice ? "Invoice payment" : view.campaignId ? "Campaign payment" : "Wallet top-up"} />
+            </Divided>
+          </Card>
+        ) : status === "pending" && !hidden ? (
+          <Card style={{ gap: 12 }}>
+            <Step label="Payment started" state="done" />
+            <Step label="Checking with Paystack" state="current" />
+            <Step label={forInvoice ? "Recorded on the invoice" : view ? "Added to your wallet" : "Confirmed"} state="todo" />
+          </Card>
+        ) : null}
+        {retry.error ? <LoadError message={formatCampaignError(retry.error)} /> : null}
+      </Screen>
+    </ShowAmounts>
   )
 }

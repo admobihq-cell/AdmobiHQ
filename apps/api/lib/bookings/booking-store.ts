@@ -394,7 +394,7 @@ async function summary(c: Booking, due: typeof linkDueKes) {
     startsOn: c.starts_on ? toDayIso(c.starts_on) : null,
     endsOn: c.ends_on ? toDayIso(c.ends_on) : null,
     budgetKes: Number(c.budget_kes ?? 0),
-    dueKes: c.status === "cancelled" ? 0 : await prisma.$transaction((tx) => due(tx, c)),
+    dueKes: c.status === "cancelled" || c.funded_at ? 0 : await prisma.$transaction((tx) => due(tx, c)),
     holdUntil: c.funded_at ? null : holdUntil,
     missingArtwork,
     reviewReason: c.status === "draft" ? null : c.review_reason,

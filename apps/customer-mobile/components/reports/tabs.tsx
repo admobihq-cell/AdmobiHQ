@@ -17,6 +17,7 @@ import {
   useUi,
   SelectChip,
   ChipScroll,
+  useHideAmounts,
 } from "@workspace/mobile-ui"
 import {
   DAYPARTS,
@@ -354,6 +355,7 @@ export function AudienceTab({ report }: { report: ReportAudienceDto }) {
 }
 
 export function SpendTab({ report }: { report: ReportSpendDto }) {
+  const { hideAll } = useHideAmounts()
   const palette = useChartPalette()
   const filtered = report.spentKes === null
   const trend = report.costPerThousandTrend
@@ -402,8 +404,8 @@ export function SpendTab({ report }: { report: ReportSpendDto }) {
             : `On average ${formatKes(Math.round(avg))} to be seen 1,000 times. Cheapest day: ${shortDay(cheapest.day)} (${formatKes(Math.round(cheapest.value))}).`
         }
       >
-        <TrendChart points={trend} series={[{ key: "cost", label: "KES per 1,000" }]} palette={palette} height={140} />
-        <TrendChart points={trend} series={[{ key: "spend", label: "Spend, KES" }]} palette={palette} height={140} />
+        <TrendChart points={trend} series={[{ key: "cost", label: "Cost per 1,000", format: formatKes }]} palette={palette} height={140} />
+        <TrendChart points={trend} series={[{ key: "spend", label: "Spend", format: formatKes }]} palette={palette} height={140} />
       </Panel>
       <Panel
         title="By campaign"
@@ -415,7 +417,7 @@ export function SpendTab({ report }: { report: ReportSpendDto }) {
           palette={palette}
           format={formatKes}
           centerLabel="KES"
-          centerValue={formatCompact((report.byCampaign ?? []).reduce((sum, r) => sum + r.value, 0))}
+          centerValue={hideAll(formatCompact((report.byCampaign ?? []).reduce((sum, r) => sum + r.value, 0)))}
         />
       </Panel>
       <Panel

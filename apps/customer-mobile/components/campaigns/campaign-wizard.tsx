@@ -23,6 +23,7 @@ import {
   useUi,
   BlockableButton,
   useBlockedReason,
+  ShowAmounts,
 } from "@workspace/mobile-ui"
 import {
   CAMPAIGN_FORMATS,
@@ -386,7 +387,7 @@ export function CampaignWizard({
   )
 
   return (
-    <>
+    <ShowAmounts>
       <Screen
         key={step}
         header={
@@ -817,7 +818,7 @@ export function CampaignWizard({
         </Text>
         {pay.error ? <LoadError message={formatCampaignError(pay.error)} /> : null}
       </Sheet>
-    </>
+    </ShowAmounts>
   )
 }
 

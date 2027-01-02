@@ -35,6 +35,7 @@ import { Separator } from "@workspace/ui/components/separator"
 import { ThemeToggle } from "@workspace/ui/components/theme-toggle"
 import { navMatch, TourProvider } from "@workspace/ui/components/tour-provider"
 
+import { AmountsToggle } from "@workspace/ui/components/private-amounts"
 import { NotificationBell } from "@/components/shell/notification-bell"
 import { OpsCommandPalette } from "@/components/shell/ops-command-palette"
 import { OpsLiveUpdates } from "@/components/shell/ops-live-updates"
@@ -246,6 +247,7 @@ export function OpsShell({
               {canSeeNotifications ? (
                 <NotificationBell role={role} permissions={permissions} />
               ) : null}
+              <AmountsToggle />
               <ThemeToggle />
             </div>
           </header>

@@ -42,7 +42,7 @@ export function LineSheet({
     else setProblem(parsed.error.issues[0]?.message ?? "Check this item")
   }
   return (
-    <Sheet
+    <Sheet showAmounts
       visible={visible}
       onClose={onClose}
       title={isNew ? "Add an item" : "Edit item"}

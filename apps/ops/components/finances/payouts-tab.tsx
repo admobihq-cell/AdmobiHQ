@@ -14,6 +14,7 @@ import { TrendChart } from "@workspace/ui/components/charts/trend-chart"
 import { DashboardCard } from "@workspace/ui/components/dashboard/dashboard-card"
 import { LedgerCard, type LedgerColumn } from "@workspace/ui/components/dashboard/ledger-card"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
+import { Money, useCompactMoney } from "@workspace/ui/components/private-amounts"
 import { refreshFinance } from "@/app/(dashboard)/finances/actions"
 import { monthLabel } from "@/components/finances/overview-tab"
 import { PayoutRunDialog } from "@/components/finances/payout-run-dialog"
@@ -99,7 +100,7 @@ function DisburseButton({ row }: { row: PayoutRowDto }) {
       <Dialog open={balance !== null} onOpenChange={(next) => !next && !pending && setBalance(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Send {formatKes(row.amountKes)} to {row.driverName}?</DialogTitle>
+            <DialogTitle>Send <Money>{formatKes(row.amountKes)}</Money> to {row.driverName}?</DialogTitle>
             <DialogDescription>
               {monthLabel(row.periodMonth)} payout to {row.method === "mpesa" ? "M-Pesa" : "bank"} {row.destinationMasked ?? ""}. Money leaves the
               Paystack balance as soon as you confirm. Paystack&rsquo;s transfer fee is charged on top.
@@ -109,7 +110,7 @@ function DisburseButton({ row }: { row: PayoutRowDto }) {
             <p className="text-sm font-medium">{payoutDetailsChangedLabel(row.detailsChangedAt)}. Check with the driver if you weren&rsquo;t expecting it.</p>
           ) : null}
           <p className="text-sm text-muted-foreground">
-            Paystack transfer balance: {balance?.kes == null ? "unavailable" : formatKes(balance.kes)}
+            Paystack transfer balance: <Money>{balance?.kes == null ? "unavailable" : formatKes(balance.kes)}</Money>
           </p>
           {short || balance?.kes == null ? (
             <p role="alert" className="text-sm text-destructive">
@@ -121,7 +122,7 @@ function DisburseButton({ row }: { row: PayoutRowDto }) {
               Cancel
             </Button>
             <Button onClick={send} loading={pending} loadingText="Sending…" disabled={short || balance?.kes == null}>
-              Send {formatKes(row.amountKes)}
+              Send <Money>{formatKes(row.amountKes)}</Money>
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -182,6 +183,7 @@ const RETRY_COLUMN: LedgerColumn<PayoutRowDto> = {
 
 /** Driver payouts: how much has settled, what is stuck, and who is owed. */
 export function PayoutsTab({ data, canDisburse }: { data: FinancePayoutsDto; canDisburse: boolean }) {
+  const compactMoney = useCompactMoney()
   const [filter, setFilter] = useAddressValue<string>("payout_status", "all", FILTERS.map((f) => f.value))
   const amount = (status: string) => data.byStatus.find((s) => s.status === status)?.amountKes ?? 0
   const count = (status: string) => data.byStatus.find((s) => s.status === status)?.count ?? 0
@@ -206,7 +208,7 @@ export function PayoutsTab({ data, canDisburse }: { data: FinancePayoutsDto; can
               <div key={s} className="flex justify-between">
                 <dt className="text-muted-foreground">{payoutStatus(s).label}</dt>
                 <dd className="tabular-nums">
-                  {count(s)} · {formatKes(amount(s))}
+                  {count(s)} · <Money>{formatKes(amount(s))}</Money>
                 </dd>
               </div>
             ))}
@@ -229,7 +231,7 @@ export function PayoutsTab({ data, canDisburse }: { data: FinancePayoutsDto; can
               { key: "pending", label: "Pending" },
               { key: "failed", label: "Failed" },
             ]}
-            valueFormatter={formatCompact}
+            valueFormatter={compactMoney}
           />
         </ChartCard>
       </div>

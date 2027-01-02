@@ -13,6 +13,7 @@ import {
   SheetTitle,
 } from "@workspace/ui/components/sheet"
 import { INVOICE_STATUS, exactKes, formatDate } from "@workspace/ops-contracts/billing-format"
+import { Money } from "@workspace/ui/components/private-amounts"
 import { useDownloadPdf } from "@/lib/use-campaigns"
 
 /** A preview of one invoice, laid out like the PDF, with the org's billing details. */
@@ -78,22 +79,22 @@ export function InvoiceSheet({
                   {invoice.lines.map((line, index) => (
                     <tr key={index} className="border-b">
                       <td className="py-2 pr-3">{line.description}</td>
-                      <td className="py-2 text-right tabular-nums">{exactKes(line.amountKes)}</td>
+                      <td className="py-2 text-right tabular-nums"><Money>{exactKes(line.amountKes)}</Money></td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot className="tabular-nums">
                   <tr>
                     <td className="pt-3 text-muted-foreground">Subtotal</td>
-                    <td className="pt-3 text-right">{exactKes(invoice.subtotalKes)}</td>
+                    <td className="pt-3 text-right"><Money>{exactKes(invoice.subtotalKes)}</Money></td>
                   </tr>
                   <tr>
                     <td className="py-1 text-muted-foreground">Tax</td>
-                    <td className="py-1 text-right">{exactKes(invoice.taxKes)}</td>
+                    <td className="py-1 text-right"><Money>{exactKes(invoice.taxKes)}</Money></td>
                   </tr>
                   <tr className="font-semibold">
                     <td className="pt-1">Total</td>
-                    <td className="pt-1 text-right">{exactKes(invoice.totalKes)}</td>
+                    <td className="pt-1 text-right"><Money>{exactKes(invoice.totalKes)}</Money></td>
                   </tr>
                 </tfoot>
               </table>

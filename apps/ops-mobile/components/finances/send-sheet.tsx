@@ -134,7 +134,7 @@ export function SendPayoutsSheet({
   if (receipt) return <Receipt receipt={receipt} month={month} visible={visible} onClose={close} />
   if (unknown) {
     return (
-      <Sheet visible={visible} onClose={close} title="We didn't get an answer" footer={<Button label="Check the payouts" onPress={close} />}>
+      <Sheet showAmounts visible={visible} onClose={close} title="We didn't get an answer" footer={<Button label="Check the payouts" onPress={close} />}>
         <Text style={typeScale.body}>
           The payouts may or may not have been sent. Check each driver&rsquo;s status first: anything marked Sending or Settled has gone. One still
           Pending can be sent again. A payout already on its way is never sent twice.
@@ -143,7 +143,7 @@ export function SendPayoutsSheet({
     )
   }
   return (
-    <Sheet
+    <Sheet showAmounts
       visible={visible}
       onClose={close}
       title="Send payouts"
@@ -198,7 +198,7 @@ function Receipt({ receipt, month, visible, onClose }: { receipt: DisburseOutcom
   const ui = useUi()
   const { sent, skipped } = receipt
   return (
-    <Sheet visible={visible} onClose={onClose} title={disburseReceiptTitle(receipt)} footer={<Button label="Done" onPress={onClose} />}>
+    <Sheet showAmounts visible={visible} onClose={onClose} title={disburseReceiptTitle(receipt)} footer={<Button label="Done" onPress={onClose} />}>
       <Text style={{ ...typeScale.body, color: ui.muted }}>{`${month} · receipt`}</Text>
       <View style={{ flexDirection: "row", gap: 10 }}>
         {sent.length > 0 ? <StatCard tone="good" label={`Sent · ${drivers(sent.length)}`} value={formatKes(receipt.totalKes)} /> : null}

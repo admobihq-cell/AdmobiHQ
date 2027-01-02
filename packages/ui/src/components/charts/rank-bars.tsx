@@ -11,6 +11,7 @@ import {
 } from "@workspace/ui/components/charts/shared"
 import { DeltaPill } from "@workspace/ui/components/dashboard/delta-pill"
 import { cn } from "@workspace/ui/lib/utils"
+import { useMoneyFormatter } from "@workspace/ui/components/private-amounts"
 
 /**
  * Ranked horizontal bars on a faint track, value on the right and an optional change column.
@@ -19,13 +20,14 @@ import { cn } from "@workspace/ui/lib/utils"
  */
 export function RankBars({
   data,
-  valueFormatter = defaultFormat,
+  valueFormatter: formatValue = defaultFormat,
   className,
 }: {
   data: (NamedValue & { change?: number | null })[]
   valueFormatter?: (value: number) => string
   className?: string
 }) {
+  const valueFormatter = useMoneyFormatter(formatValue)
   const max = Math.max(0, ...data.map((row) => row.value))
   const hasChange = data.some((row) => row.change !== undefined)
   const { set, opacityOf } = useActiveMark()

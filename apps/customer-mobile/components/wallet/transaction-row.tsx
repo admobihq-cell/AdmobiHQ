@@ -1,4 +1,4 @@
-import { Row, type IconName, type Tone } from "@workspace/mobile-ui"
+import { Row, useHideAmounts, type IconName, type Tone } from "@workspace/mobile-ui"
 import type { TransactionDto, WalletTransactionKind } from "@workspace/ops-contracts"
 import { KIND_LABELS } from "@workspace/ops-contracts/billing-format"
 import { shortTimestamp } from "@workspace/ops-contracts/campaign-flight"
@@ -16,6 +16,7 @@ export const signedAmount = (kes: number) =>
   `${kes < 0 ? "−" : "+"}${Math.abs(kes).toLocaleString("en-KE", { maximumFractionDigits: 2 })}`
 
 export function TransactionRow({ item, onPress }: { item: TransactionDto; onPress: () => void }) {
+  const { hideAll } = useHideAmounts()
   const look = LOOK[item.kind]
   return (
     <Row
@@ -23,7 +24,7 @@ export function TransactionRow({ item, onPress }: { item: TransactionDto; onPres
       tone={look.tone}
       title={item.campaignName ? `${item.description} · ${item.campaignName}` : item.description}
       detail={`${shortTimestamp(item.occurredAt)} · ${KIND_LABELS[item.kind]}`}
-      value={signedAmount(item.amountKes)}
+      value={hideAll(signedAmount(item.amountKes))}
       valueTone={item.amountKes > 0 ? "good" : undefined}
       onPress={onPress}
     />

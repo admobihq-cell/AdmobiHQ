@@ -77,7 +77,7 @@ export function PaymentSheet({
     onClose()
   }
   return (
-    <Sheet
+    <Sheet showAmounts
       visible={visible}
       onClose={close}
       title="Record a payment"

@@ -46,6 +46,7 @@ import {
   type ColumnDef,
   type SortingState,
 } from "@/components/ui/data-table"
+import { Money } from "@workspace/ui/components/private-amounts"
 import { SectionHeading } from "@/components/ui/section-heading"
 import { BulkBar, FilterSelect, TableToolbar } from "@/components/ui/table-toolbar"
 import { formatLabel, matchesSearch } from "@/lib/format"
@@ -410,15 +411,15 @@ export function IntegrationsView({ integrations }: { integrations: IntegrationDt
                 </p>
                 <p className="flex items-baseline gap-2">
                   <span className="text-2xl font-semibold tracking-tight tabular-nums">
-                    {formatUsd(summary.monthlyUsd)}
+                    <Money>{formatUsd(summary.monthlyUsd)}</Money>
                   </span>
                   <span className="text-sm text-primary-foreground/80 tabular-nums">
-                    ≈ {formatKes(summary.monthlyKes)}
+                    ≈ <Money>{formatKes(summary.monthlyKes)}</Money>
                   </span>
                 </p>
               </div>
               <p className="text-[0.7rem] text-primary-foreground/70">
-                {formatUsd(summary.annualUsd)} / year · {RATES_AS_OF} · 1&nbsp;USD&nbsp;=&nbsp;{USD_KES}&nbsp;KES
+                <Money>{formatUsd(summary.annualUsd)}</Money> / year · {RATES_AS_OF} · 1&nbsp;USD&nbsp;=&nbsp;{USD_KES}&nbsp;KES
                 · 1&nbsp;EUR&nbsp;=&nbsp;{EUR_USD}&nbsp;USD
               </p>
             </CardContent>
@@ -457,7 +458,7 @@ export function IntegrationsView({ integrations }: { integrations: IntegrationDt
                           <ChartTooltipContent
                             nameKey="name"
                             hideLabel
-                            formatter={(value) => formatUsd(Number(value), true)}
+                            formatter={(value) => <Money>{formatUsd(Number(value), true)}</Money>}
                           />
                         }
                       />
@@ -488,7 +489,7 @@ export function IntegrationsView({ integrations }: { integrations: IntegrationDt
                         style={{ backgroundColor: slice.color }}
                       />
                       <span className="flex-1 truncate">{slice.name}</span>
-                      <span className="tabular-nums">{formatUsd(slice.value, true)}</span>
+                      <span className="tabular-nums"><Money>{formatUsd(slice.value, true)}</Money></span>
                       <span className="w-9 text-right text-xs tabular-nums text-muted-foreground">
                         {Math.round((slice.value / summary.monthlyUsd) * 100)}%
                       </span>

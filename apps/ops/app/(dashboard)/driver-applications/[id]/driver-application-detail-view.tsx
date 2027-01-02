@@ -14,6 +14,8 @@ import { Button } from "@workspace/ui/components/button"
 import { ImageLightbox } from "@workspace/ui/components/image-lightbox"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import { Textarea } from "@workspace/ui/components/textarea"
+import { Secret } from "@workspace/ui/components/private-amounts"
+import { lastFour } from "@workspace/ops-contracts/private-amounts"
 import { StatusBadge } from "@/components/entity/status-badge"
 import { DriverApplicationDetailSkeleton } from "@/components/driver-applications/driver-application-detail-skeleton"
 import { ReviewNote } from "@/components/entity/review-note"
@@ -42,8 +44,8 @@ function monogram(name: string): string {
 }
 
 function payoutSummary(data: DriverProfileDto): string {
-  if (data.payout_method === "mpesa") return data.payout_mpesa_msisdn ?? "M-Pesa"
-  if (data.payout_method === "bank") return data.payout_bank_account ?? "Bank transfer"
+  if (data.payout_method === "mpesa") return data.payout_mpesa_msisdn ? `M-Pesa ${lastFour(data.payout_mpesa_msisdn)}` : "M-Pesa"
+  if (data.payout_method === "bank") return data.payout_bank_account ? `Bank ${lastFour(data.payout_bank_account)}` : "Bank transfer"
   return formatLabel(data.payout_method)
 }
 
@@ -368,8 +370,8 @@ export function DriverApplicationDetailView({ applicationId, isAdmin }: { applic
                 }
               />
               <SectionRow label="City" value={data.city ?? "—"} />
-              <SectionRow label="National ID number" value={data.national_id_number ?? "—"} />
-              <SectionRow label="KRA PIN" value={data.kra_pin ?? "—"} />
+              <SectionRow label="National ID number" value={<Secret value={data.national_id_number} label="National ID number" />} />
+              <SectionRow label="KRA PIN" value={<Secret value={data.kra_pin} label="KRA PIN" />} />
             </SectionRows>
           </SectionCard>
         </div>
@@ -383,10 +385,10 @@ export function DriverApplicationDetailView({ applicationId, isAdmin }: { applic
               {data.payout_method === "bank" ? (
                 <>
                   <SectionRow label="Bank" value={data.payout_bank_name ?? "—"} />
-                  <SectionRow label="Account" value={data.payout_bank_account ?? "—"} />
+                  <SectionRow label="Account" value={<Secret value={data.payout_bank_account} label="account number" />} />
                 </>
               ) : (
-                <SectionRow label="M-Pesa number" value={data.payout_mpesa_msisdn ?? "—"} />
+                <SectionRow label="M-Pesa number" value={<Secret value={data.payout_mpesa_msisdn} label="M-Pesa number" />} />
               )}
             </SectionRows>
           </SectionCard>

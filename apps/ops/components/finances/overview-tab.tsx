@@ -18,6 +18,7 @@ import { StatList } from "@workspace/ui/components/dashboard/stat-list"
 import { InsightNote } from "@workspace/ui/components/dashboard/notes"
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
+import { useCompactMoney } from "@workspace/ui/components/private-amounts"
 import { usePaystackBalance } from "@/components/finances/paystack-balance-tile"
 import { RefundDialog } from "@/components/finances/refund-dialog"
 import type { FinanceOverviewDto, RecordOptionsDto } from "@workspace/ops-contracts"
@@ -25,6 +26,7 @@ import type { FinanceOverviewDto, RecordOptionsDto } from "@workspace/ops-contra
 export { NO_LEDGER, monthLabel }
 
 export function OverviewTab({ data, orgs }: { data: FinanceOverviewDto; orgs: RecordOptionsDto["orgs"] }) {
+  const compactMoney = useCompactMoney()
   const flow = data.moneyInOut.map((r) => ({ period: monthLabel(r.period), in: r.inKes, out: r.outKes }))
   const margin = data.revenue.current > 0 ? Math.round((data.netMarginKes / data.revenue.current) * 100) : null
   const cashFlow = financeFlow({
@@ -166,7 +168,7 @@ export function OverviewTab({ data, orgs }: { data: FinanceOverviewDto; orgs: Re
           rows: cashFlow.links.map((l) => [cashFlow.nodes[l.source]!.name, cashFlow.nodes[l.target]!.name, l.value]),
         }}
       >
-        <SankeyChart graph={cashFlow} valueFormatter={formatCompact} />
+        <SankeyChart graph={cashFlow} valueFormatter={compactMoney} />
       </ChartCard>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -177,7 +179,7 @@ export function OverviewTab({ data, orgs }: { data: FinanceOverviewDto; orgs: Re
           emptyMessage={NO_LEDGER}
           table={{ columns: ["Month", "Money in (KES)", "Money out (KES)"], rows: flow.map((r) => [r.period, r.in, r.out]) }}
         >
-          <MirrorBars data={flow} up={{ key: "in", label: "Money in" }} down={{ key: "out", label: "Spend and refunds" }} valueFormatter={formatCompact} />
+          <MirrorBars data={flow} up={{ key: "in", label: "Money in" }} down={{ key: "out", label: "Spend and refunds" }} valueFormatter={compactMoney} />
         </ChartCard>
         <ChartCard
           title="Revenue by category"
@@ -188,7 +190,7 @@ export function OverviewTab({ data, orgs }: { data: FinanceOverviewDto; orgs: Re
         >
           <DonutChart
             data={data.revenueByCategory}
-            centerLabel={{ label: "Revenue", value: formatCompact(data.revenue.current) }}
+            centerLabel={{ label: "Revenue", value: compactMoney(data.revenue.current) }}
             valueFormatter={formatKes}
           />
         </ChartCard>

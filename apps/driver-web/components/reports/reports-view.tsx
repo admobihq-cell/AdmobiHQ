@@ -13,6 +13,7 @@ import { LedgerCard, type LedgerColumn } from "@workspace/ui/components/dashboar
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 
+import { Money } from "@workspace/ui/components/private-amounts"
 import { PAYOUT_TONE } from "@/components/overview/latest-payout-card"
 import { SampleLabel, SampleTag } from "@/components/sample-tag"
 import { formatHours, formatKm, sampleTelemetry, shortDay, type SampleDay } from "@workspace/ops-contracts/driver-sample"
@@ -157,7 +158,7 @@ export function ReportsView() {
             <dl className="grid gap-4">
               <div>
                 <dt className="text-xs text-muted-foreground">Paid to you in this period</dt>
-                <dd className="text-2xl font-semibold tabular-nums">{formatKes(paidInPeriod)}</dd>
+                <dd className="text-2xl font-semibold tabular-nums"><Money>{formatKes(paidInPeriod)}</Money></dd>
               </div>
               {period.month ? (
                 <div>
@@ -165,7 +166,7 @@ export function ReportsView() {
                   <dd className="mt-1 flex flex-wrap items-center gap-2">
                     {monthPayout ? (
                       <>
-                        <span className="font-medium tabular-nums">{formatKes(monthPayout.amountKes)}</span>
+                        <span className="font-medium tabular-nums"><Money>{formatKes(monthPayout.amountKes)}</Money></span>
                         <StatusPill tone={PAYOUT_TONE[monthPayout.status] ?? "serious"}>
                           {PAYOUT_STATUS_LABEL[monthPayout.status] ?? monthPayout.status}
                         </StatusPill>

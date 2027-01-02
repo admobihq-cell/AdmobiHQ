@@ -5,6 +5,7 @@ import { Sparkline } from "@workspace/ui/components/charts/sparkline"
 import { CountUp } from "@workspace/ui/components/dashboard/count-up"
 import { DeltaPill, type DeltaGood } from "@workspace/ui/components/dashboard/delta-pill"
 import { cn } from "@workspace/ui/lib/utils"
+import { Money } from "@workspace/ui/components/private-amounts"
 
 export type StatRow = {
   icon: React.ReactNode
@@ -45,7 +46,7 @@ export function StatList({ rows, className }: { rows: StatRow[]; className?: str
                 </span>
               ) : null}
             </div>
-            {row.note ? <p className="text-xs text-muted-foreground">{row.note}</p> : null}
+            {row.note ? <p className="text-xs text-muted-foreground"><Money>{row.note}</Money></p> : null}
             {row.series && row.series.length > 1 ? (
               <Sparkline data={row.series} dataKey="value" label={typeof row.label === "string" ? row.label : undefined} />
             ) : null}

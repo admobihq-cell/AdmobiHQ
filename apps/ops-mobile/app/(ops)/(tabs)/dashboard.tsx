@@ -16,6 +16,7 @@ import {
   TourTarget,
   type as typeScale,
   useUi,
+  AmountsToggle,
 } from "@workspace/mobile-ui"
 import { OVERVIEW_FORMS, foldOther, formatKes, scopeSubmissions, type DateRangeKey, type OverviewForm } from "@workspace/ops-contracts"
 import { useRouter } from "expo-router"
@@ -125,6 +126,7 @@ export default function OverviewScreen() {
         {blocks.length > 0 || roleLoading ? (
           <SectionLabel title="In this period">
             <RangeToolbar value={range} onChange={setRange} />
+            {finances ? <AmountsToggle /> : null}
           </SectionLabel>
         ) : null}
         {roleLoading ? <SkeletonStatGrid count={4} /> : blocks}

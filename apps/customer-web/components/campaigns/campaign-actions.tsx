@@ -17,6 +17,7 @@ import {
 } from "@workspace/ui/components/alert-dialog"
 import { BlockableButton } from "@workspace/ui/components/account-restriction"
 import { Button } from "@workspace/ui/components/button"
+import { Money } from "@workspace/ui/components/private-amounts"
 import { useDeleteCampaign, useWithdrawCampaign } from "@/lib/use-campaigns"
 import { useOrgPermissions } from "@/lib/use-org"
 
@@ -55,11 +56,11 @@ export function CampaignActions({ campaign }: { campaign: CampaignDto }) {
           <AlertDialogHeader>
             <AlertDialogTitle>{confirm === "delete" ? "Delete this draft?" : "Withdraw this campaign?"}</AlertDialogTitle>
             <AlertDialogDescription>
-              {confirm === "delete"
+              <Money>{confirm === "delete"
                 ? `"${campaign.name}" will be deleted. Its artwork stays in your Media Library, and any payment you made stays in your balance.`
                 : campaign.funded_at
                   ? `"${campaign.name}" won't run, and its ${formatKes(Number(campaign.budget_kes ?? 0))} budget goes back to your available balance, to use on another campaign or refund. This can't be undone.`
-                  : `"${campaign.name}" won't run. This can't be undone.`}
+                  : `"${campaign.name}" won't run. This can't be undone.`}</Money>
               {confirm === "withdraw" && campaign.continued_by?.length ? " Campaigns linked to it aren't withdrawn." : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>

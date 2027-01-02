@@ -14,6 +14,7 @@ import { AlertStrip } from "@workspace/ui/components/dashboard/notes"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
 import { KpiStripSkeleton, LedgerSkeleton } from "@workspace/ui/components/dashboard/dashboard-skeletons"
 
+import { Money, useCompactMoney } from "@workspace/ui/components/private-amounts"
 import { LatestPayoutCard, PAYOUT_DETAILS_HREF, PAYOUT_TONE, SUPPORT_HREF } from "@/components/overview/latest-payout-card"
 import { formatKes, formatPayoutDate, monthName, PAYOUT_STATUS_LABEL, useDriverPayouts } from "@/lib/use-driver-payouts"
 
@@ -56,13 +57,14 @@ const columns = (destination: string | null): LedgerColumn<DriverPayoutDto>[] =>
     header: "Amount",
     align: "right",
     render: (p) => (
-      <span className={isProblem(p) ? "text-muted-foreground line-through" : "font-medium"}>{formatKes(p.amountKes)}</span>
+      <span className={isProblem(p) ? "text-muted-foreground line-through" : "font-medium"}><Money>{formatKes(p.amountKes)}</Money></span>
     ),
   },
 ]
 
 /** Real payouts only. Screen-on hours and distance live on the dashboard as samples. */
 export function EarningsView({ payoutDestination }: { payoutDestination: string | null }) {
+  const compactMoney = useCompactMoney()
   const { data, isError, isFetching, refetch } = useDriverPayouts()
   const [filter, setFilter] = useState("all")
   const items = useMemo(() => data?.items ?? [], [data])
@@ -165,7 +167,7 @@ export function EarningsView({ payoutDestination }: { payoutDestination: string 
               { key: "paid", label: "Paid" },
               { key: "onWay", label: "On its way" },
             ]}
-            valueFormatter={formatCompact}
+            valueFormatter={compactMoney}
           />
         </ChartCard>
         <LatestPayoutCard destination={payoutDestination} />

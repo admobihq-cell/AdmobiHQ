@@ -1,4 +1,4 @@
-import { Icon, Text, radii, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { Icon, Text, radii, type as typeScale, useUi, useHideAmounts } from "@workspace/mobile-ui"
 import * as Haptics from "expo-haptics"
 import type { ReactNode } from "react"
 import { Platform, Pressable, View, type ViewStyle } from "react-native"
@@ -58,6 +58,9 @@ export function ListRow({
   destructive = false,
 }: ListRowProps) {
   const ui = useUi()
+  const { hide, hideAll } = useHideAmounts()
+  // Some lists leave the KES out to save room, and a free tool says "Free".
+  const money = amount && (/^[-−+]?\d/.test(amount) ? hideAll(amount) : hide(amount))
   const line = { ...typeScale.meta, color: ui.muted }
   const content = (
     <>
@@ -79,7 +82,7 @@ export function ListRow({
       </View>
       {amount || statusLabel || time ? (
         <View style={{ alignItems: "flex-end", gap: 4, flexShrink: 0 }}>
-          {amount ? <Text style={typeScale.amount}>{amount}</Text> : null}
+          {amount ? <Text style={typeScale.amount}>{money}</Text> : null}
           {statusLabel ? (
             <View style={{ flexDirection: "row" }}>
               <StatusChip label={statusLabel} variant={statusVariant} />
@@ -114,7 +117,7 @@ export function ListRow({
       }
       accessibilityRole={onPress ? "button" : undefined}
       accessibilityHint={onLongPress ? "Hold to select" : undefined}
-      accessibilityLabel={[title, subtitle, amount, statusLabel, time].filter(Boolean).join(", ")}
+      accessibilityLabel={hide([title, subtitle, money, statusLabel, time].filter(Boolean).join(", "))}
       style={({ pressed }) => [style, pressed ? { backgroundColor: ui.hairline } : null]}
     >
       {content}

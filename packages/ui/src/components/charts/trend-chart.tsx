@@ -23,6 +23,7 @@ import {
   formatDay,
 } from "@workspace/ui/components/charts/shared"
 import { cn } from "@workspace/ui/lib/utils"
+import { useMoneyFormatter } from "@workspace/ui/components/private-amounts"
 
 export type TrendSeries = {
   key: string
@@ -48,7 +49,7 @@ export function TrendChart({
   data,
   series,
   stacked,
-  valueFormatter = defaultFormat,
+  valueFormatter: formatValue = defaultFormat,
   xKey = "day",
   brush,
   syncId,
@@ -64,6 +65,7 @@ export function TrendChart({
   syncId?: string
   className?: string
 }) {
+  const valueFormatter = useMoneyFormatter(formatValue)
   const gradientPrefix = `wash-${React.useId().replace(/:/g, "")}`
   const showBrush = brush ?? data.length >= BRUSH_FROM_POINTS
   const colorOf = (s: TrendSeries, index: number) => s.color ?? chartColor(index)

@@ -2,6 +2,7 @@
 
 import { HoverTip, defaultFormat } from "@workspace/ui/components/charts/shared"
 import { cn } from "@workspace/ui/lib/utils"
+import { useMoneyFormatter } from "@workspace/ui/components/private-amounts"
 
 export type HeatmapCell = { row: string; column: string; value: number | null }
 
@@ -14,7 +15,7 @@ export function Heatmap({
   columns,
   columnHints,
   cells,
-  valueFormatter = defaultFormat,
+  valueFormatter: formatValue = defaultFormat,
   className,
 }: {
   rows: string[]
@@ -25,6 +26,7 @@ export function Heatmap({
   valueFormatter?: (value: number) => string
   className?: string
 }) {
+  const valueFormatter = useMoneyFormatter(formatValue)
   const lookup = new Map(cells.map((cell) => [`${cell.row}\u0000${cell.column}`, cell.value]))
   const max = Math.max(0, ...cells.map((cell) => cell.value ?? 0))
 

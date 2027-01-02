@@ -24,6 +24,7 @@ import {
   defaultFormat,
 } from "@workspace/ui/components/charts/shared"
 import { cn } from "@workspace/ui/lib/utils"
+import { useMoneyFormatter } from "@workspace/ui/components/private-amounts"
 
 /**
  * Two measures that share a unit, one above zero and one below (money in, money out). One
@@ -34,7 +35,7 @@ export function MirrorBars({
   data,
   up,
   down,
-  valueFormatter = defaultFormat,
+  valueFormatter: formatValue = defaultFormat,
   xKey = "period",
   className,
 }: {
@@ -45,6 +46,7 @@ export function MirrorBars({
   xKey?: string
   className?: string
 }) {
+  const valueFormatter = useMoneyFormatter(formatValue)
   const config: ChartConfig = {
     [up.key]: { label: up.label, color: chartColor(2) },
     [down.key]: { label: down.label, color: chartColor(0) },

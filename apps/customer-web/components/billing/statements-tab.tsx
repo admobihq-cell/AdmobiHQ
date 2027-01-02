@@ -1,5 +1,6 @@
 "use client"
 
+import { Money } from "@workspace/ui/components/private-amounts"
 import { LedgerSkeletonShell } from "@/components/skeletons/dashboard-skeletons"
 import { FileDown } from "lucide-react"
 import { exportFileName, formatKes, type StatementRowDto } from "@workspace/ops-contracts"
@@ -24,7 +25,7 @@ export function StatementsTab() {
     { key: "topups", header: "Top-ups", align: "right", render: (r) => formatKes(r.topUpsKes) },
     { key: "spend", header: "Spend", align: "right", render: (r) => formatKes(r.spendKes) },
     { key: "refunds", header: "Refunds", align: "right", render: (r) => formatKes(r.refundsKes) },
-    { key: "closing", header: "Closing", align: "right", render: (r) => <span className="font-medium">{formatKes(r.closing)}</span> },
+    { key: "closing", header: "Closing", align: "right", render: (r) => <span className="font-medium"><Money>{formatKes(r.closing)}</Money></span> },
     {
       key: "pdf",
       header: <span className="sr-only">PDF</span>,

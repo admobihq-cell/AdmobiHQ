@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChartCard, ChartSkeleton, DonutChart, HeroMetric, KpiStrip, KpiStripSkeleton } from "@workspace/mobile-charts"
-import { Button, Card, Divided, EmptyState, LoadError, Screen, SkeletonRows, Text, type, useUi } from "@workspace/mobile-ui"
+import { Button, Card, Divided, EmptyState, LoadError, Screen, SkeletonRows, Text, type, useUi, useHideAmounts } from "@workspace/mobile-ui"
 import type { IntegrationDto } from "@workspace/ops-contracts"
 import {
   CATEGORIES,
@@ -49,6 +49,7 @@ const EXPORT_COLUMNS: ExportColumn<IntegrationDto>[] = [
  * which `AccessGate` checks before this mounts.
  */
 export default function IntegrationsScreen() {
+  const { hide } = useHideAmounts()
   usePageHeader("Integrations")
   const ui = useUi()
   const palette = useChartPalette()
@@ -114,7 +115,7 @@ export default function IntegrationsScreen() {
               <DonutChart
                 data={data.totals.byCategory.map((c) => ({ name: c.label, value: c.monthly }))}
                 centerLabel="a month"
-                centerValue={formatUsd(data.totals.monthlyUsd)}
+                centerValue={hide(formatUsd(data.totals.monthlyUsd))}
                 format={(v) => formatUsd(v)}
                 palette={palette}
               />

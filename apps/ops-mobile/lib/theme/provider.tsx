@@ -1,4 +1,4 @@
-import { UiProvider } from "@workspace/mobile-ui"
+import { UiProvider, rememberHiddenAmounts } from "@workspace/mobile-ui"
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import {
   createContext,
@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react"
 import { Platform, useColorScheme as useSystemColorScheme } from "react-native"
+import { createMMKV } from "react-native-mmkv"
 
 import {
   getColorsForTheme,
@@ -18,6 +19,12 @@ import {
   type ThemeColors,
   type ThemeOption,
 } from "@/lib/theme/palettes"
+
+const settings = createMMKV({ id: "settings" })
+rememberHiddenAmounts({
+  read: () => settings.getBoolean("hide-amounts") ?? false,
+  write: (hidden) => settings.set("hide-amounts", hidden),
+})
 
 type ThemeContextValue = {
   theme: ThemeOption

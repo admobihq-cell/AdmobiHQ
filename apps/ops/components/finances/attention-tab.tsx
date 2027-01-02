@@ -3,6 +3,7 @@ import { formatKes } from "@workspace/ops-contracts"
 
 import { DashboardCard } from "@workspace/ui/components/dashboard/dashboard-card"
 import type { AttentionItemDto } from "@workspace/ops-contracts"
+import { Money } from "@workspace/ui/components/private-amounts"
 
 /** Money that needs a human: its own tab, so the overview layout never shifts around it. */
 export function AttentionTab({ attention }: { attention: AttentionItemDto[] }) {
@@ -22,7 +23,7 @@ export function AttentionTab({ attention }: { attention: AttentionItemDto[] }) {
                   <p className="font-medium">{item.label}</p>
                   <p className="text-muted-foreground">{item.detail}</p>
                 </div>
-                <span className="shrink-0 tabular-nums">{formatKes(item.amountKes)}</span>
+                <span className="shrink-0 tabular-nums"><Money>{formatKes(item.amountKes)}</Money></span>
               </>
             )
             return (

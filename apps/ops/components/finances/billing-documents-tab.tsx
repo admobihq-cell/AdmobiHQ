@@ -19,6 +19,7 @@ import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { LedgerCard, type LedgerColumn } from "@workspace/ui/components/dashboard/ledger-card"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
+import { Money } from "@workspace/ui/components/private-amounts"
 import { BillingDocumentsSkeleton } from "@/components/dashboards/dashboard-skeletons"
 import { billingPillProps, formatDay } from "@/components/finances/billing-status"
 import { matchesSearch } from "@/lib/format"
@@ -54,12 +55,12 @@ const columns: LedgerColumn<BillingDocumentListItemDto>[] = [
   },
   { key: "issued", header: "Issued", render: (d) => formatDay(d.issueDate) },
   { key: "due", header: "Due", render: (d) => formatDay(d.dueDate) },
-  { key: "total", header: "Total", align: "right", render: (d) => <span className="tabular-nums">{formatKes(d.totalKes)}</span> },
+  { key: "total", header: "Total", align: "right", render: (d) => <span className="tabular-nums"><Money>{formatKes(d.totalKes)}</Money></span> },
   {
     key: "paid",
     header: "Paid",
     align: "right",
-    render: (d) => (d.kind === "invoice" ? <span className="tabular-nums">{formatKes(d.paidKes)}</span> : "—"),
+    render: (d) => (d.kind === "invoice" ? <span className="tabular-nums"><Money>{formatKes(d.paidKes)}</Money></span> : "—"),
   },
   {
     key: "status",

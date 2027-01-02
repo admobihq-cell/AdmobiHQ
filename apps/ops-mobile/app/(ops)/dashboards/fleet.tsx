@@ -2,12 +2,14 @@ import { useRouter } from "expo-router"
 import { ChartCard, HeroMetric, KpiStrip, RankBars, StackedBars, TrendChart } from "@workspace/mobile-charts"
 import { formatCompact, formatKes, monthLabel, percentOrDash, waiting, type FleetDashboardDto } from "@workspace/ops-contracts"
 
+import { useHideAmounts } from "@workspace/mobile-ui"
 import { DashboardScreen, Note, QueueList, type QueueItem } from "@/components/dashboards/dashboard-screen"
 
 const NO_PAYOUTS = "Payouts appear here once they are recorded."
 
 /** The Fleet dashboard. The payout cards and the failed-payout rows exist only when the API sent `money` (needs `finances`). */
 export default function FleetDashboardScreen() {
+  const { hideAll } = useHideAmounts()
   const router = useRouter()
   return (
     <DashboardScreen<FleetDashboardDto> title="Fleet" name="fleet" load={(c, range) => c.dashboards.fleet(range)}>
@@ -88,7 +90,7 @@ export default function FleetDashboardScreen() {
                       { key: "pending", label: "Pending" },
                       { key: "failed", label: "Failed" },
                     ]}
-                    format={formatCompact}
+                    format={(value) => hideAll(formatCompact(value))}
                     palette={palette}
                   />
                 </ChartCard>

@@ -9,6 +9,7 @@ import {
   useActiveMark,
 } from "@workspace/ui/components/charts/shared"
 import { cn } from "@workspace/ui/lib/utils"
+import { useMoneyFormatter } from "@workspace/ui/components/private-amounts"
 
 /** SVG units; the shape stretches to the container, labels are HTML on top so text never distorts. */
 const W = 1000
@@ -35,13 +36,14 @@ const BEND_START = 0.55
  */
 export function FunnelBars({
   steps,
-  valueFormatter = defaultFormat,
+  valueFormatter: formatValue = defaultFormat,
   className,
 }: {
   steps: { label: string; value: number }[]
   valueFormatter?: (value: number) => string
   className?: string
 }) {
+  const valueFormatter = useMoneyFormatter(formatValue)
   const { active, set, opacityOf } = useActiveMark()
   const n = steps.length
   if (n === 0) return null

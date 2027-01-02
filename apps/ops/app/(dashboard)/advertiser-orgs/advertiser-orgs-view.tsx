@@ -13,6 +13,7 @@ import { formatKes } from "@workspace/ops-contracts"
 import { Avatar, AvatarFallback, AvatarImage } from "@workspace/ui/components/avatar"
 import { formatRelativeTime } from "@workspace/ui/lib/notifications"
 import { cn } from "@workspace/ui/lib/utils"
+import { Money } from "@workspace/ui/components/private-amounts"
 import { DataTable, type ColumnDef } from "@/components/ui/data-table"
 import { PageHero } from "@/components/ui/page-hero"
 import { ListToolbar } from "@/components/entity/list-toolbar"
@@ -141,7 +142,7 @@ const columns: ColumnDef<OpsAdvertiserOrgListItemDto, unknown>[] = [
         id={row.original.id}
         className={cn("block px-2 py-2 tabular-nums", row.original.walletBalanceKes <= 0 && "text-muted-foreground")}
       >
-        {formatKes(row.original.walletBalanceKes)}
+        <Money>{formatKes(row.original.walletBalanceKes)}</Money>
       </OrgLink>
     ),
   },

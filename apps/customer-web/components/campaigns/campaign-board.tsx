@@ -21,6 +21,7 @@ import { KpiStrip, type KpiItem } from "@workspace/ui/components/dashboard/kpi-s
 import { ProgressBar } from "@workspace/ui/components/dashboard/progress-bar"
 import { StatusPill, type StatusTone } from "@workspace/ui/components/dashboard/status-pill"
 import { cn } from "@workspace/ui/lib/utils"
+import { Money } from "@workspace/ui/components/private-amounts"
 
 const STAGE_TONE: Record<CampaignStage, StatusTone> = {
   draft: "neutral",
@@ -228,7 +229,7 @@ function BoardCard({
             <span className="sr-only">estimated impressions</span>
           </span>
         ) : (
-          <span className="tabular-nums">{campaign.budget_kes ? formatKes(campaign.budget_kes) : "No budget"}</span>
+          <span className="tabular-nums"><Money>{campaign.budget_kes ? formatKes(campaign.budget_kes) : "No budget"}</Money></span>
         )}
         {owner ? (
           <span className="inline-flex min-w-0 items-center gap-1.5">

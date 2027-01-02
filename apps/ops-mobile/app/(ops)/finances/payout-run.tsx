@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query"
-import { Button, Card, Divided, EmptyState, Notice, Pill, Screen, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { Button, Card, Divided, EmptyState, Notice, Pill, Screen, Text, type as typeScale, useUi, ShowAmounts } from "@workspace/mobile-ui"
 import { NOTHING_TO_SEND, amountsDiffer, canSendPayout, createInFlightGuard, formatKes, nairobiDay, payoutDetailsChangedLabel, payoutsToSend, payoutStatus } from "@workspace/ops-contracts"
 import type { PayoutRunDto } from "@workspace/ops-api-client"
 import { useLocalSearchParams, useRouter } from "expo-router"
@@ -96,130 +96,132 @@ export default function PayoutRunScreen() {
 
   if (run.isPending) return <SkeletonPayoutRun />
   return (
-    <Screen
-      refreshing={run.isRefetching}
-      onRefresh={() => void run.refetch()}
-      footer={
-        drivers.length ? (
-          <>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={{ ...typeScale.meta, color: ui.muted }}>{`${filled.length} driver${filled.length === 1 ? "" : "s"}`}</Text>
-              <Text style={{ ...typeScale.card, color: ui.moneyText }} numberOfLines={1} adjustsFontSizeToFit>
-                {formatKes(total)}
-              </Text>
-            </View>
-            {canSend ? (
-              <>
-                {changed.length ? (
-                  <Button
-                    kind="secondary"
-                    label="Save"
-                    accessibilityHint="Saves the amounts as pending. Nobody is paid."
-                    loading={save.isPending && !save.variables.send}
-                    disabled={save.isPending || invalid.length > 0}
-                    onPress={() => submit(false)}
-                  />
-                ) : null}
-                <Button
-                  label={changed.length ? "Save and send" : "Review and send"}
-                  accessibilityHint="Shows the total and the balance before anything is sent"
-                  loading={save.isPending && save.variables.send !== null}
-                  disabled={save.isPending || !filled.length || invalid.length > 0}
-                  onPress={() => submit(true)}
-                />
-              </>
-            ) : save.isSuccess && !changed.length ? (
-              <Button label="Done" onPress={toPayouts} />
-            ) : (
-              <Button label="Save as pending" loading={save.isPending} disabled={!changed.length || invalid.length > 0} onPress={() => submit(false)} />
-            )}
-          </>
-        ) : undefined
-      }
-    >
-      <MonthStepper
-        month={month}
-        disabled={save.isPending}
-        onChange={(next) => {
-          save.reset()
-          setBlocked(null)
-          setTyped({})
-          setMonth(next)
-        }}
-      />
-      <Text style={{ ...typeScale.meta, color: ui.muted }}>
-        Approved drivers with payout details. {canSend
-          ? "Type each amount, then save it for later or send it now. Nothing is paid until you check the total and hold the button."
-          : "Type each amount and save. Nothing is paid until someone sends it from Payouts, and amounts can be changed until then."}
-      </Text>
-      {run.isError ? <ApiErrorBanner message={formatOpsError(run.error, API_URL)} onRetry={() => void run.refetch()} /> : null}
-      {save.error ? <ApiErrorBanner message={`${formatSendError(save.error, API_URL)}${save.variables?.send ? " No money was sent." : ""}`} /> : null}
-      {blocked ? <ApiErrorBanner message={blocked} onDismiss={() => setBlocked(null)} /> : null}
-      {save.data && !changed.length ? (
-        <Notice
-          tone={save.data.skipped.length ? "review" : "good"}
-          icon={save.data.skipped.length ? "alert-circle" : "check"}
-          title={`Saved ${save.data.saved} for ${monthName(month)}`}
-          detail={save.data.skipped.length ? `${save.data.skipped.length} not saved: ${save.data.skipped[0]!.reason}` : undefined}
-        />
-      ) : null}
-      {drivers.length ? (
-        <Card flush>
-          <Divided>
-            {drivers.map((driver) => {
-              const status = driver.payout ? payoutStatus(driver.payout.status) : null
-              const bad = invalid.includes(driver)
-              return (
-                <View key={driver.driverProfileId} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 8, minHeight: 64 }}>
-                  <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-                    <Text style={typeScale.row}>{driver.name}</Text>
-                    <Text style={{ ...typeScale.meta, color: ui.muted }}>{`${driver.method === "mpesa" ? "M-Pesa" : (driver.bankName ?? "Bank")} ${driver.destinationMasked ?? ""}`}</Text>
-                    {editable(driver) && driver.detailsChangedAt ? (
-                      <Text style={{ ...typeScale.meta, fontWeight: "600" }}>{payoutDetailsChangedLabel(driver.detailsChangedAt)}</Text>
-                    ) : null}
-                    <PayoutHold driver={driver} month={month} canChange={canSend} disabled={save.isPending} />
-                    {bad ? <Text style={{ ...typeScale.meta, color: ui.bad }}>Between 1 and 1,000,000</Text> : null}
-                  </View>
-                  {editable(driver) ? (
-                    <Field
-                      value={value(driver)}
-                      onChangeText={(text) => setTyped((now) => ({ ...now, [driver.driverProfileId]: text }))}
-                      placeholder="0"
-                      keyboardType="decimal-pad"
-                      editable={!save.isPending}
-                      error={bad}
-                      accessibilityLabel={`Amount in KES for ${driver.name}`}
-                      style={{ width: 112, textAlign: "right", fontWeight: "600" }}
+    <ShowAmounts>
+      <Screen
+        refreshing={run.isRefetching}
+        onRefresh={() => void run.refetch()}
+        footer={
+          drivers.length ? (
+            <>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={{ ...typeScale.meta, color: ui.muted }}>{`${filled.length} driver${filled.length === 1 ? "" : "s"}`}</Text>
+                <Text style={{ ...typeScale.card, color: ui.moneyText }} numberOfLines={1} adjustsFontSizeToFit>
+                  {formatKes(total)}
+                </Text>
+              </View>
+              {canSend ? (
+                <>
+                  {changed.length ? (
+                    <Button
+                      kind="secondary"
+                      label="Save"
+                      accessibilityHint="Saves the amounts as pending. Nobody is paid."
+                      loading={save.isPending && !save.variables.send}
+                      disabled={save.isPending || invalid.length > 0}
+                      onPress={() => submit(false)}
                     />
-                  ) : (
-                    <View style={{ alignItems: "flex-end", gap: 4 }}>
-                      <Text style={typeScale.amount}>{driver.payout!.amountKes.toLocaleString("en-KE")}</Text>
-                      <Pill label={status!.label} tone={driver.payout!.status === "settled" ? "good" : driver.payout!.status === "processing" ? "review" : "bad"} />
+                  ) : null}
+                  <Button
+                    label={changed.length ? "Save and send" : "Review and send"}
+                    accessibilityHint="Shows the total and the balance before anything is sent"
+                    loading={save.isPending && save.variables.send !== null}
+                    disabled={save.isPending || !filled.length || invalid.length > 0}
+                    onPress={() => submit(true)}
+                  />
+                </>
+              ) : save.isSuccess && !changed.length ? (
+                <Button label="Done" onPress={toPayouts} />
+              ) : (
+                <Button label="Save as pending" loading={save.isPending} disabled={!changed.length || invalid.length > 0} onPress={() => submit(false)} />
+              )}
+            </>
+          ) : undefined
+        }
+      >
+        <MonthStepper
+          month={month}
+          disabled={save.isPending}
+          onChange={(next) => {
+            save.reset()
+            setBlocked(null)
+            setTyped({})
+            setMonth(next)
+          }}
+        />
+        <Text style={{ ...typeScale.meta, color: ui.muted }}>
+          Approved drivers with payout details. {canSend
+            ? "Type each amount, then save it for later or send it now. Nothing is paid until you check the total and hold the button."
+            : "Type each amount and save. Nothing is paid until someone sends it from Payouts, and amounts can be changed until then."}
+        </Text>
+        {run.isError ? <ApiErrorBanner message={formatOpsError(run.error, API_URL)} onRetry={() => void run.refetch()} /> : null}
+        {save.error ? <ApiErrorBanner message={`${formatSendError(save.error, API_URL)}${save.variables?.send ? " No money was sent." : ""}`} /> : null}
+        {blocked ? <ApiErrorBanner message={blocked} onDismiss={() => setBlocked(null)} /> : null}
+        {save.data && !changed.length ? (
+          <Notice
+            tone={save.data.skipped.length ? "review" : "good"}
+            icon={save.data.skipped.length ? "alert-circle" : "check"}
+            title={`Saved ${save.data.saved} for ${monthName(month)}`}
+            detail={save.data.skipped.length ? `${save.data.skipped.length} not saved: ${save.data.skipped[0]!.reason}` : undefined}
+          />
+        ) : null}
+        {drivers.length ? (
+          <Card flush>
+            <Divided>
+              {drivers.map((driver) => {
+                const status = driver.payout ? payoutStatus(driver.payout.status) : null
+                const bad = invalid.includes(driver)
+                return (
+                  <View key={driver.driverProfileId} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 8, minHeight: 64 }}>
+                    <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+                      <Text style={typeScale.row}>{driver.name}</Text>
+                      <Text style={{ ...typeScale.meta, color: ui.muted }}>{`${driver.method === "mpesa" ? "M-Pesa" : (driver.bankName ?? "Bank")} ${driver.destinationMasked ?? ""}`}</Text>
+                      {editable(driver) && driver.detailsChangedAt ? (
+                        <Text style={{ ...typeScale.meta, fontWeight: "600" }}>{payoutDetailsChangedLabel(driver.detailsChangedAt)}</Text>
+                      ) : null}
+                      <PayoutHold driver={driver} month={month} canChange={canSend} disabled={save.isPending} />
+                      {bad ? <Text style={{ ...typeScale.meta, color: ui.bad }}>Between 1 and 1,000,000</Text> : null}
                     </View>
-                  )}
-                </View>
-              )
-            })}
-          </Divided>
-        </Card>
-      ) : run.isError ? null : (
-        <EmptyState icon="users" title="No drivers to pay yet" detail="Approved drivers appear here once they add an M-Pesa number or bank account." />
-      )}
-      <SendPayoutsSheet
-        visible={sending !== null}
-        batch={going.map((driver) => ({ id: driver.payout!.id, name: driver.name, amountKes: driver.payout!.amountKes, feeKes: driver.payout!.estimatedFeeKes }))}
-        changed={going.filter((driver) => driver.detailsChangedAt).map((driver) => driver.name)}
-        leftOut={sending?.leftOut}
-        month={monthName(month)}
-        refreshing={run.isFetching}
-        onOpen={() => void run.refetch()}
-        onClose={() => setSending(null)}
-        // Each driver's status is on the Payouts tab, whether the answer came back or not.
-        onSent={() => {
-          setSending(null)
-          toPayouts()
-        }}
-      />
-    </Screen>
+                    {editable(driver) ? (
+                      <Field
+                        value={value(driver)}
+                        onChangeText={(text) => setTyped((now) => ({ ...now, [driver.driverProfileId]: text }))}
+                        placeholder="0"
+                        keyboardType="decimal-pad"
+                        editable={!save.isPending}
+                        error={bad}
+                        accessibilityLabel={`Amount in KES for ${driver.name}`}
+                        style={{ width: 112, textAlign: "right", fontWeight: "600" }}
+                      />
+                    ) : (
+                      <View style={{ alignItems: "flex-end", gap: 4 }}>
+                        <Text style={typeScale.amount}>{driver.payout!.amountKes.toLocaleString("en-KE")}</Text>
+                        <Pill label={status!.label} tone={driver.payout!.status === "settled" ? "good" : driver.payout!.status === "processing" ? "review" : "bad"} />
+                      </View>
+                    )}
+                  </View>
+                )
+              })}
+            </Divided>
+          </Card>
+        ) : run.isError ? null : (
+          <EmptyState icon="users" title="No drivers to pay yet" detail="Approved drivers appear here once they add an M-Pesa number or bank account." />
+        )}
+        <SendPayoutsSheet
+          visible={sending !== null}
+          batch={going.map((driver) => ({ id: driver.payout!.id, name: driver.name, amountKes: driver.payout!.amountKes, feeKes: driver.payout!.estimatedFeeKes }))}
+          changed={going.filter((driver) => driver.detailsChangedAt).map((driver) => driver.name)}
+          leftOut={sending?.leftOut}
+          month={monthName(month)}
+          refreshing={run.isFetching}
+          onOpen={() => void run.refetch()}
+          onClose={() => setSending(null)}
+          // Each driver's status is on the Payouts tab, whether the answer came back or not.
+          onSent={() => {
+            setSending(null)
+            toPayouts()
+          }}
+        />
+      </Screen>
+    </ShowAmounts>
   )
 }

@@ -1,5 +1,5 @@
 import { ChartCard, ChartSkeleton, DonutChart, RankBars, RangeToolbar, StackedBars, TrendChart } from "@workspace/mobile-charts"
-import { BigAmount, Bone, Button, Card, Divided, Row, Skeleton, Text, TourTarget, radii, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { BigAmount, Bone, Button, Card, Divided, Row, Skeleton, Text, TourTarget, radii, useHideAmounts, useUi, type as typeScale } from "@workspace/mobile-ui"
 import {
   LEDGER_KIND_LABEL,
   NO_LEDGER,
@@ -49,6 +49,7 @@ const FIX: Record<AttentionItemDto["kind"], "payouts" | "ledger" | "paystack"> =
 
 /** What's held, what's in Paystack and what needs a person, then the period's figures. */
 export function OverviewTab({ range, onRange, onOpen }: { range: DateRangeKey; onRange: (range: DateRangeKey) => void; onOpen: (tab: "payouts" | "ledger" | "paystack") => void }) {
+  const { hideAll } = useHideAmounts()
   const ui = useUi()
   const palette = useChartPalette()
   const router = useRouter()
@@ -136,7 +137,7 @@ export function OverviewTab({ range, onRange, onOpen }: { range: DateRangeKey; o
                   tone={row.amountKes < 0 ? "neutral" : "good"}
                   title={`${LEDGER_KIND_LABEL[row.kind] ?? row.kind} · ${row.orgName}`}
                   detail={formatRelativeTime(row.occurredAt)}
-                  value={`${row.amountKes > 0 ? "+" : "−"}${Math.abs(row.amountKes).toLocaleString("en-KE")}`}
+                  value={hideAll(`${row.amountKes > 0 ? "+" : "−"}${Math.abs(row.amountKes).toLocaleString("en-KE")}`)}
                   onPress={() => onOpen("ledger")}
                 />
               ))}
@@ -206,12 +207,12 @@ export function OverviewTab({ range, onRange, onOpen }: { range: DateRangeKey; o
                 { key: "in", label: "Money in" },
                 { key: "out", label: "Spend and refunds" },
               ]}
-              format={formatCompact}
+              format={(value) => hideAll(formatCompact(value))}
               palette={palette}
             />
           </ChartCard>
           <ChartCard title="Revenue by category" description="Where it came from" isEmpty={data.revenueByCategory.length === 0} emptyMessage={NO_LEDGER} palette={palette}>
-            <DonutChart data={data.revenueByCategory} centerLabel="Revenue" centerValue={formatCompact(data.revenue.current)} format={formatKes} palette={palette} />
+            <DonutChart data={data.revenueByCategory} centerLabel="Revenue" centerValue={hideAll(formatCompact(data.revenue.current))} format={formatKes} palette={palette} />
           </ChartCard>
           <ChartCard title="Revenue by market" description="The market of the campaign that was charged" isEmpty={data.revenueByMarket.length === 0} emptyMessage={NO_LEDGER} palette={palette}>
             <RankBars data={data.revenueByMarket} format={formatKes} palette={palette} />

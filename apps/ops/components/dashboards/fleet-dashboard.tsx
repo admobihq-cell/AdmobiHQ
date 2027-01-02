@@ -13,6 +13,7 @@ import { ActionQueue, type ActionItem } from "@workspace/ui/components/dashboard
 import { DashboardCard } from "@workspace/ui/components/dashboard/dashboard-card"
 import { HeroMetric } from "@workspace/ui/components/dashboard/hero-metric"
 import { KpiStrip, type KpiItem } from "@workspace/ui/components/dashboard/kpi-strip"
+import { useCompactMoney } from "@workspace/ui/components/private-amounts"
 import { percentOrDash, waiting } from "@/components/dashboards/format"
 import { monthLabel } from "@/components/finances/overview-tab"
 import type { FleetDashboardDto } from "@workspace/ops-contracts"
@@ -20,6 +21,7 @@ import type { FleetDashboardDto } from "@workspace/ops-contracts"
 const NO_PAYOUTS = "Payouts appear here once they are recorded."
 
 export function FleetDashboard({ data }: { data: FleetDashboardDto }) {
+  const compactMoney = useCompactMoney()
   const { money } = data
   const items: KpiItem[] = [
     { label: "Pending applications", value: String(data.pendingApplications), note: "Waiting for a decision" },
@@ -98,9 +100,9 @@ export function FleetDashboard({ data }: { data: FleetDashboardDto }) {
             description="Value by status for the months in the period"
             isEmpty={months.length === 0}
             emptyMessage={NO_PAYOUTS}
-            table={{ columns: ["Month", "Settled", "Pending", "Failed"], rows: months.map((m) => [m.period, m.settled, m.pending, m.failed]) }}
+            table={{ columns: ["Month", "Settled (KES)", "Pending (KES)", "Failed (KES)"], rows: months.map((m) => [m.period, m.settled, m.pending, m.failed]) }}
           >
-            <ColumnChart xKey="period" data={months} series={[{ key: "settled", label: "Settled" }, { key: "pending", label: "Pending" }, { key: "failed", label: "Failed" }]} valueFormatter={formatCompact} />
+            <ColumnChart xKey="period" data={months} series={[{ key: "settled", label: "Settled" }, { key: "pending", label: "Pending" }, { key: "failed", label: "Failed" }]} valueFormatter={compactMoney} />
           </ChartCard>
           <ChartCard
             title="Top drivers"

@@ -7,6 +7,7 @@ import {
   type DeltaGood,
 } from "@workspace/ui/components/dashboard/delta-pill"
 import { CountUp } from "@workspace/ui/components/dashboard/count-up"
+import { Money } from "@workspace/ui/components/private-amounts"
 
 export type HeroDelta = {
   label: string
@@ -47,7 +48,7 @@ export function HeroMetric({
           ))}
         </div>
       ) : null}
-      {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
+      {note ? <p className="text-xs text-muted-foreground"><Money>{note}</Money></p> : null}
       {series && series.length > 1 ? (
         <Sparkline data={series} dataKey="value" label={typeof label === "string" ? label : undefined} />
       ) : null}

@@ -4,6 +4,7 @@ import Link from "next/link"
 import { formatKes, type ReportCampaignRowDto } from "@workspace/ops-contracts"
 
 import { Button } from "@workspace/ui/components/button"
+import { Money } from "@workspace/ui/components/private-amounts"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
 import {
   Sheet,
@@ -72,10 +73,10 @@ export function CampaignQuickView({
                     </span>
                   ) : null}
                 </Fact>
-                {campaign.budgetKes !== null ? <Fact label="Budget">{formatKes(campaign.budgetKes)}</Fact> : null}
-                {campaign.spentKes !== null ? <Fact label="Spent">{formatKes(campaign.spentKes)}</Fact> : null}
+                {campaign.budgetKes !== null ? <Fact label="Budget"><Money>{formatKes(campaign.budgetKes)}</Money></Fact> : null}
+                {campaign.spentKes !== null ? <Fact label="Spent"><Money>{formatKes(campaign.spentKes)}</Money></Fact> : null}
                 {campaign.costPerThousandKes !== null ? (
-                  <Fact label="Cost per 1,000">{formatKes(campaign.costPerThousandKes)}</Fact>
+                  <Fact label="Cost per 1,000"><Money>{formatKes(campaign.costPerThousandKes)}</Money></Fact>
                 ) : null}
               </dl>
               <Button asChild>

@@ -22,6 +22,7 @@ import {
 } from "@workspace/ui/components/table"
 import { EmptyPlot, type EmptyPlotShape } from "@workspace/ui/components/charts/empty-plot"
 import { cn } from "@workspace/ui/lib/utils"
+import { Money } from "@workspace/ui/components/private-amounts"
 
 export type ChartTableData = {
   columns: string[]
@@ -101,7 +102,7 @@ export function ChartCard({
         ) : null}
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        {takeaway && !isEmpty ? <p className="text-sm font-medium text-pretty">{takeaway}</p> : null}
+        {takeaway && !isEmpty ? <p className="text-sm font-medium text-pretty"><Money>{takeaway}</Money></p> : null}
         {isEmpty ? (
           <EmptyPlot message={emptyMessage} hint={emptyHint} shape={emptyShape} action={emptyAction} />
         ) : showTable ? (
@@ -121,7 +122,7 @@ export function ChartCard({
                   <TableRow key={rowIndex}>
                     {row.map((cell, cellIndex) => (
                       <TableCell key={cellIndex} className={cn("px-3 py-1.5", cellIndex > 0 && "text-right tabular-nums")}>
-                        {cell ?? "—"}
+                        {typeof cell === "number" && table.columns[cellIndex]?.includes("KES") ? <Money plain>{cell}</Money> : (cell ?? "—")}
                       </TableCell>
                     ))}
                   </TableRow>

@@ -6,6 +6,7 @@ import {
   CardHeader,
 } from "@workspace/ui/components/card"
 import { cn } from "@workspace/ui/lib/utils"
+import { Money } from "@workspace/ui/components/private-amounts"
 
 type StatCardProps = {
   label: string
@@ -31,11 +32,11 @@ export function StatCard({
       </CardHeader>
       <CardContent className="space-y-1">
         <p className="text-2xl font-semibold tracking-tight tabular-nums">
-          {value}
+          <Money>{value}</Money>
         </p>
         <p className="text-xs font-medium text-muted-foreground">{label}</p>
         {hint ? (
-          <p className="text-xs font-medium text-primary">{hint}</p>
+          <p className="text-xs font-medium text-primary"><Money>{hint}</Money></p>
         ) : null}
       </CardContent>
     </Card>

@@ -25,6 +25,7 @@ import { KpiStrip } from "@workspace/ui/components/dashboard/kpi-strip"
 import { ProgressBar } from "@workspace/ui/components/dashboard/progress-bar"
 import { StatusPill, type StatusTone } from "@workspace/ui/components/dashboard/status-pill"
 import { cn } from "@workspace/ui/lib/utils"
+import { Money } from "@workspace/ui/components/private-amounts"
 import { StaffEmail } from "@/components/staff-email"
 import { StatusBadge } from "@/components/entity/status-badge"
 import { RequestChangesDialog } from "@/components/review/request-changes-dialog"
@@ -224,7 +225,7 @@ function BoardCard({
       ) : null}
       <StageBody item={item} stage={stage} />
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
-        <span>{kes(item.budget_kes)}</span>
+        <span><Money>{kes(item.budget_kes)}</Money></span>
         {stage !== "scheduled" && stage !== "in_review" ? (
           <span>{item.funded_at ? "Funded" : "Not funded"}</span>
         ) : null}

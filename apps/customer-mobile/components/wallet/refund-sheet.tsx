@@ -34,7 +34,7 @@ export function RefundSheet({
 
   if (send.isSuccess) {
     return (
-      <Sheet
+      <Sheet showAmounts
         visible={visible}
         onClose={onClose}
         title="Refund requested"
@@ -61,7 +61,7 @@ export function RefundSheet({
   }
 
   return (
-    <Sheet
+    <Sheet showAmounts
       visible={visible}
       onClose={onClose}
       title="Request a refund"

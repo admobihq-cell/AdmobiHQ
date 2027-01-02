@@ -10,6 +10,7 @@ import {
   useActiveMark,
 } from "@workspace/ui/components/charts/shared"
 import { cn } from "@workspace/ui/lib/utils"
+import { useMoneyFormatter } from "@workspace/ui/components/private-amounts"
 
 /**
  * One segmented bar plus a legend row per segment. Segments keep input order and colour by
@@ -17,13 +18,14 @@ import { cn } from "@workspace/ui/lib/utils"
  */
 export function ShareBar({
   data,
-  valueFormatter = defaultFormat,
+  valueFormatter: formatValue = defaultFormat,
   className,
 }: {
   data: NamedValue[]
   valueFormatter?: (value: number) => string
   className?: string
 }) {
+  const valueFormatter = useMoneyFormatter(formatValue)
   const total = data.reduce((sum, row) => sum + row.value, 0)
   const share = (value: number) => (total > 0 ? Math.round((value / total) * 100) : 0)
   // Hovering a segment or its legend row lifts that part and dims the rest, in both places.

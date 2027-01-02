@@ -15,6 +15,7 @@ import {
   SheetTitle,
 } from "@workspace/ui/components/sheet"
 import { KIND_LABELS, formatDate, signedKes } from "@workspace/ops-contracts/billing-format"
+import { Money } from "@workspace/ui/components/private-amounts"
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -47,7 +48,7 @@ export function TransactionSheet({
                 <span className="tabular-nums">{signedKes(transaction.amountKes, formatKes)}</span>
               </Row>
               <Row label="Balance after">
-                <span className="tabular-nums">{formatKes(transaction.balanceAfterKes)}</span>
+                <span className="tabular-nums"><Money>{formatKes(transaction.balanceAfterKes)}</Money></span>
               </Row>
               <Row label="Description">{transaction.description}</Row>
               <Row label="Reference">{transaction.reference ?? "None"}</Row>

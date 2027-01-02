@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { formatCountUp, splitCountUp, type CountUpParts } from "@workspace/ops-contracts"
+import { Money, useHideAmounts } from "@workspace/ui/components/private-amounts"
 
 const DURATION_MS = 600
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3)
@@ -41,7 +42,9 @@ function CountUpNumber({ parts, display }: { parts: CountUpParts; display: strin
  * Screen readers get the final value at once; reduced motion jumps straight to it.
  */
 export function CountUp({ value }: { value: React.ReactNode }) {
+  const { hidden } = useHideAmounts()
   const parts = typeof value === "string" ? splitCountUp(value) : null
+  if (hidden) return <Money>{value}</Money>
   if (!parts || typeof value !== "string") return <>{value}</>
   return <CountUpNumber parts={parts} display={value} />
 }

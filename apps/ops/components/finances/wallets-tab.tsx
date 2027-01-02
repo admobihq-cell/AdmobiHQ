@@ -5,6 +5,7 @@ import { WALLET_FILTERS, WALLET_STATUS_VIEW, formatKes } from "@workspace/ops-co
 
 import { LedgerCard, type LedgerColumn } from "@workspace/ui/components/dashboard/ledger-card"
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
+import { Money } from "@workspace/ui/components/private-amounts"
 import { useAddressValue } from "@/lib/use-list-params"
 import type { WalletRowDto, WalletStatus } from "@workspace/ops-contracts"
 
@@ -25,7 +26,7 @@ const COLUMNS: LedgerColumn<WalletRowDto>[] = [
     key: "available",
     header: "Available",
     align: "right",
-    render: (w) => <span className={w.availableKes < 0 ? "font-medium text-destructive" : undefined}>{formatKes(w.availableKes)}</span>,
+    render: (w) => <span className={w.availableKes < 0 ? "font-medium text-destructive" : undefined}><Money>{formatKes(w.availableKes)}</Money></span>,
   },
   { key: "runway", header: "Runway", align: "right", render: (w) => (w.runwayDays === null ? "—" : `${w.runwayDays} day${w.runwayDays === 1 ? "" : "s"}`) },
   { key: "last", header: "Last top-up", render: (w) => w.lastTopUpOn ?? "None" },

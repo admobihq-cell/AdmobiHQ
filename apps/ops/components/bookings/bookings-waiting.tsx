@@ -9,6 +9,7 @@ import { formatApiError } from "@workspace/ops-api-client"
 import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { StatusPill, type StatusTone } from "@workspace/ui/components/dashboard/status-pill"
 import { Skeleton } from "@workspace/ui/components/skeleton"
+import { Money } from "@workspace/ui/components/private-amounts"
 import { DataTable, type ColumnDef } from "@/components/ui/data-table"
 import { formatDateTime } from "@/lib/format"
 import { useOpsClient } from "@/lib/ops-client"
@@ -45,7 +46,7 @@ const columns: ColumnDef<OpsBookingDto, unknown>[] = [
     ),
   },
   { id: "flight", header: "Dates", cell: ({ row }) => <span className="tabular-nums">{flightRange(row.original.startsOn, row.original.endsOn)}</span> },
-  { id: "due", header: "To pay", cell: ({ row }) => <span className="tabular-nums">{row.original.dueKes ? formatKes(row.original.dueKes) : "Paid"}</span> },
+  { id: "due", header: "To pay", cell: ({ row }) => <span className="tabular-nums"><Money>{row.original.dueKes ? formatKes(row.original.dueKes) : "Paid"}</Money></span> },
   { id: "hold", header: "Held until", cell: ({ row }) => <span className="tabular-nums">{row.original.holdUntil ? formatDateTime(row.original.holdUntil) : "—"}</span> },
   { id: "stage", header: "Status", cell: ({ row }) => <BookingStagePill stage={row.original.stage} /> },
 ]

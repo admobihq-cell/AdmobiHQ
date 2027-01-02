@@ -293,6 +293,7 @@ function PaymentSheet({ booking, onClose, onDone, onSettled }: { booking: OpsBoo
   }
   return (
     <Sheet
+      showAmounts
       visible
       onClose={() => {
         if (!busy) onClose()

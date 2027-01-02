@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Card, CardHeader, Divided, IconButton, InfoRow, Notice, Pill, Row, Screen, Text, radii, type as typeScale, useUi, type Tone } from "@workspace/mobile-ui"
+import { Card, CardHeader, Divided, IconButton, InfoRow, Notice, Pill, Row, Screen, Text, radii, type as typeScale, useUi, type Tone, SecretRow } from "@workspace/mobile-ui"
 import { formatDateTime, formatRelativeTime } from "@workspace/ops-contracts"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useState } from "react"
@@ -69,12 +69,9 @@ export default function DriverApplicationDetailScreen() {
 
   const name = data.full_name ?? "Driver application"
   const status = STATUS[data.status] ?? { label: sentence(data.status), tone: "neutral" as const }
-  const payout =
-    data.payout_method === "mpesa"
-      ? `M-Pesa · ${data.payout_mpesa_msisdn ?? "no number"}`
-      : data.payout_method === "bank"
-        ? `${data.payout_bank_name ?? "Bank"} · ${data.payout_bank_account ?? "no account"}`
-        : "Not given"
+  const byBank = data.payout_method === "bank"
+  const payoutTo = byBank ? data.payout_bank_account : data.payout_method === "mpesa" ? data.payout_mpesa_msisdn : null
+  const payoutLabel = byBank ? `Payout, ${data.payout_bank_name ?? "bank"}` : data.payout_method === "mpesa" ? "Payout, M-Pesa" : "Payout"
 
   return (
     <Screen
@@ -119,9 +116,9 @@ export default function DriverApplicationDetailScreen() {
         <Divided>
           <InfoRow label="Phone" value={data.phone ?? "Not given"} />
           <InfoRow label="City" value={data.city ? sentence(data.city) : "Not given"} />
-          <InfoRow label="National ID" value={data.national_id_number ?? "Not given"} />
-          <InfoRow label="KRA PIN" value={data.kra_pin ?? "Not given"} />
-          <InfoRow label="Payout" value={payout} />
+          {data.national_id_number ? <SecretRow label="National ID" value={data.national_id_number} /> : <InfoRow label="National ID" value="Not given" />}
+          {data.kra_pin ? <SecretRow label="KRA PIN" value={data.kra_pin} /> : <InfoRow label="KRA PIN" value="Not given" />}
+          {payoutTo ? <SecretRow label={payoutLabel} value={payoutTo} /> : <InfoRow label={payoutLabel} value="Not given" />}
         </Divided>
       </Card>
 

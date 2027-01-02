@@ -64,9 +64,7 @@ export function AccountControls({ target, page: given, refresh, warning }: Props
 
   return (
     <Card style={{ gap: 12 }}>
-      <Text style={typeScale.heading} accessibilityRole="header">
-        Access
-      </Text>
+      <CardHeader title="Access" />
       {open.length === 0 ? <Muted>Nothing is restricted.</Muted> : null}
       {open.map((r) => (
         <View key={r.id} style={{ gap: 8 }}>

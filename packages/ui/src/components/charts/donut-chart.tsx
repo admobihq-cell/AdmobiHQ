@@ -12,6 +12,7 @@ import {
   useActiveMark,
 } from "@workspace/ui/components/charts/shared"
 import { cn } from "@workspace/ui/lib/utils"
+import { useMoneyFormatter, Money } from "@workspace/ui/components/private-amounts"
 
 /**
  * Share of a total, with the total in the centre and a legend row per slice (name, value,
@@ -21,7 +22,7 @@ import { cn } from "@workspace/ui/lib/utils"
 export function DonutChart({
   data,
   centerLabel,
-  valueFormatter = defaultFormat,
+  valueFormatter: formatValue = defaultFormat,
   half = false,
   className,
 }: {
@@ -32,6 +33,7 @@ export function DonutChart({
   half?: boolean
   className?: string
 }) {
+  const valueFormatter = useMoneyFormatter(formatValue)
   return half ? (
     <HalfDonut data={data} valueFormatter={valueFormatter} className={className} />
   ) : (
@@ -87,7 +89,7 @@ function FullDonut({
         </ChartContainer>
         {center ? (
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-8 text-center">
-            <span className="text-xl font-semibold tabular-nums">{center.value}</span>
+            <span className="text-xl font-semibold tabular-nums"><Money>{center.value}</Money></span>
             <span className="max-w-full truncate text-xs text-muted-foreground">{center.label}</span>
           </div>
         ) : null}

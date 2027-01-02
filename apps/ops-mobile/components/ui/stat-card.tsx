@@ -1,4 +1,4 @@
-import { Bone, Card, DISPLAY, Skeleton, Text, radii, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { Bone, Card, DISPLAY, Skeleton, Text, radii, type as typeScale, useUi, useHideAmounts } from "@workspace/mobile-ui"
 import { Children, type ReactNode } from "react"
 import { Pressable, View } from "react-native"
 
@@ -17,6 +17,7 @@ export function StatCard({
   tone?: "card" | "ink" | "money" | "good" | "bad"
   onPress?: () => void
 }) {
+  const { hide } = useHideAmounts()
   const ui = useUi()
   const { bg, fg, soft, border } = {
     card: { bg: ui.card, fg: ui.text, soft: ui.muted, border: ui.border },
@@ -30,7 +31,7 @@ export function StatCard({
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? "button" : undefined}
-      accessibilityLabel={`${label}: ${value ?? "not available"}${note ? `. ${note}` : ""}`}
+      accessibilityLabel={hide(`${label}: ${value ?? "not available"}${note ? `. ${note}` : ""}`)}
       style={({ pressed }) => ({ flex: 1, padding: 14, gap: 3, borderRadius: radii.card, borderWidth: 1, borderColor: border, backgroundColor: bg, opacity: pressed ? 0.85 : 1 })}
     >
       <Text style={{ ...typeScale.meta, fontWeight: "600", color: soft }}>{label}</Text>

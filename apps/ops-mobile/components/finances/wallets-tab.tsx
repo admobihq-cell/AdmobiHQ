@@ -2,6 +2,7 @@ import { WALLET_FILTERS, WALLET_STATUS_VIEW, formatDate, formatKes, type WalletS
 import { useRouter } from "expo-router"
 import { useMemo, useState } from "react"
 
+import { useHideAmounts } from "@workspace/mobile-ui"
 import { FilterMenus } from "@/components/app/filter-menus"
 import { ListRow } from "@/components/app/list-row"
 import { RecordList } from "@/components/app/record-list"
@@ -15,6 +16,7 @@ const VARIANT: Record<WalletStatus, StatusChipVariant> = { short: "attention", h
 
 /** One row per advertiser with a wallet, the least able to cover what they booked first. */
 export function WalletsTab() {
+  const { hideAll } = useHideAmounts()
   const router = useRouter()
   const can = useCan()
   const wallets = useFinanceWallets()
@@ -45,7 +47,7 @@ export function WalletsTab() {
           company
           initials={w.orgName}
           title={w.orgName}
-          subtitle={`${w.balanceKes.toLocaleString("en-KE")} held, ${w.committedKes.toLocaleString("en-KE")} booked`}
+          subtitle={`${hideAll(w.balanceKes.toLocaleString("en-KE"))} held, ${hideAll(w.committedKes.toLocaleString("en-KE"))} booked`}
           subtitleLines={2}
           meta={w.lastTopUpOn ? `Topped up ${formatDate(w.lastTopUpOn)}` : "Never topped up"}
           time={w.runwayDays === null ? undefined : `Lasts ${w.runwayDays} day${w.runwayDays === 1 ? "" : "s"}`}

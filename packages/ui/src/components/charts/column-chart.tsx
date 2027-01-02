@@ -24,6 +24,7 @@ import {
   useActiveMark,
 } from "@workspace/ui/components/charts/shared"
 import { cn } from "@workspace/ui/lib/utils"
+import { useMoneyFormatter } from "@workspace/ui/components/private-amounts"
 
 export type ColumnSeries = { key: string; label: string; color?: string }
 
@@ -36,7 +37,7 @@ export function ColumnChart({
   data,
   series,
   xKey = "day",
-  valueFormatter = defaultFormat,
+  valueFormatter: formatValue = defaultFormat,
   syncId,
   className,
 }: {
@@ -47,6 +48,7 @@ export function ColumnChart({
   syncId?: string
   className?: string
 }) {
+  const valueFormatter = useMoneyFormatter(formatValue)
   const { set, opacityOf } = useActiveMark()
   const colorOf = (s: ColumnSeries, index: number) => s.color ?? chartColor(index)
   const config: ChartConfig = Object.fromEntries(series.map((s, i) => [s.key, { label: s.label, color: colorOf(s, i) }]))

@@ -11,6 +11,7 @@ import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card"
 import { DeltaPill } from "@workspace/ui/components/dashboard/delta-pill"
 import { StatusPill, type StatusTone } from "@workspace/ui/components/dashboard/status-pill"
+import { Money } from "@workspace/ui/components/private-amounts"
 import { transactionsPath, type RangeParams } from "@/lib/analytics-client"
 import { useDownloadPdf } from "@/lib/use-campaigns"
 import { cn } from "@workspace/ui/lib/utils"
@@ -36,7 +37,7 @@ export function MoneyBreakdown({ summary, className }: { summary: FinanceSummary
             {row.total ? null : <span className="block text-xs font-normal text-muted-foreground">{row.note}</span>}
           </dt>
           <dd className={cn("shrink-0 tabular-nums", row.value < 0 && row.total && "text-destructive")}>
-            {formatKes(row.value)}
+            <Money>{formatKes(row.value)}</Money>
           </dd>
         </div>
       ))}
@@ -91,7 +92,7 @@ export function FundingStatement({
           <div className="min-w-0">
             <p className="text-xs font-medium text-muted-foreground">Spent in the selected period</p>
             <p className="mt-1 flex flex-wrap items-center gap-2">
-              <span className="text-lg font-semibold tabular-nums">{formatKes(summary.spentKes.current)}</span>
+              <span className="text-lg font-semibold tabular-nums"><Money>{formatKes(summary.spentKes.current)}</Money></span>
               <DeltaPill delta={summary.spentKes} good="neutral" />
             </p>
           </div>
@@ -133,7 +134,7 @@ export function UpcomingChargesCard({ summary }: { summary: FinanceSummaryDto })
         ) : (
           <>
             <div>
-              <p className="text-4xl font-semibold tracking-tight tabular-nums">{formatKes(total)}</p>
+              <p className="text-4xl font-semibold tracking-tight tabular-nums"><Money>{formatKes(total)}</Money></p>
               <p className="mt-1 text-sm text-muted-foreground">
                 Across <span className="font-medium text-foreground">{charges.length}</span>{" "}
                 {charges.length === 1 ? "scheduled campaign" : "scheduled campaigns"}
@@ -143,7 +144,7 @@ export function UpcomingChargesCard({ summary }: { summary: FinanceSummaryDto })
               <div className="flex w-fit max-w-full items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-sm">
                 <Zap aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                 <span className="min-w-0">
-                  Next charge <span className="font-semibold tabular-nums">{formatKes(nextChargeKes)}</span> on {nextChargeOn}
+                  Next charge <span className="font-semibold tabular-nums"><Money>{formatKes(nextChargeKes)}</Money></span> on {nextChargeOn}
                 </span>
               </div>
             ) : null}
@@ -158,7 +159,7 @@ export function UpcomingChargesCard({ summary }: { summary: FinanceSummaryDto })
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">{charge.campaignName}</span>
                       <span className="block text-xs text-muted-foreground tabular-nums">
-                        Starts {charge.startsOn} · {formatKes(charge.remainingKes)}
+                        Starts {charge.startsOn} · <Money>{formatKes(charge.remainingKes)}</Money>
                       </span>
                     </span>
                     <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
@@ -168,7 +169,7 @@ export function UpcomingChargesCard({ summary }: { summary: FinanceSummaryDto })
             </ul>
             {charges.length > 3 ? (
               <p className="text-xs text-muted-foreground">
-                and {charges.length - 3} more, {formatKes(charges.slice(3).reduce((sum, c) => sum + c.remainingKes, 0))}
+                and {charges.length - 3} more, <Money>{formatKes(charges.slice(3).reduce((sum, c) => sum + c.remainingKes, 0))}</Money>
               </p>
             ) : null}
           </>

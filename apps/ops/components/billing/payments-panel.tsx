@@ -1,6 +1,7 @@
 import type { BillingDocumentDto } from "@workspace/ops-contracts"
 import { documentPaymentLabel, exactKes, quoteAnswer } from "@workspace/ops-contracts/billing-format"
 
+import { Money } from "@workspace/ui/components/private-amounts"
 import { formatDay } from "@/components/finances/billing-status"
 
 /** Total / paid / balance and the payments recorded against a sent invoice. */
@@ -21,7 +22,7 @@ export function PaymentsPanel({ doc }: { doc: BillingDocumentDto }) {
         {stats.map((s) => (
           <div key={s.label} className="flex flex-col gap-0.5">
             <dt className="text-xs text-muted-foreground">{s.label}</dt>
-            <dd className={s.emphasis ? "font-semibold tabular-nums text-destructive" : "font-semibold tabular-nums"}>{s.value}</dd>
+            <dd className={s.emphasis ? "font-semibold tabular-nums text-destructive" : "font-semibold tabular-nums"}><Money>{s.value}</Money></dd>
           </div>
         ))}
       </dl>
@@ -44,7 +45,7 @@ export function PaymentsPanel({ doc }: { doc: BillingDocumentDto }) {
                   <span className="text-xs text-muted-foreground wrap-anywhere">{[p.reference, p.note].filter(Boolean).join(" · ")}</span>
                 ) : null}
               </div>
-              <span className="shrink-0 font-medium tabular-nums">{exactKes(p.amountKes)}</span>
+              <span className="shrink-0 font-medium tabular-nums"><Money>{exactKes(p.amountKes)}</Money></span>
             </li>
           ))}
         </ul>

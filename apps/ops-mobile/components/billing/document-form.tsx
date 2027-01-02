@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Button, Card, Divided, Row, Screen, Segmented, Text, TourTarget, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { Button, Card, Divided, Row, Screen, Segmented, Text, TourTarget, type as typeScale, useUi, ShowAmounts } from "@workspace/mobile-ui"
 import {
   billingDocumentInputSchema,
   computeBillingTotals,
@@ -112,7 +112,7 @@ export function DocumentForm({ id, options, initial }: { id: number | null; opti
     )
 
   return (
-    <>
+    <ShowAmounts>
       <Screen
         footer={
           <>
@@ -262,6 +262,6 @@ export function DocumentForm({ id, options, initial }: { id: number | null; opti
           setLine(null)
         }}
       />
-    </>
+    </ShowAmounts>
   )
 }

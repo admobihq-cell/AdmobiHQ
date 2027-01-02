@@ -1,7 +1,9 @@
-import { Children, Fragment, type ReactNode } from "react"
+import { Children, Fragment, useState, type ReactNode } from "react"
 import { Pressable, View, type StyleProp, type ViewStyle } from "react-native"
+import { lastFour } from "@workspace/ops-contracts/private-amounts"
 
 import { Button, Icon, IconTile, type IconName } from "./controls"
+import { useHideAmounts } from "./private-amounts"
 import { Text } from "./text"
 import { useUi } from "./theme"
 import { radii, toneColors, type, type Tone } from "./tokens"
@@ -85,6 +87,7 @@ export function Row({
   accessibilityLabel?: string
 }) {
   const ui = useUi()
+  const { hide } = useHideAmounts()
   const body = (
     <>
       {tile ?? (icon ? <IconTile icon={icon} tone={tone} /> : null)}
@@ -121,11 +124,35 @@ export function Row({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={accessibilityLabel && hide(accessibilityLabel)}
       style={({ pressed }) => [style, pressed ? { backgroundColor: ui.hairline } : null]}
     >
       {body}
     </Pressable>
+  )
+}
+
+/** An ID, PIN or account number: the last four digits, and an eye that shows the rest. */
+export function SecretRow({ label, value }: { label: string; value: string }) {
+  const ui = useUi()
+  const [open, setOpen] = useState(false)
+  return (
+    <InfoRow
+      label={label}
+      value={
+        <>
+          <Text style={{ ...type.row, textAlign: "right", flexShrink: 1 }}>{open ? value : lastFour(value)}</Text>
+          <Pressable
+            onPress={() => setOpen(!open)}
+            accessibilityRole="button"
+            accessibilityLabel={`${open ? "Hide" : "Show"} ${label}`}
+            hitSlop={12}
+          >
+            <Icon name={open ? "eye-off" : "eye"} size={18} color={ui.muted} />
+          </Pressable>
+        </>
+      }
+    />
   )
 }
 

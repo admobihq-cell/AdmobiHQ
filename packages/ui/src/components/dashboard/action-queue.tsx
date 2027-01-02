@@ -2,6 +2,7 @@ import type * as React from "react"
 import { ChevronRight, CircleCheck } from "lucide-react"
 
 import { StatusPill, type StatusTone } from "@workspace/ui/components/dashboard/status-pill"
+import { Money } from "@workspace/ui/components/private-amounts"
 
 export type ActionItem = {
   title: React.ReactNode
@@ -44,8 +45,8 @@ export function ActionQueue({
             className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
           >
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{item.title}</p>
-              {item.meta ? <p className="truncate text-xs text-muted-foreground">{item.meta}</p> : null}
+              <p className="truncate text-sm font-medium"><Money>{item.title}</Money></p>
+              {item.meta ? <p className="truncate text-xs text-muted-foreground"><Money>{item.meta}</Money></p> : null}
             </div>
             {item.tag ? <StatusPill tone={item.tag.tone}>{item.tag.label}</StatusPill> : null}
             <span className="flex items-center gap-0.5 text-xs font-medium text-muted-foreground">

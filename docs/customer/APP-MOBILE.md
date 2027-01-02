@@ -91,6 +91,8 @@ API. It has no effect in a release build.
 
 ---
 
+The eye beside the main amount hides every amount in the app. See [Hiding amounts](../shared/HIDDEN-AMOUNTS.md).
+
 ## Map
 
 The **Map** (`app/map.tsx`) opens from Campaigns for everything that's live, or from one campaign

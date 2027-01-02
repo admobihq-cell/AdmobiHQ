@@ -24,6 +24,8 @@ To add a section: add the route, its rule in `OPS_SCREEN_RULES`, and a line in `
 
 To look at screens without signing in, run a development build with `EXPO_PUBLIC_DESIGN_PREVIEW=1` and point `EXPO_PUBLIC_API_URL` at a stub. It does nothing in a released app.
 
+An eye on Overview and Money hides every amount in the app. See [Hiding amounts](../shared/HIDDEN-AMOUNTS.md).
+
 ## Local development
 
 ```bash

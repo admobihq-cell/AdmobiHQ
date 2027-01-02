@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { Pressable, StyleSheet, View } from "react-native"
 import Svg, { G, Line, Rect, Text as SvgText } from "react-native-svg"
-import { familyFor } from "@workspace/mobile-ui"
+import { familyFor, useHideAmounts } from "@workspace/mobile-ui"
 import { formatCompact } from "@workspace/ops-contracts"
 
 import { barGeometry, niceMax, slotIndexAt } from "../geometry"
@@ -21,7 +21,7 @@ export function StackedBars({
   keys,
   palette,
   height = 180,
-  format = formatCompact,
+  format: formatValue = formatCompact,
   accessibilityLabel,
 }: {
   bars: StackedBar[]
@@ -31,6 +31,8 @@ export function StackedBars({
   format?: (value: number) => string
   accessibilityLabel?: string
 }) {
+  const { hide } = useHideAmounts()
+  const format = (value: number) => hide(formatValue(value))
   const { width, onLayout } = useWidth()
   const [selected, setSelected] = useState<number | null>(null)
 

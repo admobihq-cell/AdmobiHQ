@@ -6,6 +6,7 @@ import { CalendarDays, KanbanSquare, LayoutGrid, MapPin, Plus, Rows3, UserRound 
 import type { CampaignDto, ReportCampaignRowDto } from "@workspace/ops-contracts"
 
 import { BlockableButton } from "@workspace/ui/components/account-restriction"
+import { Money } from "@workspace/ui/components/private-amounts"
 import { CampaignStatusBadge } from "@/components/campaign-status-badge"
 import { CampaignBoard, CampaignStatStrip, campaignHref } from "@/components/campaigns/campaign-board"
 import {
@@ -309,7 +310,7 @@ function CampaignsTable({
                 ) : null}
                 <TableCell className="p-0 text-right">
                   <Link href={href} className="block px-2 py-2 tabular-nums">
-                    {formatBudget(campaign.budget_kes)}
+                    <Money>{formatBudget(campaign.budget_kes)}</Money>
                   </Link>
                 </TableCell>
               </TableRow>
@@ -528,7 +529,7 @@ export function CampaignsView() {
                     </div>
                     <div>
                       <p className="text-xs font-medium text-muted-foreground">Budget</p>
-                      <p className="text-sm font-semibold tabular-nums">{formatBudget(campaign.budget_kes)}</p>
+                      <p className="text-sm font-semibold tabular-nums"><Money>{formatBudget(campaign.budget_kes)}</Money></p>
                     </div>
                     <CardThirdFigure campaign={campaign} delivery={deliveryOf(reports?.get(campaign.id))} />
                   </div>
