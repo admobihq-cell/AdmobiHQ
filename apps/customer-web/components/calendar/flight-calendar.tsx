@@ -4,20 +4,20 @@ import { useBlockedReason } from "@workspace/ui/components/account-restriction"
 import { useOrgPermissions } from "@/lib/use-org"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import FullCalendar from "@fullcalendar/react"
-import type {
-  DateSelectArg,
-  DatesSetArg,
-  EventClickArg,
-  EventDropArg,
-  EventInput,
-} from "@fullcalendar/core"
-import dayGridPlugin from "@fullcalendar/daygrid"
-import interactionPlugin, {
-  type EventResizeDoneArg,
-} from "@fullcalendar/interaction"
-import listPlugin from "@fullcalendar/list"
-import timeGridPlugin from "@fullcalendar/timegrid"
+import FullCalendar, {
+  type CalendarRef,
+  type DateSelectInfo,
+  type DatesSetInfo,
+  type EventClickInfo,
+  type EventDropInfo,
+  type EventInput,
+  type EventResizeDoneInfo,
+} from "@fullcalendar/react"
+import dayGridPlugin from "@fullcalendar/react/daygrid"
+import interactionPlugin from "@fullcalendar/react/interaction"
+import listPlugin from "@fullcalendar/react/list"
+import classicTheme from "@fullcalendar/react/themes/classic"
+import timeGridPlugin from "@fullcalendar/react/timegrid"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
@@ -32,6 +32,8 @@ import {
 } from "@/lib/campaign-calendar"
 import type { CampaignDto } from "@workspace/ops-contracts"
 
+import "@fullcalendar/react/skeleton.css"
+import "@fullcalendar/react/themes/classic/theme.css"
 import "./flight-calendar.css"
 
 export const CALENDAR_VIEWS = [
@@ -66,7 +68,7 @@ export function FlightCalendar({
   onReschedule: (id: number, startsOn: string, endsOn: string) => Promise<boolean>
 }) {
   const router = useRouter()
-  const calendarRef = useRef<FullCalendar>(null)
+  const calendarRef = useRef<CalendarRef>(null)
   const [title, setTitle] = useState("")
   const [view, setView] = useState<CalendarViewId>("dayGridMonth")
   // FullCalendar renders collapsed for a frame on mount; hold a skeleton over it
@@ -93,7 +95,7 @@ export function FlightCalendar({
     if (api && api.view.type !== view) api.changeView(view)
   }, [view])
 
-  function handleDatesSet(info: DatesSetArg) {
+  function handleDatesSet(info: DatesSetInfo) {
     const nextView = info.view.type as CalendarViewId
     if (nextView !== view) setView(nextView)
     setTitle(info.view.title)
@@ -105,7 +107,7 @@ export function FlightCalendar({
     onSelectDay(info.dateStr.slice(0, 10))
   }
 
-  function handleSelect(info: DateSelectArg) {
+  function handleSelect(info: DateSelectInfo) {
     const startsOn = info.startStr.slice(0, 10)
     const endsOn = inclusiveEndIso(info.endStr.slice(0, 10))
     onSelectDay(startsOn)
@@ -113,7 +115,7 @@ export function FlightCalendar({
     calendarRef.current?.getApi().unselect()
   }
 
-  function handleEventClick(info: EventClickArg) {
+  function handleEventClick(info: EventClickInfo) {
     info.jsEvent.preventDefault()
     router.push(`/campaigns/${info.event.id}`)
   }
@@ -199,9 +201,13 @@ export function FlightCalendar({
         <div className={cn(!ready && "invisible")}>
           <FullCalendar
             ref={calendarRef}
-            plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin, listPlugin]}
+            plugins={[classicTheme, dayGridPlugin, timeGridPlugin, interactionPlugin, listPlugin]}
             initialView="dayGridMonth"
             headerToolbar={false}
+            views={{
+              week: { titleFormat: { year: "numeric", month: "short", day: "numeric" } },
+              timeGridWeek: { dayHeaderFormat: { weekday: "short", month: "numeric", day: "numeric", omitCommas: true } },
+            }}
             height="auto"
             firstDay={1}
             navLinks
@@ -215,18 +221,30 @@ export function FlightCalendar({
             allDayText="Flights"
             slotMinTime="06:00:00"
             slotMaxTime="21:00:00"
+            scopeClass="flight-scope"
+            dayHeaderInnerClass={(info) => (info.inPopover ? "" : "flight-day-header")}
+            aspectRatio={2}
+            dayCellClass={(info) => (info.isOther ? "flight-day-other" : "")}
+            dayCellBottomClass={(info) =>
+              info.view.type === "dayGridMonth" && !info.inPopover ? "flight-month-day" : ""
+            }
+            dayCellTopClass="flight-day-top"
+            dayCellTopInnerClass={(info) => cn("flight-day-number", info.isToday && "flight-day-number--today")}
+            rowEventClass="flight-bar"
+            moreLinkClass="flight-more-link"
+            listDayHeaderClass="flight-list-day"
             events={events}
             datesSet={handleDatesSet}
             dateClick={handleDateClick}
             select={handleSelect}
             eventClick={handleEventClick}
-            eventDrop={(info: EventDropArg) =>
+            eventDrop={(info: EventDropInfo) =>
               // Dropped on an hour instead of the Flights row, it loses its end date.
               info.event.allDay
                 ? persistEventRange(info.event.id, info.event.start, info.event.end, info.revert)
                 : info.revert()
             }
-            eventResize={(info: EventResizeDoneArg) =>
+            eventResize={(info: EventResizeDoneInfo) =>
               persistEventRange(info.event.id, info.event.start, info.event.end, info.revert)
             }
           />
@@ -271,7 +289,7 @@ function campaignToEvent(campaign: CampaignDto, canEdit: boolean): EventInput | 
     editable: canEdit && isDraggable(campaign),
     startEditable: canEdit && isDraggable(campaign),
     durationEditable: canEdit && isDraggable(campaign),
-    classNames: ["flight-event", `flight-event--${eventVariant(campaign)}`],
+    className: `flight-event flight-event--${eventVariant(campaign)}`,
     extendedProps: {
       market: campaign.market,
       status: campaign.status,
