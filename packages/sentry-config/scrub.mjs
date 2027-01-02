@@ -117,7 +117,7 @@ function scrubError(event) {
     try {
       return safeError(event)
     } catch {
-      return { ...pick(event, ["event_id", "level", "release"]), message: "An error we couldn't clean, so its details were left out" }
+      return { ...pick(event, ["event_id", "level", "environment", "release"]), message: "An error we couldn't clean, so its details were left out" }
     }
   }
 }

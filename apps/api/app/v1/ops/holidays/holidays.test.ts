@@ -298,6 +298,44 @@ describe.skipIf(!testDatabaseUrl())("ops holidays", { timeout: 60_000 }, () => {
     expect((await list()).items.filter((h) => h.name === "Team day").map((h) => h.repeats_yearly)).toEqual([true, first.repeats_yearly, true])
   })
 
+  it.each([["with another change", { title: "Every year now" }], ["by itself", {}]])("keeps two one-year holidays with one name apart when the first becomes yearly %s", async (_, change) => {
+    const add = async (body: object) => (await (await POST(req({ ...custom, ...body }))).json()) as HolidayGreetingDto
+    const first = await add({})
+    const second = await add({ date: `${first.year + 1}-01-15` })
+    expect((await PATCH(req({ repeats_yearly: true, ...change }), at(first.id))).status).toBe(200)
+    await prisma.holidayGreeting.update({ where: { id: first.id }, data: { status: "sent" } })
+    on(addDays(custom.date, 2))
+    expect((await list()).items.filter((h) => h.name === custom.name).map((h) => [h.date, h.repeats_yearly])).toEqual([
+      [custom.date, true],
+      [second.date, false],
+      [custom.date.replace(String(first.year), String(first.year + 1)), true],
+    ])
+  })
+
+  it("refuses one near next year's day of a yearly holiday, which isn't planned yet", async () => {
+    const add = async (body: object) => POST(req({ ...custom, ...body }))
+    const yearly = (await (await add({ repeats_yearly: true })).json()) as HolidayGreetingDto
+    const other = (await (await add({ name: "Team day", date: addDays(custom.date, 20) })).json()) as HolidayGreetingDto
+    on(custom.date)
+    const next = custom.date.replace(String(yearly.year), String(yearly.year + 1))
+    for (const days of [-3, -2]) {
+      const refused = await add({ name: "founders day", date: addDays(next, days) })
+      expect(refused.status, String(days)).toBe(409)
+      expect((await refused.json()).error).toBe(`Founders' Day repeats every year, and comes next on ${next}.`)
+    }
+    expect((await PATCH(req({ name: "Founders Day", date: addDays(next, -2) }), at(other.id))).status).toBe(409)
+    // One that no longer repeats is in nobody's way.
+    await PATCH(req({ repeats_yearly: false }), at(yearly.id))
+    expect((await add({ date: addDays(next, -2) })).status).toBe(201)
+  })
+
+  it("refuses one near next year's day of a listed holiday, which isn't planned yet either", async () => {
+    on("2091-12-25")
+    await list()
+    expect((await POST(req({ ...custom, name: "Christmas", date: "2092-12-22" }))).status).toBe(409)
+    expect((await POST(req({ ...custom, name: "Christmas", date: "2092-12-20" }))).status).toBe(201)
+  })
+
   it("refuses a second holiday by nearly the same name, when adding, renaming or moving", async () => {
     await list()
     const add = async (body: object) => POST(req({ ...custom, ...body }))

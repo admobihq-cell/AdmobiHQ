@@ -170,8 +170,8 @@ describe("what leaves for Sentry", () => {
   })
 
   it("still reports an error of which nothing more can be read", () => {
-    const event = { event_id: "e1", level: "error", release: "r1", get tags() { throw new Error("no") } }
-    expect(scrubOptions.beforeSend(event)).toEqual({ event_id: "e1", level: "error", release: "r1", message: "An error we couldn't clean, so its details were left out" })
+    const event = { event_id: "e1", level: "error", environment: "staging", release: "r1", get tags() { throw new Error("no") } }
+    expect(scrubOptions.beforeSend(event)).toEqual({ event_id: "e1", level: "error", environment: "staging", release: "r1", message: "An error we couldn't clean, so its details were left out" })
   })
 
   it("drops a transaction it couldn't clean", () => {

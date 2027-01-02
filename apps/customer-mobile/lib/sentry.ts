@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/react-native"
+import { scrubOptions } from "@workspace/sentry-config/scrub"
 import * as Updates from "expo-updates"
 
 /** Admobi HQ Sentry project (admobi-media / admobi-hq), shared with the web apps. DSN is public by design. */
@@ -11,6 +12,7 @@ function resolveEnvironment(): string {
 
 export function initSentry() {
   Sentry.init({
+    ...scrubOptions,
     dsn: __DEV__ ? undefined : (process.env.EXPO_PUBLIC_SENTRY_DSN ?? SENTRY_DSN),
     enabled: !__DEV__,
     environment: resolveEnvironment(),

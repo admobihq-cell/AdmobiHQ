@@ -18,6 +18,10 @@ const workspacePackages = {
     workspaceRoot,
     "packages/ops-contracts",
   ),
+  "@workspace/sentry-config": path.resolve(
+    workspaceRoot,
+    "packages/sentry-config",
+  ),
 }
 
 /** @type {import('expo/metro-config').MetroConfig} */

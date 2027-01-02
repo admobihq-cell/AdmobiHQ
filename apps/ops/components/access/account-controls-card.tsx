@@ -27,8 +27,11 @@ export function AccountControlsCard({ target, page: given, warning }: { target: 
   /** Blocked, but their sessions are still open or we don't know. */
   const [stillIn, setStillIn] = useState(false)
   /** Just placed. The page may not show it yet, or can't be read again while Clerk is down. */
-  const [added, setAdded] = useState<AccountRestrictionDto | null>(null)
-  const page = added && !given.restrictions.some((r) => r.id === added.id) ? { ...given, restrictions: [added, ...given.restrictions] } : given
+  const [added, setAdded] = useState<AccountRestrictionDto[]>([])
+  /** Ids just lifted, for the same reason. */
+  const [lifted, setLifted] = useState<number[]>([])
+  const unseen = added.filter((a) => !given.restrictions.some((r) => r.id === a.id))
+  const page = { ...given, restrictions: [...unseen, ...given.restrictions].map((r) => (lifted.includes(r.id) ? { ...r, active: false } : r)) }
 
   const refresh = () => Promise.all(target.queryKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })))
   const block = blockOf(page)
@@ -37,7 +40,7 @@ export function AccountControlsCard({ target, page: given, warning }: { target: 
 
   const placed = async (kind: RestrictionKind, result: RestrictionResultDto | null) => {
     setAdding(null)
-    if (result) setAdded(result.restriction)
+    if (result) setAdded((now) => [result.restriction, ...now])
     setNotice({ text: kind === "payout_hold" ? "Payouts are on hold." : kind === "ban" ? "The ban is in place." : "The suspension is in place." })
     // No answer came back, so we don't know if they were signed out.
     setStillIn(kind !== "payout_hold" && target.signOut !== null && result?.signedOut !== true)
@@ -131,7 +134,7 @@ export function AccountControlsCard({ target, page: given, warning }: { target: 
           onClose={() => setLifting(null)}
           onDone={async () => {
             setLifting(null)
-            setAdded(null)
+            setLifted((now) => [...now, lifting.id])
             setStillIn(false)
             setNotice({ text: lifting.kind === "payout_hold" ? "Payouts are released." : lifting.kind === "ban" ? "The ban is lifted." : "The suspension is lifted." })
             await refresh()

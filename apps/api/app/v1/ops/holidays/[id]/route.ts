@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client"
 import { NextResponse } from "next/server"
 
-import { holidayCreateSchema, holidayUpdateSchema, nairobiDay, toDayIso, type HolidayUpdateInput } from "@workspace/ops-contracts"
+import { holidayCreateSchema, holidayUpdateSchema, nairobiDay, type HolidayUpdateInput } from "@workspace/ops-contracts"
 
 import { jsonError, parseId, parseJsonBody, requireOpsPermissionAccess } from "@/lib/api-utils"
 import { auditFromOpsUser } from "@/lib/audit"
@@ -90,7 +90,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
     if (keys.includes("name") || keys.includes("date")) {
       const same = await sameHolidayNear(rest.name, date, row.id)
-      if (same) return jsonError(`${same.name} is already on the list, on ${toDayIso(same.date)}.`, 409)
+      if (same) return jsonError(same, 409)
     }
 
     // Checked only when it changes, so a greeting never gets stuck on the picture it has.

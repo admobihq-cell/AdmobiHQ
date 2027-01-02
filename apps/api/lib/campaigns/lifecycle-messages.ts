@@ -162,10 +162,17 @@ async function lookUpAddresses(campaigns: Due[], { addresses }: Context): Promis
   let singlesMs = 0
   for (let i = 0; i < emails.length; i += CLERK_BATCH) {
     const batch = emails.slice(i, i + CLERK_BATCH)
-    if (refused < CLERK_GIVE_UP_AFTER && (await askClerk(batch, addresses))) continue
+    if (refused < CLERK_GIVE_UP_AFTER) {
+      if (await askClerk(batch, addresses)) {
+        refused = 0
+        continue
+      }
+      // Nobody is asked one by one any more, so only this shows that Clerk is down.
+      if (singlesMs >= CLERK_SINGLES_FOR_MS) refused += 1
+    }
     const startedAt = Date.now()
     for (const email of batch) {
-      // Out of time isn't a refusal: the next batch still gets its one call.
+      // Out of time isn't a refusal by itself: the next batch still gets its one call.
       if (singlesMs + Date.now() - startedAt >= CLERK_SINGLES_FOR_MS) addresses.set(email, null)
       else if (refused < CLERK_GIVE_UP_AFTER && (await askClerk([email], addresses))) refused = 0
       else {

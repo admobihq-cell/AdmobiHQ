@@ -92,10 +92,14 @@ async function tally(row: HolidayGreeting) {
   }
 }
 
-/** Failed messages that used all their tries. No run sends them any more. */
-async function givenUp(row: HolidayGreeting): Promise<number> {
+/** Messages on their last try. A failed one is given up: no run sends it any more. A claimed one is in doubt. */
+async function lastTries(row: HolidayGreeting): Promise<Map<number, string>> {
   const { MAX_ATTEMPTS } = await import("@/lib/notifications/send-once")
-  return prisma.notificationSend.count({ where: { ...ledgerOf(row), status: "failed", attempts: { gte: MAX_ATTEMPTS } } })
+  const rows = await prisma.notificationSend.findMany({
+    where: { ...ledgerOf(row), status: { in: ["failed", "claimed"] }, attempts: { gte: MAX_ATTEMPTS } },
+    select: { id: true, status: true },
+  })
+  return new Map(rows.map((r) => [r.id, r.status]))
 }
 
 /** Shows in the announcement history how it went. */
@@ -139,7 +143,7 @@ export async function sendHoliday(id: number, { stopAt, clock = () => new Date()
 
   // Before the first message, so a run that is killed still leaves behind how many people there were, with those held back.
   if (row.broadcast_id) await prisma.announcementBroadcast.update({ where: { id: row.broadcast_id }, data: { target_count: Math.max(people.length + unchecked, began.length) } })
-  const givenUpBefore = await givenUp(row)
+  const before = await lastTries(row)
 
   const notices = people.map((person): Notice => {
     const fill = (text: string) => renderAnnouncementTemplate(text, { firstName: person.firstName, orgName: person.orgName })
@@ -168,12 +172,16 @@ export async function sendHoliday(id: number, { stopAt, clock = () => new Date()
   })
   const dayOver = nairobiDay(clock()) !== day
   const counts = await tally(row)
-  const lastTries = Math.min(summary.failed, (await givenUp(row)) - givenUpBefore)
+  const gaveUp = [...(await lastTries(row))].flatMap(([id, status]) => (status === "failed" && before.get(id) !== "failed" ? id : []))
+  // Claimed before this run: an earlier one died during the last try. This run didn't send it, so `summary` doesn't count it.
+  const died = gaveUp.filter((id) => before.has(id)).length
+  const failedLast = Math.min(summary.failed, gaveUp.length - died)
+  const given = failedLast + died
   const switchedOff = people.length > 0 && !(await flagLaunchedAt(HOLIDAY_FLAG))
   const named = (problems: string[]) => problems.map((problem) => `${row.name}: ${problem}`)
   const failed = named([
-    ...lostMessages({ ...summary, failed: summary.failed - lastTries, notReached: 0 }),
-    ...(lastTries > 0 ? [`${counted(lastTries, "message")} failed three times and won't be tried again`] : []),
+    ...lostMessages({ ...summary, failed: summary.failed - failedLast, notReached: 0 }),
+    ...(given > 0 ? [`${counted(given, "message")} failed three times and won't be tried again`] : []),
     ...(unchecked > 0 ? [`${counted(unchecked, "person", "people")} left out because addresses couldn't be checked`] : []),
     // Cut short by the recheck, which counts nobody.
     ...(switchedOff ? ["switched off while sending"] : []),
@@ -197,7 +205,7 @@ export async function sendHoliday(id: number, { stopAt, clock = () => new Date()
     await prisma.holidayGreeting.updateMany({ where: { id, status: "sending" }, data: nobody ? { status: "failed" } : { status: "sent", sent_at: new Date() } })
     if (nobody) failed.push(`${row.name}: it reached nobody`)
   }
-  const left = summary.failed - lastTries + summary.notReached + summary.emailsHeldNoUnsubscribeSecret + unchecked + counts.claimed
+  const left = summary.failed - failedLast + summary.notReached + summary.emailsHeldNoUnsubscribeSecret + unchecked + counts.claimed
   return { summary, failed, later, dayOver, retry: left > 0 && !dayOver && !switchedOff }
 }
 

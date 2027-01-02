@@ -86,6 +86,20 @@ describe.skipIf(!testDatabaseUrl())("notification choices", { timeout: 30_000 },
       }
     })
 
+    it("still says it's off when settings can't be read after saving", async () => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => {})
+      const launched = vi.spyOn(prisma.platformFlag, "findUnique").mockRejectedValue(new Error("no database"))
+      try {
+        const res = await press(token())
+        expect(res.status).toBe(200)
+        expect(await res.json()).toMatchObject({ subscribed: false, inSettings: false })
+        expect(await saved()).toMatchObject([{ type: "win_back", channel: "email", enabled: false }])
+      } finally {
+        launched.mockRestore()
+        log.mockRestore()
+      }
+    })
+
     it("shows one that is off unless chosen as off", async () => {
       expect(await (await open(token("weekly_summary"))).json()).toMatchObject({ subscribed: false })
     })

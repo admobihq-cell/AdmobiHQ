@@ -12,6 +12,7 @@ const geoPackage = path.resolve(workspaceRoot, "packages/geo")
 // it — so the package now needs the same watch/resolve wiring as geo.
 const opsContractsPackage = path.resolve(workspaceRoot, "packages/ops-contracts")
 const mobileUiPackage = path.resolve(workspaceRoot, "packages/mobile-ui")
+const sentryConfigPackage = path.resolve(workspaceRoot, "packages/sentry-config")
 
 /** @type {import('expo/metro-config').MetroConfig} */
 const config = getSentryExpoConfig(projectRoot)
@@ -27,7 +28,7 @@ config.cacheStores = [
 
 // Only watch packages this app imports — not the whole monorepo (avoids
 // ENOENT spam from sibling Next.js apps writing under apps/*/.next).
-config.watchFolders = [geoPackage, opsContractsPackage, mobileUiPackage]
+config.watchFolders = [geoPackage, opsContractsPackage, mobileUiPackage, sentryConfigPackage]
 config.resolver.nodeModulesPaths = [
   mobileModules,
   path.resolve(workspaceRoot, "node_modules"),
@@ -55,6 +56,7 @@ config.resolver.extraNodeModules = {
   "@workspace/geo": geoPackage,
   "@workspace/ops-contracts": opsContractsPackage,
   "@workspace/mobile-ui": mobileUiPackage,
+  "@workspace/sentry-config": sentryConfigPackage,
 }
 
 const reactAliases = new Set([

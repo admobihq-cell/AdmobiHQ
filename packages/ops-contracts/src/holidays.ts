@@ -252,7 +252,7 @@ export function holidayNeedsConfirmation(key: string): boolean {
 
 export const defaultHolidayChannels = (key: HolidayKey): OutreachChannel[] => (HOLIDAYS[key].email ? ["in_app", "push", "email"] : ["in_app", "push"])
 
-/** The key for a holiday ops adds. The same name in the same year is refused by the unique index. */
+/** The key for the first holiday ops adds with this name. The API puts the date behind it for another one. */
 export const customHolidayKey = (name: string): string => `custom_${slugifyForFilename(name) || "holiday"}`
 
 export const HOLIDAY_STATUSES = ["planned", "sending", "sent", "failed", "skipped"] as const

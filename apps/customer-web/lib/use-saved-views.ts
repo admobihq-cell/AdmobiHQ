@@ -25,14 +25,15 @@ export function useSavedViews(page: CustomerViewPage, { enabled = true }: { enab
     try {
       await authedFetch(getToken, `/v1/customer/saved-views${path}`, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) })
     } catch (error) {
+      // After a lost answer too: it may have been saved. Not waited for, or a dead connection would hold back the error.
+      void queryClient.invalidateQueries({ queryKey })
       // No status: no answer came back, so the browser's own words ("Failed to fetch") would help nobody.
       if ((error as { status?: number }).status === undefined)
         throw new Error("We lost the connection, so check your views before trying again.", { cause: error })
       throw error
-    } finally {
-      // After a lost answer too: it may have been saved. Waited for, so the menu never closes on the old list.
-      await queryClient.invalidateQueries({ queryKey })
     }
+    // Waited for, so the menu never closes on the old list.
+    await queryClient.invalidateQueries({ queryKey })
   }
 
   return {

@@ -343,6 +343,29 @@ describe.skipIf(!testDatabaseUrl())("holiday greetings", { timeout: 60_000 }, ()
     expect((await row(h.id)).status).toBe("sent")
   })
 
+  it("tells a first failure apart from a message whose third try died, in one run", async () => {
+    const h = await holiday("christmas", "2090-12-25")
+    await claimHoliday(h.id, "2090-12-25")
+    await prisma.notificationSend.create({
+      data: {
+        dedupe_key: `holiday_greeting:christmas:2090:${driver}:email`, kind: "holiday_greeting", channel: "email", audience: "driver", clerk_user_id: driver,
+        status: "claimed", attempts: 3, claimed_at: new Date(Date.now() - 20 * 60_000),
+      },
+    })
+    email.mockImplementation(async (to: string) => {
+      if (to === `${owner}@example.com`) throw new Error("Resend is down")
+      return { success: true }
+    })
+    expect(await runHolidayGreetings(at("2090-12-25", "08:00"))).toMatchObject({
+      failedSteps: ["christmas: 1 message failed to send", "christmas: 1 message failed three times and won't be tried again"],
+    })
+    expect((await row(h.id)).status).toBe("sending")
+    email.mockResolvedValue({ success: true })
+    expect(await runHolidayGreetings(at("2090-12-25", "11:00"))).toMatchObject({ failedSteps: [] })
+    expect(emailsTo(`${driver}@example.com`)).toHaveLength(0)
+    expect((await row(h.id)).status).toBe("sent")
+  })
+
   it("promises no other try in the team's email when none will come", async () => {
     const h = await holiday("christmas", "2090-12-25")
     await claimHoliday(h.id, "2090-12-25")

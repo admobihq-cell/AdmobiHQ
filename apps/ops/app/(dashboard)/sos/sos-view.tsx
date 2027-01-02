@@ -301,6 +301,9 @@ export function SosView() {
   useEffect(() => {
     if (behind) void refetchList({ cancelRefetch: false })
   }, [behind, countedAt, refetchList])
+  const waitingCount = waitingQuery.isError ? "failed" : waitingQuery.isPending ? "pending" : "known"
+  /** Nothing is waiting, and we know it. */
+  const allClear = waitingCount === "known" && unackedCount === 0
   const showingNew = filters.status === "new" && Object.keys(filters).length === 1 && sorting.length === 0 && page === 1
 
   const selection = useRowSelection(rows, list.rowsKey)
@@ -376,9 +379,9 @@ export function SosView() {
           <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">Couldn&apos;t load SOS reports.</div>
         ) : rows.length === 0 ? (
           <div className="flex h-40 flex-col items-center justify-center gap-1.5 text-center">
-            <ShieldCheck className="size-5 text-muted-foreground" />
-            <p className="text-sm font-medium text-foreground">{sosEmptyText({ filtered: list.filtered, unacked: unackedCount, count: waitingQuery.isError ? "failed" : waitingQuery.isPending ? "pending" : "known" })}</p>
-            {list.filtered ? null : <p className="text-xs text-muted-foreground">SOS reports appear here immediately.</p>}
+            {allClear ? <ShieldCheck className="size-5 text-muted-foreground" aria-hidden /> : null}
+            <p className="text-sm font-medium text-foreground">{sosEmptyText({ filtered: list.filtered, unacked: unackedCount, count: waitingCount })}</p>
+            {allClear && !list.filtered ? <p className="text-xs text-muted-foreground">SOS reports appear here immediately.</p> : null}
           </div>
         ) : (
           <DataTable

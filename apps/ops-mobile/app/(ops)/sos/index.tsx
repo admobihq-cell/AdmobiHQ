@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { IconButton, Notice } from "@workspace/mobile-ui"
 import { formatLabel, formatRelativeTime, sosEmptyText } from "@workspace/ops-contracts"
 import { useRouter } from "expo-router"
+import { useEffect } from "react"
 
 import { FilteredExportButton } from "@/components/app/export-button"
 import { useOldestFirst } from "@/components/app/filter-menus"
@@ -56,6 +57,13 @@ export default function SosListScreen() {
   const shown = items.filter(needsAck)
   const unseen = Math.max(shown.length, waiting.data?.total ?? 0)
   const first = shown[0] ?? waiting.data?.items[0]
+  // As on ops web: when the count finds a report the list doesn't show, the list is read again at once.
+  const behind = unseen > shown.length
+  const { refetch: refetchList } = query
+  const countedAt = waiting.dataUpdatedAt
+  useEffect(() => {
+    if (behind) void refetchList({ cancelRefetch: false })
+  }, [behind, countedAt, refetchList])
   return (
     <RecordList
       source={{ ...source, items }}
@@ -70,7 +78,7 @@ export default function SosListScreen() {
             <Notice
               icon="alert-triangle"
               title={`${unseen} ${unseen === 1 ? "incident" : "incidents"} not acknowledged`}
-              detail={unseen > shown.length ? "Some aren't in the list below. Acknowledge, then call the driver." : "Acknowledge it, then call the driver."}
+              detail={behind ? "Some aren't in the list below. Acknowledge, then call the driver." : "Acknowledge it, then call the driver."}
               onPress={() => router.push(`/(ops)/sos/${first.id}`)}
             />
           ) : null}

@@ -39,7 +39,13 @@ async function accountDeleted({ audience, clerkUserId }: UnsubscribeChoice): Pro
 /** Says which email, never whose. */
 async function reply({ type }: UnsubscribeChoice, subscribed: boolean) {
   const flag = SENT_WITH[type]
-  const inSettings = flag === null || (await flagLaunchedAt(flag)) !== null
+  let inSettings = flag === null
+  try {
+    if (flag !== null) inSettings = (await flagLaunchedAt(flag)) !== null
+  } catch (error) {
+    // The choice is saved by now, so this may not turn the answer into a failure.
+    console.error("[unsubscribe] Couldn't read if settings has a switch for it:", error)
+  }
   return NextResponse.json({ type, label: OPTIONAL_NOTIFICATIONS[type].label, subscribed, inSettings } satisfies UnsubscribeDto, { headers: NO_STORE })
 }
 
