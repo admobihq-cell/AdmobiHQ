@@ -30,6 +30,8 @@
     "./account-control-ui": "./src/account-control-ui.ts",
     "./account-gate": "./src/account-gate.ts",
     "./allowed-email": "./src/allowed-email.ts",
+    "./fetch-in-time": "./src/fetch-in-time.ts",
+    "./session-device": "./src/session-device.ts",
     "./format": "./src/format.ts",
     "./form-fields": "./src/form-fields.ts",
     "./attention": "./src/attention.ts",

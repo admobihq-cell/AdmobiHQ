@@ -13,6 +13,7 @@ import type {
   ReportSettingsInput,
 } from "@workspace/ops-contracts"
 import { noticeRefusal } from "@workspace/ops-contracts/account-gate"
+import { fetchSignedIn } from "@workspace/ops-contracts/fetch-in-time"
 
 import { timeoutSignal } from "@/lib/campaigns-client"
 import { EXPO_PUBLIC_API_URL } from "@/lib/env"
@@ -53,11 +54,7 @@ export class OrgApiError extends Error {
 }
 
 async function authedFetch(getToken: GetToken, path: string, init?: RequestInit) {
-  const token = await getToken()
-  const headers = new Headers(init?.headers)
-  if (token) headers.set("Authorization", `Bearer ${token}`)
-
-  const res = await fetch(`${API_URL}${path}`, { ...init, headers })
+  const res = await fetchSignedIn(getToken, `${API_URL}${path}`, init)
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as {
       error?: string

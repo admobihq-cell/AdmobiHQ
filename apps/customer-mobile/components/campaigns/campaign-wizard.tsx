@@ -54,7 +54,7 @@ import { cleanKes, kesValue } from "@workspace/ops-contracts/wallet"
 
 import { OrgNotice } from "@/components/account-gate"
 import { BudgetResult } from "@/components/campaigns/budget-result"
-import { CreativePicker } from "@/components/campaigns/creative-picker"
+import { CreativePicker, PANEL_NAME } from "@/components/campaigns/creative-picker"
 import { FlightPickerSheet } from "@/components/campaigns/flight-picker-sheet"
 import { FootfallPicker } from "@/components/campaigns/footfall-picker"
 import { Stepper } from "@/components/campaigns/stepper"
@@ -197,7 +197,7 @@ export function CampaignWizard({
   const live = useCampaign(campaign?.id ?? null)
   const creatives = live.data?.creatives ?? campaign?.creatives ?? []
   const missing = campaign ? missingPanels(format, creatives) : []
-  const missingLabels = missing.map((spec) => spec.label.toLowerCase()).join(" and ")
+  const missingLabels = missing.map((spec) => PANEL_NAME[spec.format].toLowerCase()).join(" and ")
 
   // ---- Saving ---------------------------------------------------------------------------------
 
@@ -302,6 +302,8 @@ export function CampaignWizard({
     })
 
   const goBack = () => {
+    // Saving or submitting: what it answers belongs to this step.
+    if (busy) return
     setProblem(null)
     if (step > 0) setStep(step - 1)
     else void close()

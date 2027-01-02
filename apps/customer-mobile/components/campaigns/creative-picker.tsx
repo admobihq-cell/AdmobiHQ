@@ -20,7 +20,7 @@ import { MAX_MB, pickCreatives } from "@/lib/pick-creative"
 import { formatCampaignError, useAttachMedia, useDeleteCreative, useUploadCreative } from "@/lib/use-campaigns"
 import { useOrgPermissions } from "@/lib/use-org"
 
-const PANEL_NAME: Record<CreativeSpec["format"], string> = { taxi_top: "Taxi top", delivery_bike: "Delivery bike box" }
+export const PANEL_NAME: Record<CreativeSpec["format"], string> = { taxi_top: "Taxi top", delivery_bike: "Delivery bike box" }
 
 /** On an approved campaign artwork isn't added or removed, only replaced, and ops checks the new file first. */
 export type ReplaceArtwork = { disabled: boolean; onReplace: (creative: CampaignCreativeDto) => void }

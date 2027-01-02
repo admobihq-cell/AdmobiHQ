@@ -2,15 +2,8 @@ import { useAuth, useUser } from "@clerk/clerk-expo"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Button, Card, CardHeader, Divided, LoadError, Pill, Row, SkeletonRows } from "@workspace/mobile-ui"
 import { formatRelativeTime } from "@workspace/ops-contracts"
+import { sessionDevice } from "@workspace/ops-contracts/session-device"
 import { Alert } from "react-native"
-
-type Activity = { browserName?: string; deviceType?: string; isMobile?: boolean; city?: string; country?: string }
-
-function deviceName(activity: Activity | undefined): string {
-  if (activity?.browserName) return `${activity.browserName} · ${activity.isMobile ? "Mobile" : "Desktop"}`
-  if (activity?.isMobile) return "Mobile app"
-  return activity?.deviceType || "Unknown device"
-}
 
 /** Every phone and browser signed in to this account, and a way to sign the others out. */
 export function SignedInDevices() {
@@ -24,7 +17,7 @@ export function SignedInDevices() {
       // Clerk hands back the same list again, with a revoked session marked rather than gone.
       (await user!.getSessions()).filter((s) => s.status === "active").map((s) => ({
         id: s.id,
-        device: deviceName(s.latestActivity),
+        device: sessionDevice(s.latestActivity),
         mobile: Boolean(s.latestActivity?.isMobile),
         place: [s.latestActivity?.city, s.latestActivity?.country].filter(Boolean).join(", "),
         lastActive: s.lastActiveAt.toISOString(),

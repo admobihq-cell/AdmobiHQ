@@ -13,6 +13,7 @@ import type {
   SlotAvailabilityDto,
 } from "@workspace/ops-contracts"
 import { noticeRefusal } from "@workspace/ops-contracts/account-gate"
+import { fetchSignedIn } from "@workspace/ops-contracts/fetch-in-time"
 
 import { EXPO_PUBLIC_API_URL } from "@/lib/env"
 
@@ -42,17 +43,9 @@ export type CampaignApiError = Error & { issues?: unknown; status?: number; body
  * server's message, not its status or `issues`. Campaign routes answer with a real explanation ("A reason is
  * required", or `issues.missingFields` naming what a submit still needs), and
  * those strings are what the UI shows the advertiser.
- *
- * No AbortSignal.timeout either, unlike lib/announcements-client.ts: that
- * file's budget is right for a small JSON poll and fatal for a 50MB creative
- * over Kenyan mobile data. Uploads finish or the user cancels.
  */
 export async function authedFetch(getToken: GetToken, path: string, init?: RequestInit) {
-  const token = await getToken()
-  const headers = new Headers(init?.headers)
-  if (token) headers.set("Authorization", `Bearer ${token}`)
-
-  const res = await fetch(`${API_URL}${path}`, { ...init, headers })
+  const res = await fetchSignedIn(getToken, `${API_URL}${path}`, init)
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as
       | { error?: string; issues?: unknown }

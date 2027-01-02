@@ -1,5 +1,6 @@
 "use client"
 
+import { sessionDevice, type SessionActivity } from "@workspace/ops-contracts/session-device"
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Laptop, Mail, Pencil, ShieldCheck, Smartphone } from "lucide-react"
@@ -51,23 +52,6 @@ function formatRelativeTime(date: Date): string {
   return `Active ${diffDay}d ago`
 }
 
-type SessionActivity = {
-  browserName?: string
-  deviceType?: string
-  isMobile?: boolean
-  city?: string
-  country?: string
-}
-
-function sessionDeviceLabel(activity: SessionActivity | undefined): string {
-  if (!activity) return "Unknown device"
-  if (activity.browserName) {
-    return `${activity.browserName} · ${activity.isMobile ? "Mobile" : "Desktop"}`
-  }
-  if (activity.isMobile) return "Mobile app"
-  return activity.deviceType || "Unknown device"
-}
-
 function sessionLocation(activity: SessionActivity | undefined): string | null {
   if (!activity) return null
   return [activity.city, activity.country].filter(Boolean).join(", ") || null
@@ -109,7 +93,7 @@ export function AccountSettingsView() {
         (session): SessionRow => ({
           id: session.id,
           isCurrent: session.id === sessionId,
-          label: sessionDeviceLabel(session.latestActivity),
+          label: sessionDevice(session.latestActivity),
           location: sessionLocation(session.latestActivity),
           lastActiveAt: session.lastActiveAt,
           revoke: () => session.revoke(),

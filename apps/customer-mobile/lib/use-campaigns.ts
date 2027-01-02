@@ -122,9 +122,14 @@ export function useUpdateCampaign() {
 export function useDeleteCampaign() {
   const getToken = useTokenGetter()
   const invalidate = useInvalidate()
+  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: number) => deleteCampaign(getToken, id),
-    onSuccess: () => invalidate(),
+    onSuccess: (_, id) => {
+      // Off the list at once: on a slow connection it would sit there, still tappable, until the refresh.
+      queryClient.setQueryData<CampaignDto[]>(CAMPAIGNS_QUERY_KEY, (list) => list?.filter((c) => c.id !== id))
+      invalidate()
+    },
   })
 }
 

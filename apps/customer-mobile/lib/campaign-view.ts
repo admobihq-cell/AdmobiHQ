@@ -81,7 +81,9 @@ export function campaignMoment(c: CampaignDto): string {
     case "rejected":
       return "See why"
     case "draft": {
-      const next = briefCompleteness({ ...c, creative_count: c.creatives.length }).missing[0]
+      const { missing } = briefCompleteness({ ...c, creative_count: c.creatives.length })
+      // The phone asks for artwork before dates and budget; the website asks after.
+      const next = missing.find((part) => part !== "budget" && part !== "dates") ?? missing[0]
       return next ? `Next: ${BRIEF_NEXT_STEP[next]}` : "Ready to send for review"
     }
     default:

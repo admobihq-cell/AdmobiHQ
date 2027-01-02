@@ -32,14 +32,7 @@ import { authedFetch } from "@/lib/campaigns-client"
 import { deleteOrganization, getOrgDeletionStatus, leaveOrganization } from "@/lib/org-client"
 import { formatRelativeTime } from "@/lib/notifications-data"
 import { useOrg } from "@/lib/use-org"
-
-type SessionActivity = { browserName?: string; deviceType?: string; isMobile?: boolean; city?: string; country?: string }
-
-function deviceName(activity: SessionActivity | undefined): string {
-  if (activity?.browserName) return `${activity.browserName} · ${activity.isMobile ? "Mobile" : "Desktop"}`
-  if (activity?.isMobile) return "Mobile app"
-  return activity?.deviceType || "Unknown device"
-}
+import { sessionDevice } from "@workspace/ops-contracts/session-device"
 
 const count = (n: number | undefined, noun: string) => (n ? `${n} ${noun}${n === 1 ? "" : "s"}` : null)
 
@@ -71,7 +64,7 @@ export default function ProfileScreen() {
       const list = (await user!.getSessions()).filter((s) => s.status === "active")
       return list.map((s) => ({
         id: s.id,
-        device: deviceName(s.latestActivity),
+        device: sessionDevice(s.latestActivity),
         mobile: Boolean(s.latestActivity?.isMobile),
         place: [s.latestActivity?.city, s.latestActivity?.country].filter(Boolean).join(", "),
         lastActive: s.lastActiveAt.toISOString(),
@@ -131,6 +124,8 @@ export default function ProfileScreen() {
   const name = [user?.firstName, user?.lastName].filter(Boolean).join(" ")
   const members = org?.memberCount ?? 1
   const status = deletion.data
+  // The only owner has to sort the organization out first, unless it is empty: then it goes with the account.
+  const ownerStuck = status?.isSoleOwner === true && !status.canDeleteAccount
   const soleOwner = status?.isSoleOwner === true
   const left = [count(status?.campaignCount, "campaign"), count(status?.supportCaseCount, "support request")]
     .filter(Boolean)
@@ -262,11 +257,11 @@ export default function ProfileScreen() {
         <Card>
           <Text style={type.card}>Delete your account</Text>
           <Text style={{ ...type.body, color: ui.muted }}>
-            {soleOwner
+            {ownerStuck
               ? "You're the only owner. Delete the organization or make someone else the owner first."
               : "Removes your sign-in and profile for good. Campaigns already booked stay on record for billing and reporting."}
           </Text>
-          {soleOwner ? (
+          {ownerStuck ? (
             <Button kind="secondary" size="medium" label="Change the owner" onPress={() => router.push("/settings/team")} />
           ) : (
             <Button

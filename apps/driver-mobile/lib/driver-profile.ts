@@ -9,6 +9,7 @@ import type {
   DriverProfileUpdateInput,
 } from "@workspace/ops-contracts"
 import { noticeRefusal } from "@workspace/ops-contracts/account-gate"
+import { fetchSignedIn } from "@workspace/ops-contracts/fetch-in-time"
 
 import { DESIGN_PREVIEW, PREVIEW_PROFILE, SKIP_SIGN_IN, previewPayouts } from "@/lib/design-preview"
 import { EXPO_PUBLIC_API_URL } from "@/lib/env"
@@ -18,11 +19,7 @@ const API_URL = EXPO_PUBLIC_API_URL ?? "http://localhost:3003"
 type GetToken = () => Promise<string | null>
 
 export async function authedFetch(getToken: GetToken, path: string, init?: RequestInit) {
-  const token = await getToken()
-  const headers = new Headers(init?.headers)
-  if (token) headers.set("Authorization", `Bearer ${token}`)
-
-  const res = await fetch(`${API_URL}${path}`, { ...init, headers })
+  const res = await fetchSignedIn(getToken, `${API_URL}${path}`, init)
   if (!res.ok) {
     const body = await res.json().catch(() => null)
     noticeRefusal(body)

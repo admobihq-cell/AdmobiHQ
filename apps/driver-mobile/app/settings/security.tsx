@@ -2,16 +2,9 @@ import { useAuth, useUser } from "@clerk/expo"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Alert } from "react-native"
 import { Button, Card, CardHeader, Divided, LoadError, Pill, Row, Screen, SkeletonRows, TourTarget } from "@workspace/mobile-ui"
+import { sessionDevice } from "@workspace/ops-contracts/session-device"
 
 import { formatRelativeTime } from "@/lib/notifications-data"
-
-type SessionActivity = { browserName?: string; deviceType?: string; isMobile?: boolean; city?: string; country?: string }
-
-function deviceName(activity: SessionActivity | undefined): string {
-  if (activity?.browserName) return `${activity.browserName} · ${activity.isMobile ? "Mobile" : "Desktop"}`
-  if (activity?.isMobile) return "Mobile app"
-  return activity?.deviceType || "Unknown device"
-}
 
 export default function SecurityScreen() {
   const queryClient = useQueryClient()
@@ -25,7 +18,7 @@ export default function SecurityScreen() {
       const list = (await user!.getSessions()).filter((s) => s.status === "active")
       return list.map((s) => ({
         id: s.id,
-        device: deviceName(s.latestActivity),
+        device: sessionDevice(s.latestActivity),
         mobile: Boolean(s.latestActivity?.isMobile),
         place: [s.latestActivity?.city, s.latestActivity?.country].filter(Boolean).join(", "),
         lastActive: s.lastActiveAt.toISOString(),

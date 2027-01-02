@@ -1,5 +1,6 @@
 "use client"
 
+import { sessionDevice, type SessionActivity } from "@workspace/ops-contracts/session-device"
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Building2, Laptop, Mail, Pencil, ShieldCheck, Smartphone, TriangleAlert } from "lucide-react"
@@ -73,23 +74,6 @@ function formatRelativeTime(date: Date): string {
   return `Active ${diffDay}d ago`
 }
 
-type SessionActivity = {
-  browserName?: string
-  deviceType?: string
-  isMobile?: boolean
-  city?: string
-  country?: string
-}
-
-function sessionDeviceLabel(activity: SessionActivity | undefined): string {
-  if (!activity) return "Unknown device"
-  if (activity.browserName) {
-    return `${activity.browserName} · ${activity.isMobile ? "Mobile" : "Desktop"}`
-  }
-  if (activity.isMobile) return "Mobile app"
-  return activity.deviceType || "Unknown device"
-}
-
 function sessionLocation(activity: SessionActivity | undefined): string | null {
   if (!activity) return null
   return [activity.city, activity.country].filter(Boolean).join(", ") || null
@@ -138,6 +122,8 @@ export function AccountSettingsView() {
   })
   const isSoleOwner = deletionStatusQuery.data?.isSoleOwner === true
   const canDeleteAccount = deletionStatusQuery.data?.canDeleteAccount !== false
+  // The only owner has to sort the organization out first, unless it is empty: then it goes with the account.
+  const ownerStuck = isSoleOwner && !canDeleteAccount
   const detachedByOrgDelete = [
     deletionStatusQuery.data?.campaignCount
       ? `${deletionStatusQuery.data.campaignCount} campaign${deletionStatusQuery.data.campaignCount === 1 ? "" : "s"}`
@@ -191,7 +177,7 @@ export function AccountSettingsView() {
         (session): SessionRow => ({
           id: session.id,
           isCurrent: session.id === sessionId,
-          label: sessionDeviceLabel(session.latestActivity),
+          label: sessionDevice(session.latestActivity),
           location: sessionLocation(session.latestActivity),
           lastActiveAt: session.lastActiveAt,
           revoke: () => session.revoke(),
@@ -602,12 +588,12 @@ export function AccountSettingsView() {
                 <div className="space-y-1">
                   <p className="text-sm font-semibold">Delete account</p>
                   <p className="max-w-prose text-xs text-muted-foreground">
-                    {isSoleOwner
+                    {ownerStuck
                       ? "You're the only owner. Delete the organization or transfer ownership first."
                       : "Removes your sign-in and profile permanently. Campaigns already booked stay on our records for billing and reporting — contact support to have those removed."}
                   </p>
                 </div>
-                {isSoleOwner ? (
+                {ownerStuck ? (
                   <Button type="button" variant="outline" size="sm" asChild className="shrink-0">
                     <a href="/settings/team">Transfer ownership</a>
                   </Button>
