@@ -11,6 +11,10 @@ export const SUPPORT_TOPICS: { value: SupportCategory; label: string; icon: Icon
   { value: "other", label: "Other", icon: "more-horizontal" },
 ]
 
+/** "Billing · opened 6 Nov" */
+export const caseFacts = (c: { category: string; created_at: string }) =>
+  [SUPPORT_TOPICS.find((t) => t.value === c.category)?.label, `opened ${shortWhen(c.created_at)}`].filter(Boolean).join(" · ")
+
 const STATUS: Record<string, { label: string; tone: Tone }> = {
   open: { label: "With our team", tone: "neutral" },
   pending: { label: "We replied", tone: "good" },

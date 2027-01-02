@@ -123,9 +123,9 @@ Parity with customer-web:
 | Screen | Notes |
 |--------|-------|
 | `app/settings/team/index.tsx` | Org rename, invite, member roles, transfer ownership, remove, invitations (resend / revoke, declined shown with **Ask again**), and admin access requests (approving grants the "Admin" role — an org can have several) |
-| `app/settings/team/roles.tsx` | Create, edit and delete org roles; editing a shared starter clones it for the org. Owner-only |
+| `app/settings/team/roles.tsx` | Create, edit and delete org roles; editing a shared starter clones it for the org. Owner-only. **What each role can do** explains Owner, Admin and Member |
 | `app/settings/activity.tsx` | Org activity feed. Hidden from Settings without `activity:read` |
-| `app/settings/account.tsx` | Profile: name, sign-in methods, signed-in devices, leave or delete the organization, delete the account. Deleting asks for DELETE to be typed |
+| `app/settings/account.tsx` | Profile: name, username, sign-in methods, whether two-factor is on, signed-in devices, leave or delete the organization, delete the account. Deleting asks for DELETE to be typed |
 | `app/settings/billing-details.tsx` | Billing email and KRA PIN. Needs `billing:read` to see, `billing:write` to change |
 | `app/settings/data.tsx` | Your data: choose sections, download the PDF, past downloads, ask for deletion |
 | `app/invitations/[token].tsx` | Review an invitation, then Accept or Decline — never auto-accepts. Opens signed out, and signing in comes back to it (`lib/auth/pending-invitation.ts`) |
@@ -155,8 +155,14 @@ The same rules as the web: [APP.md § When an account is restricted](./APP.md#wh
 - **Needs attention** — anything our team sent back, then the shared rules in
   `@workspace/ops-contracts/attention` (short or low funds, delivery behind plan), the same
   function customer-web's Overview calls.
-- **Campaigns** — up to three: live, then in review, then scheduled.
-- **Last 30 days** — spent (`billing:read`), estimated impressions and delivery (`reports:read`).
+- **Results** (`components/home/results-card.tsx`) — for 7, 30 or 90 days, all time or two dates: spent (`billing:read`),
+  estimated impressions and delivery (`reports:read`), each with its change, and one chart (Spend, Impressions or
+  Plays) with the period before dashed beneath. The wallet and Needs attention always cover the last 30 days.
+- **Campaigns** — up to three: live, then in review. A live one shows when it ends and how much of the whole flight has
+  been delivered, the same figure as the Campaigns tab.
+- **Coming up** — the next four scheduled flights.
+- **Name your workspace**, then **Finish your profile** — one at a time, once each per person on this phone
+  (`components/home/setup-nudge.tsx`), under the web's conditions; the first also needs `org:manage`.
 - **Recent activity** — the merged inbox (`useCustomerInbox()`); opening a row marks it read.
 
 An organisation with no campaigns sees a three-step introduction instead of the lists.
@@ -166,7 +172,7 @@ The balance comes from `/v1/customer/finance/summary`; without `billing:read` it
 and no request is made.
 
 **Wallet** (`/billing`) shows the available balance and what's held for campaigns, how long the
-balance lasts at the last 30 days' spend, spend by campaign and by type over a chosen range, the
+balance lasts at the last 30 days' spend, the total spent over a chosen range with its change and split by campaign and by type, the
 latest transactions, **Where your money is** (the same all-time breakdown as web billing), planned
 spend, and money in and out by month. Three lists open over it: `/wallet/transactions` (search,
 type, dates, sort), `/wallet/invoices` (receipts, plus quotes and invoices from the account manager,
@@ -202,9 +208,12 @@ unspent budget to the available balance. Details in [APP.md](APP.md).
 
 API-backed against `/v1/customer/campaigns` (same contracts as customer-web):
 
-- **List / detail / calendar** — real data; pills include derived flight phase (`scheduled` / `live` / `completed`). The list filters by All, Live, In review, Needs you, Scheduled, Drafts and Completed. The detail shows delivery against plan for people with `reports:read`. Moving or planning a flight on the calendar needs `campaigns:write`, and neither can put a flight in the past.
+- **List / detail / calendar** — real data; pills include derived flight phase (`scheduled` / `live` / `completed`). Above the list: budget committed (funded campaigns), the next flight and all-time estimated impressions (`reports:read`). A draft says what it needs next (`BRIEF_NEXT_STEP`, shared with the web) and a scheduled campaign says Funded or Not funded. The list filters by All, Live, In review, Needs you, Scheduled, Drafts and Completed. The detail shows delivery against plan for people with `reports:read`. A key under the calendar names its colours. Moving or planning a flight on the calendar needs `campaigns:write`, and neither can put a flight in the past.
 - **New artwork and copies** — the detail also has Replace on each file of an approved campaign, Duplicate, Extend and Add budget, and the linked campaigns, with the web's rules, words and feature switches ([APP.md](./APP.md)). A `/campaigns/<id>?copy=duplicate` link opens the question here too.
 - **Create / edit** — full-screen four-step wizard at `/campaigns/new` (resume with `id` param): Brief, Artwork, Budget, Review. Drafts save themselves 0.8 s after a change once they have a name; saves run one after another so a draft is never created twice, and send only the fields changed here, so a teammate's edits survive. Editing always starts from a fresh copy. The budget is locked once the campaign is paid for. Artwork comes from the phone (`expo-image-picker`, images and video) or the **Media Library** (`media:read`); formats are PNG/JPG/GIF/MP4 only (from `CREATIVE_SPECS` in `@workspace/ops-contracts`).
+- **Watching artwork** — tapping artwork in a campaign, an artwork change or the media library opens it full screen, and
+  videos play (`components/media/artwork-viewer.tsx`, a WebView, sent with a fresh token). In the picker the small
+  button on a file views it; tapping the file still chooses it. A file just picked from the phone plays once it's uploaded.
 - **From our team** — shows ops `review_reason` verbatim when status is `changes_requested` or `rejected`.
 - **Multi-select brief** — Markets and Objectives are toggle chips (several can be on), stored as `", "`-joined lists with the first as primary; same contract as web, see `docs/customer/APP.md`.
 - **Wizard header + creative sections** — the step header (a labelled bar per step and "Step N of 4 · name") is rendered *above* the `ScrollView`, so it stays pinned while a long step scrolls. The creative step mirrors web: one section per panel (taxi top 3:1, bike box 1:1) with its own add button, checked against that panel's spec (`checkCreativeDimensions`), grouped by `creativesForPanel`; unfitting files get a "Doesn't fit this campaign" section. *Skip for now* is allowed without art; *Submit for review* is disabled until `missingPanels` is empty. Thumbnails use `resizeMode="contain"` so a 3:1 banner isn't cropped.
@@ -233,17 +242,21 @@ API-backed against `/v1/customer/campaigns` (same contracts as customer-web):
   Wallet and Transactions). The Audience grids are laid out like the one in the booking step, with each time of day's hours, but show
   the campaign's own estimated impressions. The Audience tab draws the areas shaded by impressions (`market-map.tsx`): a
   plain drawing, so it needs no map tiles. Wording and the spend-pace rule are shared from `ops-contracts/report-format`.
+- **Saved views** — the bookmark on Reports saves the tab, period and filters, and opens, renames, deletes or sets the one
+  that opens by itself (`useSavedViews`, `GET/POST /v1/customer/saved-views`, the same list as the web). The default opens only
+  when Reports was opened without a tab or filter in the link and nothing has been chosen yet. A filter that no longer works, such as a
+  deleted campaign, is left out and named in a note. `/reports` takes the web's link parameters (`tab`, `range`, `from`, `to`, `campaign`…).
 - **Media library** (`app/media.tsx`, from Campaigns and Search): upload several files, folders, stars,
-  filters, rename, move, delete. A folder is the same screen with `?folder=3`, so going back leaves it.
+  filters, rename, move, delete, as pictures or a list (remembered on the phone). `?add=1` opens with the upload choices. A folder is the same screen with `?folder=3`, so going back leaves it.
   Changes need `media:write`.
 - **Search** (`app/search.tsx`, from Home) calls `GET /v1/customer/search`, the web palette's endpoint,
-  and offers shortcuts before you type.
+  and offers shortcuts before you type, including Top up wallet, Upload media and Contact support.
 
 ---
 
 ## Support
 
-`app/settings/support/*`: your requests, a new request (topic, an optional campaign or payment to tag,
+`app/settings/support/*`: your requests (Open, then Closed, each with its topic and the day it was opened), a new request (topic, an optional campaign or payment to tag,
 subject, message) and the conversation. A request opened on the web can be read and answered here:
 `lib/support.ts` falls back to the account token when this phone has no per-case token. A reply from
 our team arrives as an email, a notification and a push that open the conversation; replying to a
@@ -261,7 +274,7 @@ in-app toasts: the phone's own push banner is the alert. The hook, `useLiveEvent
 
 ## Notifications + push
 
-- **Merged inbox** (`useCustomerInbox`) — announcements + `/v1/customer/notifications`, newest-first; row tap marks read and follows `href` (e.g. `/campaigns/:id`); the dot on the right switches one row between read and unread. If either feed fails, the screen says so instead of "all caught up".
+- **Merged inbox** (`useCustomerInbox`) — announcements + `/v1/customer/notifications`, newest-first; row tap marks read and follows `href` (e.g. `/campaigns/:id`); the dot on the right switches one row between read and unread. Chips filter by All, Unread or category, and **Show older notifications** loads the next page of both feeds. The unread count is the server's. If either feed fails, the screen says so instead of "all caught up".
 - **Notification settings** (`/settings/notifications`) — a phone and an email switch for each optional message, and **Who gets the reports** for people with `org:manage`. Rules and wording are shared with the web: see [APP.md](./APP.md#notification-choices-report-recipients-and-share-links). The **Share link** button on a campaign's report is the same too, with the phone's share sheet.
 - **Feedback links** — `/feedback/[token]` in the app opens the web form in the in-app browser, then goes back. Works signed out.
 - **Push deep links** — `usePushRegistration` reads `data.href` from cold start, background, and foreground taps; sign-in re-registers so `clerk_user_id` is linked immediately (`userId` in effect deps), and signing out sends `signedOut: true`, which stops the last account's alerts. Permission is asked for once per launch.

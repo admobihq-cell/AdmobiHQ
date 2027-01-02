@@ -1,4 +1,5 @@
 import { useScrollToTop } from "@react-navigation/native"
+import { useQueryClient } from "@tanstack/react-query"
 import { useUser } from "@clerk/expo"
 import { useRouter, type Href } from "expo-router"
 import { useRef } from "react"
@@ -15,6 +16,7 @@ import {
   LoadError,
   MoneyBand,
   Notice,
+  ProgressBar,
   Row,
   Screen,
   SkeletonAmount,
@@ -29,19 +31,24 @@ import {
   BlockableButton,
   useBlockedReason,
 } from "@workspace/mobile-ui"
-import { formatCompact, formatKes, type CampaignDto } from "@workspace/ops-contracts"
+import { formatKes, type CampaignDto } from "@workspace/ops-contracts"
 import { buildAttentionItems } from "@workspace/ops-contracts/attention"
+import { shortDate } from "@workspace/ops-contracts/campaign-flight"
 import { percentOrDash } from "@workspace/ops-contracts/report-format"
 
 import { OrgNotice } from "@/components/account-gate"
 import { LightStatusBar } from "@/components/app/light-status-bar"
+import { ResultsCard } from "@/components/home/results-card"
+import { SetupNudge } from "@/components/home/setup-nudge"
 import { budgetOf, campaignMoment, campaignPill, plainKes, sentBack, uiTone } from "@/lib/campaign-view"
 import { formatRelativeTime } from "@/lib/notifications-data"
-import { useFinanceSummary, useReportOverview } from "@/lib/use-analytics"
+import { ANALYTICS_QUERY_KEY } from "@/lib/analytics-client"
+import { useFinanceSummary, useReportCampaigns, useReportOverview } from "@/lib/use-analytics"
 import { formatCampaignError, useCampaigns } from "@/lib/use-campaigns"
 import { useCustomerInbox } from "@/lib/use-customer-inbox"
 import { useOrgPermissions } from "@/lib/use-org"
 
+/** The balance, its warnings and what needs attention always cover the last 30 days, whatever the results show. */
 const RANGE = { range: "30d" }
 
 function greeting(): string {
@@ -58,12 +65,12 @@ function initials(name: string): string {
     .toUpperCase()
 }
 
-/** What's worth seeing first: running, then waiting on review, then coming up. */
-const HOME_ORDER = ["live", "submitted", "scheduled"] as const
+/** What's worth seeing first: running, then waiting on review. */
+const HOME_ORDER = ["live", "submitted"] as const
 const homeRank = (c: CampaignDto) =>
   HOME_ORDER.indexOf((c.status === "submitted" ? "submitted" : c.flight_phase) as (typeof HOME_ORDER)[number])
 
-const CAMPAIGN_ICON: Record<string, IconName> = { live: "activity", submitted: "clock", scheduled: "calendar" }
+const CAMPAIGN_ICON: Record<string, IconName> = { live: "activity", submitted: "clock" }
 
 function BandAction({ icon, label, onPress, blockable = false }: { icon: IconName; label: string; onPress: () => void; /** Off while the account is restricted. */ blockable?: boolean }) {
   const ui = useUi()
@@ -145,6 +152,7 @@ function FirstVisit({ onStart }: { onStart?: () => void }) {
 export default function HomeScreen() {
   const ui = useUi()
   const router = useRouter()
+  const queryClient = useQueryClient()
   const scrollRef = useRef<ScrollView>(null)
   useScrollToTop(scrollRef)
   const { user } = useUser()
@@ -167,6 +175,13 @@ export default function HomeScreen() {
     .filter((c) => homeRank(c) >= 0)
     .sort((a, b) => homeRank(a) - homeRank(b))
     .slice(0, 3)
+  const upcoming = campaigns
+    .filter((c) => c.flight_phase === "scheduled" && c.starts_on)
+    .sort((a, b) => a.starts_on!.localeCompare(b.starts_on!))
+    .slice(0, 4)
+  // The whole flight, as on the Campaigns tab, so one campaign never shows two delivery figures.
+  const delivery = useReportCampaigns({ range: "all" }, {}, { enabled: canReports && live > 0 })
+  const ran = (id: number) => delivery.data?.items.find((row) => row.id === id && row.playsScheduled > 0)?.deliveryRate ?? null
 
   // Funding and delivery come from the shared rules; anything our team sent back is always here
   // too, because the report rows only cover campaigns that ran.
@@ -196,23 +211,11 @@ export default function HomeScreen() {
   const refresh = () => {
     void campaignsQuery.refetch()
     void inbox.refetch()
-    if (canBilling) void finance.refetch()
-    if (canReports) void report.refetch()
+    void queryClient.refetchQueries({ queryKey: ANALYTICS_QUERY_KEY, type: "active" })
   }
 
   const name = org?.name ?? user?.firstName ?? "Admobi"
   const recent = inbox.items.slice(0, 4)
-  const r = report.data
-  const figures = [
-    ...(canBilling && f ? [{ label: "Spent", value: formatKes(f.spentKes.current) }] : []),
-    ...(canReports && r
-      ? [
-          { label: "Est. impressions", value: r.impressions ? formatCompact(r.impressions.current) : "—" },
-          { label: "Delivered", value: percentOrDash(r.deliveryRate?.current) },
-        ]
-      : []),
-  ]
-
   return (
     <Screen scrollRef={scrollRef} flush refreshing={campaignsQuery.isRefetching} onRefresh={refresh}>
       <LightStatusBar />
@@ -297,6 +300,10 @@ export default function HomeScreen() {
           />
         ))}
 
+        {!firstVisit && !campaignsQuery.isPending && (canBilling || canReports) ? (
+          <ResultsCard canBilling={canBilling} canReports={canReports} onReports={() => go("/reports")} />
+        ) : null}
+
         {firstVisit ? (
           <FirstVisit onStart={canCreate && !blocked ? () => go("/campaigns/new") : undefined} />
         ) : campaignsQuery.isError && !campaignsQuery.data ? null : (
@@ -313,17 +320,28 @@ export default function HomeScreen() {
                 shown.map((c) => {
                   const pill = campaignPill(c)
                   const budget = budgetOf(c)
+                  const running = c.flight_phase === "live"
+                  const rate = running ? ran(c.id) : null
                   return (
-                    <Row
-                      key={c.id}
-                      icon={CAMPAIGN_ICON[HOME_ORDER[homeRank(c)]!]}
-                      tone={pill.tone}
-                      title={c.name}
-                      detail={`${pill.label} · ${campaignMoment(c).split(" · ").pop()}`}
-                      detailTone={pill.tone}
-                      value={budget === null ? undefined : plainKes(budget)}
-                      onPress={() => go(`/campaigns/${c.id}`)}
-                    />
+                    <View key={c.id}>
+                      <Row
+                        icon={CAMPAIGN_ICON[HOME_ORDER[homeRank(c)]!]}
+                        tone={pill.tone}
+                        title={c.name}
+                        detail={`${pill.label} · ${running && c.ends_on ? `ends ${shortDate(c.ends_on)}` : campaignMoment(c).split(" · ").pop()}`}
+                        detailTone={pill.tone}
+                        value={budget === null ? undefined : plainKes(budget)}
+                        onPress={() => go(`/campaigns/${c.id}`)}
+                      />
+                      {rate === null ? null : (
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 66, paddingRight: 14, paddingBottom: 12 }}>
+                          <View style={{ flex: 1 }}>
+                            <ProgressBar fraction={rate} />
+                          </View>
+                          <Text style={{ ...type.meta, color: ui.muted }}>{percentOrDash(rate)} delivered</Text>
+                        </View>
+                      )}
+                    </View>
                   )
                 })
               )}
@@ -345,22 +363,22 @@ export default function HomeScreen() {
           </TourTarget>
         )}
 
-        {figures.length > 0 && !firstVisit ? (
+        {upcoming.length > 0 ? (
           <Card flush>
-            <CardHeader
-              title="Last 30 days"
-              action={canReports ? { label: "Reports", onPress: () => go("/reports") } : undefined}
-            />
-            <View style={{ flexDirection: "row", paddingHorizontal: 14, paddingBottom: 14, paddingTop: 4, gap: 12 }}>
-              {figures.map((figure) => (
-                <View key={figure.label} style={{ flex: 1, gap: 2 }}>
-                  <Text style={{ ...type.meta, color: ui.muted }}>{figure.label}</Text>
-                  <Text style={type.amount}>{figure.value}</Text>
-                </View>
-              ))}
-            </View>
+            <CardHeader title="Coming up" action={{ label: "Calendar", onPress: () => go("/calendar") }} />
+            {upcoming.map((c) => (
+              <Row
+                key={c.id}
+                icon="calendar"
+                title={c.name}
+                detail={`${c.market ?? "No market yet"} · starts ${shortDate(c.starts_on!)}`}
+                onPress={() => go(`/campaigns/${c.id}`)}
+              />
+            ))}
           </Card>
         ) : null}
+
+        <SetupNudge org={org ?? null} />
 
         {inbox.loading || recent.length > 0 ? (
           <Card flush>

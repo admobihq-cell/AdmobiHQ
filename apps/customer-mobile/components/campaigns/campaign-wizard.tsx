@@ -715,7 +715,13 @@ export function CampaignWizard({
                     />
                   </>
                 ) : null}
-                {hasBikes ? <InfoRow label="Bikes" value={String(bikes)} onPress={() => setStep(2)} /> : null}
+                {hasBikes ? (
+                  <InfoRow
+                    label="Bikes"
+                    value={`${bikes}, ${bikeSidesOptions.find((o) => o.sides === bikeSides)?.label ?? "1 side"} each`}
+                    onPress={() => setStep(2)}
+                  />
+                ) : null}
                 <InfoRow
                   label="Artwork"
                   value={missing.length > 0 ? `Needs ${missingLabels}` : format === "both" ? "Both panels ready" : "Ready"}

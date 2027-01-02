@@ -30,6 +30,7 @@ import {
   type ReportDeliveryDto,
   type ReportOverviewDto,
   type ReportSpendDto,
+  reachReading,
 } from "@workspace/ops-contracts"
 import { shortDate } from "@workspace/ops-contracts/campaign-flight"
 import {
@@ -44,7 +45,7 @@ import {
   rangeText,
   spendPace,
 } from "@workspace/ops-contracts/report-format"
-import { average, leader, low, pct, peak, shortDay, topCell } from "@workspace/ops-contracts/report-takeaways"
+import { average, leader, low, pct, peak, shortDay, sum, topCell } from "@workspace/ops-contracts/report-takeaways"
 
 import { CreativesPanel, DailyLogPanel, PacingPanel, Panel, Stats, count } from "@/components/reports/parts"
 import { ChipRow } from "@/components/ui/chip-row"
@@ -81,7 +82,18 @@ function flightText(r: ReportCampaignRowDto) {
   return r.startsOn && r.endsOn ? `${shortDate(r.startsOn)} to ${shortDate(r.endsOn)}` : "Not scheduled"
 }
 
-function CampaignReportCard({ row, onPress, showNext = false }: { row: ReportCampaignRowDto; onPress: () => void; showNext?: boolean }) {
+function CampaignReportCard({
+  row,
+  onPress,
+  showNext = false,
+  showMoney = false,
+}: {
+  row: ReportCampaignRowDto
+  onPress: () => void
+  showNext?: boolean
+  /** Adds the budget and the cost per 1,000. */
+  showMoney?: boolean
+}) {
   const ui = useUi()
   return (
     <View style={{ paddingBottom: 14 }}>
@@ -102,6 +114,16 @@ function CampaignReportCard({ row, onPress, showNext = false }: { row: ReportCam
             .filter(Boolean)
             .join(" · ")}
         </Text>
+        {showMoney && (row.budgetKes !== null || row.costPerThousandKes !== null) ? (
+          <Text style={{ ...type.meta, color: ui.muted }}>
+            {[
+              row.budgetKes === null ? null : `${formatKes(row.budgetKes)} budget`,
+              row.costPerThousandKes === null ? null : `${formatKes(row.costPerThousandKes)} per 1,000 est. impressions`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </Text>
+        ) : null}
         {showNext && row.health.level !== "on_track" ? (
           <Text style={type.meta}>{[row.health.reason, row.health.nextAction].filter(Boolean).join(" · ")}</Text>
         ) : null}
@@ -267,6 +289,7 @@ export function AudienceTab({ report }: { report: ReportAudienceDto }) {
   const market = leader(report.byMarket)
   const time = leader(report.daypartShare)
   const slot = topCell(asCells(report.weekdayByDaypart))
+  const reading = report.reach ? reachReading(sum(report.marketImpressions, "value"), report.reach.likely) : null
   return (
     <>
       <MarketHeatPanel cells={report.marketByDaypart} subject="Your ad was" empty={none} />
@@ -294,6 +317,11 @@ export function AudienceTab({ report }: { report: ReportAudienceDto }) {
       >
         <Heatmap rows={WEEKDAYS} columns={DAYPART_COLUMNS} columnHints={DAYPART_HINTS} cells={report.weekdayByDaypart} palette={palette} />
       </Panel>
+      {reading ? (
+        <Card>
+          <Text style={type.body}>{reading.text}</Text>
+        </Card>
+      ) : null}
       {report.reach ? (
         <Stats
           items={[
@@ -451,7 +479,7 @@ const COMPARE: Record<Sort, (a: ReportCampaignRowDto, b: ReportCampaignRowDto) =
   impressions: (a, b) => (b.impressions.likely ?? -1) - (a.impressions.likely ?? -1),
 }
 
-export function CampaignsTab({ rows }: { rows: ReportCampaignRowDto[] }) {
+export function CampaignsTab({ rows, canSeeMoney }: { rows: ReportCampaignRowDto[]; canSeeMoney: boolean }) {
   const router = useRouter()
   const [filter, setFilter] = useState<Filter>("all")
   const [sort, setSort] = useState<Sort>("start")
@@ -485,7 +513,7 @@ export function CampaignsTab({ rows }: { rows: ReportCampaignRowDto[] }) {
         ) : (
           <Divided>
             {visible.slice(0, shown).map((r) => (
-              <CampaignReportCard key={r.id} row={r} onPress={() => router.push(`/reports/campaigns/${r.id}`)} />
+              <CampaignReportCard key={r.id} row={r} showMoney={canSeeMoney} onPress={() => router.push(`/reports/campaigns/${r.id}`)} />
             ))}
           </Divided>
         )}

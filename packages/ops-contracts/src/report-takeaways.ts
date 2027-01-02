@@ -1,4 +1,4 @@
-import type { NamedValue } from "./analytics"
+import type { DailyPoint, NamedValue } from "./analytics"
 
 /**
  * One-sentence answers for chart cards (`ChartCard takeaway`), so an advertiser gets the point
@@ -58,6 +58,12 @@ export function topCell(cells: { row: string; column: string; value: number | nu
     (best, c) => (c.value !== null && c.value > 0 && (!best || c.value > best.value) ? { ...c, value: c.value } : best),
     undefined,
   )
+}
+
+/** Lines the period before up under this one by day, as `value` and `previous`, so it can be drawn beneath. */
+export function overlayPrevious(current: DailyPoint[], previous: DailyPoint[] | undefined, field: string): DailyPoint[] {
+  const number = (point: DailyPoint | undefined) => (typeof point?.[field] === "number" ? point[field] : null)
+  return current.map((point, i) => ({ day: point.day, value: number(point), previous: number(previous?.[i]) }))
 }
 
 /** "up 12% on the period before" / "down 5% …" / "about the same as …"; undefined without a comparison. */

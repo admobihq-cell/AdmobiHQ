@@ -16,6 +16,7 @@ import {
 import { shouldSearch } from "@workspace/ops-contracts"
 
 import { SearchField } from "@/components/ui/search-field"
+import { goToTab } from "@/lib/navigation"
 import { useSearch } from "@/lib/search-client"
 import { formatCampaignError } from "@/lib/use-campaigns"
 import { useDebounced } from "@/lib/use-debounced"
@@ -38,12 +39,15 @@ export default function SearchScreen() {
   const q = useDebounced(text.trim(), 250)
   const query = useSearch(q)
   const searching = shouldSearch(q)
-  const places: { title: string; icon: IconName; href: Href; show: boolean }[] = [
+  const places: { title: string; icon: IconName; href: Href; show: boolean; /** Lives in the tab bar. */ tab?: boolean }[] = [
     { title: "New campaign", icon: "plus", href: "/campaigns/new", show: can("campaigns:write") && !blocked },
+    { title: "Top up wallet", icon: "arrow-up", href: "/billing?topup=", show: can("billing:write") && !blocked, tab: true },
+    { title: "Upload media", icon: "upload", href: "/media?add=1", show: can("media:write") && !blocked },
     { title: "Reports", icon: "bar-chart-2", href: "/reports", show: can("reports:read") },
     { title: "Media library", icon: "image", href: "/media", show: can("media:read") },
     { title: "Calendar", icon: "calendar", href: "/calendar", show: can("campaigns:read") },
     { title: "Transactions", icon: "list", href: "/wallet/transactions", show: can("billing:read") },
+    { title: "Contact support", icon: "message-circle", href: "/settings/support/new", show: true },
     { title: "Help and support", icon: "help-circle", href: "/settings/support", show: true },
   ]
 
@@ -57,7 +61,7 @@ export default function SearchScreen() {
             {places
               .filter((p) => p.show)
               .map((p) => (
-                <Row key={p.title} icon={p.icon} title={p.title} onPress={() => router.push(p.href)} />
+                <Row key={p.title} icon={p.icon} title={p.title} onPress={() => (p.tab ? goToTab(router, p.href) : router.push(p.href))} />
               ))}
           </Divided>
         </Card>

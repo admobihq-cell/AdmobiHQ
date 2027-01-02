@@ -19,7 +19,7 @@ import {
 } from "@workspace/mobile-ui"
 import type { SupportLink } from "@workspace/ops-contracts"
 
-import { SupportStatusPill, isSettled } from "@/components/support/support-ui"
+import { SupportStatusPill, caseFacts, isSettled } from "@/components/support/support-ui"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
 import { getSupportCase, replyToSupportCase, type SupportMessage } from "@/lib/support"
 
@@ -167,7 +167,9 @@ export default function SupportCaseScreen() {
         <>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <SupportStatusPill status={data.status} />
-            <Text style={{ ...type.meta, color: ui.muted }}>Request #{data.id}</Text>
+            <Text style={{ ...type.meta, color: ui.muted, flexShrink: 1 }}>
+              {caseFacts(data)} · #{data.id}
+            </Text>
           </View>
           {data.related ? (
             <Button

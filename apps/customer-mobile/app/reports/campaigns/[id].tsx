@@ -17,7 +17,8 @@ import {
 import { sum } from "@workspace/ops-contracts/report-takeaways"
 
 import { SkeletonCampaignReport } from "@/components/app/skeleton"
-import { CreativesPanel, DailyLogPanel, MeasurementRow, PacingPanel, Stats, count } from "@/components/reports/parts"
+import { MarketMap } from "@/components/reports/market-map"
+import { CreativesPanel, DailyLogPanel, MeasurementRow, PacingPanel, Panel, Stats, count } from "@/components/reports/parts"
 import { ReportShare } from "@/components/reports/report-share"
 import { MarketHeatPanel, hasValues } from "@/components/reports/tabs"
 import { usePeriod } from "@/components/reports/use-period"
@@ -149,6 +150,11 @@ export default function CampaignReportScreen() {
           (report.hasDeliveryRows ? "Audience estimates appear here once this campaign has modelled data." : NO_DELIVERY_MESSAGE)
         }
       />
+      {report.marketImpressions.some((m) => m.value > 0) ? (
+        <Panel title="Areas" description="Estimated impressions. Bolder means more">
+          <MarketMap markets={report.marketImpressions} />
+        </Panel>
+      ) : null}
       <CreativesPanel rows={report.creatives} />
       <DailyLogPanel days={report.dailyLog} />
       {budget.budgetKes !== null ? (

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
-import { Alert, Switch } from "react-native"
+import { Alert, Switch, View } from "react-native"
 import {
   Button,
   Card,
@@ -31,6 +31,30 @@ import { createOrgRole, deleteOrgRole, listOrgRoles, updateOrgRole } from "@/lib
 import { useOrgPermissions } from "@/lib/use-org"
 
 const ROLES_KEY = ["customer-org-roles"] as const
+
+/** The standard roles in a sentence each. An Admin runs the team, but only the owner changes roles. */
+const ROLE_GUIDE = [
+  ["Owner", "Can do everything, including renaming or deleting the company, changing roles and making someone else the owner. There is one owner."],
+  ["Admin", "Runs the account day to day: campaigns, payments, reports and the team. You can have several."],
+  ["Member", "Prepares campaigns and artwork, and reads reports. Can't send a campaign for review, spend money or manage the team."],
+] as const
+
+function RoleGuide({ onClose }: { onClose: () => void }) {
+  const ui = useUi()
+  return (
+    <Sheet visible onClose={onClose} title="What each role can do">
+      {ROLE_GUIDE.map(([name, can]) => (
+        <View key={name} style={{ gap: 2 }}>
+          <Text style={type.row}>{name}</Text>
+          <Text style={{ ...type.body, color: ui.muted }}>{can}</Text>
+        </View>
+      ))}
+      <Text style={{ ...type.meta, color: ui.muted }}>
+        That&apos;s how Admin and Member start out. The owner can change them, so open a role to see what it allows now.
+      </Text>
+    </Sheet>
+  )
+}
 
 function RoleSheet({
   role,
@@ -160,6 +184,7 @@ export default function RolesScreen() {
   const getToken = useTokenGetter()
   const { isOwner } = useOrgPermissions()
   const blocked = useBlockedReason() !== null
+  const [guide, setGuide] = useState(false)
   const [open, setOpen] = useState<AdvertiserRoleDto | "new" | null>(null)
   const roles = useQuery({ queryKey: ROLES_KEY, queryFn: () => listOrgRoles(getToken), retry: false })
 
@@ -175,6 +200,10 @@ export default function RolesScreen() {
       <Text style={{ ...type.body, color: ui.muted }}>
         A role decides what someone can see and do. The owner can always do everything.
       </Text>
+      <Card flush>
+        <Row icon="help-circle" title="What each role can do" detail="Owner, Admin and Member" onPress={() => setGuide(true)} />
+      </Card>
+      {guide ? <RoleGuide onClose={() => setGuide(false)} /> : null}
       {roles.isError ? (
         <LoadError message={roles.error.message} onRetry={() => void roles.refetch()} />
       ) : (

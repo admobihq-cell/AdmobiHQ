@@ -16,6 +16,16 @@ import { useOrgPermissions } from "@/lib/use-org"
  * rather than showing a bar snap back a second later. */
 const EDITABLE_STATUSES = new Set(["draft", "changes_requested", "rejected"])
 
+/** What the bar colours mean, named like the pills. */
+const COLOUR_KEY: Pick<CampaignDto, "status" | "flight_phase">[] = [
+  { status: "approved", flight_phase: "live" },
+  { status: "approved", flight_phase: "scheduled" },
+  { status: "submitted", flight_phase: "unscheduled" },
+  { status: "changes_requested", flight_phase: "unscheduled" },
+  { status: "draft", flight_phase: "unscheduled" },
+  { status: "approved", flight_phase: "completed" },
+]
+
 function toFlight(campaign: CampaignDto, canPlan: boolean): Flight | null {
   const window = resolveFlight(campaign)
   if (!window) return null
@@ -158,6 +168,26 @@ export function CampaignCalendarView({ campaigns }: { campaigns: CampaignDto[] }
           onResizeFlight={resizeFlight}
         />
       </TourTarget>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 14, rowGap: 6 }}>
+        {COLOUR_KEY.map((c) => {
+          const { label } = campaignPill(c)
+          return (
+            <View key={label} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <View
+                style={{
+                  width: 12,
+                  height: 12,
+                  borderRadius: 6,
+                  borderWidth: 1,
+                  borderColor: ui.border,
+                  backgroundColor: flightColors(ui, { status: c.status, flightPhase: c.flight_phase }).bg,
+                }}
+              />
+              <Text style={{ ...type.meta, color: ui.muted }}>{label}</Text>
+            </View>
+          )
+        })}
+      </View>
       <Text style={{ ...type.meta, color: ui.muted }}>
         Hold a day to plan a flight from it. Hold a draft to move it, or drag its ends. Campaigns in review or approved
         can&apos;t be moved.

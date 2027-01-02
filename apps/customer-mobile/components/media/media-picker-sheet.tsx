@@ -1,9 +1,10 @@
 import { useState } from "react"
 import { View } from "react-native"
-import { Button, Card, EmptyState, LoadError, Pill, Sheet, Text, radii, type, useUi } from "@workspace/mobile-ui"
+import { Button, Card, EmptyState, IconButton, LoadError, Pill, Sheet, Text, radii, type, useUi } from "@workspace/mobile-ui"
 import { checkCreativeDimensions, type CreativeSpec, type MediaAssetDto } from "@workspace/ops-contracts"
 
 import { SkeletonMediaChoices } from "@/components/app/skeleton"
+import { ArtworkViewer } from "@/components/media/artwork-viewer"
 import { MediaImage } from "@/components/media/media-image"
 import { SearchField } from "@/components/ui/search-field"
 import { mediaFileUrl } from "@/lib/media-client"
@@ -36,6 +37,7 @@ export function MediaPickerSheet({
   const ui = useUi()
   const [search, setSearch] = useState("")
   const [page, setPage] = useState(1)
+  const [viewing, setViewing] = useState<MediaAssetDto | null>(null)
   const q = useDebounced(search.trim(), 300)
   const query = useMedia({ page, search: q, filter: "all", sort: "newest", folderId: null })
   const items = query.data?.items ?? []
@@ -65,13 +67,14 @@ export function MediaPickerSheet({
         items.map((asset) => {
           const fit = fitFor(asset, spec)
           const added = attachedIds.includes(asset.id)
+          const isVideo = asset.resource_type === "video"
           return (
             <Card key={asset.id}>
               <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
                 <MediaImage
                   uri={mediaFileUrl(asset.id)}
                   label={asset.name}
-                  isVideo={asset.resource_type === "video"}
+                  isVideo={isVideo}
                   style={{ width: 96, height: 56, borderRadius: radii.tile }}
                 />
                 <View style={{ flex: 1, gap: 4 }}>
@@ -85,6 +88,13 @@ export function MediaPickerSheet({
                     <Pill tone={fit === "warn" ? "review" : "bad"} label={fit === "warn" ? "May look soft" : "Wrong shape"} />
                   )}
                 </View>
+                {/* Apart from the button that picks the file, so looking never chooses. */}
+                <IconButton
+                  icon={isVideo ? "play" : "maximize-2"}
+                  label={isVideo ? `Play ${asset.name}` : `See ${asset.name} full screen`}
+                  size={44}
+                  onPress={() => setViewing(asset)}
+                />
               </View>
               {fit === "fail" ? null : (
                 <Button
@@ -113,6 +123,10 @@ export function MediaPickerSheet({
           />
         </View>
       ) : null}
+      <ArtworkViewer
+        artwork={viewing && { uri: mediaFileUrl(viewing.id), label: viewing.name, isVideo: viewing.resource_type === "video" }}
+        onClose={() => setViewing(null)}
+      />
     </Sheet>
   )
 }

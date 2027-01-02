@@ -136,6 +136,16 @@ const filled = (value: string | null) => !!value?.trim()
 /** The parts of a brief a draft can be missing, in the order the wizard asks for them. */
 export type BriefField = "name" | "market" | "format" | "budget" | "dates" | "creative"
 
+/** What the next step on a draft reads as, per missing part of the brief. */
+export const BRIEF_NEXT_STEP: Record<BriefField, string> = {
+  name: "name it",
+  market: "pick a market",
+  format: "pick a format",
+  budget: "set a budget",
+  dates: "choose dates",
+  creative: "add creative",
+}
+
 export function briefCompleteness(c: {
   name: string
   market: string | null

@@ -21,7 +21,7 @@ import {
 } from "@workspace/ops-contracts/campaign-change-format"
 
 import { CreativePicker } from "@/components/campaigns/creative-picker"
-import { MediaImage } from "@/components/media/media-image"
+import { ArtworkPreview } from "@/components/media/artwork-viewer"
 import { MediaPickerSheet } from "@/components/media/media-picker-sheet"
 import { uiTone } from "@/lib/campaign-view"
 import { mediaFileUrl } from "@/lib/media-client"
@@ -163,7 +163,7 @@ function ArtworkChangeCard({
         <Pill label={state.label} tone={uiTone(state.tone)} />
       </View>
       {file && can("media:read") ? (
-        <MediaImage
+        <ArtworkPreview
           uri={mediaFileUrl(file.media_asset_id)}
           label={state.change.new_name}
           isVideo={file.resource_type === "video"}
@@ -302,7 +302,7 @@ function ReplaceSheets({
       {picked && name ? (
         <View style={{ gap: 6 }}>
           {"asset" in picked ? (
-            <MediaImage uri={mediaFileUrl(picked.asset.id)} label={name} isVideo={isVideo ?? false} style={previewStyle} />
+            <ArtworkPreview uri={mediaFileUrl(picked.asset.id)} label={name} isVideo={isVideo ?? false} style={previewStyle} />
           ) : (
             <View style={{ ...previewStyle, backgroundColor: ui.fill, alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
               {isVideo ? (

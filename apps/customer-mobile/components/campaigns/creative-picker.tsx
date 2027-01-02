@@ -13,7 +13,7 @@ import {
   type MediaAssetDto,
 } from "@workspace/ops-contracts"
 
-import { MediaImage } from "@/components/media/media-image"
+import { ArtworkPreview } from "@/components/media/artwork-viewer"
 import { MediaPickerSheet } from "@/components/media/media-picker-sheet"
 import { creativeFileUrl } from "@/lib/campaigns-client"
 import { MAX_MB, pickCreatives } from "@/lib/pick-creative"
@@ -44,7 +44,7 @@ function Artwork({
   return (
     <View style={{ gap: 6 }}>
       <View>
-        <MediaImage
+        <ArtworkPreview
           uri={creativeFileUrl(campaignId, creative.id)}
           label={name}
           isVideo={creative.resource_type === "video"}

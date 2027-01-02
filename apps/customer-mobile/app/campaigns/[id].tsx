@@ -202,6 +202,11 @@ export default function CampaignDetailScreen() {
     ["Created", [shortTimestamp(c.created_at), c.created_by_name].filter(Boolean).join(" · ")],
     ...(c.submitted_at ? ([["Sent for review", shortTimestamp(c.submitted_at)]] as [string, string][]) : []),
     ...(c.reviewed_at && c.status === "approved" ? ([["Approved", shortTimestamp(c.reviewed_at)]] as [string, string][]) : []),
+    ...(c.funded_at
+      ? ([["Funded", shortTimestamp(c.funded_at)]] as [string, string][])
+      : c.status === "approved"
+        ? ([["Funded", "Not yet"]] as [string, string][])
+        : []),
   ]
 
   return (

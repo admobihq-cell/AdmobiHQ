@@ -5,9 +5,11 @@ import { Pressable, ScrollView, View } from "react-native"
 import {
   Card,
   Chip,
+  Divided,
   EDGE,
   EmptyState,
   IconButton,
+  InfoRow,
   LoadError,
   Pill,
   ProgressBar,
@@ -21,8 +23,8 @@ import {
   BlockableButton,
   useBlockedReason,
 } from "@workspace/mobile-ui"
-import type { CampaignDto, ReportCampaignRowDto } from "@workspace/ops-contracts"
-import { flightOf } from "@workspace/ops-contracts/campaign-flight"
+import { campaignStage, formatCompact, formatKes, sumNullable, type CampaignDto, type ReportCampaignRowDto } from "@workspace/ops-contracts"
+import { flightOf, shortDate } from "@workspace/ops-contracts/campaign-flight"
 import { HEALTH_LABEL, HEALTH_TONE, percentOrDash } from "@workspace/ops-contracts/report-format"
 
 import { OrgNotice } from "@/components/account-gate"
@@ -43,6 +45,26 @@ const FILTERS: { label: string; match: (c: CampaignDto) => boolean }[] = [
   { label: "Completed", match: (c) => c.flight_phase === "completed" },
 ]
 
+/** What's paid for, what runs next and what it has all brought, as above the web's list. */
+function CampaignFigures({ campaigns, impressions }: { campaigns: CampaignDto[]; /** Null without report access. */ impressions: string | null }) {
+  const funded = campaigns.filter((c) => c.funded_at && c.budget_kes)
+  const next = campaigns
+    .filter((c) => campaignStage(c.status, c.flight_phase) === "scheduled" && c.starts_on)
+    .sort((a, b) => a.starts_on!.localeCompare(b.starts_on!))[0]
+  return (
+    <Card flush>
+      <Divided>
+        <InfoRow
+          label={funded.length ? `Budget committed to ${funded.length} campaign${funded.length === 1 ? "" : "s"}` : "Budget committed"}
+          value={formatKes(funded.reduce((total, c) => total + Number(c.budget_kes), 0))}
+        />
+        <InfoRow label="Next flight" value={next ? `${shortDate(next.starts_on!)} · ${next.name}` : "Nothing scheduled"} />
+        {impressions === null ? null : <InfoRow label="Est. impressions, all time" value={impressions} />}
+      </Divided>
+    </Card>
+  )
+}
+
 function CampaignCard({
   campaign: c,
   report,
@@ -60,12 +82,13 @@ function CampaignCard({
   const flight = flightOf(c.starts_on, c.ends_on)
   const running = c.flight_phase === "live" && flight.kind === "running" ? flight : null
   const delivery = report && report.playsScheduled > 0 ? report : null
+  const scheduled = campaignStage(c.status, c.flight_phase) === "scheduled"
   const acting = sentBack(c) || c.status === "draft"
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${c.name}, ${pill.label}, ${campaignMoment(c)}`}
+      accessibilityLabel={[c.name, pill.label, campaignMoment(c), scheduled ? (c.funded_at ? "Funded" : "Not funded") : null].filter(Boolean).join(", ")}
       style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
     >
       <Card style={{ gap: 12 }}>
@@ -100,6 +123,11 @@ function CampaignCard({
               <Text style={{ ...type.amount, fontSize: 15, flexShrink: 0 }}>KES {plainKes(budget)}</Text>
             )}
           </View>
+          {scheduled ? (
+            <View style={{ flexDirection: "row" }}>
+              <Pill label={c.funded_at ? "Funded" : "Not funded"} tone={c.funded_at ? "good" : "review"} />
+            </View>
+          ) : null}
           {delivery ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               <Text style={{ ...type.meta, color: ui.muted }}>Delivered {percentOrDash(delivery.deliveryRate)}</Text>
@@ -131,6 +159,14 @@ export default function CampaignsScreen() {
   const campaigns = query.data ?? []
   const active = FILTERS.find((f) => f.label === filter) ?? FILTERS[0]!
   const visible = campaigns.filter(active.match)
+  const estimate = sumNullable((reportQuery.data?.items ?? []).map((r) => r.impressions.likely))
+  const impressions = reportQuery.data
+    ? estimate === null
+      ? "No estimate yet"
+      : formatCompact(estimate)
+    : reportQuery.isError
+      ? "Didn't load"
+      : "Loading"
   const newCampaign = () => router.push("/campaigns/new")
 
   return (
@@ -151,6 +187,7 @@ export default function CampaignsScreen() {
         }
       >
         <OrgNotice />
+        {campaigns.length > 0 ? <CampaignFigures campaigns={campaigns} impressions={canReport ? impressions : null} /> : null}
         {campaigns.length > 0 ? (
           <TourTarget id="campaigns-filters">
             <ScrollView

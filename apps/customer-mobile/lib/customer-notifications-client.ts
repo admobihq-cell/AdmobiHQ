@@ -13,22 +13,10 @@ async function authedHeaders(getToken: GetToken): Promise<Record<string, string>
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
-type CustomerNotificationPage = {
-  items?: CustomerNotificationDto[]
-}
+export type CustomerNotificationPage = { items: CustomerNotificationDto[]; next_cursor: number | null; unread_count: number }
 
-/** Tolerates both the paginated shape and a bare array, so the app and the API
- * can roll out in either order — the same normalisation customer-web does. */
-function normalizeItems(raw: unknown): CustomerNotificationDto[] {
-  if (Array.isArray(raw)) return raw as CustomerNotificationDto[]
-  return (raw as CustomerNotificationPage | null)?.items ?? []
-}
-
-export async function fetchCustomerNotifications(
-  getToken: GetToken,
-): Promise<CustomerNotificationDto[]> {
-  const raw = await getJson<unknown>("/v1/customer/notifications", await authedHeaders(getToken))
-  return normalizeItems(raw)
+export async function fetchCustomerNotifications(getToken: GetToken, cursor: number | null): Promise<CustomerNotificationPage> {
+  return getJson(`/v1/customer/notifications?limit=50${cursor ? `&cursor=${cursor}` : ""}`, await authedHeaders(getToken))
 }
 
 export async function markCustomerNotificationsRead(getToken: GetToken): Promise<void> {

@@ -56,6 +56,7 @@ export default function ProfileScreen() {
   const [editing, setEditing] = useState(false)
   const [firstName, setFirstName] = useState("")
   const [lastName, setLastName] = useState("")
+  const [username, setUsername] = useState("")
   const [deleting, setDeleting] = useState<"account" | "organization" | null>(null)
 
   const deletion = useQuery({
@@ -83,7 +84,7 @@ export default function ProfileScreen() {
   })
 
   const saveName = useMutation({
-    mutationFn: () => user!.update({ firstName: firstName.trim(), lastName: lastName.trim() }),
+    mutationFn: () => user!.update({ firstName: firstName.trim(), lastName: lastName.trim(), username: username.trim() || undefined }),
     onSuccess: () => setEditing(false),
   })
   const revoke = useMutation({
@@ -153,6 +154,7 @@ export default function ProfileScreen() {
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={type.section}>{name || "Add your name"}</Text>
             <Text style={{ ...type.meta, color: ui.muted }}>{email ?? "Signed in"}</Text>
+            {user?.username ? <Text style={{ ...type.meta, color: ui.muted }}>@{user.username}</Text> : null}
           </View>
           <Button
             kind="secondary"
@@ -162,6 +164,7 @@ export default function ProfileScreen() {
             onPress={() => {
               setFirstName(user?.firstName ?? "")
               setLastName(user?.lastName ?? "")
+              setUsername(user?.username ?? "")
               saveName.reset()
               setEditing(true)
             }}
@@ -179,6 +182,13 @@ export default function ProfileScreen() {
             />
             <Row icon="globe" title="Google" detail={google ? (google.emailAddress ?? "Connected") : "Not connected"} />
             {phone ? <Row icon="phone" title="Phone" detail={phone} /> : null}
+            {user ? (
+              <Row
+                icon="shield"
+                title="Two-factor sign-in"
+                detail={user.twoFactorEnabled ? "On" : "Off. You sign in without a password, so there isn't one to protect."}
+              />
+            ) : null}
           </Divided>
         </Card>
 
@@ -277,7 +287,7 @@ export default function ProfileScreen() {
       <Sheet
         visible={editing}
         onClose={() => setEditing(false)}
-        title="Your name"
+        title="Your profile"
         footer={
           <Button
             label="Save"
@@ -293,6 +303,14 @@ export default function ProfileScreen() {
           value={lastName}
           onChangeText={setLastName}
           autoComplete="family-name"
+        />
+        <Field
+          label="Username"
+          value={username}
+          onChangeText={setUsername}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="username-new"
           problem={saveName.error ? clerkErrorMessage(saveName.error, "We couldn't save that. Check your connection and try again.") : null}
         />
       </Sheet>

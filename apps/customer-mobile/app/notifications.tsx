@@ -2,6 +2,7 @@ import { useRouter, type Href } from "expo-router"
 import { useEffect, useState } from "react"
 import { Pressable, View } from "react-native"
 import {
+  Button,
   Card,
   Divided,
   EmptyState,
@@ -15,13 +16,17 @@ import {
 } from "@workspace/mobile-ui"
 
 import { NotificationRow } from "@/components/notifications/notification-row"
+import { ChipRow } from "@/components/ui/chip-row"
 import type { NotificationItem } from "@/lib/notifications-data"
 import { useCustomerInbox } from "@/lib/use-customer-inbox"
 
 export default function NotificationsScreen() {
   const ui = useUi()
   const router = useRouter()
-  const { items, unreadCount, loading, failed, refetch, setRead, markAllRead } = useCustomerInbox()
+  const { items, unreadCount, loading, failed, refetch, hasOlder, loadOlder, loadingOlder, olderFailed, setRead, markAllRead } =
+    useCustomerInbox()
+  /** "all", "unread", or a notification's label. */
+  const [filter, setFilter] = useState("all")
   const [refreshing, setRefreshing] = useState(false)
   // Keeps "5m ago" true while the screen is open.
   const [, setClock] = useState(0)
@@ -35,9 +40,14 @@ export default function NotificationsScreen() {
     if (item.href) router.push(item.href as Href)
   }
 
+  const labels = [...new Set(items.map((i) => i.label))].sort()
+  // The chosen kind can vanish on a refresh; fall back to everything.
+  const active = filter === "unread" || labels.includes(filter) ? filter : "all"
+  const shown = items.filter((i) => active === "all" || (active === "unread" ? !i.read : i.label === active))
+
   const groups = [
-    { title: "New", items: items.filter((i) => !i.read) },
-    { title: "Earlier", items: items.filter((i) => i.read) },
+    { title: "New", items: shown.filter((i) => !i.read) },
+    { title: "Earlier", items: shown.filter((i) => i.read) },
   ].filter((g) => g.items.length > 0)
 
   return (
@@ -58,13 +68,29 @@ export default function NotificationsScreen() {
       }
     >
       {failed ? <LoadError message="We couldn't load all your notifications." onRetry={() => void refetch()} /> : null}
+      {items.length > 0 ? (
+        <ChipRow
+          items={[{ value: "all", label: "All" }, { value: "unread", label: "Unread" }, ...labels.map((l) => ({ value: l, label: l }))]}
+          value={active}
+          onChange={setFilter}
+        />
+      ) : null}
       {loading && items.length === 0 ? (
         <Card flush>
           <SkeletonNotifications />
         </Card>
       ) : groups.length === 0 && !failed ? (
         <Card>
-          <EmptyState icon="bell" title="You're all caught up" detail="Campaign decisions, payments and news show up here." />
+          {active === "all" ? (
+            <EmptyState icon="bell" title="You're all caught up" detail="Campaign decisions, payments and news show up here." />
+          ) : (
+            <EmptyState
+              icon="bell"
+              title={active === "unread" ? "Nothing unread" : "Nothing here"}
+              detail={hasOlder ? "Show older notifications to look further back." : "Choose All to see everything."}
+              action={{ label: "Show all", onPress: () => setFilter("all") }}
+            />
+          )}
         </Card>
       ) : (
         groups.map((group) => (
@@ -82,6 +108,11 @@ export default function NotificationsScreen() {
           </View>
         ))
       )}
+      {olderFailed ? (
+        <LoadError message="We couldn't load older notifications. Check your connection and try again." onRetry={() => void loadOlder()} />
+      ) : hasOlder ? (
+        <Button kind="secondary" size="medium" label="Show older notifications" loading={loadingOlder} onPress={() => void loadOlder()} />
+      ) : null}
     </Screen>
   )
 }

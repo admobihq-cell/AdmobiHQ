@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from "react"
 import { Platform } from "react-native"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query"
+import { mergeFeeds } from "@workspace/ops-contracts/inbox-feed"
 
 import { markCustomerAnnouncementsRead, setCustomerAnnouncementRead } from "@/lib/announcements-client"
 import { DESIGN_PREVIEW } from "@/lib/env"
@@ -28,36 +29,42 @@ const CAMPAIGN_FEED_ENABLED = Platform.OS !== "web" || DESIGN_PREVIEW
  * Two sources merged on the device — ops announcements and campaign lifecycle
  * events — because they live in different tables with different lifetimes.
  * customer-web and both driver apps do exactly this; this is that pattern in
- * React Native.
+ * React Native. Each pages on its own; `mergeFeeds` keeps the one list in date order.
  */
 export function useCustomerInbox() {
   const getToken = useTokenGetter()
   const queryClient = useQueryClient()
   const announcements = useLiveAnnouncements()
 
-  const campaignsQuery = useQuery({
+  const campaigns = useInfiniteQuery({
     queryKey: CAMPAIGN_NOTIFICATIONS_KEY,
-    queryFn: async () => {
-      const items = await fetchCustomerNotifications(getToken)
-      return items.map(customerNotificationToNotificationItem)
-    },
+    queryFn: ({ pageParam }) => fetchCustomerNotifications(getToken, pageParam),
+    initialPageParam: null as number | null,
+    getNextPageParam: (last) => last.next_cursor,
     enabled: CAMPAIGN_FEED_ENABLED,
   })
+  const { data: campaignData, refetch: refetchCampaigns } = campaigns
+  const { items: news, hasOlder: moreNews, refetch: refetchNews } = announcements
 
   const items = useMemo<NotificationItem[]>(
     () =>
-      [...announcements.items, ...(campaignsQuery.data ?? [])].sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-      ),
-    [announcements.items, campaignsQuery.data],
+      mergeFeeds([
+        { items: news, hasMore: moreNews },
+        {
+          items: (campaignData?.pages.flatMap((page) => page.items) ?? []).map(customerNotificationToNotificationItem),
+          hasMore: campaigns.hasNextPage,
+        },
+      ]),
+    [news, moreNews, campaignData, campaigns.hasNextPage],
   )
 
-  const refetch = useCallback(async () => {
-    await Promise.all([
-      announcements.refetch(),
-      CAMPAIGN_FEED_ENABLED ? campaignsQuery.refetch() : Promise.resolve(),
-    ])
-  }, [announcements, campaignsQuery])
+  const refetch = useCallback(
+    () => Promise.all([refetchNews(), CAMPAIGN_FEED_ENABLED ? refetchCampaigns() : null]),
+    [refetchNews, refetchCampaigns],
+  )
+  const loadOlder = () =>
+    Promise.all([moreNews ? announcements.loadOlder() : null, campaigns.hasNextPage ? campaigns.fetchNextPage() : null])
+  const olderFailed = announcements.olderFailed || campaigns.isFetchNextPageError
 
   const setRead = useCallback(
     async (item: NotificationItem, read: boolean) => {
@@ -68,9 +75,9 @@ export function useCustomerInbox() {
         return
       }
       await setCustomerAnnouncementRead(getToken, item.sourceId, read).catch(() => {})
-      await announcements.refetch()
+      await refetchNews()
     },
-    [announcements, getToken, queryClient],
+    [refetchNews, getToken, queryClient],
   )
 
   const markAllRead = useCallback(async () => {
@@ -85,11 +92,16 @@ export function useCustomerInbox() {
 
   return {
     items,
-    unreadCount: items.filter((item) => !item.read).length,
-    loading: announcements.loading || (CAMPAIGN_FEED_ENABLED && campaignsQuery.isPending),
+    // The account feed counts all its unread on the server; announcements only what's loaded.
+    unreadCount: news.filter((item) => !item.read).length + (campaignData?.pages[0]?.unread_count ?? 0),
+    loading: announcements.loading || (CAMPAIGN_FEED_ENABLED && campaigns.isPending),
     /** Either feed didn't load, so an empty or short list isn't the whole story. */
-    failed: announcements.failed || campaignsQuery.isError,
+    failed: (announcements.failed || campaigns.isError) && !olderFailed,
     refetch,
+    hasOlder: moreNews || campaigns.hasNextPage,
+    loadOlder,
+    loadingOlder: announcements.loadingOlder || campaigns.isFetchingNextPage,
+    olderFailed,
     setRead,
     markAllRead,
   }

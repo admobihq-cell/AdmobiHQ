@@ -18,6 +18,8 @@ const PRESETS: { value: PeriodKey; label: string }[] = [
 export function usePeriod(
   initial: DateRangeKey,
   onChange?: () => void,
+  /** A period a link asks for. */
+  linked: RangeParams = {},
 ): {
   /** What the API takes. */
   range: RangeParams
@@ -25,13 +27,17 @@ export function usePeriod(
   label: string
   options: { value: PeriodKey; label: string }[]
   select: (value: PeriodKey) => void
+  /** Shows a period saved or linked to, without opening the calendar. */
+  open: (range: RangeParams) => void
   /** The calendar is up. A sheet that offers these options hides meanwhile: iOS shows one at a time. */
   picking: boolean
   /** Render this beside the screen. */
   calendar: ReactNode
 } {
-  const [preset, setPreset] = useState<PeriodKey>(initial)
-  const [dates, setDates] = useState<{ from: string; to: string } | null>(null)
+  const datesOf = ({ from, to }: RangeParams) => (from && to ? { from, to } : null)
+  const presetOf = ({ range }: RangeParams) => PRESETS.find((p) => p.value === range)?.value ?? initial
+  const [preset, setPreset] = useState<PeriodKey>(presetOf(linked))
+  const [dates, setDates] = useState(datesOf(linked))
   const [picking, setPicking] = useState(false)
 
   const custom = dates ? flightRange(dates.from, dates.to) : "Choose dates"
@@ -48,6 +54,10 @@ export function usePeriod(
       setDates(null)
       setPreset(next)
       onChange?.()
+    },
+    open: (next) => {
+      setDates(datesOf(next))
+      setPreset(presetOf(next))
     },
     picking,
     calendar: picking ? (

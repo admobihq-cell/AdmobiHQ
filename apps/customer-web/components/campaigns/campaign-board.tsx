@@ -4,10 +4,10 @@ import Link from "next/link"
 import { CalendarClock, Eye, Wallet } from "lucide-react"
 import {
   CAMPAIGN_STAGE_LABELS,
+  BRIEF_NEXT_STEP,
   briefCompleteness,
   campaignStage,
   groupByStage,
-  type BriefField,
   type CampaignDto,
   type CampaignStage,
   type ReportCampaignRowDto,
@@ -46,16 +46,6 @@ const EMPTY_COLUMN: Partial<Record<CampaignStage, React.ReactNode>> = {
   needs_changes: "Nothing sent back.",
   scheduled: "Nothing scheduled yet.",
   live: "Nothing live right now.",
-}
-
-/** What the next step on a draft reads as, per missing part of the brief. */
-const MISSING_STEP: Record<BriefField, string> = {
-  name: "name it",
-  market: "pick a market",
-  format: "pick a format",
-  budget: "set a budget",
-  dates: "choose dates",
-  creative: "add creative",
 }
 
 const RATE_TEXT = {
@@ -120,7 +110,7 @@ function StageBody({ campaign, report }: { campaign: CampaignDto; report: Report
             <ProgressBar value={brief.filled / brief.total} label={label} />
             <p className="text-xs text-muted-foreground">{label}</p>
           </div>
-          <NextStep>{next ? `Next: ${MISSING_STEP[next]}` : "Ready to send for review"}</NextStep>
+          <NextStep>{next ? `Next: ${BRIEF_NEXT_STEP[next]}` : "Ready to send for review"}</NextStep>
         </div>
       )
     }

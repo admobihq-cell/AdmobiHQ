@@ -1,5 +1,5 @@
 import type { JourneyStep, Tone } from "@workspace/mobile-ui"
-import type { CampaignDto, StatusTone } from "@workspace/ops-contracts"
+import { BRIEF_NEXT_STEP, briefCompleteness, type CampaignDto, type StatusTone } from "@workspace/ops-contracts"
 import { flightOf, flightRange } from "@workspace/ops-contracts/campaign-flight"
 
 /** How a campaign reads in the app. Statuses and dates decide it; nothing here is stored. */
@@ -80,8 +80,10 @@ export function campaignMoment(c: CampaignDto): string {
       return "See what to change"
     case "rejected":
       return "See why"
-    case "draft":
-      return "Continue where you left off"
+    case "draft": {
+      const next = briefCompleteness({ ...c, creative_count: c.creatives.length }).missing[0]
+      return next ? `Next: ${BRIEF_NEXT_STEP[next]}` : "Ready to send for review"
+    }
     default:
       return range ?? "Withdrawn"
   }

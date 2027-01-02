@@ -10,9 +10,10 @@ async function authedHeaders(getToken: GetToken): Promise<Record<string, string>
 
 export async function fetchCustomerAnnouncements(
   getToken: GetToken,
+  cursor: number | null = null,
 ): Promise<AnnouncementDeliveryDto[]> {
   return getJson<AnnouncementDeliveryDto[]>(
-    "/v1/customer/mobile-announcements",
+    `/v1/customer/mobile-announcements${cursor ? `?cursor=${cursor}` : ""}`,
     await authedHeaders(getToken),
   )
 }

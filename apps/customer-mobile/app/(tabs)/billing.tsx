@@ -1,4 +1,5 @@
 import { useScrollToTop } from "@react-navigation/native"
+import { DeltaPill } from "@workspace/mobile-charts"
 import { useEffect, useRef, useState } from "react"
 import { useLocalSearchParams, useRouter, type Href } from "expo-router"
 import { type ScrollView, View } from "react-native"
@@ -37,6 +38,7 @@ import { cleanKes, moneyBreakdown, monthLabel } from "@workspace/ops-contracts/w
 
 import { OrgNotice } from "@/components/account-gate"
 import { LightStatusBar } from "@/components/app/light-status-bar"
+import { useChartPalette } from "@/lib/chart-palette"
 import { usePeriod } from "@/components/reports/use-period"
 import { RefundSheet } from "@/components/wallet/refund-sheet"
 import { TopUpSheet } from "@/components/wallet/top-up-sheet"
@@ -79,6 +81,7 @@ export default function WalletScreen() {
   const blocked = useBlockedReason() !== null
 
   const period = usePeriod("30d")
+  const palette = useChartPalette()
   const [topUp, setTopUp] = useState<string | null>(null)
   const [refunding, setRefunding] = useState(false)
   const [selected, setSelected] = useState<TransactionDto | null>(null)
@@ -199,6 +202,10 @@ export default function WalletScreen() {
               <SkeletonBars />
             ) : (
               <>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                  <Text style={type.section}>{formatKes(s.spentKes.current)}</Text>
+                  <DeltaPill delta={s.spentKes} good="neutral" palette={palette} />
+                </View>
                 <Bars rows={s.spendByCampaign} empty={spendEmpty} />
                 {s.spendByCategory.some((row) => row.value > 0) ? (
                   <>

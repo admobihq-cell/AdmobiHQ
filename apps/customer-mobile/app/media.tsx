@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Alert, Pressable, View } from "react-native"
 import {
   Button,
@@ -26,6 +26,7 @@ import type { MediaFilter, MediaSort } from "@workspace/ops-contracts/customer-p
 
 import { OrgNotice } from "@/components/account-gate"
 import { SkeletonMediaGrid } from "@/components/app/skeleton"
+import { ArtworkPreview } from "@/components/media/artwork-viewer"
 import { MediaImage } from "@/components/media/media-image"
 import { ChipRow } from "@/components/ui/chip-row"
 import { Field } from "@/components/ui/field"
@@ -48,6 +49,7 @@ import {
   useUploadMedia,
 } from "@/lib/use-media"
 import { useOrgPermissions } from "@/lib/use-org"
+import { useStored } from "@/lib/use-stored"
 
 const FILTERS: { value: MediaFilter; label: string }[] = [
   { value: "all", label: "All files" },
@@ -144,7 +146,7 @@ function AssetSheet({
         </Card>
       ) : (
         <>
-          <MediaImage
+          <ArtworkPreview
             uri={mediaFileUrl(asset.id)}
             label={asset.name}
             isVideo={asset.resource_type === "video"}
@@ -207,7 +209,8 @@ export default function MediaScreen() {
   const { can, isLoading: orgLoading } = useOrgPermissions()
   const canRead = can("media:read")
   const canWrite = useBlockedReason() === null && can("media:write")
-  const folderId = Number(useLocalSearchParams<{ folder?: string }>().folder) || null
+  const params = useLocalSearchParams<{ folder?: string; add?: string }>()
+  const folderId = Number(params.folder) || null
   const [filter, setFilter] = useState<MediaFilter>("all")
   const [sort, setSort] = useState<MediaSort>("newest")
   const [search, setSearch] = useState("")
@@ -215,6 +218,8 @@ export default function MediaScreen() {
   const [selected, setSelected] = useState<MediaAssetDto | null>(null)
   const [naming, setNaming] = useState<Naming | null>(null)
   const [adding, setAdding] = useState(false)
+  const [layout, setLayout] = useStored("admobi.media.layout")
+  const asList = layout === "list"
   const [sorting, setSorting] = useState(false)
   const [uploading, setUploading] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -228,6 +233,14 @@ export default function MediaScreen() {
   const renameFolder = useRenameMediaFolder()
   const deleteFolder = useDeleteMediaFolder()
   const rename = useRenameMedia()
+
+  const { add } = params
+  useEffect(() => {
+    if (!add) return
+    // iOS drops a sheet opened while the screen is still sliding in.
+    const timer = setTimeout(() => setAdding(true), 400)
+    return () => clearTimeout(timer)
+  }, [add])
 
   const atTop = !folderId && filter === "all" && !q
   const items = query.data?.items ?? []
@@ -356,35 +369,72 @@ export default function MediaScreen() {
                   <Text style={{ ...type.label, color: ui.muted }}>
                     {query.data!.total} file{query.data!.total === 1 ? "" : "s"}
                   </Text>
-                  <Button kind="text" size="medium" label={SORTS.find((s) => s.value === sort)!.label} onPress={() => setSorting(true)} />
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                    <Button kind="text" size="medium" label={SORTS.find((s) => s.value === sort)!.label} onPress={() => setSorting(true)} />
+                    <IconButton
+                      icon={asList ? "grid" : "list"}
+                      label={asList ? "Show as pictures" : "Show as a list"}
+                      size={44}
+                      onPress={() => setLayout(asList ? "grid" : "list")}
+                    />
+                  </View>
                 </View>
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-                  {items.map((asset) => (
-                    <Pressable
-                      key={asset.id}
-                      onPress={() => setSelected(asset)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${asset.name}${asset.starred ? ", starred" : ""}${asset.campaigns.length ? `, used in ${asset.campaigns.length}` : ""}`}
-                      style={({ pressed }) => ({ width: "48%", gap: 6, opacity: pressed ? 0.8 : 1 })}
-                    >
-                      <MediaImage
-                        uri={mediaFileUrl(asset.id)}
-                        label={asset.name}
-                        isVideo={asset.resource_type === "video"}
-                        style={{ width: "100%", height: 112, borderRadius: radii.card }}
-                      />
-                      <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-                        <Text style={{ ...type.label, flex: 1 }} numberOfLines={1}>
-                          {asset.name}
+                {asList ? (
+                  <Card flush>
+                    <Divided inset={78}>
+                      {items.map((asset) => (
+                        <Row
+                          key={asset.id}
+                          tile={
+                            <MediaImage
+                              uri={mediaFileUrl(asset.id)}
+                              label={asset.name}
+                              isVideo={asset.resource_type === "video"}
+                              style={{ width: 52, height: 44, borderRadius: radii.compact }}
+                            />
+                          }
+                          title={asset.name}
+                          detail={[
+                            asset.starred ? "Starred" : null,
+                            asset.campaigns.length ? `Used in ${asset.campaigns.length}` : "Not used yet",
+                            formatRelativeTime(asset.created_at),
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                          onPress={() => setSelected(asset)}
+                        />
+                      ))}
+                    </Divided>
+                  </Card>
+                ) : (
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+                    {items.map((asset) => (
+                      <Pressable
+                        key={asset.id}
+                        onPress={() => setSelected(asset)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${asset.name}${asset.starred ? ", starred" : ""}${asset.campaigns.length ? `, used in ${asset.campaigns.length}` : ""}`}
+                        style={({ pressed }) => ({ width: "48%", gap: 6, opacity: pressed ? 0.8 : 1 })}
+                      >
+                        <MediaImage
+                          uri={mediaFileUrl(asset.id)}
+                          label={asset.name}
+                          isVideo={asset.resource_type === "video"}
+                          style={{ width: "100%", height: 112, borderRadius: radii.card }}
+                        />
+                        <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+                          <Text style={{ ...type.label, flex: 1 }} numberOfLines={1}>
+                            {asset.name}
+                          </Text>
+                          {asset.starred ? <Icon name="star" size={14} color={ui.moneyText} /> : null}
+                        </View>
+                        <Text style={{ ...type.meta, color: ui.muted }} numberOfLines={1}>
+                          {asset.campaigns.length ? `Used in ${asset.campaigns.length}` : "Not used yet"}
                         </Text>
-                        {asset.starred ? <Icon name="star" size={14} color={ui.moneyText} /> : null}
-                      </View>
-                      <Text style={{ ...type.meta, color: ui.muted }} numberOfLines={1}>
-                        {asset.campaigns.length ? `Used in ${asset.campaigns.length}` : "Not used yet"}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
               </>
             ) : query.isError ? null : (
               <Card>
@@ -422,7 +472,7 @@ export default function MediaScreen() {
         )}
       </Screen>
 
-      <Sheet visible={adding} onClose={() => setAdding(false)} title="Add to your library">
+      <Sheet visible={adding && canWrite} onClose={() => setAdding(false)} title="Add to your library">
         <Card flush>
           <Divided inset={66}>
             <Row icon="upload" title="Upload files" detail={folder ? `Into ${folder.name}` : "From this phone"} onPress={() => {

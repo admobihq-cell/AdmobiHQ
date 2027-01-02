@@ -6,7 +6,7 @@ import type { DailyPoint } from "@workspace/ops-contracts"
 import { ChartCard } from "@workspace/ui/components/charts/chart-card"
 import { TrendChart } from "@workspace/ui/components/charts/trend-chart"
 import { DashboardTabs } from "@workspace/ui/components/dashboard/dashboard-tabs"
-import { sum, versus } from "@workspace/ops-contracts/report-takeaways"
+import { overlayPrevious, sum, versus } from "@workspace/ops-contracts/report-takeaways"
 
 export type TrendSource = {
   /** Which series. A tab only shows when its permission is held. */
@@ -20,23 +20,13 @@ export type TrendSource = {
   empty: string
 }
 
-/** Lines the previous period up under the current one by day index, so the dashed line overlays it. */
-function overlay(source: TrendSource): DailyPoint[] {
-  return source.current.map((point, i) => ({
-    day: point.day,
-    value: typeof point[source.field] === "number" ? (point[source.field] as number) : null,
-    previous:
-      typeof source.previous?.[i]?.[source.field] === "number" ? (source.previous![i]![source.field] as number) : null,
-  }))
-}
-
 /** One chart, tabs for Spend, Impressions and Plays, the previous period dashed beneath. */
 export function SpendDeliveryCard({ sources }: { sources: TrendSource[] }) {
   const [tab, setTab] = useState(sources[0]?.key ?? "spend")
   const source = sources.find((s) => s.key === tab) ?? sources[0]
   if (!source) return null
 
-  const data = overlay(source)
+  const data = overlayPrevious(source.current, source.previous, source.field)
   const hasPrevious = data.some((p) => p.previous !== null)
   const isEmpty = !data.some((p) => typeof p.value === "number" && p.value > 0)
 
