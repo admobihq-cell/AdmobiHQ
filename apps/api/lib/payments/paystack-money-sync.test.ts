@@ -569,6 +569,129 @@ describe.skipIf(!databaseUrl).each(["wallet", "invoice"] as const)("one payment'
     expect([before, await left()]).toEqual([700, linked ? 400 : 700])
   })
 
+  describe("P1: a lost dispute is paid out in parts that name it, and a part fails", () => {
+    const failedAlerts = () => alerts("Check this chargeback: its payout failed")
+    /** 600 KES lost, in two parts of 300. The ones asked for have failed. */
+    const inParts = async ({ failFirst = false, both = false } = {}) => {
+      const d = dispute(600)
+      await hearDispute(d)
+      const parts = [refund(300, { status: "pending", dispute: d.id }), refund(300, { dispute: d.id })]
+      const fail = async () => {
+        for (const part of both ? parts : parts.slice(0, 1)) part.status = "failed"
+        await hearRefund()
+      }
+      if (failFirst) await fail()
+      lose(d, 600)
+      await hearDispute(d)
+      if (!failFirst) await fail()
+      await nightly()
+      expect(await left()).toBe(400)
+      return d
+    }
+
+    it.each([[true, true], [true, false], [false, true], [false, false]])("the next one is never off twice for good (names the dispute: %s, failed before the loss: %s)", async (linked, failFirst) => {
+      const d = await inParts({ failFirst })
+      expect(failedAlerts()).toHaveLength(1)
+      expect(failedAlerts()[0]).toContain("If it names the dispute, it counts as the new payout and isn't taken off again.")
+      expect(failedAlerts()[0]).toContain("If it doesn't, it is taken off as well")
+      const again = refund(300, linked ? { dispute: d.id } : {})
+      await hearRefund()
+      await nightly()
+      expect(await left()).toBe(linked ? 400 : 100)
+      const check = alerts("Check this refund")
+      expect(check).toHaveLength(linked ? 0 : 1)
+      if (!linked) {
+        expect(check[0]).toContain(`dispute ${d.id}`)
+        expect(check[0]).toContain("Nothing goes back by itself unless Paystack links it to the dispute.")
+      }
+      expect(alerts("Refund recorded")).toHaveLength(0)
+      // Paystack says later what it was.
+      again.dispute = d.id
+      await hearRefund()
+      await nightly()
+      expect(await left()).toBe(400)
+      expect(alerts("Check this refund")).toHaveLength(linked ? 0 : 1)
+      expect(notices()).toEqual([])
+    })
+
+    it("is the customer's own once the parts that name the dispute come to what we lost", async () => {
+      const d = await inParts()
+      refund(100)
+      await hearRefund()
+      // Of another amount, so it was never in doubt.
+      expect([await left(), notices()]).toEqual([300, ["sent", "processed"]])
+      refund(300)
+      await hearRefund()
+      expect([await left(), notices().length]).toEqual([0, 2])
+      refund(300, { dispute: d.id })
+      await hearRefund()
+      await nightly()
+      expect([await left(), notices().length]).toEqual([0, 3])
+      expect(alerts("Check this refund")).toHaveLength(1)
+    })
+
+    it("leaves a refund made before the part that failed, and one the customer already heard of, as their own", async () => {
+      const d = dispute(600)
+      await hearDispute(d)
+      refund(200)
+      const parts = [refund(200, { status: "pending", dispute: d.id }), refund(400, { dispute: d.id })]
+      lose(d, 600)
+      await hearDispute(d)
+      refund(200)
+      await hearRefund()
+      expect([await left(), notices()]).toEqual([0, ["sent", "processed", "sent", "processed"]])
+      parts[0]!.status = "failed"
+      await hearRefund()
+      await nightly()
+      expect([await left(), notices().length]).toEqual([0, 4])
+      expect(alerts("Check this refund")).toHaveLength(0)
+    })
+
+    it("holds back every refund that could be the new part, when nothing tells them apart", async () => {
+      await inParts()
+      refund(300)
+      refund(300)
+      await hearRefund()
+      await nightly()
+      expect(await left()).toBe(0)
+      expect(alerts("Check this refund")).toHaveLength(2)
+      expect(notices()).toEqual([])
+    })
+
+    it("does the same when every part failed", async () => {
+      await inParts({ both: true })
+      expect(failedAlerts()[0]).toContain("If it doesn't, it is taken off as well")
+      refund(300)
+      await hearRefund()
+      await nightly()
+      expect(await left()).toBe(100)
+      expect(alerts("Check this refund")).toHaveLength(1)
+      expect(notices()).toEqual([])
+      // Now the whole amount as well: that may be it just as much.
+      refund(600)
+      await hearRefund()
+      await nightly()
+      expect(await left()).toBe(0)
+      expect(alerts("Check this refund")).toHaveLength(2)
+      expect(notices()).toEqual([])
+    })
+
+    it("takes one refund of the whole amount for the payout when every part failed, as the alert says", async () => {
+      await inParts({ both: true })
+      expect(failedAlerts()[0]).toContain("If all parts fail, a refund of the whole 600 KES counts as the payout too")
+      refund(600)
+      await hearRefund()
+      await nightly()
+      // The payout is known, so this one is the customer's own.
+      refund(300)
+      await hearRefund()
+      await nightly()
+      expect(await left()).toBe(100)
+      expect(alerts("Check this refund")).toHaveLength(0)
+      expect(notices()).toEqual(["sent", "processed"])
+    })
+  })
+
   it.each([[true], [false]])("P1: when we never held anything for the dispute, ops is told its payout failed (heard while it was pending: %s)", async (heard) => {
     const d = dispute(300)
     lose(d, 300)
@@ -743,7 +866,7 @@ describe.skipIf(!databaseUrl).each(["wallet", "invoice"] as const)("one payment'
   it("random disputes and refunds always end on the right total", { timeout: 3_600_000 }, async () => {
     const first = Number(process.env.MONEY_SEED ?? process.env.MONEY_FROM ?? 1)
     const runs = process.env.MONEY_SEED ? 1 : Number(process.env.MONEY_RUNS ?? 50)
-    const seen = { more: 0, less: 0 }
+    const seen = { more: 0, less: 0, again: 0 }
     vi.spyOn(console, "error").mockImplementation(() => {})
     for (let seed = first; seed < first + runs; seed++) {
       let state = seed * 2_654_435_761
@@ -866,7 +989,63 @@ describe.skipIf(!databaseUrl).each(["wallet", "invoice"] as const)("one payment'
         })
       }
 
-      for (let step = 0; step < 9; step++) {
+      /** Paystack sends a part that failed again, and this time doesn't say which dispute it is for. Or only later. */
+      const sendAgain = async (r: FakeRefund) => {
+        const d = payouts.get(r)
+        if (!d || live(r) || !r.dispute || !dated || d.refund_amount === null || r.amount / 100 >= claims.get(d)!) return
+        const again = refund(r.amount / 100, { status: rand(2) ? "processed" : "pending" })
+        payouts.set(again, d)
+        seen.again++
+        log.push(`refund ${r.id} sent again as ${again.id}, naming nothing`)
+        tell(aboutRefund)
+        if (rand(3) === 0) {
+          await deliver(2)
+          again.dispute = d.id
+          log.push(`refund ${again.id} now names ${d.id}`)
+          tell(aboutRefund)
+        }
+      }
+      // Too rare by chance, so every third life starts with a dispute paid in parts, of which one or both fail.
+      if (seed % 3 === 0) {
+        dated = true
+        const d = dispute(100 * (2 + rand(8)))
+        const kes = d.refund_amount! / 100
+        claim(d, kes)
+        log.push(`dated after all, dispute ${d.id} for ${kes}, to be paid in parts`)
+        tell(aboutDispute(d))
+        if (rand(2) && kes < 1000) {
+          refund(100, { status: "pending" })
+          log.push("and a refund of 100")
+          tell(aboutRefund)
+        }
+        await deliver(rand(3))
+        const parts = [100 * (1 + rand(kes / 100 - 1))]
+        parts.push(kes - parts[0]!)
+        const made = parts.map((part) => refund(part, { status: "pending", dispute: d.id }))
+        for (const part of made) payouts.set(part, d)
+        log.push(`parts ${made.map((part) => `${part.id} of ${part.amount / 100}`).join(", ")}`)
+        const fail = async () => {
+          for (const part of made.slice(0, 1 + Number(rand(4) === 0))) {
+            part.status = "failed"
+            log.push(`part ${part.id} failed`)
+          }
+          tell(aboutRefund)
+          await deliver(rand(3))
+        }
+        const failFirst = rand(2) === 0
+        if (failFirst) await fail()
+        lose(d, kes)
+        results.set(d, "lost")
+        opened.set(d, most.get(d)!)
+        log.push(`lost ${d.id} for ${kes}`)
+        tell(aboutDispute(d))
+        await deliver(rand(3))
+        if (!failFirst) await fail()
+        for (const part of made) await sendAgain(part)
+      }
+
+      // Half of those stay short: later disputes often take all that is left, and then a mistake doesn't show.
+      for (let step = seed % 6 === 0 ? 7 : 0; step < 9; step++) {
         const open = disputes.filter(isOpen)
         const roll = rand(7)
         if (roll <= 1 && disputes.length < 3) {
@@ -893,6 +1072,7 @@ describe.skipIf(!databaseUrl).each(["wallet", "invoice"] as const)("one payment'
             r.status = rand(2) ? "failed" : "processed"
             log.push(`refund ${r.id} ${r.status}`)
             tell(aboutRefund)
+            if (rand(3)) await sendAgain(r)
           }
         } else if (roll === 4 && open.length) await settle(open[rand(open.length)]!)
         else if (roll === 5) {
@@ -921,6 +1101,11 @@ describe.skipIf(!databaseUrl).each(["wallet", "invoice"] as const)("one payment'
 
       const sum = (list: FakeRefund[]) => list.reduce((total, r) => total + r.amount / 100, 0)
       const off = sum(refunds.filter((r) => live(r) && !payouts.has(r))) + disputes.reduce((total, d) => total + (results.get(d) === "won" ? 0 : claims.get(d)!), 0)
+      /** All its parts failed, and a refund of the customer's own is of exactly the whole amount: that one looks like the payout. */
+      const looksPaidWhole = (d: FakeDispute) => {
+        const paid = refunds.filter((r) => payouts.get(r) === d)
+        return paid.some((r) => !live(r) && r.dispute) && !paid.some((r) => live(r) && r.dispute) && refunds.some((x) => live(x) && !x.dispute && !x.merchant_note && !payouts.has(x) && x.amount / 100 === claims.get(d))
+      }
       /** What Paystack left us unable to know about one dispute, and by how much our total may differ for it. */
       const doubts = disputes.flatMap((d) => {
         const paid = refunds.filter((r) => payouts.get(r) === d)
@@ -935,6 +1120,9 @@ describe.skipIf(!databaseUrl).each(["wallet", "invoice"] as const)("one payment'
         } else if (results.get(d) === "lost") {
           // Lost for an amount nobody names, and no refund that is paid names the dispute.
           if (d.refund_amount === null && paid.some((r) => !r.dispute)) more = most.get(d)!
+          // A part that failed went out again without naming the dispute: it came off as well.
+          if (paid.some((r) => !live(r) && r.dispute)) more = Math.max(more, sum(paid.filter((r) => live(r) && !r.dispute)))
+          if (looksPaidWhole(d)) less = claims.get(d)!
           // One refund of that amount failed and another went out: either can be the payout.
           if (paid.some((r) => live(r) && !r.dispute && twin(r, (x) => !live(x)))) more = Math.max(more, claims.get(d)!)
           // Lost for more than it opened with, which only the refund that failed said, and nobody says that was the payout.
@@ -961,7 +1149,7 @@ describe.skipIf(!databaseUrl).each(["wallet", "invoice"] as const)("one payment'
       expect(alerts("keeps changing"), where()).toHaveLength(0)
 
       // Each notice has to be about a refund of the customer's own, and no two of one stage about the same.
-      const mayTell = (r: FakeRefund) => !payouts.has(r) || (!r.dispute && isArchived(payouts.get(r)!) && !heardResult.has(payouts.get(r)!.id))
+      const mayTell = (r: FakeRefund) => !payouts.has(r) || (!r.dispute && looksPaidWhole(payouts.get(r)!)) || (!r.dispute && isArchived(payouts.get(r)!) && !heardResult.has(payouts.get(r)!.id))
       for (const stage of ["sent", "processed", "delayed"]) {
         const taken = new Map<FakeRefund, Set<FakeRefund>>()
         const place = (about: Set<FakeRefund>, tried = new Set<FakeRefund>()): boolean => {
@@ -983,6 +1171,6 @@ describe.skipIf(!databaseUrl).each(["wallet", "invoice"] as const)("one payment'
       await nightly()
       expect(await left(), `second night, ${where()}`).toBe(ours)
     }
-    if (runs > 50) console.log(`${kind}: ${runs} lives from seed ${first}, Paystack left us unable to know in ${seen.more + seen.less}: ${seen.more} held more, ${seen.less} less`)
+    if (runs > 50) console.log(`${kind}: ${runs} lives from seed ${first}, Paystack left us unable to know in ${seen.more + seen.less}: ${seen.more} held more, ${seen.less} less. ${seen.again} parts sent again`)
   })
 })

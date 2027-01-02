@@ -43,7 +43,7 @@ export function AccountControlsCard({ target, page: given, warning }: { target: 
     if (result) setAdded((now) => [result.restriction, ...now])
     setNotice({ text: kind === "payout_hold" ? "Payouts are on hold." : kind === "ban" ? "The ban is in place." : "The suspension is in place." })
     // No answer came back, so we don't know if they were signed out.
-    setStillIn(kind !== "payout_hold" && target.signOut !== null && result?.signedOut !== true)
+    if (kind !== "payout_hold") setStillIn(target.signOut !== null && result?.signedOut !== true)
     await refresh()
   }
 
@@ -135,7 +135,7 @@ export function AccountControlsCard({ target, page: given, warning }: { target: 
           onDone={async () => {
             setLifting(null)
             setLifted((now) => [...now, lifting.id])
-            setStillIn(false)
+            if (lifting.kind !== "payout_hold") setStillIn(false)
             setNotice({ text: lifting.kind === "payout_hold" ? "Payouts are released." : lifting.kind === "ban" ? "The ban is lifted." : "The suspension is lifted." })
             await refresh()
           }}
