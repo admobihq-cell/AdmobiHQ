@@ -14,13 +14,15 @@ export default async function AnnouncementsPage({
 }: {
   searchParams: Promise<{ orgs?: string; intent?: string; view?: string }>
 }) {
+  const params = await searchParams
+  // The Pictures tab became the Media Manager. It checks its own permission.
+  if (params.view === "pictures") redirect("/media")
   try {
     await requireOpsPermission("announcements")
   } catch {
     redirect("/overview")
   }
 
-  const params = await searchParams
   return (
     <Suspense fallback={<EntityPageChrome {...ANNOUNCEMENTS_PAGE} loading />}>
       <AnnouncementsPageContent prefill={parseOutreachParams(params)} view={params.view} />

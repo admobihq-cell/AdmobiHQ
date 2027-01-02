@@ -5,6 +5,7 @@ import {
   FileCheck2,
   FileText,
   Home,
+  Images,
   History,
   IdCard,
   LifeBuoy,
@@ -20,7 +21,7 @@ import {
   Users,
   Wallet,
 } from "lucide-react"
-import type { OpsPermission, OpsRole } from "@workspace/ops-contracts"
+import { OPS_MEDIA_PERMISSIONS, opsAllows, type OpsPermission, type OpsRole } from "@workspace/ops-contracts"
 
 /** Ops navigation, shared by the sidebar (OpsShell) and the command palette. */
 
@@ -28,7 +29,8 @@ export type NavItem = {
   href: string
   label: string
   icon: typeof Home
-  permission?: OpsPermission
+  /** A list means any one of them is enough. */
+  permission?: OpsPermission | readonly OpsPermission[]
 }
 
 /**
@@ -45,12 +47,7 @@ export const dashboardNavItems: NavItem[] = [
   { href: "/dashboards/support", label: "Support & safety", icon: LifeBuoy, permission: "support" },
 ]
 
-export const navItems: Array<{
-  href: string
-  label: string
-  icon: typeof Home
-  permission?: OpsPermission
-}> = [
+export const navItems: NavItem[] = [
   { href: "/map", label: "Map", icon: Map, permission: "drivers" },
   {
     href: "/leads",
@@ -72,6 +69,7 @@ export const navItems: Array<{
     icon: MonitorPlay,
     permission: "campaigns",
   },
+  { href: "/media", label: "Media Manager", icon: Images, permission: OPS_MEDIA_PERMISSIONS },
   {
     href: "/advertiser-orgs",
     label: "Advertiser orgs",
@@ -138,13 +136,12 @@ export function isNavItemActive(pathname: string, href: string): boolean {
 }
 
 export function canSeeNavItem(
-  item: { permission?: OpsPermission; adminOnly?: boolean },
+  item: { permission?: NavItem["permission"]; adminOnly?: boolean },
   role: OpsRole,
   permissions: readonly OpsPermission[]
 ): boolean {
   if (item.adminOnly) return role === "admin"
-  if (item.permission) return role === "admin" || permissions.includes(item.permission)
-  return true
+  return !item.permission || opsAllows({ role, permissions }, [item.permission].flat())
 }
 
 /** Finance tabs (lives here, not in finance-view, so client code can import it without server queries). */

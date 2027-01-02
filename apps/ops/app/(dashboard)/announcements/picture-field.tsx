@@ -1,25 +1,26 @@
 "use client"
 
 import { useState } from "react"
-import { useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Images } from "lucide-react"
 
-import type { PickedPicture } from "@workspace/ops-contracts"
+import { messagePictureProblem, pictureSaveProblem, withinPictureLimit, type OpsMediaAssetDto, type PickedPicture } from "@workspace/ops-contracts"
+import { formatApiError } from "@workspace/ops-api-client"
 
 import { Button } from "@workspace/ui/components/button"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@workspace/ui/components/dialog"
+import { DialogFooter } from "@workspace/ui/components/dialog"
 
-import { Picture, PictureGrid } from "./picture-library"
-import { PICTURE_UPLOAD, PictureUpload } from "./picture-upload"
+import { DescriptionField } from "@/components/media/media-details-dialog"
+import { OpsMediaPreview } from "@/components/media/ops-media-grid"
+import { OpsMediaPicker } from "@/components/media/ops-media-picker"
+import { useOpsClient } from "@/lib/ops-client"
+import { OPS_MEDIA_KEY } from "@/lib/use-ops-media"
 
-/** The picture of a message: chosen from the library, or added to it here. */
+import { Picture } from "./picture"
+
+/** The picture of a message: chosen from the Media Manager, or added to it here. */
 export function PictureField({ value, onChange, disabled = false }: { value: PickedPicture | null; onChange: (next: PickedPicture | null) => void; disabled?: boolean }) {
-  const queryClient = useQueryClient()
-  const [step, setStep] = useState<"library" | "add" | null>(null)
-  const pick = ({ url, alt, name }: PickedPicture) => {
-    onChange({ url, alt, name })
-    setStep(null)
-  }
+  const [choosing, setChoosing] = useState(false)
 
   return (
     <div role="group" aria-labelledby="picture-field-label" className="flex flex-col gap-1.5">
@@ -34,7 +35,7 @@ export function PictureField({ value, onChange, disabled = false }: { value: Pic
             <p className="line-clamp-2 text-xs text-muted-foreground">{value.alt ?? "No description"}</p>
           </div>
           <div className="flex">
-            <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => setStep("library")}>
+            <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => setChoosing(true)}>
               Change
             </Button>
             <Button type="button" variant="ghost" size="sm" className="text-muted-foreground" disabled={disabled} onClick={() => onChange(null)}>
@@ -43,42 +44,79 @@ export function PictureField({ value, onChange, disabled = false }: { value: Pic
           </div>
         </div>
       ) : (
-        <Button type="button" variant="outline" className="self-start" disabled={disabled} onClick={() => setStep("library")}>
+        <Button type="button" variant="outline" className="self-start" disabled={disabled} onClick={() => setChoosing(true)}>
           <Images data-icon="inline-start" />
           Choose a picture
         </Button>
       )}
       <p className="text-xs text-muted-foreground">Some phones and inboxes hide pictures, so say everything in the message too.</p>
 
-      <Dialog open={step !== null} onOpenChange={(open) => !open && !queryClient.isMutating(PICTURE_UPLOAD) && setStep(null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>{step === "add" ? "Add a picture" : "Choose a picture"}</DialogTitle>
-            <DialogDescription>{step === "add" ? "It goes on this message, and into the library for next time." : "Pictures your team has added."}</DialogDescription>
-          </DialogHeader>
-          {step === "add" ? (
-            <PictureUpload onSaved={pick} onCancel={() => setStep("library")} />
-          ) : (
-            <PictureGrid onAdd={() => setStep("add")}>
-              {(picture) => (
-                <button
-                  type="button"
-                  aria-pressed={picture.url === value?.url}
-                  onClick={() => pick(picture)}
-                  className="group block w-full rounded-lg text-left outline-none"
-                >
-                  <Picture
-                    src={picture.url}
-                    alt={picture.alt}
-                    className="w-full rounded-lg border group-hover:border-primary group-focus-visible:ring-[3px] group-focus-visible:ring-ring/50 group-aria-pressed:border-primary group-aria-pressed:ring-2 group-aria-pressed:ring-primary"
-                  />
-                  <span className="mt-1.5 block truncate text-sm font-medium">{picture.name}</span>
-                </button>
-              )}
-            </PictureGrid>
-          )}
-        </DialogContent>
-      </Dialog>
+      {choosing ? (
+        <MessagePicturePicker
+          onClose={() => setChoosing(false)}
+          onPicked={(picture) => {
+            onChange(picture)
+            setChoosing(false)
+          }}
+        />
+      ) : null}
     </div>
+  )
+}
+
+/** Choosing makes the public copy the message shows. A file without a description gets one first. */
+function MessagePicturePicker({ onPicked, onClose }: { onPicked: (picture: PickedPicture) => void; onClose: () => void }) {
+  const client = useOpsClient()
+  const queryClient = useQueryClient()
+  const [describing, setDescribing] = useState<OpsMediaAssetDto | null>(null)
+  const [alt, setAlt] = useState("")
+  const use = useMutation({
+    mutationFn: (file: { id: number; alt?: string }) => withinPictureLimit(client.media.messagePicture(file.id, file.alt)),
+    onSuccess: onPicked,
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: OPS_MEDIA_KEY }),
+  })
+  const problem = use.isError ? (
+    <p role="alert" className="text-sm text-destructive">
+      {pictureSaveProblem(use.error, formatApiError(use.error))}
+    </p>
+  ) : null
+
+  return (
+    <OpsMediaPicker
+      title={describing ? "Describe the picture" : "Choose a picture"}
+      description={describing ? "You do this once. The description stays with the file." : "Messages show a copy cut to 1200 by 600, around the middle."}
+      accept={[".png", ".jpg", ".jpeg"]}
+      check={(asset) => {
+        const why = messagePictureProblem(asset)
+        return why ? { level: "fail", label: "Not for messages", why } : { level: "ok", label: "Ready for messages" }
+      }}
+      onPick={(asset) => {
+        use.reset()
+        if (asset.alt) return use.mutateAsync({ id: asset.id }).catch(() => null)
+        setAlt("")
+        setDescribing(asset)
+      }}
+      onClose={() => !use.isPending && onClose()}
+      notice={problem}
+    >
+      {describing ? (
+        // Not a form: it sits over the message's own, which would take its submit for a send.
+        <div className="flex flex-col gap-5">
+          <div className="aspect-[2/1] overflow-hidden rounded-lg border bg-muted/50">
+            <OpsMediaPreview asset={describing} className="h-full" />
+          </div>
+          <DescriptionField value={alt} onChange={setAlt} />
+          {problem}
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={use.isPending} onClick={() => setDescribing(null)}>
+              Back
+            </Button>
+            <Button type="button" disabled={!alt.trim()} loading={use.isPending} loadingText="Adding…" onClick={() => use.mutate({ id: describing.id, alt: alt.trim() })}>
+              Use this picture
+            </Button>
+          </DialogFooter>
+        </div>
+      ) : null}
+    </OpsMediaPicker>
   )
 }

@@ -11,28 +11,34 @@ import {
   CREATIVE_FORMATS_LABEL,
   HOLD_DAYS,
   HOLD_DAY_OPTIONS,
+  bookingArtworkCheck,
   bookingBriefFrom,
   formatKes,
   moneyOutcomeUnknown,
   readBookingBrief,
   readBookingContact,
   type CampaignDto,
+  type CampaignFormat,
   type OpsBookingDto,
 } from "@workspace/ops-contracts"
 import { OpsApiError, formatApiError } from "@workspace/ops-api-client"
 import { ApiErrorBanner } from "@workspace/ui/components/api-error-banner"
 import { Button } from "@workspace/ui/components/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@workspace/ui/components/dropdown-menu"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@workspace/ui/components/dialog"
 import { Input } from "@workspace/ui/components/input"
 import { Skeleton } from "@workspace/ui/components/skeleton"
+import { OpsMediaPicker } from "@/components/media/ops-media-picker"
 import { SectionCard, SectionRow, SectionRows } from "@/components/ui/section-card"
 import { formatDateTime, formatLabel } from "@/lib/format"
 import { useOpsClient } from "@/lib/ops-client"
+import { OPS_MEDIA_KEY } from "@/lib/use-ops-media"
 import { ActionButton, BriefFields, Choice, ContactFields, Field, FormError } from "./booking-form"
 import { BookingStagePill } from "./bookings-waiting"
 import { CopyField } from "./copy-field"
 
-type Open = "pay" | "edit" | "hold" | "cancel" | null
+type Open = "pay" | "edit" | "hold" | "cancel" | "media" | null
+const FIT = { ok: "Ready for campaign", warn: "May look soft", fail: "Can't be used" }
 const EDITABLE = new Set(["draft", "changes_requested"])
 
 /** Everything ops can do for a campaign they booked, on its detail page. */
@@ -63,6 +69,12 @@ export function BookingPanel({ campaign, canRecordPayment }: { campaign: Campaig
       void refresh()
     }
   }
+
+  const addArtwork = (add: () => Promise<{ warning: string | null }>) =>
+    act(async () => {
+      const { warning } = await add()
+      if (warning) toast.warning(warning)
+    }, "Artwork added")
 
   if (!booking) {
     return error ? <ApiErrorBanner message={formatApiError(error)} onRetry={() => void refetch()} /> : <Skeleton className="h-64 w-full rounded-lg" />
@@ -119,9 +131,15 @@ export function BookingPanel({ campaign, canRecordPayment }: { campaign: Campaig
               <Button size="sm" variant="outline" onClick={() => setOpen("hold")}>{booking.stage === "hold_lapsed" ? "Hold again" : "Change hold"}</Button>
             ) : null}
             {editable ? (
-              <Button size="sm" variant="outline" loading={uploading} loadingText="Uploading…" onClick={() => file.current?.click()}>
-                Add artwork
-              </Button>
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <Button size="sm" variant="outline" loading={uploading} loadingText="Uploading…">Add artwork</Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-56">
+                  <DropdownMenuItem onSelect={() => file.current?.click()}>From this computer</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setOpen("media")}>From the Media Manager</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             ) : null}
             {editable ? <Button size="sm" variant="outline" onClick={() => setOpen("edit")}>Edit</Button> : null}
             {booking.canCancel ? (
@@ -143,15 +161,29 @@ export function BookingPanel({ campaign, canRecordPayment }: { campaign: Campaig
               e.target.value = ""
               if (!picked) return
               setUploading(true)
-              void act(async () => {
-                const { warning } = await client.bookings.addArtwork(id, picked)
-                if (warning) toast.warning(warning)
-              }, "Artwork added").finally(() => setUploading(false))
+              void addArtwork(() => client.bookings.addArtwork(id, picked)).finally(() => setUploading(false))
             }}
           />
         </div>
       ) : null}
 
+      {open === "media" ? (
+        <OpsMediaPicker
+          title="Add artwork"
+          description="The customer gets their own copy. Changing or deleting the file in the Media Manager doesn't touch it."
+          accept={CREATIVE_FILE_EXTENSIONS}
+          check={(asset) => {
+            const { level, message } = bookingArtworkCheck(campaign.format as CampaignFormat, asset)
+            return { level, label: FIT[level], why: message ?? undefined }
+          }}
+          onPick={async (asset) => {
+            const added = await addArtwork(() => client.bookings.addArtworkFromMedia(id, asset.id))
+            void queryClient.invalidateQueries({ queryKey: OPS_MEDIA_KEY })
+            if (added) close()
+          }}
+          onClose={close}
+        />
+      ) : null}
       {open === "pay" ? <PaymentDialog booking={booking} onClose={close} onDone={refresh} /> : null}
       {open === "hold" ? (
         <HoldDialog onClose={close} onSave={(holdDays) => act(() => client.bookings.update(id, { holdDays }), "Hold updated").then((ok) => { if (ok) close() })} />

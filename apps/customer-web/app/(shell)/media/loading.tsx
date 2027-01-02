@@ -1,6 +1,5 @@
 import { Skeleton } from "@workspace/ui/components/skeleton"
-
-import { MediaGridSkeleton } from "@/components/media/media-skeletons"
+import { MediaGridSkeleton } from "@workspace/ui/components/media/media-skeletons"
 
 export default function MediaLoading() {
   return (

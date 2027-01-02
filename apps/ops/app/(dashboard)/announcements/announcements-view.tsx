@@ -58,7 +58,6 @@ import {
 } from "./announcement-form-dialog"
 import { HolidaysPanel } from "./holidays-panel"
 import { describeAudience, describeChannels } from "./outreach-fields"
-import { PictureLibraryPanel } from "./picture-library"
 
 type Paginated<T> = {
   items: T[]
@@ -90,7 +89,6 @@ const VIEWS = [
   { value: "sent", label: "Sent" },
   { value: "templates", label: "Templates" },
   { value: "holidays", label: "Holidays" },
-  { value: "pictures", label: "Pictures" },
 ]
 
 export function AnnouncementsView({ initialData, initialOrgIds = [], initialIntent = null, initialView }: AnnouncementsViewProps) {
@@ -408,8 +406,6 @@ export function AnnouncementsView({ initialData, initialOrgIds = [], initialInte
         <AnnouncementTemplatesPanel />
       ) : view === "holidays" ? (
         <HolidaysPanel />
-      ) : view === "pictures" ? (
-        <PictureLibraryPanel />
       ) : (
       <>
       <ListToolbar

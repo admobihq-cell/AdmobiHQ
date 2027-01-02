@@ -115,7 +115,7 @@ export function OpsShell({
     },
     [role, permissions],
   )
-  const canSee = (item: { permission?: OpsPermission; adminOnly?: boolean }) =>
+  const canSee = (item: Parameters<typeof canSeeNavItem>[0]) =>
     canSeeNavItem(item, role, permissions)
   const canSeeNotifications =
     role === "admin" ||

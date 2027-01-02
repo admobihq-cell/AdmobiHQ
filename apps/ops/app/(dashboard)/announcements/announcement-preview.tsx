@@ -5,7 +5,7 @@ import { useState } from "react"
 import { renderAnnouncementTemplate, type AnnouncementTemplateVars } from "@workspace/ops-contracts"
 import { cn } from "@workspace/ui/lib/utils"
 
-import { Picture } from "./picture-library"
+import { Picture } from "./picture"
 
 type Audience = "customer" | "driver"
 

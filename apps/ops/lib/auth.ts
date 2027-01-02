@@ -1,6 +1,6 @@
 import { cache } from "react"
 import { auth, clerkClient, currentUser } from "@clerk/nextjs/server"
-import { OPS_PERMISSIONS, type OpsPermission, type OpsRole } from "@workspace/ops-contracts"
+import { OPS_PERMISSIONS, opsAllows, type OpsPermission, type OpsRole } from "@workspace/ops-contracts"
 
 import { isAdmobiEmail } from "@/lib/allowed-email"
 import { prisma } from "@/lib/prisma"
@@ -176,11 +176,13 @@ export async function requireOpsAdmin() {
   return access
 }
 
-export async function requireOpsPermission(permission: OpsPermission) {
+/** A list means any one of them is enough. */
+export async function requireOpsPermission(permission: OpsPermission | readonly OpsPermission[]) {
   const access = await requireOpsUser()
-  if (access.role !== "admin" && !access.permissions.includes(permission)) {
+  const anyOf = [permission].flat()
+  if (!opsAllows(access, anyOf)) {
     throw new Response(
-      JSON.stringify({ error: `Forbidden — "${permission}" access required` }),
+      JSON.stringify({ error: `Forbidden — "${anyOf.join('" or "')}" access required` }),
       { status: 403, headers: { "Content-Type": "application/json" } },
     )
   }

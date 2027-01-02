@@ -32,7 +32,7 @@ export function OpsCommandPalette({
   const { resolvedTheme, setTheme } = useTheme()
 
   const { pages, actions } = useMemo(() => {
-    const can = (item: { permission?: OpsPermission; adminOnly?: boolean }) => canSeeNavItem(item, role, permissions)
+    const can = (item: Parameters<typeof canSeeNavItem>[0]) => canSeeNavItem(item, role, permissions)
     const toPage = (item: NavItem, group: string): PaletteItem => ({
       id: `page:${item.href}`,
       label: item.label,
