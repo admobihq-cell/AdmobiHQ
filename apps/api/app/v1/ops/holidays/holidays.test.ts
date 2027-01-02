@@ -348,6 +348,131 @@ describe.skipIf(!testDatabaseUrl())("ops holidays", { timeout: 60_000 }, () => {
     expect((await PATCH(req({ title: "Same name, same day" }), at(far.id))).status).toBe(200)
   })
 
+  describe("a yearly holiday that is already there", () => {
+    const add = async (body: object) => POST(req({ ...custom, ...body }))
+    const made = async (body: object) => {
+      const answer = await add(body)
+      expect(answer.status, JSON.stringify(body)).toBe(201)
+      return (await answer.json()) as HolidayGreetingDto
+    }
+    const nextYear = custom.date.replace("2091", "2092")
+    const named = async (name: string) => (await list()).items.filter((h) => h.name === name).map((h) => h.date)
+    const skipped = async (body: object) => {
+      const row = await made({ repeats_yearly: true, ...body })
+      expect((await SKIP(req(), at(row.id))).status).toBe(200)
+      return row
+    }
+
+    it("isn't added as yearly again after a skip, but can be for this year, and greets each person once next year", async () => {
+      const everyone = { channels: ["in_app", "email"], audiences: ["customer"], email_subject: "Hello", email_body: "Hello there" }
+      await skipped(everyone)
+      const refused = await add({ ...everyone, name: "founders day", date: addDays(custom.date, 2), repeats_yearly: true })
+      expect(refused.status).toBe(409)
+      expect((await refused.json()).error).toBe(`Founders' Day already repeats every year, and comes next on ${nextYear}. Keep this one for this year only.`)
+      await made(everyone)
+
+      on(addDays(custom.date, 5))
+      expect(await named(custom.name)).toEqual([nextYear])
+      on(nextYear)
+      await runHolidayGreetings()
+      expect(email.mock.calls.filter((c) => c[0] === `${owner}@example.com`)).toHaveLength(1)
+      expect(await prisma.notificationSend.count({ where: { kind: "holiday_greeting", clerk_user_id: owner, channel: "in_app" } })).toBe(1)
+    })
+
+    it("isn't joined by a one-year one that is switched to yearly, by itself or with another change", async () => {
+      const yearly = await skipped({})
+      const once = await made({})
+      for (const change of [{ repeats_yearly: true }, { repeats_yearly: true, title: "Changed" }]) {
+        const refused = await PATCH(req(change), at(once.id))
+        expect(refused.status).toBe(409)
+        expect((await refused.json()).error).toContain("already repeats every year")
+      }
+      expect(await prisma.holidayGreeting.findUnique({ where: { id: once.id } })).toMatchObject({ repeats_yearly: false, title: custom.title })
+      // Once the old one has stopped, this one may take over.
+      expect((await PATCH(req({ repeats_yearly: false }), at(yearly.id))).status).toBe(200)
+      expect((await PATCH(req({ repeats_yearly: true }), at(once.id))).status).toBe(200)
+      // And then the old one can't come back.
+      expect((await PATCH(req({ repeats_yearly: true }), at(yearly.id))).status).toBe(409)
+    })
+
+    it("isn't joined by another yearly one that is renamed or moved into it", async () => {
+      await skipped({})
+      const other = await made({ name: "Team day", repeats_yearly: true })
+      const far = await made({ date: addDays(custom.date, 20), repeats_yearly: true })
+      expect((await PATCH(req({ name: "Founders Day" }), at(other.id))).status).toBe(409)
+      expect((await PATCH(req({ date: addDays(custom.date, -3) }), at(far.id))).status).toBe(409)
+      expect((await PATCH(req({ date: addDays(custom.date, -4) }), at(far.id))).status).toBe(200)
+    })
+
+    it("is found across New Year", async () => {
+      await skipped({ date: "2091-12-31" })
+      on("2091-12-31")
+      expect((await add({ date: "2092-01-02", repeats_yearly: true })).status).toBe(409)
+      expect((await add({ date: "2092-01-04", repeats_yearly: true })).status).toBe(201)
+    })
+
+    it("can be one of ours with a fixed day, but one that follows the moon is on another day next year", async () => {
+      for (const key of ["christmas", "eid_al_fitr"]) expect((await SKIP(req(), at((await find(key)).id))).status).toBe(200)
+      const refused = await add({ name: "Christmas", date: "2091-12-24", repeats_yearly: true })
+      expect(refused.status).toBe(409)
+      expect((await refused.json()).error).toContain("comes next on 2092-12-25")
+      await made({ name: "Christmas", date: "2091-12-24" })
+      await made({ name: "Eid al-Fitr", date: EID, repeats_yearly: true })
+    })
+
+    it("is planned once even when two are stored, and the older one wins", async () => {
+      const store = (key: string, day: string, over: object = {}) =>
+        prisma.holidayGreeting.create({ data: { ...custom, holiday_key: key, year: Number(day.slice(0, 4)), date: new Date(day), repeats_yearly: true, ...over } })
+      await store("custom_founders-day", custom.date, { status: "skipped" })
+      await store("custom_founders-day_b", addDays(custom.date, -2), { name: "founders day", status: "sent" })
+      await store("custom_christmas", "2091-12-23", { name: "Christmas", status: "sent" })
+      await store("custom_year-end", "2091-12-31", { name: "Year end", status: "sent" })
+      await store("custom_year-end_b", "2091-01-02", { name: "Year end", status: "sent" })
+      const all = async () => (await list()).items.filter((h) => h.year === 2092 && h.holiday_key.startsWith("custom_")).map((h) => h.holiday_key)
+      // The newer one's day comes into the 12 months first, and must wait for the older one's.
+      on(addDays(custom.date, -1))
+      expect(await all()).toEqual([])
+      on(addDays(custom.date, 2))
+      expect(await all()).toEqual(["custom_founders-day"])
+      // Skipping the one that won doesn't bring the other.
+      expect((await SKIP(req(), at((await list()).items.find((h) => h.year === 2092 && h.holiday_key === "custom_founders-day")!.id))).status).toBe(200)
+      expect(await all()).toEqual(["custom_founders-day"])
+      on("2091-12-24")
+      expect(await all()).toEqual(["custom_founders-day"])
+      on("2092-01-04")
+      expect((await list()).items.filter((h) => h.name === "Year end" || h.name.startsWith("Christmas")).map((h) => h.holiday_key)).toEqual(["christmas", "custom_year-end"])
+    })
+
+    it("makes way for a moon holiday only in a year they meet", async () => {
+      const meets = expectedHolidayDate("eid_al_fitr", 2092)!
+      await list()
+      const store = (key: string, day: string) =>
+        prisma.holidayGreeting.create({ data: { ...custom, name: "Eid al-Fitr", holiday_key: key, year: 2091, date: new Date(day), repeats_yearly: true, status: "sent" } })
+      await store("custom_meets", `2091${meets.slice(4)}`)
+      await store("custom_apart", EID)
+      on(addDays(EID, 5))
+      const planned = (await list()).items.filter((h) => h.name === "Eid al-Fitr" && h.year === 2092).map((h) => h.holiday_key)
+      expect(planned).toContain("eid_al_fitr")
+      expect(planned).not.toContain("custom_meets")
+      on(addDays(EID, 10))
+      expect((await list()).items.filter((h) => h.holiday_key === "custom_apart").map((h) => h.year)).toContain(2092)
+    })
+  })
+
+  it("adds another holiday on a day one with that name has moved away from, in the same year or the next", async () => {
+    const add = async (date: string) => (await (await POST(req({ ...custom, name: "Party", date }))).json()) as HolidayGreetingDto
+    on("2091-06-01")
+    await add("2091-07-01")
+    const second = await add("2091-08-01")
+    expect((await PATCH(req({ date: "2091-09-01" }), at(second.id))).status).toBe(200)
+    const third = await add("2091-08-01")
+    expect((await PATCH(req({ date: "2092-02-01" }), at(third.id))).status).toBe(200)
+    const fourth = await add("2091-08-01")
+    const keys = (await prisma.holidayGreeting.findMany({ where: { name: "Party" }, orderBy: { id: "asc" } })).map((r) => r.holiday_key)
+    expect(keys).toEqual(["custom_party", "custom_party_2091-08-01", "custom_party_2091-08-01_2", "custom_party_2091-08-01_3"])
+    expect(fourth.date).toBe("2091-08-01")
+  })
+
   it("asks for the second Ramadan of a year until someone adds it", async () => {
     vi.spyOn(prisma.holidayGreeting, "createMany").mockResolvedValue({ count: 0 })
     try {

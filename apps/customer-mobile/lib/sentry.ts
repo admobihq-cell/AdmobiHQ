@@ -10,9 +10,15 @@ function resolveEnvironment(): string {
   return Updates.channel || (__DEV__ ? "development" : "production")
 }
 
+// Not `beforeSendSpan`: the SDK hands it to the native side, where it doesn't belong and could crash the app. The spans
+// in a transaction are cleaned by `beforeSendTransaction`.
+const { beforeSend, beforeSendTransaction, beforeBreadcrumb } = scrubOptions
+
 export function initSentry() {
   Sentry.init({
-    ...scrubOptions,
+    beforeSend,
+    beforeSendTransaction,
+    beforeBreadcrumb,
     dsn: __DEV__ ? undefined : (process.env.EXPO_PUBLIC_SENTRY_DSN ?? SENTRY_DSN),
     enabled: !__DEV__,
     environment: resolveEnvironment(),

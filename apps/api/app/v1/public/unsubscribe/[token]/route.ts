@@ -43,7 +43,7 @@ async function reply({ type }: UnsubscribeChoice, subscribed: boolean) {
   try {
     if (flag !== null) inSettings = (await flagLaunchedAt(flag)) !== null
   } catch (error) {
-    // The choice is saved by now, so this may not turn the answer into a failure.
+    // Only decides what the page says about settings. After POST the choice is saved, so this may not turn either answer into a failure.
     console.error("[unsubscribe] Couldn't read if settings has a switch for it:", error)
   }
   return NextResponse.json({ type, label: OPTIONAL_NOTIFICATIONS[type].label, subscribed, inSettings } satisfies UnsubscribeDto, { headers: NO_STORE })

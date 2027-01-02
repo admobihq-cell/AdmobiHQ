@@ -5,7 +5,7 @@ import { holidayCreateSchema, holidayUpdateSchema, nairobiDay, type HolidayUpdat
 
 import { jsonError, parseId, parseJsonBody, requireOpsPermissionAccess } from "@/lib/api-utils"
 import { auditFromOpsUser } from "@/lib/audit"
-import { holidayDto, isKnown, lastPlannedDay, sameHolidayNear } from "@/lib/holidays/holidays"
+import { alreadyYearly, holidayDto, isKnown, lastPlannedDay, sameHolidayNear } from "@/lib/holidays/holidays"
 import { CHANGED_MEANWHILE, openHoliday, saveIfUnchanged } from "@/lib/holidays/open-holiday"
 import { NOT_OUR_PICTURE, pictureForMessage } from "@/lib/ops-media/pictures"
 import { prisma } from "@/lib/prisma"
@@ -35,6 +35,8 @@ async function setRepeats(id: number, repeats: boolean, access: Parameters<typeo
   if (!row) return jsonError("Holiday not found", 404)
   if (isKnown(row.holiday_key)) return jsonError("Only a holiday your team added can stop repeating. Turn this one off instead.", 400)
   if (row.repeats_yearly !== repeats) {
+    const twice = repeats ? await alreadyYearly(row) : null
+    if (twice) return jsonError(twice, 409)
     const removed = await prisma.$transaction(async (tx) => {
       await tx.holidayGreeting.update({ where: { id }, data: { repeats_yearly: repeats, updated_by_email: access.email } })
       const later = { holiday_key: row.holiday_key, year: { gt: row.year } }
@@ -91,6 +93,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (keys.includes("name") || keys.includes("date")) {
       const same = await sameHolidayNear(rest.name, date, row.id)
       if (same) return jsonError(same, 409)
+    }
+    if (rest.repeats_yearly && (["name", "date", "repeats_yearly"] as const).some((key) => keys.includes(key))) {
+      const twice = await alreadyYearly({ id: row.id, holiday_key: row.holiday_key, name: rest.name, date: dayDate(date), year: Number(date.slice(0, 4)) })
+      if (twice) return jsonError(twice, 409)
     }
 
     // Checked only when it changes, so a greeting never gets stuck on the picture it has.

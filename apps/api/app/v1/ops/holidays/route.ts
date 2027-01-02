@@ -1,11 +1,11 @@
 import { Prisma } from "@prisma/client"
 import { NextResponse } from "next/server"
 
-import { customHolidayKey, holidayCreateSchema, nairobiDay, type HolidayListDto } from "@workspace/ops-contracts"
+import { holidayCreateSchema, nairobiDay, type HolidayListDto } from "@workspace/ops-contracts"
 
 import { jsonError, parseJsonBody, requireOpsPermissionAccess } from "@/lib/api-utils"
 import { auditFromOpsUser } from "@/lib/audit"
-import { HOLIDAY_FLAG, holidayDto, holidaysToAdd, inboxOnly, lastPlannedDay, loadHolidays, planHolidays, sameHolidayNear, toHolidayDto } from "@/lib/holidays/holidays"
+import { alreadyYearly, freeHolidayKey, HOLIDAY_FLAG, holidayDto, holidaysToAdd, inboxOnly, lastPlannedDay, loadHolidays, planHolidays, sameHolidayNear, toHolidayDto } from "@/lib/holidays/holidays"
 import { NOT_OUR_PICTURE, pictureForMessage } from "@/lib/ops-media/pictures"
 import { flagLaunchedAt } from "@/lib/platform-flags"
 import { prisma } from "@/lib/prisma"
@@ -46,18 +46,17 @@ export async function POST(req: Request) {
   if (date <= today || date > lastPlannedDay(today)) return jsonError("Choose a day from tomorrow to 12 months ahead.", 400)
 
   try {
-    // Rows with one key are one holiday over the years, and the latest decides whether it comes back. So another one with
-    // that name gets a key of its own. Read before the check below, or of two presses at once the second could pass both.
-    const nameKey = customHolidayKey(input.name)
-    const other = await prisma.holidayGreeting.findFirst({ where: { holiday_key: nameKey }, select: { id: true } })
-    const same = await sameHolidayNear(input.name, date)
+    const day = { date: dayDate(date), year: Number(date.slice(0, 4)) }
+    // Chosen before the checks below, or of two presses at once the second could pass them and get another key.
+    const holiday_key = await freeHolidayKey(input.name, date)
+    const same = (await sameHolidayNear(input.name, date)) ?? (input.repeats_yearly ? await alreadyYearly({ ...day, holiday_key, name: input.name }) : null)
     if (same) return jsonError(same, 409)
 
     const picture = await pictureForMessage(input.image_url)
     if (!picture) return jsonError(NOT_OUR_PICTURE, 400)
 
     const row = await prisma.holidayGreeting.create({
-      data: { ...input, ...picture, date: dayDate(date), holiday_key: other ? `${nameKey}_${date}` : nameKey, year: Number(date.slice(0, 4)), updated_by_email: auth.access.email },
+      data: { ...input, ...picture, ...day, holiday_key, updated_by_email: auth.access.email },
     })
     await auditFromOpsUser(auth.access, {
       action: "create",
@@ -68,7 +67,7 @@ export async function POST(req: Request) {
     return NextResponse.json(await holidayDto(row.id, today), { status: 201 })
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      return jsonError(`You've already added a holiday with that name in ${date.slice(0, 4)}. Choose another name.`, 409)
+      return jsonError("A holiday with that name was added at the same moment. Look at the list before you add it again.", 409)
     }
     console.error("[ops/holidays POST]", error)
     return jsonError("Failed to add the holiday", 500)
