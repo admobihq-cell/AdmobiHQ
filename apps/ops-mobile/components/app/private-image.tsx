@@ -5,6 +5,8 @@ import { useCallback, useEffect, useState } from "react"
 import { Modal, Pressable, View, type ImageStyle, type StyleProp } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
+import { PrivateVideo } from "@/components/media/private-video"
+
 /**
  * An uploaded file behind the ops login, fetched with the same bearer token the API calls use.
  * Tokens last a minute, so one that has gone stale by the time the picture loads is swapped once.
@@ -42,17 +44,24 @@ export function PrivateImage({
   )
 }
 
-export type OpenPhoto = { uri: string; label: string }
+export type OpenPhoto = { uri: string; label: string; video?: boolean }
 
-/** One picture on its own, full size. */
+/** One picture or video on its own, full size. */
 export function PhotoViewer({ photo, onClose }: { photo: OpenPhoto | null; onClose: () => void }) {
   const insets = useSafeAreaInsets()
   return (
     <Modal visible={photo !== null} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.92)" }} accessibilityViewIsModal>
-        <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="Close picture">
-          {photo ? <PrivateImage uri={photo.uri} label={photo.label} style={{ flex: 1 }} contentFit="contain" /> : null}
-        </Pressable>
+        {photo?.video ? (
+          // Clear of the close button, and of the player's own buttons at the bottom.
+          <View style={{ flex: 1, paddingTop: insets.top + 68, paddingBottom: insets.bottom + 12 }}>
+            <PrivateVideo uri={photo.uri} label={photo.label} />
+          </View>
+        ) : (
+          <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="Close picture">
+            {photo ? <PrivateImage uri={photo.uri} label={photo.label} style={{ flex: 1 }} contentFit="contain" /> : null}
+          </Pressable>
+        )}
         <View style={{ position: "absolute", top: insets.top + 12, right: 20 }}>
           <IconButton icon="x" label="Close" size={44} onPress={onClose} />
         </View>

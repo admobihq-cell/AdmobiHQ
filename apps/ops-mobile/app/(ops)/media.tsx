@@ -7,13 +7,14 @@ import { Pressable, View } from "react-native"
 
 import { DescriptionField } from "@/components/announcements/picture-field"
 import { FilterChips } from "@/components/app/filter-chips"
+import { PhotoViewer, type OpenPhoto } from "@/components/app/private-image"
 import { SkeletonMediaGrid } from "@/components/app/skeleton"
 import { MediaPager } from "@/components/media/media-picker-sheet"
 import { MediaThumb } from "@/components/media/media-thumb"
 import { Field, Label } from "@/components/ui"
 import { SearchBox } from "@/components/ui/search-box"
 import { formatOpsError } from "@/lib/format-error"
-import { API_URL } from "@/lib/ops-client"
+import { API_URL, useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
 import { pickArtwork } from "@/lib/pick-artwork"
 import {
@@ -304,6 +305,8 @@ function FileSheet({ asset, folders, onClose }: { asset: OpsMediaAssetDto; folde
   const remove = useDeleteOpsMedia()
   const [step, setStep] = useState<"menu" | "rename" | "describe" | "move" | "delete">("menu")
   const [starred, setStarred] = useState(asset.starred)
+  const [open, setOpen] = useState<OpenPhoto | null>(null)
+  const client = useOpsClient()
   const [alt, setAlt] = useState(asset.alt ?? "")
   const back = <Button kind="text" label="Back" disabled={update.isPending} onPress={() => setStep("menu")} />
   const facts = [
@@ -354,7 +357,14 @@ function FileSheet({ asset, folders, onClose }: { asset: OpsMediaAssetDto; folde
         </>
       ) : (
         <>
-          <MediaThumb asset={asset} style={{ width: "100%", height: 180, borderRadius: radii.card }} />
+          <Pressable
+            onPress={() => setOpen({ uri: client.media.fileUrl(asset.id), label: asset.alt ?? asset.name, video: asset.resource_type === "video" })}
+            accessibilityRole="button"
+            accessibilityLabel={asset.resource_type === "video" ? `Play ${asset.name}` : `Open ${asset.name} full size`}
+          >
+            <MediaThumb asset={asset} style={{ width: "100%", height: 180, borderRadius: radii.card }} />
+          </Pressable>
+          <PhotoViewer photo={open} onClose={() => setOpen(null)} />
           <View style={{ gap: 2 }}>
             <Text style={typeScale.label}>{facts.filter(Boolean).join(" · ")}</Text>
             <Text style={{ ...typeScale.meta, color: ui.muted }}>

@@ -24,6 +24,7 @@ import { View } from "react-native"
 
 import { AnnouncementPreview } from "@/components/announcements/announcement-preview"
 import { CheckRow } from "@/components/announcements/check-row"
+import { EmailPreview } from "@/components/announcements/email-preview"
 import { ChannelRows, MessageFields, messageProblem, type Message } from "@/components/announcements/message-fields"
 import { PictureField } from "@/components/announcements/picture-field"
 import { SkeletonFormRecord } from "@/components/app/skeleton"
@@ -332,11 +333,12 @@ function HolidayForm({ holiday, greetingsOn = false }: { holiday: HolidayGreetin
   )
 }
 
-/** How many people the saved greeting would reach. Counting looks everyone up, so only when asked. */
+/** How many people the saved greeting would reach, and its email. Counting looks everyone up, so only when asked. */
 function Reach({ holiday }: { holiday: HolidayGreetingDto }) {
   const ui = useUi()
   const client = useOpsClient()
   const [asked, setAsked] = useState(false)
+  const [reading, setReading] = useState(false)
   const preview = useQuery({
     queryKey: [...HOLIDAYS_KEY, "preview", holiday.id, holiday.updated_at],
     queryFn: () => client.holidays.preview(holiday.id),
@@ -346,10 +348,10 @@ function Reach({ holiday }: { holiday: HolidayGreetingDto }) {
   if (!asked || preview.isError) {
     return (
       <View style={{ gap: 8 }}>
-        {preview.isError ? <Text style={{ ...typeScale.meta, color: ui.muted }}>Couldn&apos;t count who this reaches.</Text> : null}
+        {preview.isError ? <Text style={{ ...typeScale.meta, color: ui.muted }}>Couldn&apos;t check who this reaches.</Text> : null}
         <Button
           kind="secondary"
-          label={preview.isError ? "Try again" : "Count who gets it"}
+          label={preview.isError ? "Try again" : "See who gets it and the email"}
           loading={preview.isFetching}
           onPress={() => {
             setAsked(true)
@@ -359,15 +361,20 @@ function Reach({ holiday }: { holiday: HolidayGreetingDto }) {
       </View>
     )
   }
+  const email = preview.data?.email_html
   return (
-    <Text style={{ ...typeScale.meta, color: ui.muted }}>
-      {people
-        ? `As saved, it would reach ${holiday.audiences
-            .map((a) => (a === "customer" ? `${people.customer.toLocaleString()} advertiser${people.customer === 1 ? "" : "s"}` : `${people.driver.toLocaleString()} driver${people.driver === 1 ? "" : "s"}`))
-            .join(" and ")} today.${preview.data?.email_html ? " See the full email in the ops console." : ""}${
-            preview.data?.emails_held ? " Emails can't go out yet: UNSUBSCRIBE_SECRET isn't set on the server." : ""
-          }`
-        : "Counting who this reaches…"}
-    </Text>
+    <View style={{ gap: 8 }}>
+      <Text style={{ ...typeScale.meta, color: ui.muted }}>
+        {people
+          ? `As saved, it would reach ${holiday.audiences
+              .map((a) => (a === "customer" ? `${people.customer.toLocaleString()} advertiser${people.customer === 1 ? "" : "s"}` : `${people.driver.toLocaleString()} driver${people.driver === 1 ? "" : "s"}`))
+              .join(" and ")} today.${
+              preview.data?.emails_held ? " Emails can't go out yet: UNSUBSCRIBE_SECRET isn't set on the server." : ""
+            }`
+          : "Checking who this reaches…"}
+      </Text>
+      {email ? <Button kind="secondary" label="See the full email" onPress={() => setReading(true)} /> : null}
+      {email && reading ? <EmailPreview subject={holiday.email_subject ?? holiday.title} html={email} onClose={() => setReading(false)} /> : null}
+    </View>
   )
 }

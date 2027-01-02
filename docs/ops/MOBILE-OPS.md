@@ -90,7 +90,7 @@ Download the APK from the EAS dashboard when the build completes. See [MOBILE-BU
 
 List + detail, gated on the `campaigns` permission (label already in `permission-labels.ts`). Uses `client.campaigns.*` from `@workspace/ops-api-client`. Same decisions as ops web (Approve / Request changes / Reject / Unapprove); reason required for non-approve and is **advertiser-visible**. The artwork comes first, with a thumbnail for each file and whether its size fits the screens; tap to see it full size. Decisions stay at the bottom of the screen, and Reject and Request changes offer common reasons to start from. Files load via the authenticated proxy. Ops push for a new submission uses alert type `campaign_submission` and deep-links to `/(ops)/campaigns/:id`.
 
-Rows also say "Adds budget" and when new artwork waits for review or loading. The detail has the same New artwork card, linked campaigns, advertiser feedback and warning as [ops web](./OPS-ADMIN.md); Approve, Reject and Mark as loaded each ask first. Videos are watched in the ops console.
+Rows also say "Adds budget" and when new artwork waits for review or loading. The detail has the same New artwork card, linked campaigns, advertiser feedback and warning as [ops web](./OPS-ADMIN.md); Approve, Reject and Mark as loaded each ask first. Artwork opens full size, and videos play on the phone: `PrivateVideo` loads the file with the person's token into a small web page (`videoPageHtml` in `@workspace/mobile-ui`), because the app has no native video player.
 
 ### Book for a customer
 
@@ -182,7 +182,7 @@ Built from what the person may open: the Needs you card first, then the period's
 - Tapping a vehicle opens a short card; **Open details** adds location, play log, booked ads, screen health and driver, and follows it until you drag the map. Android's back button closes one step at a time.
 - `/map?vehicle=KDH-482T` and `/map?campaign=savanna-air` open the same view as on the website, and **Copy link** copies the website's address.
 - The buttons on the map hide the list for a bigger map, and show where you are (asks for location the first time).
-- **Different from the website:** ads are one still frame (`assets/demo-fleet/*.jpg`, from the same clips), because the app has no video player and adding one needs a new native build.
+- **Different from the website:** ads are one still frame (`assets/demo-fleet/*.jpg`, from the same clips), to keep the map light; the clips aren't in the app.
 - `components/maps/fleet-map-model.ts` holds what is drawn and how the camera moves, for both the native map (`ops-map-native.tsx`) and the web page used in Expo Go and the browser (`ops-map-html.ts`). Add a layer there once and both get it. Vehicles are the website's pictures with the roof screen lit in the playing ad's colour (`taxi-screen.png` and `bike-screen.png`, white shapes the map tints).
 
 ## Live updates
@@ -206,11 +206,11 @@ Either kind, and a holiday greeting, can have a picture from the [Media Manager]
 
 Sending waits up to 310 seconds, because a large send takes minutes. If no answer comes back, the screen says so and points to the list instead of offering to send again. Wording, limits and rules shared with the web are in `@workspace/ops-contracts` (`announcement-ui.ts`, `outreach.ts`).
 
-**Holidays** lists the automatic greetings of the coming 12 months. Each has a switch that saves at once. Open one to confirm its date, change or skip it, and **Add a holiday** for one that isn't listed, this year only or every year. Confirming today sends at once (from 8 am when it is still night), and turning on one that is due today can send it at the next run, so both ask first. **Count who gets it** looks everyone up, so it waits for a tap. A reminder to confirm a date opens this tab. The rules are in [OPS-ADMIN.md](./OPS-ADMIN.md#announcements). The full email preview is on the web only.
+**Holidays** lists the automatic greetings of the coming 12 months. Each has a switch that saves at once. Open one to confirm its date, change or skip it, and **Add a holiday** for one that isn't listed, this year only or every year. Confirming today sends at once (from 8 am when it is still night), and turning on one that is due today can send it at the next run, so both ask first. **See who gets it and the email** looks everyone up, so it waits for a tap. A reminder to confirm a date opens this tab. The rules are in [OPS-ADMIN.md](./OPS-ADMIN.md#announcements). **See the full email** then shows the whole email as people receive it.
 
 ## Media Manager
 
-`/(ops)/media`, from **Browse → Media Manager**, for anyone with `campaigns` or `announcements`. The same files, folders and stars as `/media` on the web: search, filter, order, upload several at once, rename, describe, move and delete. A folder opens as its own screen (`?folder=3`), so going back leaves it. iPhone photos arrive as JPG. Videos show no preview. Tapping a file also lists where it is used. The rules are in [OPS-ADMIN.md](./OPS-ADMIN.md#media-manager).
+`/(ops)/media`, from **Browse → Media Manager**, for anyone with `campaigns` or `announcements`. The same files, folders and stars as `/media` on the web: search, filter, order, upload several at once, rename, describe, move and delete. A folder opens as its own screen (`?folder=3`), so going back leaves it. iPhone photos arrive as JPG. Tapping a file lists where it is used; tap its picture to see it full size or play the video. The rules are in [OPS-ADMIN.md](./OPS-ADMIN.md#media-manager).
 
 ## Shared list, record and form screens
 

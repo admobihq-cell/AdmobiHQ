@@ -159,7 +159,7 @@ export function ArtworkChangeCard({ campaign }: { campaign: OpsCampaignDto }) {
         </View>
       ) : null}
       {file?.resource_type === "video" && state.step === "review" ? (
-        <Text style={{ ...typeScale.meta, color: ui.muted }}>Watch the new video in the ops console before you approve it.</Text>
+        <Text style={{ ...typeScale.meta, color: ui.muted }}>Watch the new video before you approve it.</Text>
       ) : null}
 
       {moved ? (
@@ -240,9 +240,14 @@ function Side({ label, name, uri, isVideo, onOpen }: { label: string; name: stri
     <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
       <Text style={{ ...typeScale.meta, fontWeight: "600" }}>{label}</Text>
       {isVideo ? (
-        <View style={{ ...frame, alignItems: "center", justifyContent: "center" }} accessible accessibilityLabel={`${label}, a video`}>
-          <Icon name="film" size={22} color={ui.muted} />
-        </View>
+        <Pressable
+          onPress={() => onOpen({ uri, label: name, video: true })}
+          accessibilityRole="button"
+          accessibilityLabel={`${label}. Play video`}
+          style={{ ...frame, alignItems: "center", justifyContent: "center" }}
+        >
+          <Icon name="play-circle" size={28} color={ui.muted} />
+        </Pressable>
       ) : (
         <Pressable onPress={() => onOpen({ uri, label: name })} accessibilityRole="imagebutton" accessibilityLabel={`${label}. Open full size`} style={frame}>
           <PrivateImage key={uri} uri={uri} label={name} contentFit="contain" style={{ flex: 1 }} />

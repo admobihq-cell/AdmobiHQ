@@ -295,11 +295,15 @@ function Artwork({ campaignId, creatives, format }: { campaignId: number; creati
   return (
     <View style={{ gap: 8 }}>
       {shown.resource_type === "video" ? (
-        // The app ships no video player, so it says where the video can be watched.
-        <View style={{ ...frame, alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 24 }}>
-          <Icon name="film" size={24} color={ui.muted} />
-          <Text style={{ ...typeScale.label, color: ui.muted, textAlign: "center" }}>{label}. Watch this video in the ops console before you approve it.</Text>
-        </View>
+        <Pressable
+          onPress={() => setOpen({ uri, label, video: true })}
+          accessibilityRole="button"
+          accessibilityLabel={`${label}. Play video`}
+          style={{ ...frame, alignItems: "center", justifyContent: "center", gap: 8 }}
+        >
+          <Icon name="play-circle" size={32} color={ui.muted} />
+          <Text style={{ ...typeScale.label, color: ui.muted }}>Play video</Text>
+        </Pressable>
       ) : (
         <Pressable onPress={() => setOpen({ uri, label })} accessibilityRole="imagebutton" accessibilityLabel={`${label}. Open full size`} style={frame}>
           <PrivateImage uri={uri} label={label} contentFit="contain" style={{ flex: 1 }} />
