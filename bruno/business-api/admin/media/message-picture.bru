@@ -1,0 +1,25 @@
+meta {
+  name: Use in a message
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{API_URL}}/v1/ops/media/1/message-picture
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+body:json {
+  {
+    "alt": "The Kenyan flag over Nairobi"
+  }
+}
+
+docs {
+  Needs `campaigns` or `announcements`. Returns the public 1200 by 600 copy, made once. `alt` is needed only when the file has no description. Videos and GIFs are refused.
+}

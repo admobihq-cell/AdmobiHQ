@@ -1,0 +1,26 @@
+meta {
+  name: Get an upload ticket
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{API_URL}}/v1/ops/media/uploads
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+body:json {
+  {
+    "contentType": "image/png",
+    "sizeBytes": 1024
+  }
+}
+
+docs {
+  Needs `campaigns` or `announcements`. POST every entry in `fields` plus `file` to `uploadUrl`, then register `uploadId`.
+}

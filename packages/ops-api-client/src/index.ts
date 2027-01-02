@@ -6,6 +6,7 @@ import {
   type BookingCustomerMatch,
   type BookingPaymentInput,
   type BookingUpdateInput,
+  type MediaFolderDto,
   type MediaUploadTicketDto,
   type OpsBookingDto,
   type BillingDocumentDto,
@@ -25,9 +26,9 @@ import {
   type AnnouncementTemplateDto,
   type AnnouncementTemplateUpdateInput,
   type BroadcastCreateInput,
-  type OpsPictureCreateInput,
-  type OpsPictureDto,
-  type OpsPictureUpdateInput,
+  type OpsMediaAssetDto,
+  type OpsMediaUpdateInput,
+  type PickedPicture,
   type OrgBroadcastCreateInput,
   type OrgBroadcastPreview,
   type OrgBroadcastPreviewInput,
@@ -156,6 +157,7 @@ import {
   SearchResponseDto,
 } from "@workspace/ops-contracts"
 
+import { mediaListPath, type MediaListParams } from "@workspace/ops-contracts/customer-paths"
 import { sendToStorage, type NativeFile } from "./send-to-storage"
 export { sendToStorage }
 
@@ -243,15 +245,27 @@ export type OpsClient = {
     /** Sends nothing. */
     preview: (id: number) => Promise<HolidayPreviewDto>
   }
-  /** The ops team's own pictures, for announcements and holiday greetings. All need `announcements`. */
-  pictures: {
-    /** Newest first. `search` looks in names and descriptions. */
-    list: (params?: { page?: number; pageSize?: number; search?: string }) => Promise<PaginatedResponse<OpsPictureDto>>
-    /** Takes a `File`, or React Native's `{ uri, name, type }`. */
-    upload: (file: Blob | { uri: string; name: string; type: string }, words: OpsPictureCreateInput) => Promise<OpsPictureDto>
-    update: (id: number, body: OpsPictureUpdateInput) => Promise<OpsPictureDto>
-    /** Hides it. Messages already sent keep showing it. */
-    remove: (id: number) => Promise<unknown>
+  /** The ops Media Manager: the team's own files, for messages and bookings. Needs `campaigns` or `announcements`. */
+  media: {
+    list: (params: MediaListParams) => Promise<PaginatedResponse<OpsMediaAssetDto>>
+    upload: (file: File | NativeFile, folderId: number | null) => Promise<OpsMediaAssetDto>
+    update: (id: number, body: OpsMediaUpdateInput) => Promise<OpsMediaAssetDto>
+    /** For everyone. Messages and bookings that used it keep their own copy. */
+    remove: (id: number) => Promise<SuccessResponse>
+    /** Your own star. */
+    star: (id: number, starred: boolean) => Promise<unknown>
+    file: (id: number) => Promise<Blob>
+    /** The same file, for an app that fetches it with the bearer token itself. */
+    fileUrl: (id: number) => string
+    /** The public copy a message shows. `alt` is needed when the file has no description yet. */
+    messagePicture: (id: number, alt?: string) => Promise<PickedPicture>
+    folders: {
+      list: () => Promise<MediaFolderDto[]>
+      create: (name: string) => Promise<MediaFolderDto>
+      rename: (id: number, name: string) => Promise<unknown>
+      /** The files inside stay. */
+      remove: (id: number) => Promise<unknown>
+    }
   }
   leads: EntityResource<
     LeadDto,
@@ -451,6 +465,8 @@ export type OpsClient = {
     recordPayment: (id: number, body: BookingPaymentInput) => Promise<{ funded: boolean; dueKes: number; spaceProblem: string | null }>
     submit: (id: number) => Promise<OpsBookingDto>
     addArtwork: (id: number, file: File | NativeFile) => Promise<{ warning: string | null }>
+    /** Gives the customer their own copy of a file in the ops Media Manager. */
+    addArtworkFromMedia: (id: number, opsMediaId: number) => Promise<{ warning: string | null }>
     removeArtwork: (id: number, creativeId: number) => Promise<SuccessResponse>
   }
   /** Command palette record search; groups the caller lacks permission for are left out. */
@@ -791,18 +807,29 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
       skip: (id) => request(`${apiPrefix}/ops/holidays/${id}/skip`, { method: "POST" }),
       preview: (id) => request(`${apiPrefix}/ops/holidays/${id}/preview`, {}, SLOW_TIMEOUT_MS),
     },
-    pictures: {
-      list: (params) => request(`${apiPrefix}/ops/media?${buildListQueryParams({ ...params })}`),
-      upload: (file, { name, alt }) => {
-        const form = new FormData()
-        // React Native's FormData takes { uri, name, type }, which the DOM's Blob type doesn't cover.
-        form.append("file", file as Blob)
-        form.append("name", name)
-        form.append("alt", alt)
-        return request(`${apiPrefix}/ops/media`, { method: "POST", body: form }, PICTURE_SAVE_LIMIT_MS)
+    media: {
+      list: (params) => request(mediaListPath(params, `${apiPrefix}/ops/media`)),
+      upload: async (file, folderId) => {
+        const ticket = await request<MediaUploadTicketDto>(`${apiPrefix}/ops/media/uploads`, {
+          method: "POST",
+          body: JSON.stringify({ contentType: file.type, sizeBytes: file.size }),
+        })
+        const upload = await sendToStorage(ticket, file)
+        return request(`${apiPrefix}/ops/media`, { method: "POST", body: JSON.stringify({ ...upload, folderId }) })
       },
       update: (id, body) => request(`${apiPrefix}/ops/media/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
       remove: (id) => request(`${apiPrefix}/ops/media/${id}`, { method: "DELETE" }),
+      star: (id, starred) => request(`${apiPrefix}/ops/media/${id}/star`, { method: starred ? "PUT" : "DELETE" }),
+      file: (id) => requestBlob(`${apiPrefix}/ops/media/${id}/file`, {}, SLOW_TIMEOUT_MS),
+      fileUrl: (id) => `${baseUrl}${apiPrefix}/ops/media/${id}/file`,
+      messagePicture: (id, alt) =>
+        request(`${apiPrefix}/ops/media/${id}/message-picture`, { method: "POST", body: JSON.stringify({ alt }) }, PICTURE_SAVE_LIMIT_MS),
+      folders: {
+        list: () => request(`${apiPrefix}/ops/media/folders`),
+        create: (name) => request(`${apiPrefix}/ops/media/folders`, { method: "POST", body: JSON.stringify({ name }) }),
+        rename: (id, name) => request(`${apiPrefix}/ops/media/folders/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
+        remove: (id) => request(`${apiPrefix}/ops/media/folders/${id}`, { method: "DELETE" }),
+      },
     },
     leads: createEntityResource(`${apiPrefix}/leads`),
     fleet: createEntityResource(`${apiPrefix}/fleet`),
@@ -1150,6 +1177,8 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
           body: JSON.stringify({ ...upload, slot: "all" }),
         })
       },
+      addArtworkFromMedia: (id, opsMediaId) =>
+        request(`${apiPrefix}/ops/bookings/${id}/creatives`, { method: "POST", body: JSON.stringify({ opsMediaId }) }, SLOW_TIMEOUT_MS),
       removeArtwork: (id, creativeId) =>
         request(`${apiPrefix}/ops/bookings/${id}/creatives/${creativeId}`, { method: "DELETE" }),
     },

@@ -1,0 +1,19 @@
+meta {
+  name: List folders
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{API_URL}}/v1/ops/media/folders
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+docs {
+  Needs `campaigns` or `announcements`. 
+}

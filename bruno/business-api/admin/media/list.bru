@@ -1,0 +1,19 @@
+meta {
+  name: List files
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{API_URL}}/v1/ops/media?page=1&pageSize=24
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+docs {
+  Needs `campaigns` or `announcements`. Also `search`, `type` (image, video), `usage` (used, unused), `starred=true`, `folder`, `sort` (name, size).
+}

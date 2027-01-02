@@ -75,7 +75,8 @@ export type MediaListParams = {
 
 const MEDIA_PAGE_SIZE = 24
 
-export function mediaListPath(params: MediaListParams): string {
+/** `base` is the advertiser library unless ops asks for its own. */
+export function mediaListPath(params: MediaListParams, base = "/v1/customer/media"): string {
   const query = new URLSearchParams({ page: String(params.page), pageSize: String(MEDIA_PAGE_SIZE) })
   if (params.search) query.set("search", params.search)
   if (params.filter === "image" || params.filter === "video") query.set("type", params.filter)
@@ -83,5 +84,5 @@ export function mediaListPath(params: MediaListParams): string {
   if (params.filter === "starred") query.set("starred", "true")
   if (params.sort !== "newest") query.set("sort", params.sort)
   if (params.folderId != null) query.set("folder", String(params.folderId))
-  return `/v1/customer/media?${query}`
+  return `${base}?${query}`
 }

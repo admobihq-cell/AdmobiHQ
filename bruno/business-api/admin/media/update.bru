@@ -1,0 +1,27 @@
+meta {
+  name: Rename, describe or move
+  type: http
+  seq: 4
+}
+
+patch {
+  url: {{API_URL}}/v1/ops/media/1
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+body:json {
+  {
+    "name": "Jamhuri flag",
+    "alt": "The Kenyan flag over Nairobi",
+    "folderId": null
+  }
+}
+
+docs {
+  Needs `campaigns` or `announcements`. Any of `name`, `alt`, `folderId`. A new description also goes to the coming greetings that use the file.
+}

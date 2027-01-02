@@ -1,0 +1,19 @@
+meta {
+  name: Star
+  type: http
+  seq: 7
+}
+
+put {
+  url: {{API_URL}}/v1/ops/media/1/star
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+docs {
+  Needs `campaigns` or `announcements`. Your own star. DELETE takes it off.
+}

@@ -1,0 +1,25 @@
+meta {
+  name: Rename a folder
+  type: http
+  seq: 11
+}
+
+patch {
+  url: {{API_URL}}/v1/ops/media/folders/1
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+body:json {
+  {
+    "name": "Holidays 2027"
+  }
+}
+
+docs {
+  Needs `campaigns` or `announcements`. 
+}

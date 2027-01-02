@@ -1,0 +1,19 @@
+meta {
+  name: Delete for everyone
+  type: http
+  seq: 5
+}
+
+delete {
+  url: {{API_URL}}/v1/ops/media/1
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+docs {
+  Needs `campaigns` or `announcements`. Messages and bookings keep their own copies.
+}

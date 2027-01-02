@@ -1,24 +1,31 @@
 import { expect, it, vi } from "vitest"
 
-import { PICTURE_SAVE_LIMIT_MS, opsPictureCreateSchema, opsPictureUpdateSchema, pictureNameFromFile, pictureSaveProblem, removePictureNote, withinPictureLimit } from "./ops-media"
+import { PICTURE_SAVE_LIMIT_MS, pictureSaveProblem, withinPictureLimit, bookingArtworkCheck, deleteMediaNote, messagePictureProblem, opsMediaUpdateSchema, type OpsMediaUse } from "./ops-media"
 
-it("asks for a name and a description", () => {
-  expect(opsPictureCreateSchema.safeParse({ name: " Flag ", alt: "The Kenyan flag" }).data).toEqual({ name: "Flag", alt: "The Kenyan flag" })
-  for (const bad of [{ name: "Flag" }, { name: "Flag", alt: "  " }, { name: "", alt: "The flag" }, { name: "x".repeat(81), alt: "a" }, { name: "x", alt: "a".repeat(201) }]) {
-    expect(opsPictureCreateSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
+it("takes a new name, description or folder, and nothing else", () => {
+  expect(opsMediaUpdateSchema.parse({ name: " Flag ", alt: "The Kenyan flag", folderId: null })).toEqual({ name: "Flag", alt: "The Kenyan flag", folderId: null })
+  for (const bad of [{}, { name: " " }, { alt: "" }, { alt: "a".repeat(201) }, { folderId: 0 }, { url: "https://example.com/x.png" }]) {
+    expect(opsMediaUpdateSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
   }
-  expect(opsPictureUpdateSchema.safeParse({}).success).toBe(false)
-  expect(opsPictureUpdateSchema.safeParse({ url: "https://example.com/x.png" }).success).toBe(false)
 })
 
-it("names the coming greetings that use a picture before it is removed", () => {
-  expect(removePictureNote({ used_by: [] })).toBe("Nobody can choose it any more. Messages already sent keep showing it.")
-  expect(removePictureNote({ used_by: ["Jamhuri Day"] })).toMatch(/^Jamhuri Day uses it and will keep it\. .* that greeting\./)
-  expect(removePictureNote({ used_by: ["Diwali", "Jamhuri Day", "Christmas Day"] })).toMatch(/^Diwali, Jamhuri Day and Christmas Day use it/)
+it("says what happens to the greetings, messages and bookings that use a file", () => {
+  const note = (...used_in: OpsMediaUse[]) => deleteMediaNote({ used_in })
+  expect(note()).toBe("It will be gone for everyone on the team, and this can't be undone.")
+  expect(note({ kind: "greeting", label: "Jamhuri Day" })).toMatch(/Jamhuri Day uses it and will keep the picture\. .* that greeting\./)
+  const many = note({ kind: "greeting", label: "Diwali" }, { kind: "greeting", label: "Christmas Day" }, { kind: "announcement", label: "Hi" }, { kind: "booking", label: "Booking #4" })
+  expect(many).toMatch(/Diwali and Christmas Day use it/)
+  expect(many).toMatch(/already sent keep/)
+  expect(many).toMatch(/own copy/)
 })
 
-it("starts the name from the file's", () => {
-  expect(pictureNameFromFile("jamhuri_day-2.final.png")).toBe("jamhuri day 2.final")
+it("keeps videos and GIFs out of messages, and message pictures out of bookings", () => {
+  expect(messagePictureProblem({ resource_type: "image", content_type: "image/png" })).toBeNull()
+  expect(messagePictureProblem({ resource_type: "image", content_type: "image/gif" })).toMatch(/GIF/)
+  expect(messagePictureProblem({ resource_type: "video", content_type: "video/mp4" })).toMatch(/Videos/)
+  expect(bookingArtworkCheck("taxi_top", { message_only: false, width: 960, height: 320 }).level).toBe("ok")
+  expect(bookingArtworkCheck("taxi_top", { message_only: false, width: 500, height: 500 }).level).toBe("fail")
+  expect(bookingArtworkCheck("taxi_top", { message_only: true, width: 960, height: 320 }).level).toBe("fail")
 })
 
 it("gives up on a save after a minute, and ignores an answer that comes later", async () => {
@@ -44,13 +51,21 @@ it("gives up on a save after a minute, and ignores an answer that comes later", 
   }
 })
 
+it("doesn't say a picture wasn't saved when no answer came back, or the server broke", () => {
+  for (const error of [new TypeError("Failed to fetch"), ...[408, 500, 502].map((status) => Object.assign(new Error("no"), { status }))]) {
+    const said = pictureSaveProblem(error, "no")
+    expect(said).toContain("look in the library")
+    expect(said).not.toContain("wasn't saved")
+  }
+})
+
 it("passes an answer or a refusal through, and leaves no timer", async () => {
   vi.useFakeTimers()
   try {
     await expect(withinPictureLimit(Promise.resolve(1))).resolves.toBe(1)
     await expect(withinPictureLimit(Promise.reject(new Error("Too big")))).rejects.toThrow("Too big")
     expect(vi.getTimerCount()).toBe(0)
-    expect(pictureSaveProblem(new Error("Too big"), "Too big")).toBe("The picture wasn't saved. Too big")
+    expect(pictureSaveProblem(Object.assign(new Error("Too big"), { status: 413 }), "Too big")).toBe("The picture wasn't saved. Too big")
   } finally {
     vi.useRealTimers()
   }

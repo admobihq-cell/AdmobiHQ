@@ -1,0 +1,19 @@
+meta {
+  name: Get the file
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{API_URL}}/v1/ops/media/1/file
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+docs {
+  Needs `campaigns` or `announcements`. 
+}

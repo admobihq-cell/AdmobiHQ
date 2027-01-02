@@ -1,4 +1,5 @@
 import type { OpsPermission, OpsRole } from "./enums"
+import { OPS_MEDIA_PERMISSIONS } from "./ops-media"
 
 export type OpsAccess = { role: OpsRole; permissions: readonly OpsPermission[] }
 
@@ -32,6 +33,7 @@ export const OPS_SCREEN_RULES: Record<string, OpsRule> = {
   waitlist: ["waitlist"],
   "media-kit": ["media_kit"],
   announcements: ["announcements"],
+  media: OPS_MEDIA_PERMISSIONS,
   content: ["content"],
   activity: ["activity"],
   map: ["drivers"],

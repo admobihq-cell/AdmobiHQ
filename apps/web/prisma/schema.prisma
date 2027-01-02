@@ -931,7 +931,8 @@ model MediaAsset {
   /// "ready" | "invalid". Readiness is about the file itself, not about any
   /// one panel — format fit is checked when the asset is attached.
   status                   String         @default("ready")
-  /// "upload" today; "google_drive" | "google_photos" are reserved.
+  /// "upload", or "ops_media:<id>" for a copy ops made from their Media Manager (never shown to the
+  /// advertiser); "google_drive" | "google_photos" are reserved.
   source                   String         @default("upload")
   /// Null when ops or a customer without an account added it; uploaded_by_label says who.
   created_by_clerk_user_id String?
@@ -1690,25 +1691,65 @@ model HolidayGreeting {
   @@map("holiday_greetings")
 }
 
-/// The ops team's own pictures for announcements and holiday greetings. Never an advertiser's file:
-/// those are MediaAsset. Removing one only hides it, because sent messages still show it.
+/// A file in the ops Media Manager, shared by everyone with `campaigns` or `announcements`. Never an
+/// advertiser's file: those are MediaAsset. The file is private, and using it in a message makes a public copy.
 model OpsMediaAsset {
-  id                Int       @id @default(autoincrement())
-  name              String
-  alt               String
-  /// Public Vercel Blob address.
-  url               String    @unique
-  content_type      String
-  size_bytes        Int
-  width             Int
-  height            Int
+  id                   Int             @id @default(autoincrement())
+  name                 String
+  /// What it shows, in words. Needed before a message can use it.
+  alt                  String?
+  /// Public Vercel Blob address of the 1200 by 600 copy messages use. Null until one does.
+  url                  String?         @unique
+  /// Null for a picture from before the Media Manager, which only has `url`, and once the file is deleted.
+  cloudinary_public_id String?         @unique
+  /// "image" | "video", as Cloudinary calls it.
+  resource_type        String          @default("image")
+  content_type         String
+  size_bytes           Int
+  width                Int?
+  height               Int?
+  duration_seconds     Decimal?        @db.Decimal(8, 2)
+  original_filename    String?
+  /// Null means the file sits in no folder.
+  folder_id            Int?
+  folder               OpsMediaFolder? @relation(fields: [folder_id], references: [id], onDelete: SetNull)
   /// Staff email.
-  created_by_email  String
-  archived_at       DateTime?
-  archived_by_email String?
-  created_at        DateTime  @default(now())
-  updated_at        DateTime  @updatedAt
+  created_by_email     String
+  /// Set instead of deleting the row when a message may still use its public copy.
+  archived_at          DateTime?
+  archived_by_email    String?
+  created_at           DateTime        @default(now())
+  updated_at           DateTime        @updatedAt
+
+  stars OpsMediaStar[]
 
   @@index([archived_at, created_at])
+  @@index([folder_id])
   @@map("ops_media_assets")
+}
+
+/// A folder in the ops Media Manager. One level only, like an advertiser's.
+model OpsMediaFolder {
+  id               Int      @id @default(autoincrement())
+  name             String   @unique
+  /// Staff email.
+  created_by_email String
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
+
+  assets OpsMediaAsset[]
+
+  @@map("ops_media_folders")
+}
+
+/// One staff member's star on a file.
+model OpsMediaStar {
+  ops_media_asset_id Int
+  ops_media_asset    OpsMediaAsset @relation(fields: [ops_media_asset_id], references: [id], onDelete: Cascade)
+  clerk_user_id      String
+  created_at         DateTime      @default(now())
+
+  @@id([ops_media_asset_id, clerk_user_id])
+  @@index([clerk_user_id])
+  @@map("ops_media_stars")
 }

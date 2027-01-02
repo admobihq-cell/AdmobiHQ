@@ -1,0 +1,28 @@
+meta {
+  name: Register an upload
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{API_URL}}/v1/ops/media
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clerk_jwt}}
+}
+
+body:json {
+  {
+    "uploadId": "00000000-0000-4000-8000-000000000000",
+    "resourceType": "image",
+    "filename": "flag.png",
+    "folderId": null
+  }
+}
+
+docs {
+  Needs `campaigns` or `announcements`. Checks what storage really holds. A wrong type or size is removed again.
+}
