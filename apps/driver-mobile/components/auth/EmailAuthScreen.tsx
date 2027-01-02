@@ -1,3 +1,4 @@
+import { useAuth } from "@clerk/expo"
 import { useSignIn, useSignUp } from "@clerk/expo/legacy"
 import { usePreventRemove } from "@react-navigation/native"
 import { useNavigation, useRouter } from "expo-router"
@@ -22,6 +23,7 @@ type Step = "email" | "details" | "code"
 export function EmailAuthScreen() {
   const { isLoaded, signIn, setActive } = useSignIn()
   const { signUp } = useSignUp()
+  const { isSignedIn } = useAuth()
   const router = useRouter()
   const navigation = useNavigation()
 
@@ -48,8 +50,9 @@ export function EmailAuthScreen() {
     else router.replace("/sign-in")
   }
 
-  // The edge swipe and Android's back return to the address first, then to the two choices.
-  usePreventRemove(step !== "email", ({ data }) => {
+  // The edge swipe and Android's back return to the address first, then to the two choices. Not once signed in, or this
+  // also stops the gate from moving on to Home.
+  usePreventRemove(step !== "email" && !isSignedIn, ({ data }) => {
     if (data.action.type === "GO_BACK" || data.action.type === "POP") go("email")
     else navigation.dispatch(data.action)
   })

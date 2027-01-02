@@ -1,10 +1,10 @@
 import { useAuth } from "@clerk/expo"
 import { useRouter, useSegments } from "expo-router"
-import { useEffect } from "react"
-import Animated, { FadeIn } from "react-native-reanimated"
+import { useEffect, useState } from "react"
+import { StyleSheet, View } from "react-native"
+import Animated, { FadeOut } from "react-native-reanimated"
 
 import { AccountGate } from "@/components/account-gate"
-import { AuthHandoff } from "@/components/AuthHandoff"
 import { BrandedSplashScreen } from "@/components/BrandedSplashScreen"
 import { SKIP_SIGN_IN } from "@/lib/design-preview"
 import { claimQueryCache } from "@/lib/query-client"
@@ -19,6 +19,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   const segments = useSegments()
   const router = useRouter()
   const colors = useThemeColors()
+  const [opened, setOpened] = useState(false)
 
   const inAuthScreen = AUTH_SCREENS.includes(segments[0] ?? "")
   const needsSignIn = !inAuthScreen && !PUBLIC_SCREENS.includes(segments[0] ?? "")
@@ -42,25 +43,20 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 
   if (SKIP_SIGN_IN) return <>{children}</>
 
-  if (!isLoaded) {
-    return <BrandedSplashScreen />
-  }
-
-  // Block rendering until the redirect above has actually happened — otherwise
-  // there's a frame where the real (signed-out) or auth (signed-in) screen
-  // renders before router.replace() takes effect. This used to reuse the
-  // pure-black cold-boot splash here, which made a normal in-session handoff
-  // (e.g. right after Google sign-in) look like the app had crashed back to
-  // its launch screen. A themed hold screen fixes that without changing the
-  // redirect logic itself.
-  const isMismatched = (!isSignedIn && needsSignIn) || (isSignedIn && inAuthScreen)
-  if (isMismatched) {
-    return <AuthHandoff message={isSignedIn ? "Signing you in…" : "Signing out…"} />
-  }
+  // Once a screen has been shown the navigator stays mounted. Clerk reports "not loaded" for a moment whenever the
+  // session changes, and unmounting for that is what flashed the splash and a second sign-in screen mid sign-in.
+  const inPlace = isLoaded && (isSignedIn ? !inAuthScreen : !needsSignIn)
+  if (inPlace && !opened) setOpened(true)
 
   return (
-    <Animated.View entering={FadeIn.duration(240)} style={{ flex: 1, backgroundColor: colors.bg }}>
-      <AccountGate>{children}</AccountGate>
-    </Animated.View>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      {opened ? <AccountGate>{children}</AccountGate> : null}
+      {/* Fades off the first screen, which is already drawn under it. */}
+      {opened ? null : (
+        <Animated.View exiting={FadeOut.duration(240)} style={StyleSheet.absoluteFill}>
+          <BrandedSplashScreen />
+        </Animated.View>
+      )}
+    </View>
   )
 }

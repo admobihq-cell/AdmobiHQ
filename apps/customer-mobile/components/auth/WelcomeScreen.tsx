@@ -1,6 +1,5 @@
 import { useAuth } from "@clerk/expo"
 import { useRouter } from "expo-router"
-import { StatusBar } from "expo-status-bar"
 import { useState } from "react"
 import { Image, ScrollView, StyleSheet, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -8,6 +7,7 @@ import Svg, { Path } from "react-native-svg"
 import { Button, DISPLAY, EDGE, LoadError, Text, UiProvider, darkUi, type } from "@workspace/mobile-ui"
 
 import { AuthLegalLine } from "@/components/auth/AuthLegalLine"
+import { LightStatusBar } from "@/components/app/light-status-bar"
 import { GoogleButton } from "@/components/auth/GoogleButton"
 import { RoofSign } from "@/components/auth/roof-sign"
 import { clerkErrorMessage } from "@/lib/auth/clerk-error"
@@ -43,7 +43,7 @@ export function WelcomeScreen() {
   // Night in both themes: the sign has to glow.
   return (
     <UiProvider mode="dark">
-      <StatusBar style="light" />
+      <LightStatusBar />
       <ScrollView bounces={false} style={{ backgroundColor: darkUi.ground }} contentContainerStyle={{ flexGrow: 1 }}>
         <View style={{ flexGrow: 1, minHeight: 264, alignItems: "center", justifyContent: "flex-end" }}>
           <Image

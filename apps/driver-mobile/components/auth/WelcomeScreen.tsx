@@ -1,15 +1,14 @@
 import { useAuth } from "@clerk/expo"
 import { useRouter } from "expo-router"
-import { StatusBar } from "expo-status-bar"
 import { useState } from "react"
 import { Image, ScrollView, StyleSheet, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import Svg, { Path } from "react-native-svg"
 import { Button, DISPLAY, EDGE, LoadError, Text, UiProvider, darkUi, type } from "@workspace/mobile-ui"
 
-import { AuthHandoff } from "@/components/AuthHandoff"
 import { AuthLegalLine } from "@/components/auth/AuthLegalLine"
 import { EmergencyLine } from "@/components/auth/EmergencyLine"
+import { LightStatusBar } from "@/components/app/light-status-bar"
 import { GoogleButton } from "@/components/auth/GoogleButton"
 import { RoofSign } from "@/components/auth/roof-sign"
 import { clerkErrorMessage } from "@/lib/auth/clerk-error"
@@ -30,7 +29,7 @@ export function WelcomeScreen() {
     setWithGoogle(true)
     try {
       const result = await signInWithGoogle()
-      // Stays on the "Signing you in" screen until the gate moves on to Home.
+      // The button keeps turning until the gate moves on to Home.
       if (result === "signed-in") return
       if (result === "incomplete") {
         setError("Google didn't finish signing you in. Try again, or use your email.")
@@ -42,14 +41,10 @@ export function WelcomeScreen() {
     }
   }
 
-  // Up for the whole trip. When Google closes there are still a few calls to make, and coming back
-  // to an idle-looking form is what made this feel stuck.
-  if (withGoogle) return <AuthHandoff message="Signing you in with Google" />
-
   // Night in both themes: the sign has to glow.
   return (
     <UiProvider mode="dark">
-      <StatusBar style="light" />
+      <LightStatusBar />
       <ScrollView bounces={false} style={{ backgroundColor: darkUi.ground }} contentContainerStyle={{ flexGrow: 1 }}>
         <View style={{ flexGrow: 1, minHeight: 264, alignItems: "center", justifyContent: "flex-end" }}>
           <Image
@@ -86,7 +81,12 @@ export function WelcomeScreen() {
         </View>
         <View style={{ gap: 12, paddingHorizontal: EDGE, paddingBottom: insets.bottom + 12 }}>
           {error ? <LoadError message={error} /> : null}
-          <GoogleButton label="Continue with Google" disabled={!isLoaded} onPress={() => void continueWithGoogle()} />
+          <GoogleButton
+            label={withGoogle ? "Signing you in" : "Continue with Google"}
+            loading={withGoogle}
+            disabled={!isLoaded && !withGoogle}
+            onPress={() => void continueWithGoogle()}
+          />
           <Button label="Continue with email" icon="mail" onPress={() => router.push("/sign-in/email")} />
           <EmergencyLine />
           <View style={{ paddingTop: 8 }}>

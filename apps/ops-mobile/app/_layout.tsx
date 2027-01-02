@@ -6,15 +6,15 @@ import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client
 import { Stack, useRouter, useSegments } from "expo-router"
 import * as SplashScreen from "expo-splash-screen"
 import { StatusBar } from "expo-status-bar"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import { StyleSheet, useColorScheme, View } from "react-native"
 import { StackHeader, Text } from "@workspace/mobile-ui"
-import Animated, { FadeIn } from "react-native-reanimated"
+import Animated, { FadeOut } from "react-native-reanimated"
 import { KeyboardProvider } from "react-native-keyboard-controller"
 import { SafeAreaProvider } from "react-native-safe-area-context"
 
 import { AppErrorBoundary } from "@/components/AppErrorBoundary"
-import { LoadingScreen } from "@/components/LoadingScreen"
+import { BrandedSplashScreen } from "@/components/BrandedSplashScreen"
 import { OnboardingScreen } from "@/components/onboarding/onboarding-screen"
 import { getPrimaryEmail, isOpsStaffEmail } from "@/lib/auth"
 import { authRedirect } from "@/lib/auth-route"
@@ -84,8 +84,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
   const authReady = mounted && isLoaded && userLoaded
-  const [handoffVisible, setHandoffVisible] = useState(false)
-  const handoffStarted = useRef(false)
+  const [opened, setOpened] = useState(false)
   const {
     checked: onboardingChecked,
     completed: onboardingCompleted,
@@ -104,81 +103,50 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   useOpsPushNotifications(Boolean(isSignedIn && isStaff))
 
   const section: string | undefined = segments[0]
-  const inOpsGroup = section === "(ops)"
   const redirect = authRedirect({ signedIn: Boolean(isSignedIn), staff: isStaff, section })
 
   useEffect(() => {
     if (isLoaded) claimQueryCache(userId ?? null)
   }, [isLoaded, userId])
 
-  useEffect(() => {
-    if (!authReady || DESIGN_PREVIEW) return
-
-    if (!isSignedIn) {
-      handoffStarted.current = false
-      setHandoffVisible(false)
-    } else if (isStaff && redirect) {
-      // First-time staff onboarding takes over rendering below; hold off on
-      // the dashboard redirect until it's been checked and cleared.
-      if (!onboardingChecked || !onboardingCompleted) return
-      if (!handoffStarted.current) {
-        handoffStarted.current = true
-        setHandoffVisible(true)
-      }
-    }
-    if (redirect) router.replace(redirect)
-  }, [authReady, isSignedIn, isStaff, redirect, onboardingChecked, onboardingCompleted, router])
+  // First staff sign-in on this device: a one-time orientation before the dashboard.
+  const staffSignedIn = Boolean(isSignedIn && isStaff)
+  const orienting = authReady && staffSignedIn && onboardingChecked && !onboardingCompleted
+  const settled = authReady && (!staffSignedIn || (onboardingChecked && onboardingCompleted))
 
   useEffect(() => {
-    if (!handoffVisible) return
-    if (inOpsGroup) {
-      const timer = setTimeout(() => setHandoffVisible(false), 280)
-      return () => clearTimeout(timer)
-    }
-  }, [handoffVisible, inOpsGroup])
+    if (settled && redirect && !DESIGN_PREVIEW) router.replace(redirect)
+  }, [settled, redirect, router])
 
   if (DESIGN_PREVIEW) return <>{children}</>
 
-  if (!authReady) {
-    return <LoadingScreen />
-  }
-
-  if (isSignedIn && isStaff && !onboardingChecked) {
-    return <LoadingScreen />
-  }
-
-  // First staff sign-in on this device: a one-time orientation to the tool
-  // before landing on the dashboard.
-  if (isSignedIn && isStaff && !onboardingCompleted) {
-    return <OnboardingScreen onDone={completeOnboarding} />
-  }
-
-  // Returning staff session: skip auth UI, brief cream handoff into dashboard.
-  if (isSignedIn && isStaff && (redirect || handoffVisible)) {
+  if (orienting) {
     return (
-      <LoadingScreen splash={false} message="Opening Ops…" />
+      <OnboardingScreen
+        onDone={() => {
+          setOpened(false)
+          completeOnboarding()
+        }}
+      />
     )
   }
 
-  if (!isSignedIn) {
-    return (
-      <Animated.View
-        entering={FadeIn.duration(380)}
-        style={[styles.authShell, { backgroundColor: colors.bg }]}
-      >
-        {children}
-      </Animated.View>
-    )
-  }
+  // Once a screen has been shown the navigator stays mounted. Clerk reports "not loaded" for a moment whenever the
+  // session changes, and unmounting for that flashed the splash and a loading screen mid sign-in.
+  if (settled && !redirect && !opened) setOpened(true)
 
-  return <>{children}</>
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      {opened ? children : null}
+      {/* Fades off the first screen, which is already drawn under it. */}
+      {opened ? null : (
+        <Animated.View exiting={FadeOut.duration(240)} style={StyleSheet.absoluteFill}>
+          <BrandedSplashScreen />
+        </Animated.View>
+      )}
+    </View>
+  )
 }
-
-const styles = StyleSheet.create({
-  authShell: {
-    flex: 1,
-  },
-})
 
 function RootNavigator() {
   const { screenOptions, statusBarStyle } = useNavigationTheme()
