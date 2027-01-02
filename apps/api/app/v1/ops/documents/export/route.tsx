@@ -10,7 +10,7 @@ import {
 } from "@/lib/api-utils"
 import { latin1 } from "@/lib/pdf/latin1"
 import { renderPdf } from "@/lib/pdf/render-pdf"
-import { EntityExportPdf } from "@/lib/pdf/templates/entity-export-pdf"
+import { EntityExportPdf, isWideExport } from "@/lib/pdf/templates/entity-export-pdf"
 import { documentExportRequestSchema } from "@/lib/validation/schemas"
 
 export async function POST(req: Request) {
@@ -53,6 +53,7 @@ export async function POST(req: Request) {
         })}
       />,
       {
+        landscape: isWideExport(headers),
         metadata: {
           title: `Admobi — ${title}`,
           authors: ["Admobi"],

@@ -32,12 +32,7 @@ const STAFF_COLUMNS: ExportColumn<TeamMemberDto>[] = [
   { header: "Joined", value: (m) => formatDateTime(m.joinedAt) },
 ]
 
-const SHOWN: Record<Segment, { type: PlatformUserType }> = {
-  customers: { type: "customers" },
-  drivers: { type: "drivers" },
-  // Staff are a different list, with no saved views.
-  admins: { type: "customers" },
-}
+const SHOWN: Record<PlatformUserType, { type: PlatformUserType }> = { customers: { type: "customers" }, drivers: { type: "drivers" } }
 
 /**
  * Everyone with an account, as on the ops console's Users page: drivers and customers from the
@@ -51,7 +46,14 @@ export default function UsersScreen() {
   const router = useRouter()
   const [segment, setSegment] = useState<Segment>("customers")
   const staff = segment === "admins"
-  const list = useListView("users", { fixed: SHOWN[segment], enabled: !staff })
+  // One each, so words typed in one part, or its default view, never filter another.
+  const lists = {
+    customers: useListView("users", { fixed: SHOWN.customers, enabled: segment === "customers" }),
+    drivers: useListView("users", { fixed: SHOWN.drivers, enabled: segment === "drivers" }),
+    // Staff are a different list, with no saved views. This only holds the search.
+    admins: useListView("users", { enabled: false }),
+  }
+  const list = lists[segment]
   const { search } = list
   const words = list.filters.search ?? ""
   const [role, setRole] = useState<string | null>(null)

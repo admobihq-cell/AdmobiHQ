@@ -38,11 +38,12 @@ export async function renderPdf(
   element: ReactElement,
   /** `footer` replaces the internal "confidential" footer — customer-facing
    * documents (quotes, invoices) pass their own. */
-  options: { metadata?: PdfMetadata; footer?: ReactElement } = {},
+  options: { metadata?: PdfMetadata; footer?: ReactElement; landscape?: boolean } = {},
 ): Promise<Uint8Array> {
   try {
     return await render(element, {
       size: "a4",
+      landscape: options.landscape,
       footer: options.footer ?? <DocumentFooter />,
       images: [
         { src: LOGO_SRC, data: LOGO_MARK_BYTES },

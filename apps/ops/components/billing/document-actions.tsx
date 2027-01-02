@@ -131,7 +131,7 @@ export function DocumentActions({
       ) : null}
 
       {canVoid || (isQuote && doc.status === "sent") ? (
-        <DropdownMenu>
+        <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="icon" aria-label="More actions" disabled={busy}>
               <MoreHorizontal aria-hidden />

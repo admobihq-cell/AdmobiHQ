@@ -124,14 +124,19 @@ it("never lets a saved view be the default on the SOS list", () => {
   expect(opsSavedViewCreateSchema.safeParse({ ...view, page: "campaigns", query: {}, isDefault: true }).success).toBe(true)
 })
 
-it("exports what the SOS and campaign lists show", () => {
-  const cell = (list: "safety" | "campaigns", header: string, row: object) =>
+it("exports what the SOS, campaign and people lists show", () => {
+  const cell = (list: "safety" | "campaigns" | "users", header: string, row: object) =>
     (LIST_EXPORT_COLUMNS[list] as readonly { header: string; value: (r: never) => unknown }[]).find((c) => c.header === header)?.value(row as never)
   expect(cell("safety", "Place given", { reported_place: "Thika Road" })).toBe("Thika Road")
   expect(cell("safety", "Logged by", { logged_by_name: "Amina" })).toBe("Amina")
   expect(cell("safety", "Escalated", { escalated_at: "2026-12-01T10:00:00Z", admins_alerted_at: null })).toContain("All staff alerted again")
   expect(cell("campaigns", "Artwork change", { artwork_change: "pending" })).toBe("New artwork to review")
   expect(cell("campaigns", "Artwork change", { artwork_change: null })).toBeNull()
+  expect(cell("campaigns", "Contact", { contact_email: "a@b.co" })).toBe("a@b.co")
+  expect(cell("campaigns", "Format", { format: "taxi_top" })).toBe("taxi top")
+  // Signed-in status alone would call somebody we suspended "active".
+  expect(cell("users", "Status", { status: "active", restriction: "suspend" })).toBe("Suspended")
+  expect(cell("users", "Status", { status: "active", restriction: null })).toBe("active")
 })
 
 it("keeps private details out of export files", () => {

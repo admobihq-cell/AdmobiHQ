@@ -20,6 +20,7 @@ import {
   VEHICLE_TYPES,
   type OpsPermission,
 } from "./enums"
+import { RESTRICTION_LABELS } from "./account-controls"
 import type { OpsAdvertiserOrgListItemDto } from "./advertiser-org"
 import { OPEN_CREATIVE_CHANGE_STATUSES, OPS_CREATIVE_CHANGE_LABELS } from "./creative-changes"
 import { escalationNote } from "./escalation-note"
@@ -231,6 +232,8 @@ export const LIST_EXPORT_COLUMNS: { [K in OpsListKey]: readonly ListExportColumn
     { key: "creatives", header: "Creative", value: (r) => r.creative_count },
     { key: "artwork_change", header: "Artwork change", value: (r) => (r.artwork_change ? OPS_CREATIVE_CHANGE_LABELS[r.artwork_change] : null) },
     { key: "status", header: "Status", value: (r) => r.status },
+    { key: "contact", header: "Contact", value: (r) => r.contact_email },
+    { key: "format", header: "Format", value: (r) => formatLabel(r.format) },
   ],
   driver_applications: [
     { key: "submitted", header: "Submitted", value: (r) => formatDateTime(r.submitted_at ?? r.created_at) },
@@ -295,6 +298,7 @@ export const LIST_EXPORT_COLUMNS: { [K in OpsListKey]: readonly ListExportColumn
     { key: "email", header: "Email", value: (r) => r.email },
     { key: "phone", header: "Phone", value: (r) => r.phone },
     { key: "joined", header: "Joined", value: (r) => formatDateTime(r.createdAt) },
-    { key: "status", header: "Status", value: (r) => r.status },
+    // Our own block comes first, as on the screens: the sign-in service still calls somebody we suspended "active".
+    { key: "status", header: "Status", value: (r) => (r.restriction ? RESTRICTION_LABELS[r.restriction] : r.status) },
   ],
 }

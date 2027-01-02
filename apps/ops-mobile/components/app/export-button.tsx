@@ -41,7 +41,7 @@ type Choice = {
  * "Export" for a list: pick CSV, Excel or PDF, then the file goes to the share sheet. An icon beside a search box
  * when it says just "Export", a worded button otherwise.
  */
-export function ExportButton({ label = "Export", choices }: { label?: string; choices: Choice[] }) {
+export function ExportButton({ label = "Export", choices, disabled = false }: { label?: string; choices: Choice[]; disabled?: boolean }) {
   const ui = useUi()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -62,16 +62,16 @@ export function ExportButton({ label = "Export", choices }: { label?: string; ch
   return (
     <>
       {label !== "Export" ? (
-        <Button size="medium" kind="secondary" icon="share" label={label} loading={busy} onPress={() => setOpen(true)} />
+        <Button size="medium" kind="secondary" icon="share" label={label} loading={busy} disabled={disabled} onPress={() => setOpen(true)} />
       ) : busy ? (
         // A file of every row can take a while.
         <View accessible accessibilityRole="progressbar" accessibilityLabel="Making your file" accessibilityLiveRegion="polite" style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
           <ActivityIndicator color={ui.text} />
         </View>
       ) : (
-        <IconButton icon="share" label="Export" size={44} onPress={() => setOpen(true)} />
+        <IconButton icon="share" label="Export" size={44} disabled={disabled} onPress={() => setOpen(true)} />
       )}
-      <Sheet visible={open} onClose={() => setOpen(false)} title="Export as">
+      <Sheet visible={open && !disabled} onClose={() => setOpen(false)} title="Export as">
         {choices.map((choice, i) => (
           <View key={choice.title ?? i} style={{ gap: 8 }}>
             {choice.title ? (
@@ -123,10 +123,10 @@ export function ListExportButton<T extends object>({
 }) {
   const client = useOpsClient()
   const selected = (selectedIds?.size ?? 0) > 0
-  if (rows.length === 0) return null
   return (
     <ExportButton
       label={selected ? "Export selected" : "Export"}
+      disabled={rows.length === 0}
       choices={[
         {
           onExport: async (kind) => {
@@ -142,13 +142,15 @@ export function ListExportButton<T extends object>({
 
 /**
  * Export for a list in `OPS_LISTS`: the selected rows while any are selected, or else the rows loaded so far or, made
- * by the API, every row that matches the filters. Both have the same columns.
+ * by the API, every row that matches the filters. Both have the same columns. With no rows it is turned off, not taken
+ * away: a file still being made keeps its spinner while another filter loads, so a second one can't start.
  */
 export function FilteredExportButton<K extends OpsListKey>({
   list,
   listKey,
   rows,
   total,
+  newestOf,
   selectedIds,
 }: {
   list: ListView
@@ -157,12 +159,14 @@ export function FilteredExportButton<K extends OpsListKey>({
   rows: OpsListRow<K>[]
   /** Every row that matches. Leave it out when the rows aren't the filtered list, and only they can be exported. */
   total?: number
+  /** How many there are, when `rows` are only the newest of them and no more can be loaded. */
+  newestOf?: number
   selectedIds?: Set<number>
 }) {
   const client = useOpsClient()
   const { title, permission } = OPS_LISTS[listKey]
   const selected = (selectedIds?.size ?? 0) > 0
-  if (rows.length === 0) return null
+  const disabled = rows.length === 0
 
   const these = async (kind: ExportKind) => {
     const wanted = selected ? rows.filter((row) => selectedIds!.has(row.id as number)) : rows
@@ -172,11 +176,20 @@ export function FilteredExportButton<K extends OpsListKey>({
     await exportRows({ client, kind, entity: permission, title, headers, rows: cells, selected })
   }
   const sent = { csv: Infinity, xlsx: MAX_SENT_ROWS, pdf: MAX_SENT_ROWS }
-  if (selected) return <ExportButton label="Export selected" choices={[{ rows: selectedIds!.size, max: sent, onExport: these }]} />
+  if (selected) return <ExportButton label="Export selected" disabled={disabled} choices={[{ rows: selectedIds!.size, max: sent, onExport: these }]} />
   // Everything is loaded already, and fits whichever file is chosen.
-  if (total === undefined || (total <= rows.length && rows.length <= MAX_SENT_ROWS)) return <ExportButton choices={[{ rows: rows.length, max: sent, onExport: these }]} />
+  if (total === undefined || (total <= rows.length && rows.length <= MAX_SENT_ROWS)) {
+    const short = newestOf !== undefined && newestOf > rows.length
+    return (
+      <ExportButton
+        disabled={disabled}
+        choices={[{ title: short ? `The newest ${count(rows.length)} of ${count(newestOf)}` : undefined, rows: rows.length, max: sent, onExport: these }]}
+      />
+    )
+  }
   return (
     <ExportButton
+      disabled={disabled}
       choices={[
         { title: `The ${count(rows.length)} loaded so far`, rows: rows.length, max: sent, onExport: these },
         {

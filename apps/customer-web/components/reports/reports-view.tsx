@@ -80,7 +80,10 @@ export function ReportsView() {
   const notListed = Boolean(asked.campaign) && !campaignList.some((c) => String(c.id) === asked.campaign)
   // A list still loading, or one kept from an earlier visit, can't say yet that a campaign isn't there.
   const checking = notListed && campaignQuery.isFetching && !campaignQuery.isFetchedAfterMount
-  const read = readReportView(asked, campaignQuery.data && !checking ? campaignList.map((c) => c.id) : null)
+  /** A campaign the API answered 404 for, which counts only while there is no list to look it up in. */
+  const [refused, setRefused] = useState<string | null>(null)
+  const known = campaignQuery.data ? campaignList.map((c) => c.id) : asked.campaign === refused ? [] : null
+  const read = readReportView(asked, checking ? null : known)
   const activeTab = read.query.tab ?? "overview"
   const range: RangeParams =
     read.query.from && read.query.to ? { from: read.query.from, to: read.query.to } : { range: read.query.range ?? "30d" }
@@ -118,6 +121,8 @@ export function ReportsView() {
 
   // The overview query also supplies the measurement badge for every tab: same range and filters.
   const overview = useReportOverview(range, filters, { enabled: ready })
+  const notFound = (overview.error as { status?: number } | null)?.status === 404
+  if (notFound && !campaignQuery.data && filters.campaign && filters.campaign !== refused) setRefused(filters.campaign)
   const delivery = useReportDelivery(range, filters, { enabled: on("delivery") })
   const audience = useReportAudience(range, filters, { enabled: on("audience") })
   const spend = useReportSpend(range, filters, { enabled: on("spend", canSeeMoney) })

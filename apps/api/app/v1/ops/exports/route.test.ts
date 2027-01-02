@@ -39,6 +39,7 @@ describe.skipIf(!testDatabaseUrl())("POST /v1/ops/exports", () => {
     await prisma.lead.deleteMany({ where: { email: { contains: TAG } } })
     await prisma.campaign.deleteMany({ where: { contact_email: { contains: TAG } } })
     await prisma.auditEvent.deleteMany({ where: { actor_user_id: "ops_export" } })
+    await prisma.accountRestriction.deleteMany({ where: { subject_id: { startsWith: TAG } } })
   }
   const audits = () => prisma.auditEvent.findMany({ where: { actor_user_id: "ops_export" } })
 
@@ -195,6 +196,29 @@ describe.skipIf(!testDatabaseUrl())("POST /v1/ops/exports", () => {
     expect((await ask("users", { type: "drivers" })).status).toBe(413)
     expect(people.getUserList).toHaveBeenCalledTimes(1)
   })
+
+  it("says who is banned or suspended, as the list does", async () => {
+    isAdmin = true
+    const place = (who: string, kind: string, more: object = {}) => ({
+      subject_type: "driver", subject_id: `${TAG}-${who}`, kind, reason: "Test", public_message: "Test", created_by_clerk_id: "ops_export", created_by_email: "ops-export@admobihq.com", ...more,
+    })
+    await prisma.accountRestriction.createMany({
+      data: [place("held", "suspend"), place("held", "payout_hold"), place("lifted", "ban", { lifted_at: new Date() })],
+    })
+    const names = ["held", "lifted", "free"]
+    people.getUserList.mockReset().mockResolvedValue({ data: names.map((n, i) => ({ id: `${TAG}-${n}`, fullName: `Person ${n}`, createdAt: i })), totalCount: 3 })
+    const rows = (await (await ask("users", { type: "drivers" })).text()).trim().split(/\r?\n/)
+    const status = (name: string) => rows.find((row) => row.includes(`Person ${name}`))?.split(",").at(-1)
+    expect(names.map(status)).toEqual(["Suspended", "active", "active"])
+  })
+
+  it("names each campaign's contact and format, and still makes the PDF", async () => {
+    const [head, row] = (await (await ask("campaigns", { search: "Elsewhere" })).text()).split(/\r?\n/)
+    expect(head).toMatch(/,Contact,Format$/)
+    expect(row).toMatch(new RegExp(`,c@${TAG}\\.test,[a-z ]+$`))
+    const pdf = await ask("campaigns", { search: TAG }, "pdf")
+    expect(Buffer.from(await pdf.arrayBuffer()).subarray(0, 4).toString()).toBe("%PDF")
+  }, 30_000)
 
   it("reads people again when the number changes halfway, then gives up and says so", async () => {
     isAdmin = true

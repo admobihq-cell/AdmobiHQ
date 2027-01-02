@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { IconButton, Notice } from "@workspace/mobile-ui"
-import { formatLabel, formatRelativeTime } from "@workspace/ops-contracts"
+import { formatLabel, formatRelativeTime, sosEmptyText } from "@workspace/ops-contracts"
 import { useRouter } from "expo-router"
 
 import { FilteredExportButton } from "@/components/app/export-button"
@@ -85,11 +85,10 @@ export default function SosListScreen() {
         </>
       }
       empty={
-        list.filtered
-          ? { icon: "search", title: "No matches", detail: "Try other words, or clear the filters." }
-          : waiting.isError
-            ? { icon: "alert-triangle", title: "No reports loaded" }
-            : { icon: "check", title: "No incidents", detail: "SOS reports show up here." }
+        {
+          icon: list.filtered ? "search" : unseen > 0 || waiting.isError ? "alert-triangle" : waiting.isPending ? "clock" : "check",
+          title: sosEmptyText({ filtered: list.filtered, unacked: unseen, count: waiting.isError ? "failed" : waiting.isPending ? "pending" : "known" }),
+        }
       }
       renderRow={(item) => (
         <ListRow

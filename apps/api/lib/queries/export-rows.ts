@@ -1,5 +1,6 @@
 import type { ListFilters, OpsListKey, OpsListRow, PlatformUserDto } from "@workspace/ops-contracts"
 
+import { restrictionKinds } from "@/lib/access/account-controls"
 import { getOrgNamesForClerkUsers } from "@/lib/advertiser/advertiser-org-name"
 import { toAuditEventDto } from "@/lib/audit"
 import { customerClerkClient } from "@/lib/customer/customer-clerk"
@@ -43,8 +44,11 @@ async function userRows(f: ListFilters, take: number): Promise<PlatformUserDto[]
       total ??= page.totalCount
       // Someone joined or left: the pages no longer line up.
       if (page.totalCount !== total) break
-      const companies = customers ? await getOrgNamesForClerkUsers(page.data.map((u) => u.id)) : null
-      for (const user of page.data) found.set(user.id, toPlatformUserDto(user, companies?.get(user.id) ?? null))
+      const ids = page.data.map((u) => u.id)
+      const companies = customers ? await getOrgNamesForClerkUsers(ids) : null
+      const restrictions = await restrictionKinds(customers ? "customer" : "driver", ids)
+      for (const user of page.data)
+        found.set(user.id, { ...toPlatformUserDto(user, companies?.get(user.id) ?? null), restriction: restrictions.get(user.id) ?? null })
       if (offset + CLERK_PAGE >= page.totalCount || page.data.length === 0) break
     }
     if (found.size === total) return [...found.values()].reverse()

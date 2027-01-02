@@ -133,6 +133,7 @@ export default function CampaignsScreen() {
                 listKey="campaigns"
                 rows={source.items}
                 total={paged ? list.data?.pages[0]?.total : undefined}
+                newestOf={paged ? undefined : column?.total}
                 selectedIds={selection.ids}
               />
             </SearchBox>

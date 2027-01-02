@@ -10,6 +10,9 @@ export type EntityExportPdfProps = {
   generatedAt: string
 }
 
+/** More columns than this run off an upright page. */
+export const isWideExport = (headers: string[]): boolean => headers.length > 10
+
 export function EntityExportPdf({
   title,
   headers,

@@ -40,7 +40,8 @@ export function DataTable({
         {rows.map((row, i) => (
           <tr key={i} tw={i % 2 === 1 ? "bg-gray-50" : ""}>
             {row.map((cell, j) => (
-              <td key={j} tw="p-2 text-gray-800 border-b border-gray-100">
+              // A long email has no space to break at, and would push the last columns off the page.
+              <td key={j} tw="p-2 text-gray-800 border-b border-gray-100" style={/\S{25}/.test(cell) ? { overflowWrap: "anywhere" } : undefined}>
                 {cell === "" ? "—" : cell}
               </td>
             ))}

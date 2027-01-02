@@ -17,7 +17,7 @@ import { buildStyledXlsx } from "@workspace/ops-contracts/xlsx"
 import { jsonError, parseJsonBody, requireOpsAdminAccess, requireOpsPermissionAccess } from "@/lib/api-utils"
 import { latin1 } from "@/lib/pdf/latin1"
 import { renderPdf } from "@/lib/pdf/render-pdf"
-import { EntityExportPdf } from "@/lib/pdf/templates/entity-export-pdf"
+import { EntityExportPdf, isWideExport } from "@/lib/pdf/templates/entity-export-pdf"
 import { prisma } from "@/lib/prisma"
 import { ListChangedError, exportRows } from "@/lib/queries/export-rows"
 import { checkRateLimit } from "@/lib/rate-limit"
@@ -66,7 +66,7 @@ async function buildFile(format: ListExportFormat, title: string, headers: strin
       rows: text.map((row) => row.map(latin1)),
       generatedAt: new Date().toLocaleDateString("en-KE", { timeZone: "Africa/Nairobi", year: "numeric", month: "short", day: "numeric" }),
     }),
-    { metadata: { title: `Admobi — ${latin1(title)}`, authors: ["Admobi"], creationDate: new Date().toISOString().slice(0, 10) } },
+    { landscape: isWideExport(headers), metadata: { title: `Admobi — ${latin1(title)}`, authors: ["Admobi"], creationDate: new Date().toISOString().slice(0, 10) } },
   )
 }
 

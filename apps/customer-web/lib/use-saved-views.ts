@@ -30,8 +30,8 @@ export function useSavedViews(page: CustomerViewPage, { enabled = true }: { enab
         throw new Error("We lost the connection, so check your views before trying again.", { cause: error })
       throw error
     } finally {
-      // After a lost answer too: it may have been saved.
-      void queryClient.invalidateQueries({ queryKey })
+      // After a lost answer too: it may have been saved. Waited for, so the menu never closes on the old list.
+      await queryClient.invalidateQueries({ queryKey })
     }
   }
 

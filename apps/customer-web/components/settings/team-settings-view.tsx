@@ -413,7 +413,7 @@ export function TeamSettingsView() {
                   {member.isOwner ? (
                     <span className="size-8" />
                   ) : (
-                    <DropdownMenu>
+                    <DropdownMenu modal={false}>
                       <DropdownMenuTrigger asChild>
                         <Button variant="ghost" size="icon" className="size-8">
                           <MoreHorizontal className="size-4" aria-hidden />
