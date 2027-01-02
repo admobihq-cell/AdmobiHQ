@@ -11,10 +11,11 @@ async function authedHeaders(getToken: GetToken): Promise<Record<string, string>
 
 export async function fetchDriverAnnouncements(
   getToken: GetToken,
+  cursor: number | null = null,
 ): Promise<AnnouncementDeliveryDto[]> {
   if (DESIGN_PREVIEW) return PREVIEW_ANNOUNCEMENTS
   return getJson<AnnouncementDeliveryDto[]>(
-    "/v1/driver/mobile-announcements",
+    `/v1/driver/mobile-announcements${cursor ? `?cursor=${cursor}` : ""}`,
     await authedHeaders(getToken),
   )
 }

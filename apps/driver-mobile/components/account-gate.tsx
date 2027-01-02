@@ -2,6 +2,7 @@ import { useAuth } from "@clerk/expo"
 import { useQueryClient } from "@tanstack/react-query"
 import { usePathname, useRouter } from "expo-router"
 import type { ReactNode } from "react"
+import { View } from "react-native"
 import type { AccountStatusDto } from "@workspace/ops-contracts"
 import { isOpenPath } from "@workspace/ops-contracts/account-gate"
 import { AccountRestrictionProvider, AccountWall, Button, Card, Row, useAccountRestriction } from "@workspace/mobile-ui"
@@ -9,7 +10,7 @@ import { AccountRestrictionProvider, AccountWall, Button, Card, Row, useAccountR
 import { authedFetch } from "@/lib/driver-profile"
 
 /** What someone who is banned or suspended can still open. SOS first: it must never depend on anything here. */
-const OPEN = ["/sos", "/settings/support", "/earnings", "/payouts", "/notifications", "/settings/preferences", "/settings/data"]
+export const RESTRICTED_OPEN = ["/sos", "/settings/support", "/earnings", "/payouts", "/notifications", "/settings/preferences", "/settings/data"]
 const PUBLIC = ["/sign-in", "/sign-up", "/legal"]
 
 export function AccountGate({ children }: { children: ReactNode }) {
@@ -38,7 +39,7 @@ function Wall({ children }: { children: ReactNode }) {
   return (
     <AccountWall
       app="driver"
-      shown={!isOpenPath(pathname, [...OPEN, ...PUBLIC])}
+      shown={!isOpenPath(pathname, [...RESTRICTED_OPEN, ...PUBLIC])}
       // The round SOS button is under the wall, so it has its own, above everything else.
       lead={
         <Button
@@ -54,6 +55,17 @@ function Wall({ children }: { children: ReactNode }) {
           <Button icon="help-circle" label="Contact support" onPress={() => router.push("/settings/support")} />
           <Button kind="secondary" label="Your payouts" onPress={() => router.push("/payouts")} />
           <Button kind="secondary" label="Your data and account deletion" onPress={() => router.push("/settings/data")} />
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <Button kind="secondary" size="medium" label="Updates" onPress={() => router.push("/notifications")} style={{ flex: 1 }} />
+            <Button
+              kind="secondary"
+              size="medium"
+              label="Messages"
+              accessibilityHint="Choose which messages Admobi sends you"
+              onPress={() => router.push("/settings/preferences")}
+              style={{ flex: 1 }}
+            />
+          </View>
           <Button kind="text" label="Sign out" onPress={() => void signOut()} />
         </>
       }

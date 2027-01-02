@@ -164,3 +164,13 @@ export const shortDay = (iso: string) =>
   new Date(`${iso}T00:00:00Z`)
     .toLocaleDateString("en-KE", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })
     .replace(",", "")
+
+export type SampleDeliveryJob = { id: string; pickup: string; dropoff: string; km: number; feeKes: number; window: string }
+
+/** Illustrative delivery jobs: dispatch isn't built, so none can be accepted. */
+export const SAMPLE_DELIVERY_JOBS: SampleDeliveryJob[] = [
+  { id: "1", pickup: "Sarit Centre, Westlands", dropoff: "Wood Ave, Kilimani", km: 5.2, feeKes: 350, window: "Today, 2–4 pm" },
+  { id: "2", pickup: "Kimathi St, CBD", dropoff: "Lavington Mall", km: 7.8, feeKes: 420, window: "Today, 3–5 pm" },
+  { id: "3", pickup: "Yaya Centre, Kilimani", dropoff: "Upper Hill Rd", km: 3.4, feeKes: 280, window: "Today, 5–7 pm" },
+  { id: "4", pickup: "Two Rivers Mall", dropoff: "Westlands Rd", km: 9.6, feeKes: 510, window: "Tomorrow, 9–11 am" },
+]

@@ -9,20 +9,11 @@ import { LedgerCard, type LedgerColumn } from "@workspace/ui/components/dashboar
 import { StatusPill } from "@workspace/ui/components/dashboard/status-pill"
 
 import { SampleLabel } from "@/components/sample-tag"
-
-type Job = { id: string; pickup: string; dropoff: string; km: number; feeKes: number; window: string }
-
-/** Illustrative jobs: dispatch isn't built yet, so nothing here can be accepted. */
-const SAMPLE_JOBS: Job[] = [
-  { id: "1", pickup: "Sarit Centre, Westlands", dropoff: "Wood Ave, Kilimani", km: 5.2, feeKes: 350, window: "Today, 2–4 pm" },
-  { id: "2", pickup: "Kimathi St, CBD", dropoff: "Lavington Mall", km: 7.8, feeKes: 420, window: "Today, 3–5 pm" },
-  { id: "3", pickup: "Yaya Centre, Kilimani", dropoff: "Upper Hill Rd", km: 3.4, feeKes: 280, window: "Today, 5–7 pm" },
-  { id: "4", pickup: "Two Rivers Mall", dropoff: "Westlands Rd", km: 9.6, feeKes: 510, window: "Tomorrow, 9–11 am" },
-]
+import { SAMPLE_DELIVERY_JOBS, type SampleDeliveryJob } from "@workspace/ops-contracts/driver-sample"
 
 const kes = (n: number) => `KES ${n.toLocaleString("en-KE")}`
 
-const columns: LedgerColumn<Job>[] = [
+const columns: LedgerColumn<SampleDeliveryJob>[] = [
   {
     key: "route",
     header: "Pickup → drop-off",
@@ -55,7 +46,7 @@ const columns: LedgerColumn<Job>[] = [
 ]
 
 export function DeliveriesView() {
-  const avgFee = Math.round(SAMPLE_JOBS.reduce((s, j) => s + j.feeKes, 0) / SAMPLE_JOBS.length)
+  const avgFee = Math.round(SAMPLE_DELIVERY_JOBS.reduce((s, j) => s + j.feeKes, 0) / SAMPLE_DELIVERY_JOBS.length)
 
   return (
     <div className="flex flex-1 flex-col gap-6">
@@ -75,7 +66,7 @@ export function DeliveriesView() {
       <KpiStrip
         columns={4}
         items={[
-          { label: <SampleLabel>Jobs near you</SampleLabel>, value: String(SAMPLE_JOBS.length), note: "Open in the next 24 hours" },
+          { label: <SampleLabel>Jobs near you</SampleLabel>, value: String(SAMPLE_DELIVERY_JOBS.length), note: "Open in the next 24 hours" },
           { label: <SampleLabel>Average fee</SampleLabel>, value: kes(avgFee), note: "Per job in this example" },
           { label: "Completed", value: "0", note: "Jobs you've delivered" },
           { label: "Earned from deliveries", value: kes(0), note: "On top of screen earnings" },
@@ -88,7 +79,7 @@ export function DeliveriesView() {
             title={<SampleLabel>Available near you</SampleLabel>}
             description="Example jobs, nearest pickup first"
             columns={columns}
-            rows={SAMPLE_JOBS}
+            rows={SAMPLE_DELIVERY_JOBS}
             rowKey={(j) => j.id}
             empty="No jobs near you right now."
           />

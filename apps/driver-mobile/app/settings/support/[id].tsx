@@ -16,9 +16,11 @@ import {
   type,
   useUi,
 } from "@workspace/mobile-ui"
+import { formatLabel } from "@workspace/ops-contracts"
 
-import { SupportStatusPill, isSettled } from "@/components/support/support-ui"
+import { SUPPORT_TOPICS, SupportStatusPill, isSettled } from "@/components/support/support-ui"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
+import { shortDate } from "@/lib/driver-payouts"
 import { getSupportCase, replyToSupportCase, type SupportMessage } from "@/lib/support"
 
 const POLL_MS = 60_000
@@ -162,6 +164,10 @@ export default function SupportCaseScreen() {
             <SupportStatusPill status={data.status} />
             <Text style={{ ...type.meta, color: ui.muted }}>Request #{data.id}</Text>
           </View>
+          <Text style={{ ...type.meta, color: ui.muted }}>
+            {SUPPORT_TOPICS.find((t) => t.value === data.category)?.label ?? formatLabel(data.category)} · Opened{" "}
+            {shortDate(data.created_at)}
+          </Text>
           {messages.map((m, i) => {
             const day = dayOf(m.created_at)
             const previous = messages[i - 1]

@@ -1,12 +1,15 @@
+import { useState } from "react"
 import { Card, CardHeader, Divided, InfoRow, Row } from "@workspace/mobile-ui"
 import { payoutDestinationLabel, type DriverProfileDto } from "@workspace/ops-contracts"
 
 import { DocumentThumb } from "@/components/profile-setup/document-thumb"
+import { DocumentViewer } from "@/components/settings/document-viewer"
 import { DOCUMENT_LABELS, lastFour } from "@/lib/driver-documents"
 import { shortDate } from "@/lib/driver-payouts"
 
 /** What the driver sent for checking. Numbers are shortened; `full` spells them out for the last look before sending. */
 export function SubmittedDetails({ profile, full = false }: { profile: DriverProfileDto; full?: boolean }) {
+  const [viewing, setViewing] = useState<{ id: number; title: string } | null>(null)
   const number = (value: string | null) => (full ? (value ?? "Not added") : lastFour(value))
   const payout = !full
     ? payoutDestinationLabel(profile)
@@ -37,11 +40,14 @@ export function SubmittedDetails({ profile, full = false }: { profile: DriverPro
                 tile={<DocumentThumb id={doc.id} size={44} />}
                 title={DOCUMENT_LABELS[doc.type] ?? doc.type}
                 detail={`Added ${shortDate(doc.created_at)}`}
+                accessibilityLabel={`Open ${DOCUMENT_LABELS[doc.type] ?? doc.type}`}
+                onPress={() => setViewing({ id: doc.id, title: DOCUMENT_LABELS[doc.type] ?? doc.type })}
               />
             ))}
           </Divided>
         </Card>
       ) : null}
+      {viewing ? <DocumentViewer id={viewing.id} title={viewing.title} onClose={() => setViewing(null)} /> : null}
     </>
   )
 }

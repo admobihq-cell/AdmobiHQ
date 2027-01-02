@@ -171,7 +171,7 @@ export default function YourDataScreen() {
                   key={item.id}
                   icon="file-text"
                   title={formatDateTime(item.at)}
-                  detail={item.sections.length ? item.sections.join(", ") : "Everything"}
+                  detail={`By ${item.by ?? "you"} · ${item.sections.length ? item.sections.join(", ") : "Everything"}`}
                 />
               ))}
             </Divided>

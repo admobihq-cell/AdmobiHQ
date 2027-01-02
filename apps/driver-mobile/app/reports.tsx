@@ -154,13 +154,17 @@ function ReportsScreen() {
       </Card>
 
       <Card flush>
-        <CardHeader title="Day by day" detail="Sample" />
+        <CardHeader title="Day by day" detail="Sample. Screen-on hours on the right" />
         <Divided inset={14}>
           {[...days].reverse().map((d) => (
             <Row
               key={d.day}
               title={shortDay(d.day)}
-              detail={d.logged > 0 ? [d.area, formatKm(d.km), `${d.plays.toLocaleString("en-KE")} ads`].filter(Boolean).join(" · ") : undefined}
+              detail={
+                d.logged > 0
+                  ? `Logged in ${formatHours(d.logged)} · Driving ${formatHours(d.driven)}\n${[d.area, formatKm(d.km), `${d.plays.toLocaleString("en-KE")} ads`].filter(Boolean).join(" · ")}`
+                  : undefined
+              }
               value={d.logged > 0 ? formatHours(d.hours) : "Off"}
             />
           ))}

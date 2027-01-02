@@ -238,6 +238,17 @@ export default function SosTrackingScreen() {
         ) : null}
       </Card>
 
+      {!live && incident.resolution ? (
+        <Card>
+          <Text style={type.card} accessibilityRole="header">
+            How it was resolved
+          </Text>
+          <Text selectable style={{ ...type.body, color: ui.muted }}>
+            {incident.resolution}
+          </Text>
+        </Card>
+      ) : null}
+
       {incident.updates.map((update) => {
         if (update.author_type === "system") {
           return (

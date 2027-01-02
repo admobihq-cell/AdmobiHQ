@@ -10,6 +10,7 @@ import {
   Chip,
   EmptyState,
   LoadError,
+  Notice,
   Pill,
   Screen,
   TabHeader,
@@ -23,6 +24,7 @@ import {
   exportFileName,
   nairobiDay,
   payoutDestinationLabel,
+  payoutFocus,
   payoutMonthBars,
   payoutTakeaway,
   toCsv,
@@ -34,7 +36,7 @@ import { PayoutRow } from "@/components/payouts/payout-row"
 import { PayoutSheet } from "@/components/payouts/payout-sheet"
 import { RoundAction } from "@/components/payouts/round-action"
 import { withProfileGate } from "@/components/profile-setup/with-profile-gate"
-import { formatKes, monthName, payoutKind, useDriverPayouts, type PayoutKind } from "@/lib/driver-payouts"
+import { formatKes, monthName, payoutKind, shortDate, useDriverPayouts, type PayoutKind } from "@/lib/driver-payouts"
 import { useDriverProfile } from "@/lib/driver-profile"
 import { shareCsv } from "@/lib/share-file"
 
@@ -120,6 +122,9 @@ function EarningsScreen() {
     onError: () => Alert.alert("Couldn't make the file", "Try again in a moment."),
   })
   const coming = items.find((p) => payoutKind(p.status) === "onItsWay")
+  // The same rule as Home: only when the payout that matters now is the one that failed.
+  const focus = data ? payoutFocus(data) : null
+  const last = data?.summary.lastPayout
 
   return (
     <>
@@ -137,6 +142,15 @@ function EarningsScreen() {
           )
         ) : (
           <>
+            {focus?.kind === "problem" ? (
+              <Card>
+                <Notice
+                  title={`Your ${monthName(focus.payout.periodMonth)} payout ${focus.payout.status === "reversed" ? "was reversed" : "didn't go through"}`}
+                  detail="Your money is safe with Admobi. Check your payout details, and tell us if anything is wrong."
+                />
+                <Button label="Check payout details" onPress={() => router.push("/settings/payout")} />
+              </Card>
+            ) : null}
             <TourTarget id="earnings-total" style={{ alignItems: "center", gap: 8 }}>
               <Text style={{ ...type.label, color: ui.muted }}>Paid to you in {new Date().getFullYear()}</Text>
               <BigAmount value={data.summary.paidThisYearKes} />
@@ -144,6 +158,12 @@ function EarningsScreen() {
                 <View>
                   <Pill tone="money" label={`${formatKes(data.summary.pendingKes)} on its way`} />
                 </View>
+              ) : null}
+              {last ? (
+                <Text style={{ ...type.meta, color: ui.muted }}>
+                  Last payout {formatKes(last.amountKes)}
+                  {last.paidAt ? `, paid ${shortDate(last.paidAt)}` : ""}
+                </Text>
               ) : null}
             </TourTarget>
             <View style={{ flexDirection: "row", gap: 8, alignSelf: "center", width: 260 }}>

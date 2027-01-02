@@ -37,6 +37,7 @@
     "./campaign-change-format": "./src/campaign-change-format.ts",
     "./campaign-flight": "./src/campaign-flight.ts",
     "./customer-paths": "./src/customer-paths.ts",
+    "./inbox-feed": "./src/inbox-feed.ts",
     "./inbox-kinds": "./src/inbox-kinds.ts",
     "./notification-choices": "./src/notification-choices.ts",
     "./public-links": "./src/public-links.ts",

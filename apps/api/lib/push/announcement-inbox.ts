@@ -60,16 +60,36 @@ function toDto(row: {
   }
 }
 
+/**
+ * Rows after the cursor's in (created_at desc, id desc) order. Compared by value rather than with
+ * Prisma's `cursor`, so a broadcast ops deleted meanwhile can't skip a row. A cursor that isn't
+ * one of the caller's rows is ignored.
+ */
+async function olderThan(app: string, clerkUserId: string, cursor?: string | null) {
+  const id = Number(cursor)
+  // Above a Postgres int, Prisma would throw.
+  if (!Number.isInteger(id) || id <= 0 || id > 2_147_483_647) return {}
+  const row = await prisma.announcementDelivery.findFirst({
+    where: { id, clerk_user_id: clerkUserId, app },
+    select: { created_at: true },
+  })
+  if (!row) return {}
+  return { OR: [{ created_at: { lt: row.created_at } }, { created_at: row.created_at, id: { lt: id } }] }
+}
+
 /** Shared by every announcement-inbox route (customer/driver × web/mobile) —
  * each route is just an access check plus a call into one of these functions
  * with the right `app` value, so the Prisma query logic exists exactly once. */
 export async function listAnnouncementDeliveries(
   app: string,
   clerkUserId: string,
+  /** The raw `?cursor=`: the id of the oldest row the phone already has. */
+  cursor?: string | null,
 ): Promise<AnnouncementDeliveryDto[]> {
+  const after = await olderThan(app, clerkUserId, cursor)
   const rows = await prisma.announcementDelivery.findMany({
-    where: { clerk_user_id: clerkUserId, app, ...VISIBLE },
-    orderBy: { created_at: "desc" },
+    where: { clerk_user_id: clerkUserId, app, ...VISIBLE, ...after },
+    orderBy: [{ created_at: "desc" }, { id: "desc" }],
     take: LIST_LIMIT,
     select: DELIVERY_SELECT,
   })

@@ -6,6 +6,7 @@ export const SUPPORT_TOPICS: { value: SupportCategory; label: string; icon: Icon
   { value: "driver", label: "My account", icon: "user" },
   { value: "campaign", label: "Campaign", icon: "volume-2" },
   { value: "technical", label: "Technical", icon: "tool" },
+  { value: "general", label: "General", icon: "message-circle" },
   { value: "privacy", label: "Privacy", icon: "lock" },
   { value: "other", label: "Something else", icon: "more-horizontal" },
 ]

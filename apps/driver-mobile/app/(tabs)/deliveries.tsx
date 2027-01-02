@@ -1,16 +1,30 @@
 import { Redirect } from "expo-router"
 import { View } from "react-native"
-import { Button, Card, Screen, TabHeader, Text, TourTarget, type, useUi } from "@workspace/mobile-ui"
+import { Button, Card, CardHeader, EmptyState, Screen, TabHeader, Text, TourTarget, type, useUi } from "@workspace/mobile-ui"
+import { SAMPLE_DELIVERY_JOBS } from "@workspace/ops-contracts/driver-sample"
 
 import { DeliveriesLoading } from "@/components/app/skeleton"
 import { withProfileGate } from "@/components/profile-setup/with-profile-gate"
 import { SampleTag } from "@/components/ui/sample-tag"
+import { formatKes } from "@/lib/driver-payouts"
 import { usePlatformFlags } from "@/lib/flags"
 
-const SAMPLE_JOBS = [
-  { id: "1", pickup: "Sarit Centre, Westlands", dropoff: "Kilimani, Wood Ave", fee: "KES 350" },
-  { id: "2", pickup: "CBD, Kimathi St", dropoff: "Lavington Mall", fee: "KES 420" },
-]
+const AVERAGE_FEE = Math.round(SAMPLE_DELIVERY_JOBS.reduce((sum, job) => sum + job.feeKes, 0) / SAMPLE_DELIVERY_JOBS.length)
+
+function Figure({ label, value, sample = false }: { label: string; value: string; sample?: boolean }) {
+  const ui = useUi()
+  return (
+    <View style={{ width: "47%", flexGrow: 1, gap: 2 }} accessible>
+      <Text style={{ ...type.meta, color: ui.muted }}>{label}</Text>
+      <Text style={type.section}>{value}</Text>
+      {sample ? (
+        <View style={{ alignSelf: "flex-start" }}>
+          <SampleTag />
+        </View>
+      ) : null}
+    </View>
+  )
+}
 
 function Stop({ label, place, last }: { label: string; place: string; last?: boolean }) {
   const ui = useUi()
@@ -40,16 +54,27 @@ function DeliveriesScreen() {
         A preview of how jobs will look: pick up near you, carry it alongside your screen, and get paid on top of your ads. None of
         these are real yet.
       </Text>
-      {SAMPLE_JOBS.map((job) => (
+      <Card>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 14 }}>
+          <Figure label="Jobs near you" value={String(SAMPLE_DELIVERY_JOBS.length)} sample />
+          <Figure label="Average fee" value={formatKes(AVERAGE_FEE)} sample />
+          <Figure label="Completed" value="0" />
+          <Figure label="Earned from deliveries" value={formatKes(0)} />
+        </View>
+      </Card>
+      {SAMPLE_DELIVERY_JOBS.map((job) => (
         <TourTarget key={job.id} id={`deliveries-job-${job.id}`}>
           <Card>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
               <View style={{ gap: 1 }}>
                 <Text style={{ ...type.meta, color: ui.muted }}>You&apos;d earn</Text>
-                <Text style={type.section}>{job.fee}</Text>
+                <Text style={type.section}>{formatKes(job.feeKes)}</Text>
               </View>
               <SampleTag />
             </View>
+            <Text style={type.body}>
+              {job.window} · {job.km} km
+            </Text>
             <View>
               <Stop label="Pick up" place={job.pickup} />
               <Stop label="Drop off" place={job.dropoff} last />
@@ -58,6 +83,10 @@ function DeliveriesScreen() {
           </Card>
         </TourTarget>
       ))}
+      <Card flush>
+        <CardHeader title="Job history" />
+        <EmptyState icon="package" title="No completed deliveries yet" detail="Once jobs start, each one you finish shows here with its fee." />
+      </Card>
       <View style={{ height: 60 }} />
     </Screen>
   )

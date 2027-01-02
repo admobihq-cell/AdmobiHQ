@@ -58,6 +58,9 @@ export default function PersonalInfoScreen() {
                   <InfoRow label="Phone" value={profile.phone ?? "Not added"} />
                   <InfoRow label="City" value={profile.city ?? "Not added"} />
                   <InfoRow label="Email" value={email ?? "Not added"} />
+                  {user?.createdAt ? (
+                    <InfoRow label="Member since" value={user.createdAt.toLocaleDateString("en-KE", { month: "long", year: "numeric" })} />
+                  ) : null}
                 </Divided>
               </Card>
               {canEditProfile(profile) ? (

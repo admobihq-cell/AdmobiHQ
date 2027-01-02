@@ -107,7 +107,7 @@ function HomeScreen() {
   const Band = onMoney ? MoneyBand : PlainBand
   const fg = onMoney ? ui.onMoney : ui.text
   const soft = onMoney ? ui.onMoneyMuted : ui.muted
-  const news = inbox.items.find((i) => i.source === "announcement" && !i.read)
+  const news = inbox.news.find((i) => !i.read)
 
   const actions = (
     <View style={{ flexDirection: "row", gap: 8 }}>
