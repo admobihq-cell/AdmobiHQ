@@ -139,3 +139,9 @@ Spec addendum 2. Added 2027-01-01 at the owner's request. Runs after Task 14's f
 ## Order
 
 1, then 2, each reviewed before the next. Then at most three at once: {3, 4, 5}; {6, 7, 8}; {9, 10, 11}; {12, 14, 15}; 13; 16. The controller runs database tests and the full checks after each group.
+
+## Task 18: Media Manager for ops
+
+Added 2027-01-02 at the owner's request. Ops gets the advertisers' Media Manager as its own page: folders, stars, search, grid and list, upload, rename, move and delete. It replaces the Pictures tab of Announcements. The screens are shared through `packages/ui`. Files are private, like advertisers' files. Choosing one for an announcement or greeting makes a public 1200 × 600 copy, and choosing one for a booking makes a copy in the customer's own library. Open to staff with `campaigns` or `announcements`. Runs after Task 17, beside the last leftovers.
+**Owns:** v1/ops/media/**, lib/ops-media/**, packages/ui media components, customer-web components/media, ops web /media and the pictures files, the artwork part of the booking panel, the phone's pictures screens, one migration.
+**Must test:** neither permission gets 403; the two libraries never mix; one public copy per file, also when two people choose at once; a failed copy to a booking leaves nothing behind; pictures from before keep working.
