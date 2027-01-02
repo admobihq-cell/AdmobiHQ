@@ -40,7 +40,7 @@ it("keeps videos and GIFs out of messages, and message pictures out of bookings"
 it("gives up on a save after a minute, and ignores an answer that comes later", async () => {
   vi.useFakeTimers()
   try {
-    let answer = (_: string) => {}
+    let answer: (value: string) => void = () => {}
     const picked = vi.fn()
     const failed = vi.fn()
     const save = withinPictureLimit(new Promise<string>((resolve) => (answer = resolve))).then(picked, failed)
