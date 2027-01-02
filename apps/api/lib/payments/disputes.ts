@@ -5,7 +5,7 @@ import { availableKes, lockOrg } from "@/lib/payments/funding"
 import { alertOpsFinance } from "@/lib/payments/money-notify"
 import { fromSubunit, paystackGet, paystackPage, type PaystackRefund } from "@/lib/payments/paystack"
 // refunds.ts uses this file too. Both only call each other from inside functions, so the circle is harmless.
-import { matchPayouts, payoutKey, syncPaymentMoney } from "@/lib/payments/refunds"
+import { matchPayouts, payoutKey, syncPaymentMoney, UNDO_BY_HAND } from "@/lib/payments/refunds"
 import { prisma } from "@/lib/prisma"
 
 export type PaystackDispute = {
@@ -266,7 +266,7 @@ export async function settleDispute(tx: Prisma.TransactionClient, payment: Payme
     await remember(wholeKey(reference), `Chargeback on the whole of ${payment.reference}`)
   }
   if (!opening && changeKes === 0) {
-    return { amountKes: 0, debited: false, reversed: false, won: weWon, availableAfter: 0, document: null, unsure, unnamed, owedKes, othersKes, countedKes: 0 }
+    return { amountKes: 0, debited: false, reversed: false, won: weWon, availableAfter: 0, document: null, unsure, unnamed, owedKes, othersKes, countedKes: 0, wasAsked: false }
   }
   const row = (rowReference: string, amountKes: number, description: string) => ({
     org_id: payment.org_id,
@@ -319,6 +319,7 @@ export async function settleDispute(tx: Prisma.TransactionClient, payment: Payme
     owedKes,
     othersKes,
     countedKes: payout.recordedKes,
+    wasAsked: payout.wasAsked,
   }
 }
 
@@ -346,7 +347,7 @@ export async function reportDispute(payment: Payment, dispute: PaystackDispute, 
   if (outcome.reversed) {
     await alertOpsFinance({
       title: `Chargeback ${outcome.won ? "won" : "settled for less"}: ${outcome.amountKes} KES back on ${document ? document.number : `org #${payment.org_id}`}`,
-      body: `Paystack dispute ${disputeId} on ${payment.reference} was ${outcome.won ? "resolved in our favour" : outcome.countedKes > 0 ? `paid out by a refund that had already taken ${outcome.countedKes} KES off` : "accepted for less than was taken"}, so the amount is back ${document ? `on the invoice. ${standingText(document)}` : "in the org's balance."}`,
+      body: `Paystack dispute ${disputeId} on ${payment.reference} was ${outcome.won ? "resolved in our favour" : outcome.countedKes > 0 ? `paid out by a refund that had already taken ${outcome.countedKes} KES off` : "accepted for less than was taken"}, so the amount is back ${document ? `on the invoice. ${standingText(document)}` : "in the org's balance."}${outcome.wasAsked && !outcome.won ? ` ${UNDO_BY_HAND}` : ""}`,
       email: true,
     })
   }

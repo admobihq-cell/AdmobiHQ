@@ -24,8 +24,8 @@ export function AccountControlsCard({ target, page: given, warning }: { target: 
   const [lifting, setLifting] = useState<AccountRestrictionDto | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [signingOut, setSigningOut] = useState(false)
-  /** Blocked, but their sessions are still open or we don't know. */
-  const [stillIn, setStillIn] = useState(false)
+  /** The block after which their sessions are still open, or we don't know. Never another one, placed later by someone else. */
+  const [stillInFor, setStillInFor] = useState<number | "new" | null>(null)
   /** Just placed. The page may not show it yet, or can't be read again while Clerk is down. */
   const [added, setAdded] = useState<AccountRestrictionDto[]>([])
   /** Ids just lifted, for the same reason. */
@@ -35,6 +35,9 @@ export function AccountControlsCard({ target, page: given, warning }: { target: 
 
   const refresh = () => Promise.all(target.queryKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })))
   const block = blockOf(page)
+  // No answer came back with an id: it is the block the page shows first.
+  if (stillInFor === "new" && block) setStillInFor(block.id)
+  const stillIn = block?.id === stillInFor
   const hold = holdOf(page)
   const can = target.deleted ? [] : SUBJECT_RESTRICTIONS[target.subject].filter((kind) => (kind === "payout_hold" ? !hold : !block))
 
@@ -43,7 +46,7 @@ export function AccountControlsCard({ target, page: given, warning }: { target: 
     if (result) setAdded((now) => [result.restriction, ...now])
     setNotice({ text: kind === "payout_hold" ? "Payouts are on hold." : kind === "ban" ? "The ban is in place." : "The suspension is in place." })
     // No answer came back, so we don't know if they were signed out.
-    if (kind !== "payout_hold") setStillIn(target.signOut !== null && result?.signedOut !== true)
+    if (kind !== "payout_hold") setStillInFor(target.signOut !== null && result?.signedOut !== true ? (result?.restriction.id ?? "new") : null)
     await refresh()
   }
 
@@ -53,7 +56,7 @@ export function AccountControlsCard({ target, page: given, warning }: { target: 
     setNotice(null)
     const outcome = await sendControl({ send: target.signOut, read: async () => false, seen: (done) => done })
     if (outcome.state === "done" && outcome.value?.signedOut) {
-      setStillIn(false)
+      setStillInFor(null)
       setNotice({ text: "Signed out everywhere." })
     } else if (outcome.state === "refused") setNotice({ text: controlProblem(outcome, formatApiError)!, bad: true })
     else if (outcome.state === "done") setNotice({ text: "We couldn't end every session. Try again in a moment.", bad: true })
@@ -88,7 +91,7 @@ export function AccountControlsCard({ target, page: given, warning }: { target: 
           </div>
         ))}
 
-        {stillIn && block ? (
+        {stillIn ? (
           <div role="alert" className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-sm">
             <p className="font-medium">{stillSignedIn(target.subject).title}</p>
             <p>{stillSignedIn(target.subject).body}</p>
@@ -117,7 +120,7 @@ export function AccountControlsCard({ target, page: given, warning }: { target: 
               {ACTION_LABELS[kind]}
             </Button>
           ))}
-          {target.signOut && !(stillIn && block) ? (
+          {target.signOut && !stillIn ? (
             <Button variant="outline" onClick={() => void signOut()} loading={signingOut} loadingText="Signing out…">
               Sign out everywhere
             </Button>
@@ -135,7 +138,7 @@ export function AccountControlsCard({ target, page: given, warning }: { target: 
           onDone={async () => {
             setLifting(null)
             setLifted((now) => [...now, lifting.id])
-            if (lifting.kind !== "payout_hold") setStillIn(false)
+            if (lifting.kind !== "payout_hold") setStillInFor(null)
             setNotice({ text: lifting.kind === "payout_hold" ? "Payouts are released." : lifting.kind === "ban" ? "The ban is lifted." : "The suspension is lifted." })
             await refresh()
           }}

@@ -256,26 +256,54 @@ export async function refundCredit(input: {
 const onInvoice = async (payment: Payment) =>
   payment.billing_document_id === null ? null : documentStanding(prisma, payment.billing_document_id)
 
+/** The alert that asks ops to look at a refund which may be a payout, in the audit log. */
+const askedKey = (refundId: number) => `ps-refund-${refundId}-unclear`
+
+/** For when an amount goes back by itself that ops may have given back already: nothing shows us what was done by hand. */
+export const UNDO_BY_HAND = "If you already gave this back by hand, take it off again."
+
 /** A refund and a chargeback on one payment that may be the same money. Ops hears about each once. */
-async function alertCheck(payment: Payment, item: PaystackRefund, why: "covered" | "unclear", skippedKes: number, availableAfter: number, retryOf: number | null = null) {
+async function alertCheck(
+  payment: Payment,
+  item: PaystackRefund,
+  why: "covered" | "unclear",
+  { skippedKes, availableAfter, retryOf, customerKnows }: { skippedKes: number; availableAfter: number; retryOf: number | null; customerKnows: boolean },
+) {
   const document = await onInvoice(payment)
   const title = `Check this refund: ${fromSubunit(item.amount)} KES on ${document ? `${document.number}, ${payment.reference}` : payment.reference}`
-  if (!(await firstTime(payment, `ps-refund-${item.id}-${why}`, title))) return
+  if (!(await firstTime(payment, why === "unclear" ? askedKey(item.id) : `ps-refund-${item.id}-covered`, title))) return
   const from = document ? "the invoice" : "the org's balance"
   const standing = document ? `${standingText(document)} ` : ""
-  const part = skippedKes > 0 ? ` ${skippedKes} KES of it was not, because nothing more is left of the payment.` : ""
-  // Nothing more may ever come of a part that was sent again, so this promises nothing.
+  const isOff = skippedKes < fromSubunit(item.amount)
+  const taken = isOff
+    ? `Paystack refund ${item.id} was taken off ${from}, on top of a chargeback on the payment.${skippedKes > 0 ? ` ${skippedKes} KES of it was not, because nothing more is left of the payment.` : ""}`
+    : `Nothing was taken off ${from} for Paystack refund ${item.id}, because nothing more is left of the payment. If some of it is freed, the refund comes off then.`
   const means =
     retryOf === null
-      ? "It may be that chargeback's payout, and Paystack doesn't tell us yet. If it proves to be, the same amount goes back by itself. The customer isn't told until then."
-      : `A part of the payout for dispute ${retryOf} failed before, so this may have been sent in its place. Paystack doesn't tell us. Nothing goes back by itself unless Paystack links it to the dispute. If it was the new payout, give back by hand what was taken off for it. If it was for the customer, tell them, because we haven't.`
+      ? `It may be that chargeback's payout, and Paystack doesn't tell us yet. ${isOff ? "If it proves to be, the same amount goes back by itself. " : ""}${customerKnows ? "The customer has already heard of it." : "The customer isn't told until then."}`
+      : `Part of the payout for dispute ${retryOf} failed before, so this may have been sent in its place. Paystack doesn't tell us. ${
+          isOff
+            ? "It goes back by itself only if it fails, Paystack links it to a dispute, or it proves to be the payout of another dispute on this payment. Don't give anything back by hand before Paystack shows it as processed, or while a dispute on this payment is open. After that, if it was the new payout, give back by hand what was taken off for it. If it still goes back by itself later, we tell you, and then you have to undo yours. "
+            : ""
+        }${customerKnows ? "The customer has already heard of it." : "If it was for the customer, tell them, because we haven't."}`
   const below = availableAfter < 0 ? `The org's available balance is now ${availableAfter} KES. ` : ""
   await alertOpsFinance({
     title,
     body:
       why === "covered"
         ? `Paystack refund ${item.id}: ${skippedKes} KES of it was not taken off ${from}, because a chargeback on the payment already did that. ${standing}If the refund was for something else, compare both in the Paystack dashboard.`
-        : `Paystack refund ${item.id} was taken off ${from}, on top of a chargeback on the payment.${part} ${means} ${standing}${below}Compare both in the Paystack dashboard.`,
+        : `${taken} ${means} ${standing}${below}Compare both in the Paystack dashboard.`,
+    email: true,
+  })
+}
+
+/** A refund ops was asked to check failed, so what it took is back. `backKes` is without what a dispute took of it at once. */
+async function alertWentBack(payment: Payment, item: PaystackRefund, backKes: number) {
+  const title = `Refund failed: ${backKes} KES back on ${payment.reference} (org #${payment.org_id})`
+  if (!(await firstTime(payment, `ps-refund-${item.id}-went-back`, title))) return
+  await alertOpsFinance({
+    title,
+    body: `Paystack refund ${item.id}, which we asked you to check, failed. ${backKes} KES went back ${payment.billing_document_id === null ? "to the org's balance" : "on the invoice"} by itself. ${UNDO_BY_HAND} If you told the customer about the refund, tell them that it failed.`,
     email: true,
   })
 }
@@ -301,13 +329,15 @@ async function alertPayoutFailed(payment: Payment, item: PaystackRefund, { items
     // This says all that the alert for when Paystack archives the dispute would.
     await firstTime(payment, archivedKey(payment.reference, d.id), title)
     const from = payment.billing_document_id === null ? "the org's balance" : "the invoice"
+    const wholeKes = claimKes(d, payment)
     const standingKes = items.reduce((sum, other) => sum + (other.dispute === d.id && other.status !== "failed" ? fromSubunit(other.amount) : 0), 0)
+    const nextPart = `If it names the dispute, it counts as the new payout and isn't taken off again. If it doesn't, it is taken off as well, even if it is the new payout. Compare them in the Paystack dashboard. If the same money came off twice, give it back by hand, but only once Paystack shows that refund as processed and no dispute on the payment is open. If all parts fail and none went out again, a refund of the whole ${wholeKes} KES counts as the payout and isn't taken off. If that one was for the customer, take it off by hand.`
     const nextOne =
-      kes >= claimKes(d, payment)
+      kes >= wholeKes
         ? `The next refund of ${kes} KES on this payment counts as the new payout and isn't taken off again. If you refund the customer that amount for another reason, take it off by hand.`
-        : standingKes >= claimKes(d, payment)
-          ? "Other refunds that name the dispute already come to the amount we lost, so the next refund on this payment is taken off as well."
-          : `It was only a part of the payout. Look at the next refund of ${kes} KES on this payment. If it names the dispute, it counts as the new payout and isn't taken off again. If it doesn't, it is taken off as well, even if it is the new payout. Compare them in the Paystack dashboard, and if the same money came off twice, give it back by hand. If all parts fail, a refund of the whole ${claimKes(d, payment)} KES counts as the payout too, so if that one was for the customer, take it off by hand.`
+        : standingKes >= wholeKes
+          ? `It was only a part of the payout. Other refunds that name the dispute already come to the amount we lost, so the next refund on this payment is taken off as well. If one of them fails too, look at the next refund of its amount. ${nextPart}`
+          : `It was only a part of the payout. Look at the next refund of ${kes} KES on this payment. ${nextPart}`
     await alertOpsFinance({
       title,
       body: isKnown
@@ -351,7 +381,7 @@ export const payoutKey = (refundId: number) => `ps-refund-${refundId}-payout`
 /** What we remember of these refunds in the audit log: the chargebacks each could pay out when we first saw it, the one it did pay out, and if the customer still hasn't heard of it. */
 async function refundMemory(tx: Prisma.TransactionClient, items: PaystackRefund[]) {
   const events = await tx.auditEvent.findMany({
-    where: { entity_type: "refund", entity_id: { in: items.flatMap((item) => [seenKey(item.id), quietKey(item.id), toldKey(item.id), payoutKey(item.id)]) } },
+    where: { entity_type: "refund", entity_id: { in: items.flatMap((item) => [seenKey(item.id), quietKey(item.id), toldKey(item.id), payoutKey(item.id), askedKey(item.id)]) } },
     select: { entity_id: true, metadata: true },
   })
   const keys = new Map(events.map((e) => [e.entity_id, e.metadata as { disputes?: number[]; isLarger?: true } | null]))
@@ -359,6 +389,7 @@ async function refundMemory(tx: Prisma.TransactionClient, items: PaystackRefund[
     seen: (item: PaystackRefund) => (keys.has(seenKey(item.id)) ? (keys.get(seenKey(item.id))?.disputes ?? []) : null),
     paidFor: (item: PaystackRefund) => keys.get(payoutKey(item.id))?.disputes ?? [],
     wasUnclear: (item: PaystackRefund) => keys.has(quietKey(item.id)) && !keys.get(quietKey(item.id))?.isLarger,
+    wasAsked: (item: PaystackRefund) => keys.has(askedKey(item.id)),
     isQuiet: (item: PaystackRefund) => keys.has(quietKey(item.id)) && !keys.has(toldKey(item.id)),
   }
 }
@@ -369,7 +400,8 @@ async function refundMemory(tx: Prisma.TransactionClient, items: PaystackRefund[
  * had can only be the payout of a dispute it was first seen with. An archived dispute without a result is matched by
  * what it holds. `unclear` are refunds that may still turn out to be a payout: the dispute is open, its amount or result
  * isn't named, or a refund like it failed. But when that one was known to be the payout, the next one is the new payout.
- * A part of a payout that failed can go out again without naming the dispute: `retries` are the unclear refunds that may be one.
+ * A part of a payout that failed can go out again without naming the dispute, also while the dispute is open: `retries`
+ * are the unclear refunds that may be one.
  * `waiting` are refunds larger than an undecided dispute: the result may be larger too, so the customer isn't told yet. The caller holds `lockOrg`, so our own side can't change meanwhile.
  */
 export async function matchPayouts(tx: Prisma.TransactionClient, payment: Payment, { items, disputes }: Pick<Snapshot, "items" | "disputes">) {
@@ -413,22 +445,35 @@ export async function matchPayouts(tx: Prisma.TransactionClient, payment: Paymen
     if (disputeState(d) === "unknown") return isWhatItTook && (heldKes(d) > 0 || memory.isQuiet(item))
     return kes === namedKes(d) || (!d.refund_amount && isWhatItTook)
   }
-  /** Refunds that may be a part of this dispute's payout sent again: of the amount of a part that failed, and made after it. */
+  /** What the refunds that we count as this dispute's payout come to. */
+  const paidKes = (d: PaystackDispute) => roundKes(live.reduce((sum, item) => sum + (payouts.get(item.id) === d.id ? fromSubunit(item.amount) : 0), 0))
+  /**
+   * Refunds that may be a part of this dispute's payout sent again: made after a part that failed and of its amount, or
+   * of all that is missing when several failed. Never more than is missing, and never another dispute's payout.
+   */
   const partsAgain = (d: PaystackDispute) => {
-    if (disputeState(d) !== "lost" || !d.refund_amount) return []
+    const state = disputeState(d)
+    if (state !== "lost" && state !== "open") return []
+    const missingKes = roundKes(namedKes(d) - paidKes(d))
     const failedParts = theirs.filter((item) => item.status === "failed" && (item.dispute === d.id || memory.paidFor(item).includes(d.id)) && fromSubunit(item.amount) < namedKes(d))
-    return live.filter(
-      (item) =>
-        !payouts.has(item.id) &&
-        mayPay(item, d) &&
-        // Not one we had already taken for the customer's own: Paystack sends a part again only after it failed.
-        (!rows.has(String(item.id)) || memory.isQuiet(item)) &&
-        // Without dates nothing shows which came first, and then this is never true.
-        failedParts.some((part) => part.amount === item.amount && madeAt(item) > madeAt(part)),
-    )
+    return live.filter((item) => {
+      if (payouts.has(item.id) || !mayPay(item, d) || memory.paidFor(item).some((id) => id !== d.id)) return false
+      // Not one we had already taken for the customer's own: Paystack sends a part again only after it failed.
+      if (rows.has(String(item.id)) && !memory.isQuiet(item)) return false
+      // Lost without an amount, nothing says what is missing. One already in doubt stays in doubt.
+      if (state === "lost" && !d.refund_amount && !memory.isQuiet(item)) return false
+      // Without dates nothing shows which came first, and then there are none.
+      const before = failedParts.filter((part) => madeAt(item) > madeAt(part))
+      const kes = fromSubunit(item.amount)
+      const failedKes = roundKes(before.reduce((sum, part) => sum + fromSubunit(part.amount), 0))
+      const isAllMissing = before.length > 1 && kes < namedKes(d) && kes === (d.refund_amount ? missingKes : failedKes) && kes <= failedKes
+      return kes <= missingKes && (isAllMissing || before.some((part) => part.amount === item.amount))
+    })
   }
   /** Refund id → the dispute it may be a new part of the payout for. */
   const retries = new Map<number, number>()
+  /** Payouts taken only for their amount, each the whole of its dispute. */
+  const wholes: { payout: PaystackRefund; d: PaystackDispute }[] = []
   const isDecided = (d: PaystackDispute) => disputeState(d) === "lost" || disputeState(d) === "unknown"
   // The newest dispute first: fewer refunds are new enough for it.
   for (const d of disputes.filter((x) => isDecided(x) && !paid.has(x.id)).sort((a, b) => (madeAt(b) - madeAt(a) || b.id - a.id))) {
@@ -447,20 +492,27 @@ export async function matchPayouts(tx: Prisma.TransactionClient, payment: Paymen
       if (item.dispute === d.id || isNoted(item)) return !isLater
       return mayPay(item, d) && item.amount === payout.amount
     })
-    // All parts failed, and both one part and the whole went out after that: either can be the new payout.
-    const isOneOfTwo = !isNoted(payout) && partsAgain(d).length > 0
-    if (isOneOfTwo) retries.set(payout.id, d.id)
-    if (oneFailed || isOneOfTwo) unclear.add(payout.id)
+    if (oneFailed) unclear.add(payout.id)
     else {
       payouts.set(payout.id, d.id)
       if (exact.length === 1) sure.add(payout.id)
+      if (!isNoted(payout)) wholes.push({ payout, d })
     }
   }
 
+  // Only now, when every dispute has the payout that fits it. All parts of one failed, and both a part and the whole went
+  // out after that: either can be the new payout.
+  for (const { payout, d } of wholes) {
+    payouts.delete(payout.id)
+    if (partsAgain(d).some((item) => item !== payout && !unclear.has(item.id))) {
+      sure.delete(payout.id)
+      unclear.add(payout.id)
+      retries.set(payout.id, d.id)
+    } else payouts.set(payout.id, d.id)
+  }
   for (const d of disputes) {
-    const paidKes = live.reduce((sum, item) => sum + (payouts.get(item.id) === d.id ? fromSubunit(item.amount) : 0), 0)
     for (const item of partsAgain(d)) {
-      if (unclear.has(item.id) || roundKes(paidKes + fromSubunit(item.amount)) > namedKes(d)) continue
+      if (unclear.has(item.id)) continue
       unclear.add(item.id)
       retries.set(item.id, d.id)
     }
@@ -490,7 +542,7 @@ export async function matchPayouts(tx: Prisma.TransactionClient, payment: Paymen
       const mine = live.filter((item) => payouts.get(item.id) === d.id)
       // One that names it and failed is still owed. Until Paystack names an amount, nothing says if another has replaced it.
       const failed = d.refund_amount ? [] : theirs.filter((item) => item.status === "failed" && item.dispute === d.id)
-      return { count: mine.length + failed.length, kes: roundKes([...mine, ...failed].reduce((sum, item) => sum + fromSubunit(item.amount), 0)), recordedKes: roundKes(mine.reduce((sum, item) => sum + recordedKes(item), 0)) }
+      return { wasAsked: mine.some((item) => recordedKes(item) > 0 && memory.wasAsked(item)), count: mine.length + failed.length, kes: roundKes([...mine, ...failed].reduce((sum, item) => sum + fromSubunit(item.amount), 0)), recordedKes: roundKes(mine.reduce((sum, item) => sum + recordedKes(item), 0)) }
     },
     /** The disputes an undated refund could pay out, to remember when it is first seen. Null when we already do. */
     toRemember: (item: PaystackRefund) =>
@@ -597,7 +649,7 @@ async function applyRefunds(payment: Payment, snapshot: Snapshot, which: "failed
         const outcome = await recordRefund(payment, item, snapshot)
         if (!outcome) continue
         if (outcome.addKes > 0) changed = true
-        if (outcome.isUnclear) await alertCheck(payment, item, "unclear", outcome.skippedKes, outcome.availableAfter, outcome.retryOf)
+        if (outcome.isUnclear) await alertCheck(payment, item, "unclear", outcome)
         else {
           if (outcome.document) {
             await alertOpsFinance({
@@ -613,16 +665,16 @@ async function applyRefunds(payment: Payment, snapshot: Snapshot, which: "failed
               email: true,
             })
           }
-          if (outcome.skippedKes > 0) await alertCheck(payment, item, "covered", outcome.skippedKes, 0)
+          if (outcome.skippedKes > 0) await alertCheck(payment, item, "covered", outcome)
         }
         if (!outcome.refund) continue
         row = outcome.refund
         if (outcome.isNew) imported += 1
         if (outcome.isPayout || outcome.isUnclear || outcome.isWaiting) isQuiet = true
         else if (outcome.wasQuiet) {
-          // It was the customer's own after all. One notice, of where it stands now.
+          // It was the customer's own after all. One notice, of where it stands now. None if it has failed since this answer.
           isQuiet = true
-          tellNow = await firstTime(payment, toldKey(item.id), `Refund ${row.reference} is not a chargeback's payout`)
+          tellNow = row.status !== "failed" && (await firstTime(payment, toldKey(item.id), `Refund ${row.reference} is not a chargeback's payout`))
         } else if (outcome.isNew) await refundNotice(row.id, "sent")
       }
     }
@@ -647,7 +699,10 @@ async function applyRefunds(payment: Payment, snapshot: Snapshot, which: "failed
         else {
           changed = true
           await tell("delayed")
-          const paidFor = (await refundMemory(prisma, [item])).paidFor(item)
+          const memory = await refundMemory(prisma, [item])
+          const paidFor = memory.paidFor(item)
+          const backKes = settled.reduce((kes, { outcome }) => kes + (outcome.debited ? -outcome.amountKes : outcome.reversed ? outcome.amountKes : 0), Number(row.amount_kes))
+          if (memory.wasAsked(item) && roundKes(backKes) > 0) await alertWentBack(payment, item, roundKes(backKes))
           for (const { dispute, outcome } of settled) {
             // What a dispute takes because its own payout failed is in the alert below.
             if (item.dispute !== dispute.id && !paidFor.includes(dispute.id)) await reportDispute(payment, dispute, outcome)
@@ -678,7 +733,7 @@ function recordRefund(payment: Payment, item: PaystackRefund, snapshot: Snapshot
     const isPayout = match.payouts.has(item.id)
     const isUnclear = match.unclear.has(item.id)
     const isWaiting = match.waiting.has(item.id)
-    const nothing = { refund: have, isNew: false, addKes: 0, skippedKes: 0, document: null, availableAfter: 0, isPayout, isUnclear, isWaiting, retryOf: match.retries.get(item.id) ?? null, wasQuiet: match.isQuiet(item) }
+    const nothing = { refund: have, isNew: false, addKes: 0, skippedKes: 0, document: null, availableAfter: 0, isPayout, isUnclear, isWaiting, retryOf: match.retries.get(item.id) ?? null, customerKnows: have !== null && !match.isQuiet(item), wasQuiet: match.isQuiet(item) }
     // A dispute already holds it, or it failed while we waited for the lock and its money is back.
     if (isPayout || have?.status === "failed") return { ...nothing, isUnclear: false }
     // One of our own refunds on this payment has no Paystack id yet (webhook raced the save, or

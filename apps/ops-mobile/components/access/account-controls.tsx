@@ -20,8 +20,8 @@ export function AccountControls({ target, page: given, refresh, warning }: Props
   const [lifting, setLifting] = useState<AccountRestrictionDto | null>(null)
   const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null)
   const [signingOut, setSigningOut] = useState(false)
-  /** Blocked, but their sessions are still open or we don't know. */
-  const [stillIn, setStillIn] = useState(false)
+  /** The block after which their sessions are still open, or we don't know. Never another one, placed later by someone else. */
+  const [stillInFor, setStillInFor] = useState<number | "new" | null>(null)
   /** Just placed. The page may not show it yet, or can't be read again while Clerk is down. */
   const [added, setAdded] = useState<AccountRestrictionDto[]>([])
   /** Ids just lifted, for the same reason. */
@@ -30,6 +30,9 @@ export function AccountControls({ target, page: given, refresh, warning }: Props
   const page = { ...given, restrictions: [...unseen, ...given.restrictions].map((r) => (lifted.includes(r.id) ? { ...r, active: false } : r)) }
 
   const block = blockOf(page)
+  // No answer came back with an id: it is the block the page shows first.
+  if (stillInFor === "new" && block) setStillInFor(block.id)
+  const stillIn = block?.id === stillInFor
   const hold = holdOf(page)
   const can = target.deleted ? [] : SUBJECT_RESTRICTIONS[target.subject].filter((kind) => (kind === "payout_hold" ? !hold : !block))
   const open = activeOf(page)
@@ -40,7 +43,7 @@ export function AccountControls({ target, page: given, refresh, warning }: Props
     if (result) setAdded((now) => [result.restriction, ...now])
     setNotice({ text: kind === "payout_hold" ? "Payouts are on hold." : kind === "ban" ? "The ban is in place." : "The suspension is in place." })
     // No answer came back, so we don't know if they were signed out.
-    if (kind !== "payout_hold") setStillIn(target.signOut !== null && result?.signedOut !== true)
+    if (kind !== "payout_hold") setStillInFor(target.signOut !== null && result?.signedOut !== true ? (result?.restriction.id ?? "new") : null)
     await refresh()
   }
 
@@ -50,7 +53,7 @@ export function AccountControls({ target, page: given, refresh, warning }: Props
     setNotice(null)
     const outcome = await sendControl({ send: target.signOut, read: async () => false, seen: (done) => done })
     if (outcome.state === "done" && outcome.value?.signedOut) {
-      setStillIn(false)
+      setStillInFor(null)
       setNotice({ text: "Signed out everywhere." })
     } else if (outcome.state === "refused") setNotice({ text: controlProblem(outcome, (e) => formatOpsError(e, API_URL))!, bad: true })
     else if (outcome.state === "done") setNotice({ text: "We couldn't end every session. Try again in a moment.", bad: true })
@@ -71,7 +74,7 @@ export function AccountControls({ target, page: given, refresh, warning }: Props
           <Button kind="secondary" size="medium" label={LIFT_LABELS[r.kind]} onPress={() => setLifting(r)} />
         </View>
       ))}
-      {stillIn && block ? (
+      {stillIn ? (
         <View style={{ gap: 8 }} accessibilityRole="alert">
           <Notice tone="review" title={unsigned.title} detail={unsigned.body} />
           <Button kind="secondary" size="medium" label="Try again" loading={signingOut} onPress={() => void signOut()} />
@@ -96,7 +99,7 @@ export function AccountControls({ target, page: given, refresh, warning }: Props
             }}
           />
         ))}
-        {target.signOut && !(stillIn && block) ? <Button size="medium" kind="secondary" label="Sign out everywhere" loading={signingOut} onPress={() => void signOut()} /> : null}
+        {target.signOut && !stillIn ? <Button size="medium" kind="secondary" label="Sign out everywhere" loading={signingOut} onPress={() => void signOut()} /> : null}
       </View>
       {adding ? <RestrictSheet key={adding} target={target} kind={adding} before={page} onClose={() => setAdding(null)} onDone={(result) => placed(adding, result)} /> : null}
       {lifting ? (
@@ -108,7 +111,7 @@ export function AccountControls({ target, page: given, refresh, warning }: Props
           onDone={async () => {
             setLifting(null)
             setLifted((now) => [...now, lifting.id])
-            if (lifting.kind !== "payout_hold") setStillIn(false)
+            if (lifting.kind !== "payout_hold") setStillInFor(null)
             setNotice({ text: lifting.kind === "payout_hold" ? "Payouts are released." : lifting.kind === "ban" ? "The ban is lifted." : "The suspension is lifted." })
             await refresh()
           }}
