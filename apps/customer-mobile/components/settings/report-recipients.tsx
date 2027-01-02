@@ -41,7 +41,7 @@ function Recipients() {
     onSuccess: (result) => {
       // Also after a refusal: someone on the list may have left the team meanwhile.
       if (result.outcome !== "unknown" && result.settings) queryClient.setQueryData(KEY, result.settings)
-      if (result.outcome === "saved") setDraft(null)
+      if (result.outcome === "saved" || (result.outcome === "not_saved" && result.changed)) setDraft(null)
     },
   })
   const result = save.data

@@ -92,6 +92,12 @@ async function tally(row: HolidayGreeting) {
   }
 }
 
+/** Failed messages that used all their tries. No run sends them any more. */
+async function givenUp(row: HolidayGreeting): Promise<number> {
+  const { MAX_ATTEMPTS } = await import("@/lib/notifications/send-once")
+  return prisma.notificationSend.count({ where: { ...ledgerOf(row), status: "failed", attempts: { gte: MAX_ATTEMPTS } } })
+}
+
 /** Shows in the announcement history how it went. */
 const recordCounts = (row: HolidayGreeting, counts: Awaited<ReturnType<typeof tally>>, status: "sending" | "sent" | "failed") =>
   prisma.announcementBroadcast.updateMany({
@@ -111,8 +117,9 @@ const PREVIEW_VARS = { firstName: "Jordan", orgName: "Acme Ads" }
 export const previewEmail = (row: Pick<HolidayGreeting, "title" | "email_body"> & GreetingPicture) =>
   render(renderAnnouncementTemplate(row.title, PREVIEW_VARS), renderAnnouncementTemplate(row.email_body ?? "", PREVIEW_VARS), row)
 
-/** `later` is what the next run today sends by itself; `failed` is what somebody should know about now. */
-type Result = { summary: SendSummary; failed: string[]; later: string[]; dayOver: boolean }
+/** `later` is what the next run today sends by itself; `failed` is what somebody should know about now.
+ * `retry` is whether another run today would still send something. */
+type Result = { summary: SendSummary; failed: string[]; later: string[]; dayOver: boolean; retry: boolean }
 
 /**
  * Sends a claimed greeting to everyone who hasn't had it. Safe to run again, or twice at once. It stops at midnight in
@@ -130,8 +137,9 @@ export async function sendHoliday(id: number, { stopAt, clock = () => new Date()
     new Set(began.map((b) => `${b.audience}:${b.clerk_user_id}`)),
   )
 
-  // Before the first message, so a run that is killed still leaves behind how many people there were.
-  if (row.broadcast_id) await prisma.announcementBroadcast.update({ where: { id: row.broadcast_id }, data: { target_count: Math.max(people.length, began.length) } })
+  // Before the first message, so a run that is killed still leaves behind how many people there were, with those held back.
+  if (row.broadcast_id) await prisma.announcementBroadcast.update({ where: { id: row.broadcast_id }, data: { target_count: Math.max(people.length + unchecked, began.length) } })
+  const givenUpBefore = await givenUp(row)
 
   const notices = people.map((person): Notice => {
     const fill = (text: string) => renderAnnouncementTemplate(text, { firstName: person.firstName, orgName: person.orgName })
@@ -160,12 +168,15 @@ export async function sendHoliday(id: number, { stopAt, clock = () => new Date()
   })
   const dayOver = nairobiDay(clock()) !== day
   const counts = await tally(row)
+  const lastTries = Math.min(summary.failed, (await givenUp(row)) - givenUpBefore)
+  const switchedOff = people.length > 0 && !(await flagLaunchedAt(HOLIDAY_FLAG))
   const named = (problems: string[]) => problems.map((problem) => `${row.name}: ${problem}`)
   const failed = named([
-    ...lostMessages({ ...summary, notReached: 0 }),
+    ...lostMessages({ ...summary, failed: summary.failed - lastTries, notReached: 0 }),
+    ...(lastTries > 0 ? [`${counted(lastTries, "message")} failed three times and won't be tried again`] : []),
     ...(unchecked > 0 ? [`${counted(unchecked, "person", "people")} left out because addresses couldn't be checked`] : []),
     // Cut short by the recheck, which counts nobody.
-    ...(people.length > 0 && !(await flagLaunchedAt(HOLIDAY_FLAG)) ? ["switched off while sending"] : []),
+    ...(switchedOff ? ["switched off while sending"] : []),
     ...(dayOver ? ["stopped at midnight, and the rest isn't sent late"] : []),
   ])
   const later = named([
@@ -186,7 +197,8 @@ export async function sendHoliday(id: number, { stopAt, clock = () => new Date()
     await prisma.holidayGreeting.updateMany({ where: { id, status: "sending" }, data: nobody ? { status: "failed" } : { status: "sent", sent_at: new Date() } })
     if (nobody) failed.push(`${row.name}: it reached nobody`)
   }
-  return { summary, failed, later, dayOver }
+  const left = summary.failed - lastTries + summary.notReached + summary.emailsHeldNoUnsubscribeSecret + unchecked + counts.claimed
+  return { summary, failed, later, dayOver, retry: left > 0 && !dayOver && !switchedOff }
 }
 
 /** Closes what an earlier day left open, and says what is known about it: that day's run was cut off and told nobody. */
@@ -368,12 +380,12 @@ export async function runHolidayGreetings(clock: () => Date = () => new Date()) 
 /** Finishes a greeting that started when ops confirmed today. Nobody is watching a job, so losses are emailed to the team. */
 export async function sendConfirmedHoliday(id: number): Promise<void> {
   let problems: string[]
-  let dayOver = false
+  let retry = true
   const again = jobRunsAgainToday("holiday_greetings", new Date())
   try {
     const result = await sendHoliday(id, { stopAt: Date.now() + SEND_FOR_MS })
     problems = result ? [...result.failed, ...(again ? [] : result.later)] : []
-    dayOver = result?.dayOver ?? false
+    retry = result?.retry ?? true
   } catch (error) {
     console.error(`[holidays] #${id} failed:`, error)
     problems = [error instanceof Error ? error.message : String(error)]
@@ -387,7 +399,7 @@ export async function sendConfirmedHoliday(id: number): Promise<void> {
     ])
     const title = "Some holiday greetings didn't go out"
     const next = again ? "The next run today tries the rest again" : "Run Holiday greetings again today from Settings → Health to send the rest"
-    const body = `${problems.join(". ").slice(0, 500)}.${dayOver ? "" : ` ${next}. Nobody gets it twice.`}`
+    const body = `${problems.join(". ").slice(0, 500)}.${retry ? ` ${next}. Nobody gets it twice.` : ""}`
     await sendAdminEmail(title, await renderTemplate(MoneyUpdate, { title, body }), "system")
   } catch (error) {
     console.error("[holidays] Couldn't email the team:", error)

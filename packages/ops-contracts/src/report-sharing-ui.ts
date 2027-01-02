@@ -35,12 +35,15 @@ export const CANCEL_QUESTION = {
 
 export type ShareLinkRow = { id: number; title: string; detail: string; label: string; tone: StatusTone; active: boolean }
 
-/** Working links first, each group newest first as the API sends them. */
-export function shareLinkRows(links: readonly ReportShareLinkDto[], now: Date = new Date()): ShareLinkRow[] {
+/** Working links first, each group newest first as the API sends them. None opens while the organization is suspended. */
+export function shareLinkRows(links: readonly ReportShareLinkDto[], now: Date = new Date(), { suspended = false } = {}): ShareLinkRow[] {
   const rows = links.map((l): ShareLinkRow => {
     const title = `Made ${l.createdByName ? `by ${l.createdByName} ` : ""}on ${shortTimestamp(l.createdAt)}`
     if (l.revokedAt) return { id: l.id, title, detail: `Cancelled on ${shortTimestamp(l.revokedAt)}`, label: "Cancelled", tone: "neutral", active: false }
     if (new Date(l.expiresAt) <= now) return { id: l.id, title, detail: `Ended on ${shortTimestamp(l.expiresAt)}`, label: "Ended", tone: "neutral", active: false }
+    if (suspended) {
+      return { id: l.id, title, detail: `Opens again when the suspension is over. Ends on ${shortTimestamp(l.expiresAt)}`, label: "Paused", tone: "warning", active: true }
+    }
     return { id: l.id, title, detail: `Works until ${shortTimestamp(l.expiresAt)}`, label: "Works", tone: "good", active: true }
   })
   return [...rows.filter((r) => r.active), ...rows.filter((r) => !r.active)]
@@ -182,10 +185,10 @@ export const REPORT_KIND_LABELS: Record<ReportKind, { label: string; about: stri
 export const RECIPIENTS_INTRO = "We email these to people on your team. Each person can still turn off their own in their notification settings."
 export const RECIPIENTS_DEFAULT = "You haven't chosen yet, so the owner and admins get both."
 
-/** What to start from: the saved lists, without people who have left since. */
-export function recipientChoices({ monthly, campaign, members }: ReportSettingsDto): ReportSettingsInput {
+/** What to start from: the saved lists, without people who have left since. `savedAt` goes with them until they're saved. */
+export function recipientChoices({ monthly, campaign, savedAt, members }: Omit<ReportSettingsDto, "savedAt"> & Pick<ReportSettingsInput, "savedAt">): ReportSettingsInput {
   const here = new Set(members.map((m) => m.clerkUserId))
-  return { monthly: monthly.filter((id) => here.has(id)), campaign: campaign.filter((id) => here.has(id)) }
+  return { monthly: monthly.filter((id) => here.has(id)), campaign: campaign.filter((id) => here.has(id)), savedAt }
 }
 
 export function toggleRecipient(choices: ReportSettingsInput, kind: ReportKind, clerkUserId: string): ReportSettingsInput {
@@ -195,8 +198,8 @@ export function toggleRecipient(choices: ReportSettingsInput, kind: ReportKind, 
 
 export type RecipientsResult =
   | { outcome: "saved"; settings: ReportSettingsDto }
-  /** `settings`: as they are now, when they could be read. */
-  | { outcome: "not_saved"; settings: ReportSettingsDto | undefined; message: string }
+  /** `settings`: as they are now, when they could be read. `changed`: someone saved others first, so show those. */
+  | { outcome: "not_saved"; settings: ReportSettingsDto | undefined; message: string; changed?: true }
   | { outcome: "unknown"; message: string }
 
 const sameChoices = (a: ReportSettingsInput, b: ReportSettingsInput) =>
@@ -217,9 +220,12 @@ export async function saveRecipients(
     }
   }
   const settings = await api.read().catch(() => undefined)
-  if (refusal) return { outcome: "not_saved", settings, message: `That wasn't saved. ${messageOf(refusal)}` }
+  const same = settings?.configured && sameChoices(recipientChoices(settings), recipientChoices({ ...settings, ...choices }))
+  const conflict = (refusal as { status?: number } | null)?.status === 409
+  // Refused because of their own first try, whose answer was lost.
+  if (conflict && settings && same) return { outcome: "saved", settings }
+  if (refusal) return { outcome: "not_saved", settings, message: `That wasn't saved. ${messageOf(refusal)}`, ...(conflict && settings ? { changed: true } : {}) }
   if (!settings) return { outcome: "unknown", message: "We don't know if that was saved." }
-  const same = settings.configured && sameChoices(recipientChoices(settings), recipientChoices({ ...settings, ...choices }))
   return same ? { outcome: "saved", settings } : { outcome: "not_saved", settings, message: "That wasn't saved. Try again." }
 }
 

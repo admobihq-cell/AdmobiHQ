@@ -83,11 +83,35 @@ import { GET as standingRoute, POST as restrictRoute } from "@/app/v1/users/[typ
 import { GET as personRoute } from "@/app/v1/users/[type]/[id]/route"
 import { POST as signOutRoute } from "@/app/v1/users/[type]/[id]/sign-out/route"
 import { GET as listRoute } from "@/app/v1/users/route"
+import { phoneHash } from "@/lib/access/account-controls"
 import { hashAdvertiserInviteToken } from "@/lib/advertiser/advertiser-invite-token"
 import { keepingAnOwner } from "@/lib/advertiser/advertiser-org"
 
 const databaseUrl = testDatabaseUrl()
 const PRIVATE = "Private: card fraud"
+
+describe("phoneHash", () => {
+  /** Stored with the bans that stand. If this changes, those people are no longer recognised. */
+  const STORED = "7132104d6aae9c3fac82095a42c2817952bca48e09d98d5bf4ac08218982fb90"
+
+  it.each(["0712 345 678", "+254712345678", "254712345678", "712345678", "+254 712-345-678"])("keeps the hash of %s as it was", (phone) => {
+    expect(phoneHash(phone)).toBe(STORED)
+  })
+
+  it.each(["+254 0712 345 678", "00254 712 345 678", "00254 0712 345 678"])("takes %s for the same number", (phone) => {
+    expect(phoneHash(phone)).toBe(STORED)
+  })
+
+  it.each([null, "", "n/a", "0", "12345", "0000000000", "9999999999", "0712 345 678 / 0722 345 678"])("keeps no hash of %s, which is nobody's number", (phone) => {
+    expect(phoneHash(phone)).toBeNull()
+  })
+
+  it("keeps other countries' numbers and landlines apart", () => {
+    const hashes = ["+44 7712 345678", "+256 712 345 678", "020 123 4567"].map(phoneHash)
+    expect(hashes).not.toContain(null)
+    expect(new Set([...hashes, STORED]).size).toBe(4)
+  })
+})
 
 describe.skipIf(!databaseUrl)("ops account controls", { timeout: 60_000 }, () => {
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl }) })

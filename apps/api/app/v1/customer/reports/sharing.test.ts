@@ -212,11 +212,23 @@ describe.skipIf(!testDatabaseUrl())("report links, settings and feedback", { tim
 
     it("starts with the owner and admins, then keeps what was chosen, even nobody", async () => {
       const first = await (await readSettings()).json()
-      expect(first).toMatchObject({ configured: false, monthly: [`${tag}_owner`, `${tag}_admin`], campaign: [`${tag}_owner`, `${tag}_admin`] })
+      expect(first).toMatchObject({ configured: false, savedAt: null, monthly: [`${tag}_owner`, `${tag}_admin`], campaign: [`${tag}_owner`, `${tag}_admin`] })
       expect(first.members.map((m: { clerkUserId: string; canSeeMoney: boolean }) => [m.clerkUserId, m.canSeeMoney])).toEqual([
         [`${tag}_owner`, true], [`${tag}_admin`, false], [`${tag}_plain`, false],
       ])
       expect(await (await put({ monthly: [], campaign: [`${tag}_plain`] })).json()).toMatchObject({ configured: true, monthly: [], campaign: [`${tag}_plain`] })
+    })
+
+    it("refuses to replace lists that someone else saved meanwhile", async () => {
+      const opened = await (await readSettings()).json()
+      const mine = { monthly: [`${tag}_owner`], campaign: [`${tag}_plain`], savedAt: opened.savedAt }
+      const answers = await Promise.all([put(mine), put({ ...mine, monthly: [`${tag}_admin`] })])
+      expect(answers.map((a) => a.status).sort()).toEqual([200, 409])
+      const now = await (await readSettings()).json()
+      expect(now.savedAt).not.toBe(opened.savedAt)
+      expect(now.monthly).toEqual([answers[0]!.status === 200 ? `${tag}_owner` : `${tag}_admin`])
+      // With the lists as they are now, it goes through.
+      expect((await put({ ...mine, savedAt: now.savedAt })).status).toBe(200)
     })
 
     it("refuses anyone who isn't on the team now, and changes nothing", async () => {

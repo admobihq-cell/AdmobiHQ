@@ -19,6 +19,12 @@ describe("shareLinkRows", () => {
     expect(rows[1]!.title).toBe("Made on 3 Jan")
     expect(rows[2]!.detail).toBe("Cancelled on 5 Jan")
   })
+
+  it("doesn't say a link works while the organization is suspended, and it can still be cancelled", () => {
+    const rows = shareLinkRows([link(3), link(4, { revokedAt: "2027-01-05T09:00:00Z" })], NOW, { suspended: true })
+    expect(rows.map((r) => [r.id, r.label, r.tone, r.active])).toEqual([[3, "Paused", "warning", true], [4, "Cancelled", "neutral", false]])
+    expect(rows[0]!.detail).toBe("Opens again when the suspension is over. Ends on 2 Feb")
+  })
 })
 
 it("gives missing play counts words, never 0 or a dash", () => {
@@ -178,7 +184,7 @@ describe("an address on screen", () => {
 
 describe("recipients", () => {
   const settings: ReportSettingsDto = {
-    monthly: ["a", "gone"], campaign: ["a", "b"], configured: false,
+    monthly: ["a", "gone"], campaign: ["a", "b"], configured: false, savedAt: null,
     members: [
       { clerkUserId: "a", name: "Amina", email: "amina@example.com", canSeeMoney: true },
       { clerkUserId: "b", name: null, email: null, canSeeMoney: false },
@@ -186,13 +192,13 @@ describe("recipients", () => {
   }
 
   it("drops people who left, so an old list can still be saved", () => {
-    expect(recipientChoices(settings)).toEqual({ monthly: ["a"], campaign: ["a", "b"] })
+    expect(recipientChoices(settings)).toEqual({ monthly: ["a"], campaign: ["a", "b"], savedAt: null })
   })
 
   it("adds and removes one person from one list", () => {
     const choices = recipientChoices(settings)
-    expect(toggleRecipient(choices, "monthly", "b")).toEqual({ monthly: ["a", "b"], campaign: ["a", "b"] })
-    expect(toggleRecipient(choices, "campaign", "a")).toEqual({ monthly: ["a"], campaign: ["b"] })
+    expect(toggleRecipient(choices, "monthly", "b")).toEqual({ monthly: ["a", "b"], campaign: ["a", "b"], savedAt: null })
+    expect(toggleRecipient(choices, "campaign", "a")).toEqual({ monthly: ["a"], campaign: ["b"], savedAt: null })
   })
 
   describe("saveRecipients", () => {
@@ -222,6 +228,16 @@ describe("recipients", () => {
       const save = vi.fn(lost)
       expect(await saveRecipients({ save, read: async () => saved }, choices, { onlyCheck: true })).toMatchObject({ outcome: "saved" })
       expect(save).not.toHaveBeenCalled()
+    })
+
+    it("says when somebody changed the lists first, and that the choice must be made again", async () => {
+      const theirs = { ...settings, monthly: [], campaign: ["a"], configured: true, savedAt: "2027-01-10T08:00:00.000Z" }
+      const save = async () => { throw refused(409, "These lists were changed.") }
+      expect(await saveRecipients({ save, read: async () => theirs }, choices)).toEqual({ outcome: "not_saved", settings: theirs, message: "That wasn't saved. These lists were changed.", changed: true })
+      // The change was this one: its answer was lost, and they pressed Save again.
+      expect(await saveRecipients({ save, read: async () => saved }, choices)).toEqual({ outcome: "saved", settings: saved })
+      // Nothing to show instead, so what they picked stays.
+      expect(await saveRecipients({ save, read: lost }, choices)).not.toHaveProperty("changed")
     })
 
     it("passes on why it was refused, with the fresh team if there is one", async () => {

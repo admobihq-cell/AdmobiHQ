@@ -21,7 +21,7 @@ export const ALWAYS_ON_NOTE = {
 } as const
 
 /** Nothing of that type is sent while its switch in ops is off, so the choice isn't shown either. */
-const SENT_WITH: Record<OptionalNotificationType, PlatformFlagKey | null> = {
+export const SENT_WITH: Record<OptionalNotificationType, PlatformFlagKey | null> = {
   campaign_updates: "lifecycle_messages",
   campaign_feedback: "lifecycle_messages",
   weekly_summary: "lifecycle_messages",

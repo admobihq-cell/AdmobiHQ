@@ -30,7 +30,7 @@ export const RETENTION = {
   closedSafetyIncidentMonths: 36,
   /** Name, phone, email and artwork on a booking ops made that was never paid for, untouched this long. */
   unpaidBookingDays: 90,
-  /** The scrambled address on the record of an email to a booking contact without an account. */
+  /** The scrambled address on the record of an email to a booking contact without an account. Kept longer while the campaign runs. */
   messageAddressDays: 90,
   /** Tax and payment records (Tax Procedures Act, 2015 s.23). Never purged by the cron. */
   financialRecordYears: 5,
@@ -154,7 +154,7 @@ export const DATA_CATEGORIES: readonly DataCategory[] = [
     what: "The messages we send you in the app, a record of the emails and phone alerts we sent you, which of them you turned off, which announcements reached you, the filters you save, and a push-notification token for each phone you sign in on (an identifier from Apple or Google, not your phone number).",
     why: "To tell you when something needs your attention, such as a campaign being approved.",
     basis: ["contract"],
-    retention: `Deleted when you delete your account. We keep that a message was sent, without who it was sent to. If we emailed you about a booking and you have no account, the record holds a scrambled copy of your address (a hash), removed after ${RETENTION.messageAddressDays} days. A phone's token is also removed once it stops working, for example after you uninstall the app.`,
+    retention: `Deleted when you delete your account. We keep that a message was sent, without who it was sent to. If we emailed you about a booking and you have no account, the record holds a scrambled copy of your address (a hash), removed after ${RETENTION.messageAddressDays} days, or after the campaign ends if that is later. A phone's token is also removed once it stops working, for example after you uninstall the app.`,
   },
   {
     id: "account_controls",

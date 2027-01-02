@@ -36,7 +36,7 @@ function ShareLinks({ campaign, canChange }: { campaign: { id: number; name: str
   }
   // The second tap of a double tap lands on whatever has taken the first one's place.
   const tooSoon = () => Date.now() - shownAt.current < SECOND_PRESS_MS
-  const rows = shareLinkRows(state.links)
+  const rows = shareLinkRows(state.links, new Date(), { suspended: blocked !== null })
   const made = state.made
   const url = made?.url
   const note = told && told.id === made?.id ? told.text : null

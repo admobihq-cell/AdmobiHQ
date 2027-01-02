@@ -90,7 +90,7 @@ Both deletion routes share `erasePersonRows` (`lib/privacy/person-rows.ts`), whi
 |---|---|---|
 | Notification choices, saved views, place on a report list | Deleted | Only useful to that person |
 | Messages sent (`notification_sends`) | Kept without the person: id and error text removed | The daily jobs read these rows to know what the rest of the team already got |
-| Messages to a booking contact without an account | No account to delete. The SHA-256 of their address goes after 90 days, by the weekly job | It stops the same message going twice |
+| Messages to a booking contact without an account | No account to delete. The SHA-256 of their address goes after 90 days, or after the campaign ends if that is later, by the weekly job | It stops the same message going twice |
 | Campaign feedback | Unanswered requests deleted. Answers kept without the person | The answer is about the campaign |
 | Account notes and warnings | Deleted | About that person only |
 | A ban that still stands | **Kept whole**, with the private reason, the message and the SHA-256 of the email and phone | Evidence, and otherwise deleting the account would be a way round the ban. Phone numbers can be guessed from an unkeyed hash, so treat these columns as personal data |
@@ -115,9 +115,9 @@ Both deletion routes share `erasePersonRows` (`lib/privacy/person-rows.ts`), whi
 1. **Abandoned driver applications.** Profiles in `draft`/`changes_requested`/`rejected` untouched for `RETENTION.abandonedDriverApplicationMonths` (12) → documents destroyed in Cloudinary and their rows deleted.
 2. **Closed safety incidents.** `resolved`/`cancelled` incidents last updated more than `RETENTION.closedSafetyIncidentMonths` (36) months ago → photos destroyed, and GPS coordinates, `driver_phone` and the place given by phone cleared. The name goes too if the caller had no account. What was written in the report and its thread stays.
 3. **Unpaid ops bookings.** An organization ops made for a caller who never paid or claimed it, untouched for `RETENTION.unpaidBookingDays` (90) days → files destroyed, booking links deleted, contact details cleared and the organization retired. The emptied rows stay, because old payment attempts point at them.
-4. **Blocks that outlived a deleted account.** Once they are lifted or past their date, they are deleted. The row's activity line shows that the account is gone: it says "(deleted account)".
+4. **Blocks that outlived a deleted account.** Once they are lifted or past their date, they are deleted. The row's activity line shows that the account is gone: it reads exactly "… driver (deleted account)" or "… advertiser (deleted account)". A name that only contains those words doesn't count.
 5. **Lifted bans.** Lifting a ban clears its email and phone hashes at once. This step clears the ones on bans lifted before that was built.
-6. **Messages to people without an account.** After `RETENTION.messageAddressDays` (90) days the hash of the address is taken out of `notification_sends`. The row stays. Until then the jobs need it, so that a booking contact isn't written to twice.
+6. **Messages to people without an account.** After `RETENTION.messageAddressDays` (90) days, and once the campaign has ended, the hash of the address is taken out of `notification_sends`. The row stays. Until then the jobs need it, so that a booking contact isn't written to twice, even if a long campaign is approved again halfway.
 
 Erasure uses `destroyPrivateAssetConfirmed`, not the best-effort `destroyPrivateAsset`. A row is only deleted once Cloudinary reports its file `ok`/`not found`, and a file that fails is retried on the next run.
 

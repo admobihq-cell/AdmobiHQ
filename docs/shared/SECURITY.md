@@ -80,7 +80,7 @@ Ops admins can ban or suspend an advertiser or driver, and suspend an organizati
 - **Signing out** happens after the block is saved. If Clerk fails, the answer is `signedOut: false` ("blocked, still signed in") and ops can try again. A driver with an open SOS is never signed out.
 - **Safeguards.** Ops types the name to confirm. If Clerk can't be reached, a ban goes through when the user id is typed instead. Nobody can ban themselves, by id or email. These routes only reach the advertiser and driver Clerk instances, so they can't touch an ops account. The same person's advertiser and driver accounts are restricted separately.
 - **The private reason** is shown to admins (and, for a payout hold, in the payout run). It is never sent to the person and never written in the audit summary. The reason for moving ownership is kept as an admin note. Every change is in the audit log, in the same transaction. Signing out is the exception: it happens in Clerk, so it is logged afterwards.
-- **Repeat sign-ups.** A ban keeps a SHA-256 of the email and of the phone number on the driver profile or support record, only to flag a new account with the same one. It blocks nobody. Phone numbers can be guessed from an unkeyed hash, so treat these columns as personal data.
+- **Repeat sign-ups.** A ban keeps a SHA-256 of the email and of the phone number on the driver profile or support record, only to flag a new account with the same one. It blocks nobody. The usual ways to write a Kenyan number give the same hash, and what can't be a number ("0000000000") gives none. Phone numbers can be guessed from an unkeyed hash, so treat these columns as personal data.
 
 ---
 

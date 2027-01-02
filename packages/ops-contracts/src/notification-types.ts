@@ -132,7 +132,13 @@ export const notificationPreferenceSchema = (audience: NotificationAudience) =>
 export type NotificationPreferenceInput = z.infer<ReturnType<typeof notificationPreferenceSchema>>
 
 /** What the unsubscribe page shows. Opening it changes nothing: only its button (a POST) does. */
-export type UnsubscribeDto = { type: OptionalNotificationType; label: string; subscribed: boolean }
+export type UnsubscribeDto = {
+  type: OptionalNotificationType
+  label: string
+  subscribed: boolean
+  /** False while ops has the feature behind it off: settings has no switch for it then. */
+  inSettings: boolean
+}
 
 /* ---- The send ledger (notification_sends) ---- */
 

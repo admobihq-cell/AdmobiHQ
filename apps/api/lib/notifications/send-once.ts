@@ -22,7 +22,7 @@ import { sendExpoPushMessages } from "@/lib/push/expo-push"
 import { recordPushTickets } from "@/lib/push/receipts"
 import { liveChannel, publishLive } from "@/lib/realtime"
 
-const MAX_ATTEMPTS = 3
+export const MAX_ATTEMPTS = 3
 
 /* ---- The ledger ---- */
 

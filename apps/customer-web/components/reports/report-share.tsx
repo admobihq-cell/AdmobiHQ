@@ -35,7 +35,7 @@ function ShareLinks({ campaign, canChange }: { campaign: { id: number; name: str
   /** The link they're asked about. The question takes over the dialog, so there are never two on top of each other. */
   const [asking, setAsking] = useState<number | null>(null)
   const step = useConfirmStep()
-  const rows = shareLinkRows(state.links)
+  const rows = shareLinkRows(state.links, new Date(), { suspended: blocked !== null })
 
   /** Each of these puts other buttons under the pointer, so a slow double click must not press one of those too. */
   function ask(id: number | null) {

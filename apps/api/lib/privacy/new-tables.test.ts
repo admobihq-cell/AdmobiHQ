@@ -332,6 +332,21 @@ describe.skipIf(!testDatabaseUrl())("privacy of the new tables", { timeout: 60_0
       expect((await runPrivacyRetention({ enforce: false, now })).accountlessMessages.messages).toBe(0)
     })
 
+    it("keeps the scrambled address while the campaign is still to run or running, so approving it again can't write twice", async () => {
+      const dates = (ends_on: string) => prisma.campaign.update({ where: { id: campaignId }, data: { starts_on: old, ends_on: new Date(ends_on) } })
+      const sent = await prisma.notificationSend.create({
+        data: { dedupe_key: `campaign_live:campaign:${campaignId}:2001-01-01:email-${"b".repeat(64)}:email`, kind: "campaign_live", channel: "email", audience: "customer", org_id: orgId, campaign_id: campaignId, status: "sent", sent_at: old, claimed_at: old },
+      })
+      const key = async () => (await prisma.notificationSend.findUniqueOrThrow({ where: { id: sent.id } })).dedupe_key
+      // Its last day is today.
+      await dates("2005-01-01")
+      expect((await runPrivacyRetention({ enforce: true, now })).accountlessMessages.messages).toBe(0)
+      expect(await key()).toBe(sent.dedupe_key)
+      await dates("2004-12-31")
+      expect((await runPrivacyRetention({ enforce: true, now })).accountlessMessages.messages).toBe(1)
+      expect(await key()).toBe(`campaign_live:campaign:${campaignId}:2001-01-01:deleted-${sent.id}:email`)
+    })
+
     it("deletes a deleted person's blocks once they are over, and nobody else's", async () => {
       const block = async (subject_id: string, kind: string, over: object, summary: string) => {
         const row = await prisma.accountRestriction.create({ data: { subject_type: "driver", subject_id, kind, reason: "r", created_by_clerk_id: "ops_1", created_by_email: STAFF, ...over } })
@@ -340,17 +355,22 @@ describe.skipIf(!testDatabaseUrl())("privacy of the new tables", { timeout: 60_0
       }
       const gone = "driver (deleted account)"
       const another = `${me.userId}_2`
+      const named = `${me.userId}_3`
       await block(me.userId, "ban", { lifted_at: old }, `Banned: ${gone}`)
       await block(me.userId, "suspend", { ends_at: old }, `Suspended: ${gone} until 2001-01-01`)
       const standing = [
         await block(me.userId, "ban", {}, `Banned: ${gone}`),
         await block(another, "suspend", { ends_at: new Date("2006-01-01") }, `Suspended: ${gone} until 2006-01-01`),
         await block(mate, "suspend", { ends_at: old }, "Suspended: driver Amina until 2001-01-01"),
+        // People choose their own names.
+        await block(mate, "ban", { lifted_at: old }, "Banned: driver Jane (deleted account)"),
+        await block(mate, "ban", { lifted_at: old }, "Banned: driver Jane driver (deleted account)"),
+        await block(named, "suspend", { ends_at: old }, "Suspended: driver Jane (deleted account) until 2001-01-01"),
       ]
-      const left = async () => (await prisma.accountRestriction.findMany({ where: { subject_id: { in: [me.userId, another, mate] } }, orderBy: { id: "asc" } })).map((r) => r.id)
+      const left = async () => (await prisma.accountRestriction.findMany({ where: { subject_id: { in: [me.userId, another, mate, named] } }, orderBy: { id: "asc" } })).map((r) => r.id)
 
       expect((await runPrivacyRetention({ enforce: false, now })).endedBlocks.blocks).toBe(2)
-      expect(await left()).toHaveLength(5)
+      expect(await left()).toHaveLength(8)
       await runPrivacyRetention({ enforce: true, now })
       expect(await left()).toEqual(standing)
     })

@@ -25,11 +25,11 @@ export function PublicUnsubscribe({ token }: { token: string }) {
 
   return (
     <PublicPage page="unsubscribe" query={query}>
-      {({ type, label, subscribed }) =>
+      {({ type, label, subscribed, inSettings }) =>
         !subscribed || turnOff.isSuccess ? (
           <PublicMessage
             title="These emails are off"
-            body={`We won't email you "${label}" any more.${INBOX_NOTE[inboxCopy(type)][1]} You can turn the emails on again in the app, in Settings.`}
+            body={`We won't email you "${label}" any more.${INBOX_NOTE[inboxCopy(type)][1]}${inSettings === false ? "" : " You can turn the emails on again in the app, in Settings."}`}
           />
         ) : (
           <PublicMessage

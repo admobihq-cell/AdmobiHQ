@@ -52,8 +52,13 @@ export async function POST(req: Request) {
     const picture = await pictureForMessage(input.image_url)
     if (!picture) return jsonError(NOT_OUR_PICTURE, 400)
 
+    // Rows with one key are one holiday over the years, and the latest decides whether it comes back. So one for this
+    // year only never shares a key with one that repeats.
+    const key = customHolidayKey(input.name)
+    const other = await prisma.holidayGreeting.findFirst({ where: { holiday_key: key, repeats_yearly: !input.repeats_yearly }, select: { id: true } })
+
     const row = await prisma.holidayGreeting.create({
-      data: { ...input, ...picture, date: dayDate(date), holiday_key: customHolidayKey(input.name), year: Number(date.slice(0, 4)), updated_by_email: auth.access.email },
+      data: { ...input, ...picture, date: dayDate(date), holiday_key: other ? `${key}_${date}` : key, year: Number(date.slice(0, 4)), updated_by_email: auth.access.email },
     })
     await auditFromOpsUser(auth.access, {
       action: "create",

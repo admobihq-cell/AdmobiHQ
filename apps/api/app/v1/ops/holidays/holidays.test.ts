@@ -275,6 +275,29 @@ describe.skipIf(!testDatabaseUrl())("ops holidays", { timeout: 60_000 }, () => {
     expect((await list()).items.find((h) => h.id === next.id)).toMatchObject({ title: "Kept", repeats_yearly: true })
   })
 
+  it("keeps a repeating holiday going when one with the same name is added for one year only, and the other way round", async () => {
+    const add = async (body: object) => (await (await POST(req({ ...custom, ...body }))).json()) as HolidayGreetingDto
+    const yearly = await add({ repeats_yearly: true })
+    on(custom.date)
+    const once = await add({ date: `${yearly.year + 1}-01-05` })
+    expect(once).toMatchObject({ name: yearly.name, year: yearly.year + 1, repeats_yearly: false })
+    await prisma.holidayGreeting.update({ where: { id: yearly.id }, data: { status: "sent" } })
+    on(addDays(custom.date, 2))
+    expect((await list()).items.filter((h) => h.name === custom.name).map((h) => [h.date, h.repeats_yearly])).toEqual([
+      [custom.date, true],
+      [once.date, false],
+      [custom.date.replace(String(yearly.year), String(yearly.year + 1)), true],
+    ])
+    // Pressed twice, it is still added once.
+    expect((await POST(req({ ...custom, date: once.date }))).status).toBe(409)
+
+    const first = await add({ name: "Team day", date: `${yearly.year + 1}-01-15` })
+    const other = await add({ name: "Team day", date: addDays(custom.date, 10), repeats_yearly: true })
+    await prisma.holidayGreeting.update({ where: { id: other.id }, data: { status: "sent" } })
+    on(addDays(custom.date, 12))
+    expect((await list()).items.filter((h) => h.name === "Team day").map((h) => h.repeats_yearly)).toEqual([true, first.repeats_yearly, true])
+  })
+
   it("refuses a second holiday by nearly the same name, when adding, renaming or moving", async () => {
     await list()
     const add = async (body: object) => POST(req({ ...custom, ...body }))

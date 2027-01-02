@@ -1,4 +1,4 @@
-import { FORMER_LABEL, RETENTION } from "@workspace/ops-contracts"
+import { FORMER_LABEL, nairobiDay, RETENTION } from "@workspace/ops-contracts"
 
 import { retireOrgRows } from "@/lib/advertiser/advertiser-org"
 import { erasePersonRows } from "@/lib/privacy/person-rows"
@@ -210,14 +210,16 @@ export async function runPrivacyRetention({ enforce, now = new Date() }: { enfor
   const staleOrgs = await staleBookingOrgs(now)
 
   // 4. Bans, suspensions and holds that outlived a deleted account and are over. Deleting the account took the name
-  // off their activity line, which is how we know.
+  // off their activity line, which is how we know. Only the exact line person-rows.ts leaves counts: people choose
+  // their own names, and one could be "Jane (deleted account)".
   const endedBlocks = (
     await prisma.$queryRaw<{ id: number }[]>`
       SELECT r.id FROM account_restrictions r
       WHERE r.subject_type IN ('customer', 'driver') AND (r.lifted_at IS NOT NULL OR r.ends_at <= ${now})
         AND EXISTS (
           SELECT 1 FROM audit_events e
-          WHERE e.entity_type = 'account_restriction' AND e.entity_id = r.id::text AND e.summary LIKE '% (deleted account)%'
+          WHERE e.entity_type = 'account_restriction' AND e.entity_id = r.id::text
+            AND e.summary ~ '^[^:]*: (advertiser|driver) \\(deleted account\\)( until \\d{4}-\\d{2}-\\d{2})?$'
         )`
   ).map((row) => row.id)
 
@@ -225,10 +227,15 @@ export async function runPrivacyRetention({ enforce, now = new Date() }: { enfor
   // for the ones lifted before it did.
   const liftedBans = { lifted_at: { not: null }, OR: [{ email_hash: { not: null } }, { phone_hash: { not: null } }] }
 
-  // 6. Messages to a booking contact without an account hold a hash of the address, so nothing goes twice. The jobs
-  // write to them for a week at most after the day in the key, so an old one has done its work.
+  // 6. Messages to a booking contact without an account hold a hash of the address, so nothing goes twice. It is
+  // needed until the campaign ends: one approved again on a later day is due its "live" message again.
   const addressBefore = new Date(now.getTime() - RETENTION.messageAddressDays * 86_400_000)
-  const accountlessMessages = { clerk_user_id: null, dedupe_key: { contains: ":email-" }, claimed_at: { lt: addressBefore } }
+  const accountlessMessages = (
+    await prisma.$queryRaw<{ id: number }[]>`
+      SELECT s.id FROM notification_sends s
+      WHERE s.clerk_user_id IS NULL AND s.dedupe_key LIKE '%:email-%' AND s.claimed_at < ${addressBefore}
+        AND NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.id = s.campaign_id AND c.ends_on >= ${nairobiDay(now)}::date)`
+  ).map((row) => row.id)
 
   const report: RetentionReport = {
     enforced: enforce,
@@ -243,7 +250,7 @@ export async function runPrivacyRetention({ enforce, now = new Date() }: { enfor
     unpaidBookings: { organizations: staleOrgs.length },
     endedBlocks: { blocks: endedBlocks.length },
     liftedBans: { bans: await prisma.accountRestriction.count({ where: liftedBans }) },
-    accountlessMessages: { messages: await prisma.notificationSend.count({ where: accountlessMessages }) },
+    accountlessMessages: { messages: accountlessMessages.length },
   }
   if (!enforce) return report
 
@@ -280,7 +287,7 @@ export async function runPrivacyRetention({ enforce, now = new Date() }: { enfor
     // The start of the key stays: the daily job reads it to see which campaigns had their message.
     prisma.$executeRaw`UPDATE notification_sends
       SET dedupe_key = regexp_replace(dedupe_key, ':email-[0-9a-f]{64}:', ':deleted-' || id || ':'), error = NULL
-      WHERE clerk_user_id IS NULL AND dedupe_key LIKE '%:email-%' AND claimed_at < ${addressBefore}`,
+      WHERE id = ANY(${accountlessMessages})`,
   ])
 
   for (const org of staleOrgs) await purgeBookingOrg(org)

@@ -125,10 +125,11 @@ const personNames = (user: User) => [toPlatformUserDto(user).name, user.fullName
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex")
 export const emailHash = (email: string | null | undefined) => (email?.trim() ? sha256(email.trim().toLowerCase()) : null)
-/** 0712…, 712…, +254 712… and 254712… are one number. */
-function phoneHash(phone: string | null | undefined): string | null {
-  const digits = phone?.replace(/\D/g, "").replace(/^0?(?=[17]\d{8}$)/, "254")
-  return digits ? sha256(digits) : null
+/** 0712…, 712…, +254 712…, +254 0712… and 00254 712… are one number. Standing bans hold these hashes, so never change
+ * what an ordinary number becomes. Null for what can't be a number, or everyone who typed "0000000000" would match. */
+export function phoneHash(phone: string | null | undefined): string | null {
+  const digits = phone?.replace(/\D/g, "").replace(/^(?:(?:00)?254)?0?(?=[17]\d{8}$)/, "254")
+  return digits && /^(?!(\d)\1*$)\d{8,15}$/.test(digits) ? sha256(digits) : null
 }
 
 export const toRestrictionDto = (r: AccountRestriction): AccountRestrictionDto => ({

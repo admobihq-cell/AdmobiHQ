@@ -51,7 +51,7 @@ describe.skipIf(!testDatabaseUrl())("notification choices", { timeout: 30_000 },
       const res = await open(token())
       expect(res.status).toBe(200)
       expect(res.headers.get("cache-control")).toBe("no-store")
-      expect(await res.json()).toEqual({ type: "win_back", label: "Reminders to advertise again", subscribed: true })
+      expect(await res.json()).toEqual({ type: "win_back", label: "Reminders to advertise again", subscribed: true, inSettings: expect.any(Boolean) })
 
       const page = await open(token(), "text/html,application/xhtml+xml")
       expect(page.status).toBe(302)
@@ -68,6 +68,22 @@ describe.skipIf(!testDatabaseUrl())("notification choices", { timeout: 30_000 },
       }
       expect(await saved()).toMatchObject([{ audience: "customer", type: "win_back", channel: "email", enabled: false }])
       expect(await (await open(token())).json()).toMatchObject({ subscribed: false })
+    })
+
+    it("says whether settings has a switch for it, which it hasn't while ops has that feature off", async () => {
+      const inSettings = async (link: string) => (await (await open(link)).json()).inSettings
+      const launched = vi.spyOn(prisma.platformFlag, "findUnique")
+      try {
+        launched.mockResolvedValue(null)
+        expect(await inSettings(token())).toBe(false)
+        expect((await (await press(token())).json()).inSettings).toBe(false)
+        // Product news has no feature switch.
+        expect(await inSettings(unsubscribeToken({ audience: "customer", clerkUserId: user, type: "product_news" })!)).toBe(true)
+        launched.mockResolvedValue({ enabled: true, first_enabled_at: new Date() } as never)
+        expect(await inSettings(token())).toBe(true)
+      } finally {
+        launched.mockRestore()
+      }
     })
 
     it("shows one that is off unless chosen as off", async () => {

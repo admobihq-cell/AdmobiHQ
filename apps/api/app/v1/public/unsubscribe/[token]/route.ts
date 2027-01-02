@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 
 import { OPTIONAL_NOTIFICATIONS, type UnsubscribeDto } from "@workspace/ops-contracts"
+import { SENT_WITH } from "@workspace/ops-contracts/notification-choices"
 
 import { jsonError } from "@/lib/api-utils"
 import { customerClerkClient } from "@/lib/customer/customer-clerk"
@@ -8,6 +9,7 @@ import { driverClerkClient } from "@/lib/driver/driver-clerk"
 import { savePreference } from "@/lib/notifications/preferences"
 import { readUnsubscribeToken, unsubscribePageUrl, type UnsubscribeChoice } from "@/lib/notifications/unsubscribe"
 import { optedIn } from "@/lib/notifications/wants"
+import { flagLaunchedAt } from "@/lib/platform-flags"
 import { prisma } from "@/lib/prisma"
 import { checkRateLimit } from "@/lib/rate-limit"
 
@@ -35,8 +37,11 @@ async function accountDeleted({ audience, clerkUserId }: UnsubscribeChoice): Pro
 }
 
 /** Says which email, never whose. */
-const reply = ({ type }: UnsubscribeChoice, subscribed: boolean) =>
-  NextResponse.json({ type, label: OPTIONAL_NOTIFICATIONS[type].label, subscribed } satisfies UnsubscribeDto, { headers: NO_STORE })
+async function reply({ type }: UnsubscribeChoice, subscribed: boolean) {
+  const flag = SENT_WITH[type]
+  const inSettings = flag === null || (await flagLaunchedAt(flag)) !== null
+  return NextResponse.json({ type, label: OPTIONAL_NOTIFICATIONS[type].label, subscribed, inSettings } satisfies UnsubscribeDto, { headers: NO_STORE })
+}
 
 /** Changes nothing: email scanners open links by themselves. A browser sent here by a mail app goes to the page with the button. */
 export async function GET(req: Request, { params }: Params) {

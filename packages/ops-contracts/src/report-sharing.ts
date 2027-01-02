@@ -10,12 +10,19 @@ const recipients = z
   .refine((ids) => new Set(ids).size === ids.length, "Each person can be listed once")
 
 /** Clerk user ids of active members. An empty list means nobody gets that report. */
-export const reportSettingsSchema = z.strictObject({ monthly: recipients, campaign: recipients })
+export const reportSettingsSchema = z.strictObject({
+  monthly: recipients,
+  campaign: recipients,
+  /** `savedAt` of the lists they started from. When someone has saved since, this save is refused. Left out: not checked. */
+  savedAt: z.iso.datetime().nullish(),
+})
 export type ReportSettingsInput = z.infer<typeof reportSettingsSchema>
 
 export type ReportSettingsDto = ReportSettingsInput & {
   /** False until someone saves: the owner and admins get both reports until then, and are the ones listed. */
   configured: boolean
+  /** When the lists were last saved. Null until someone does. */
+  savedAt: string | null
   members: { clerkUserId: string; name: string | null; email: string | null; /** Without it their copy has no money in it. */ canSeeMoney: boolean }[]
 }
 

@@ -327,6 +327,50 @@ describe.skipIf(!testDatabaseUrl())("holiday greetings", { timeout: 60_000 }, ()
     expect(await row(h.id)).toMatchObject({ status: "sent", broadcast: { email_failed_count: 0 } })
   })
 
+  it("says that a message which failed three times isn't tried again, and doesn't promise another try", async () => {
+    const h = await holiday("christmas", "2090-12-25")
+    email.mockImplementation(async (to: string) => {
+      if (to === `${owner}@example.com`) throw new Error("Bad address")
+      return { success: true }
+    })
+    await runHolidayGreetings(at("2090-12-25"))
+    const given = "christmas: 1 message failed three times and won't be tried again"
+    expect(await runHolidayGreetings(at("2090-12-25", "08:00"))).toMatchObject({ failedSteps: [given] })
+    // The run after that has nothing left to lose.
+    email.mockClear()
+    expect(await runHolidayGreetings(at("2090-12-25", "11:00"))).toMatchObject({ failedSteps: [] })
+    expect(email).not.toHaveBeenCalled()
+    expect((await row(h.id)).status).toBe("sent")
+  })
+
+  it("promises no other try in the team's email when none will come", async () => {
+    const h = await holiday("christmas", "2090-12-25")
+    await claimHoliday(h.id, "2090-12-25")
+    vi.useFakeTimers({ toFake: ["Date"], now: at("2090-12-25", "09:00")() })
+    try {
+      expo.mockImplementation(async (messages: { to: string }[]) => {
+        await flag(false)
+        return { outcomes: messages.map((m) => ({ status: "queued", token: m.to, ticketId: `t_${Math.random()}` })), invalidTokens: [] }
+      })
+      await sendConfirmedHoliday(h.id)
+      const body = adminEmail.mock.calls[0]![1] as string
+      expect(body).toContain("switched off while sending")
+      expect(body).not.toMatch(/tries the rest again|to send the rest/)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("counts the people it held back when it says how many it reached", async () => {
+    const h = await holiday("christmas", "2090-12-25")
+    const working = contacts.getMockImplementation()!
+    contacts.mockImplementation(async (audience: string, ids: string[]) => (audience === "customer" ? { contacts: new Map(), failed: new Set(ids) } : working(audience, ids)))
+    await runHolidayGreetings(at("2090-12-25"))
+    const { target_count: all, delivered_count: reached } = (await row(h.id)).broadcast!
+    expect(all).toBeGreaterThan(reached)
+    expect(await runHolidayGreetings(at("2090-12-26"))).toMatchObject({ failedSteps: [expect.stringContaining(`It reached ${reached} of ${all} people`)] })
+  })
+
   it("stops when it is switched off while sending", async () => {
     await holiday("christmas", "2090-12-25")
     expo.mockImplementation(async (messages: { to: string }[]) => {
@@ -349,6 +393,8 @@ describe.skipIf(!testDatabaseUrl())("holiday greetings", { timeout: 60_000 }, ()
     email.mockRejectedValue(new Error("Resend is down"))
     await sendConfirmedHoliday(h.id)
     expect(adminEmail).toHaveBeenCalledWith(expect.stringContaining("didn't go out"), expect.any(String), "system")
+    // Two of three tries are used, so another run does send it.
+    expect(adminEmail.mock.calls[0]![1]).toMatch(/The next run today tries the rest again|Run Holiday greetings again today/)
     await prisma.holidayGreeting.delete({ where: { id: h.id } })
   })
 
