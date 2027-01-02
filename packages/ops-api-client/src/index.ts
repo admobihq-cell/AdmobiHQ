@@ -365,6 +365,8 @@ export type OpsClient = {
     }) => Promise<PlatformUserListDto>
     /** `id` is the Clerk user id throughout. Admins only, except a payout hold, which needs `payouts`. */
     get: (type: PlatformUserType, id: string) => Promise<AccountPersonDto>
+    /** What is in force, for someone whose page is a 404 because they deleted their account. */
+    restrictions: (type: PlatformUserType, id: string) => Promise<AccountRestrictionDto[]>
     restrict: (type: PlatformUserType, id: string, body: RestrictionCreateInput) => Promise<RestrictionResultDto>
     liftRestriction: (type: PlatformUserType, id: string, restrictionId: number, body?: RestrictionLiftInput) => Promise<AccountRestrictionDto>
     signOutEverywhere: (type: PlatformUserType, id: string) => Promise<SignOutResultDto>
@@ -965,6 +967,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
         return request<PlatformUserListDto>(`${apiPrefix}/users${qs ? `?${qs}` : ""}`)
       },
       get: (type, id) => request(userPath(type, id)),
+      restrictions: (type, id) => request(`${userPath(type, id)}/restrictions`),
       restrict: (type, id, body) => request(`${userPath(type, id)}/restrictions`, { method: "POST", body: JSON.stringify(body) }),
       liftRestriction: (type, id, restrictionId, body = {}) =>
         request(`${userPath(type, id)}/restrictions/${restrictionId}/lift`, { method: "POST", body: JSON.stringify(body) }),

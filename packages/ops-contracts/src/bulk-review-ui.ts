@@ -1,4 +1,4 @@
-import type { BulkReviewResult } from "./schemas"
+import { ORG_SUSPENDED_CODE, type BulkReviewResult } from "./schemas"
 
 /** The API refuses a batch over this (`bulkReviewSchema`), so the selection stops here. */
 export const BULK_REVIEW_MAX = 100
@@ -6,7 +6,8 @@ export const BULK_REVIEW_MAX = 100
 /** "2 approved, 1 skipped (not in review), 1 skipped (organization suspended)": what ops reads after a bulk review. */
 export function bulkReviewSummary(decision: "approved" | "rejected", result: BulkReviewResult): string {
   const done = result.updated.length === 0 ? `Nothing ${decision}` : `${result.updated.length} ${decision}`
-  const suspended = result.skipped.filter((s) => s.error.includes("organization is suspended")).length
+  // An older API sends no code, only the words.
+  const suspended = result.skipped.filter((s) => s.code === ORG_SUSPENDED_CODE || s.error.includes("organization is suspended")).length
   const other = result.skipped.length - suspended
   return [done, ...(other ? [`${other} skipped (not in review)`] : []), ...(suspended ? [`${suspended} skipped (organization suspended)`] : [])].join(", ")
 }

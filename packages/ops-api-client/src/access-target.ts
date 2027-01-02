@@ -26,6 +26,8 @@ export type AccessTarget = {
   addNote: (body: AccountNoteCreateInput) => Promise<AccountNoteDto>
   /** Nobody signs in as an organization. */
   signOut: (() => Promise<SignOutResultDto>) | null
+  /** They deleted their account, so the only thing left to do is lift what still stands. */
+  deleted?: boolean
 }
 
 export const personTarget = (client: OpsClient, type: PlatformUserType, id: string, name: string | null): AccessTarget => ({
@@ -37,6 +39,14 @@ export const personTarget = (client: OpsClient, type: PlatformUserType, id: stri
   lift: (restrictionId, body) => client.users.liftRestriction(type, id, restrictionId, body),
   addNote: (body) => client.users.addNote(type, id, body),
   signOut: () => client.users.signOutEverywhere(type, id),
+})
+
+/** Someone without a sign-in account any more. They have no name either, so the user id is typed to confirm. */
+export const deletedPersonTarget = (client: OpsClient, type: PlatformUserType, id: string): AccessTarget => ({
+  ...personTarget(client, type, id, id),
+  read: async () => ({ restrictions: await client.users.restrictions(type, id), notes: [], timeline: [] }),
+  signOut: null,
+  deleted: true,
 })
 
 export const orgTarget = (client: OpsClient, id: number, name: string): AccessTarget => ({

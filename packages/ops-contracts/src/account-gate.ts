@@ -70,10 +70,14 @@ export function watchAccount({ read, onLifted }: { read: () => Promise<AccountSt
     }
     if (stopped) return
     const refused = refusal as AccountRestrictionNotice | null
-    const next = answer === undefined ? (refused ?? current) : answer
-    set(next && !hasEnded(next, Date.now()) ? next : null)
+    // What the server just said counts, whatever this device's clock thinks. The clock decides only when there was no answer.
+    const known = current && !hasEnded(current, Date.now()) ? current : null
+    set(answer === undefined ? (refused ?? known) : answer)
     clearTimeout(timer)
-    if (current) wait(Math.min(POLL_MS, current.endsAt ? Math.max(1_000, Date.parse(current.endsAt) - Date.now()) : POLL_MS))
+    if (current) {
+      const left = current.endsAt ? Date.parse(current.endsAt) - Date.now() : POLL_MS
+      wait(left > 0 ? Math.min(POLL_MS, Math.max(1_000, left)) : POLL_MS)
+    }
     else if (refused) wait(DISAGREE_MS)
   }
   function check() {

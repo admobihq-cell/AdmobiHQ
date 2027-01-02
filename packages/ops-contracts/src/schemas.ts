@@ -356,9 +356,12 @@ export const bulkReviewSchema = z
 
 export type BulkReviewInput = z.infer<typeof bulkReviewSchema>
 
+/** `code` on a refused approval when the organization is suspended. */
+export const ORG_SUSPENDED_CODE = "org_suspended"
+
 export type BulkReviewResult = {
   updated: number[]
-  skipped: { id: number; error: string }[]
+  skipped: { id: number; error: string; code?: typeof ORG_SUSPENDED_CODE }[]
 }
 
 export const campaignCreativeSlotSchema = z.enum(CREATIVE_SLOTS)

@@ -68,11 +68,16 @@ export async function lookAgain<P>(read: () => Promise<P>, seen: (page: P) => bo
 
 export const CHECKING = "We lost the connection. We're checking whether it went through."
 
+const UNSEEN = "We lost the connection, and we don't see the change yet. You can try again: it can't be saved twice."
+/** For notes and warnings. The API drops the same words only when they come again within two minutes. */
+export const NOTE_UNSEEN =
+  "We lost the connection, and we don't see it here yet. You can try again right away. If more than two minutes have passed, open this page again and look first, or it may be saved or sent a second time."
+
 /** `message`: the app's own wording of a refusal. Null when it's done. */
-export function controlProblem(outcome: ControlOutcome<unknown>, message: (error: unknown) => string): string | null {
+export function controlProblem(outcome: ControlOutcome<unknown>, message: (error: unknown) => string, unseen = UNSEEN): string | null {
   if (outcome.state === "done") return null
   if (outcome.state === "refused") return message(outcome.error)
-  if (outcome.state === "unseen") return "We lost the connection, and we don't see the change yet. You can try again: it can't be saved twice."
+  if (outcome.state === "unseen") return unseen
   return "We lost the connection and couldn't check whether it went through. Check again before you go on."
 }
 
@@ -138,7 +143,9 @@ export function restrictionFacts(subject: AccountSubject, kind: RestrictionKind)
   }
 }
 
-export function liftFacts(subject: AccountSubject, kind: RestrictionKind): string {
+/** `deleted`: they have no sign-in account any more. */
+export function liftFacts(subject: AccountSubject, kind: RestrictionKind, deleted = false): string {
+  if (deleted) return kind === "ban" ? "They deleted their account, so this doesn't bring it back. If they sign up again, we no longer point out that they were banned." : "They deleted their account, so this doesn't bring it back."
   if (kind === "payout_hold") return "Payouts can be sent to this driver again. Nothing is sent by itself."
   return subject === "org"
     ? "The organization can work again within a minute. Campaigns in review can be approved again."

@@ -135,7 +135,7 @@ export type AccountPersonDto = AccountHistoryDto & {
   /** The same email has an account on the other side too. Nothing here acts on it. */
   otherAccount: { type: PlatformUserType; id: string } | null
   /** A banned person had the same email or phone. Only a flag: it never blocks. */
-  repeatSignup: { matched: "email" | "phone"; bannedAt: string } | null
+  repeatSignup: { matched: "email" | "phone"; bannedAt: string; /** The banned account. An older API leaves it out. */ account?: { type: PlatformUserType; id: string } } | null
   /** Their email is an Admobi address. */
   isStaffEmail: boolean
 }

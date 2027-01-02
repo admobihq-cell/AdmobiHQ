@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest"
 import {
   disburseBalanceCheck,
   disburseReceiptTitle,
+  mergeAmounts,
   parseBalanceShortBody,
   canSendPayout,
   moneyOutcomeUnknown,
   refundOutcome,
+  savedAmounts,
   settleDisburse,
   shiftMonth,
   type DisburseBatchItem,
@@ -131,4 +133,23 @@ describe("refundOutcome", () => {
 
 it("only unsent, failed and reversed payouts can be sent", () => {
   expect(["pending", "processing", "settled", "failed", "reversed"].filter(canSendPayout)).toEqual(["pending", "failed", "reversed"])
+})
+
+describe("mergeAmounts", () => {
+  const row = (driverProfileId: number, amountKes: number | null, status = "pending") => ({ driverProfileId, payout: amountKes === null ? null : { amountKes, status } })
+  const before = savedAmounts([row(1, 400), row(2, 400), row(3, null), row(4, 400), row(5, 400)])
+
+  it("keeps what was typed and takes everything else as it is saved now", () => {
+    const typed = { ...before, 1: "500", 3: "250", 4: "" }
+    // A colleague changed 2, and saved 3 for the first time.
+    expect(mergeAmounts(typed, before, [row(1, 400), row(2, 900), row(3, 700), row(4, 400), row(5, 400)])).toEqual({ 1: "500", 2: "900", 3: "250", 4: "", 5: "400" })
+  })
+
+  it("shows what was really sent once a payout can't be changed", () => {
+    expect(mergeAmounts({ ...before, 1: "500" }, before, [row(1, 400, "processing")])).toEqual({ 1: "400" })
+  })
+
+  it("drops a driver who left the run and adds a new one", () => {
+    expect(mergeAmounts({ ...before, 1: "500" }, before, [row(6, 100), row(7, null)])).toEqual({ 6: "100", 7: "" })
+  })
 })

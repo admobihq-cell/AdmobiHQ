@@ -19,6 +19,12 @@ describe("bulkReviewSummary", () => {
     expect(suspendedNote(2, 2)).toContain("can't be approved")
   })
 
+  it("goes by the code, whatever the words are", () => {
+    expect(bulkReviewSummary("approved", { updated: [], skipped: [{ id: 1, error: "Reworded", code: "org_suspended" }, { id: 2, error: "y" }] })).toBe(
+      "Nothing approved, 1 skipped (not in review), 1 skipped (organization suspended)",
+    )
+  })
+
   it("does not claim success when nothing changed", () => {
     expect(bulkReviewSummary("approved", { updated: [], skipped: [{ id: 1, error: "x" }, { id: 2, error: "y" }] })).toBe(
       "Nothing approved, 2 skipped (not in review)",

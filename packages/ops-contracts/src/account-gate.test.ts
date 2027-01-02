@@ -61,6 +61,32 @@ describe("watchAccount", () => {
     expect(watcher.get()).toBeNull()
   })
 
+  it("believes a server that says restricted, even when this device's clock is past the end", async () => {
+    const away: AccountRestrictionNotice = { ...ban, kind: "suspend", endsAt: "2027-01-02T08:00:00Z" }
+    read.mockResolvedValue({ restriction: away })
+    const watcher = await start()
+    expect(watcher.get()).toEqual(away)
+    // At the normal pace, not every second.
+    await vi.advanceTimersByTimeAsync(59_000)
+    expect(read).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(watcher.get()).toEqual(away)
+    expect(onLifted).not.toHaveBeenCalled()
+    read.mockRejectedValue(new Error("offline"))
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(watcher.get()).toBeNull()
+  })
+
+  it("believes a refusal the same way when the status can't be read", async () => {
+    const watcher = await start()
+    read.mockRejectedValue(new Error("503"))
+    const away: AccountRestrictionNotice = { ...ban, kind: "suspend", endsAt: "2027-01-02T08:00:00Z" }
+    noticeRefusal(refusal(away))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(watcher.get()).toEqual(away)
+  })
+
   it("asks why when another request is refused, and believes the status over the refusal", async () => {
     const watcher = await start()
     noticeRefusal({ error: "You don't have permission" })

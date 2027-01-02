@@ -7,6 +7,29 @@
 /** Payouts that can be sent: new ones, and a retry of one that failed or that Paystack sent back. */
 export const canSendPayout = (status: string): boolean => status === "pending" || status === "failed" || status === "reversed"
 
+/** An amount can change until the payout is on its way. */
+export const isPayoutEditable = (status: string | undefined): boolean => status === undefined || status === "pending"
+
+type RunRow = { driverProfileId: number; payout: { amountKes: number; status: string } | null }
+type Amounts = Record<number, string>
+
+/** The amounts as saved, the way they stand in the boxes of a payout run. */
+export const savedAmounts = (rows: readonly RunRow[]): Amounts =>
+  Object.fromEntries(rows.map((r) => [r.driverProfileId, r.payout ? String(r.payout.amountKes) : ""]))
+
+/**
+ * The boxes after the run is read again. Only what someone typed since `before` was loaded stays; every other box shows what is
+ * saved now, so an amount a colleague changed is neither hidden nor saved over.
+ */
+export function mergeAmounts(shown: Amounts, before: Amounts, rows: readonly RunRow[]): Amounts {
+  const now = savedAmounts(rows)
+  for (const { driverProfileId: id, payout } of rows) {
+    const typed = shown[id]
+    if (typed !== undefined && typed !== (before[id] ?? "") && isPayoutEditable(payout?.status)) now[id] = typed
+  }
+  return now
+}
+
 export type DisburseBatchItem = { id: number; name: string; amountKes: number; feeKes: number }
 
 export type DisburseOutcome = {

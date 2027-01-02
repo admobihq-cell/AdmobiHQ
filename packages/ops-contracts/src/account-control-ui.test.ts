@@ -8,6 +8,7 @@ import {
   holdOf,
   isSignInServiceDown,
   lookAgain,
+  NOTE_UNSEEN,
   pastRestrictionLine,
   restrictionFacts,
   restrictionLine,
@@ -59,6 +60,10 @@ describe("sendControl", () => {
     expect(controlProblem({ state: "done", value: null }, say)).toBeNull()
     expect(controlProblem({ state: "refused", error: new Error("No") }, say)).toBe("No")
     expect(controlProblem({ state: "unknown" }, say)).toContain("Check again")
+    expect(controlProblem({ state: "unseen" }, say)).toContain("can't be saved twice")
+    // The same words are saved again after two minutes.
+    expect(controlProblem({ state: "unseen" }, say, NOTE_UNSEEN)).toBe(NOTE_UNSEEN)
+    expect(NOTE_UNSEEN).not.toContain("can't be saved twice")
     const again = lookAgain(async () => 1, () => true)
     expect(await again).toEqual({ state: "done", value: null })
   })
