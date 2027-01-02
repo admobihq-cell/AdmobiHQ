@@ -42,6 +42,7 @@
     "@workspace/mobile-charts": "*",
     "@workspace/mobile-ui": "*",
     "@workspace/ops-contracts": "*",
+    "@workspace/sentry-config": "*",
     "expo": "~54.0.36",
     "expo-auth-session": "~7.0.11",
     "expo-clipboard": "~8.0.8",

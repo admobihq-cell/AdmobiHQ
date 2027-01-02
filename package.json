@@ -70,7 +70,8 @@
     "exceljs": "^4.4.0",
     "react-native-worklets": "0.5.1",
     "react-native-svg": "15.12.1",
-    "html-to-text": "^10.0.1"
+    "html-to-text": "^10.0.1",
+    "sonner": "^2.0.8"
   },
   "packageManager": "npm@11.12.1",
   "overrides": {
