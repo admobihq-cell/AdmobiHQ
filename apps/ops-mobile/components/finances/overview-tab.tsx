@@ -1,13 +1,15 @@
-import { ChartCard, ChartSkeleton, DonutChart, RankBars, RangeToolbar, StackedBars } from "@workspace/mobile-charts"
+import { ChartCard, ChartSkeleton, DonutChart, RankBars, RangeToolbar, StackedBars, TrendChart } from "@workspace/mobile-charts"
 import { BigAmount, Bone, Button, Card, Divided, Row, Skeleton, Text, TourTarget, radii, type as typeScale, useUi } from "@workspace/mobile-ui"
 import {
   LEDGER_KIND_LABEL,
   NO_LEDGER,
+  financeFlow,
   formatCompact,
   formatKes,
   formatRelativeTime,
   monthLabel,
   netMarginNote,
+  revenueKeptNote,
   type AttentionItemDto,
   type DateRangeKey,
   type Delta,
@@ -60,6 +62,13 @@ export function OverviewTab({ range, onRange, onOpen }: { range: DateRangeKey; o
   const [refunding, setRefunding] = useState(false)
 
   const data = overview.data
+  // The web draws this as a flow. Its last column holds the same figures: what the revenue paid for, and what was left.
+  const spentOn = data ? financeFlow(data) : null
+  const revenueWent = (spentOn?.nodes ?? []).flatMap((node, i) =>
+    node.column === 2 ? [{ name: node.name, value: spentOn!.links.filter((link) => link.target === i).reduce((sum, link) => sum + link.value, 0) }] : [],
+  )
+  // An overview saved before this existed has no trend.
+  const trend = data?.trend ?? { granularity: "day" as const, points: [] }
   const committed = wallets.data?.reduce((sum, wallet) => sum + wallet.committedKes, 0)
   const figure = (value: number | undefined, query: { isError: boolean }) => (value === undefined ? (query.isError ? "—" : "…") : formatKes(value))
 
@@ -156,6 +165,34 @@ export function OverviewTab({ range, onRange, onOpen }: { range: DateRangeKey; o
           <Text style={{ ...typeScale.meta, color: ui.muted }}>
             Net margin is revenue less driver payouts, Paystack fees and tools. Tools are today&rsquo;s monthly cost scaled to the period.
           </Text>
+          <ChartCard
+            title={trend.granularity === "month" ? "Revenue by month" : "Revenue by day"}
+            description="Spend less refunds"
+            isEmpty={trend.points.every((point) => point.revenue === 0)}
+            emptyMessage={NO_LEDGER}
+            palette={palette}
+          >
+            {trend.granularity === "month" ? (
+              <StackedBars
+                bars={trend.points.map((point) => ({ label: monthLabel(point.day), segments: [{ key: "revenue", value: point.revenue }] }))}
+                keys={[{ key: "revenue", label: "Revenue" }]}
+                format={formatKes}
+                palette={palette}
+              />
+            ) : (
+              <TrendChart points={trend.points} series={[{ key: "revenue", label: "Revenue", format: formatKes }]} palette={palette} />
+            )}
+          </ChartCard>
+          <ChartCard
+            title="Where revenue went"
+            description="What it paid for, and what was left"
+            takeaway={revenueKeptNote(data.revenue.current, data.payoutsKes + data.feesKes + data.toolCostsKes)}
+            isEmpty={revenueWent.length === 0}
+            emptyMessage={NO_LEDGER}
+            palette={palette}
+          >
+            <RankBars data={revenueWent} format={formatKes} palette={palette} />
+          </ChartCard>
           <ChartCard title="Money in and out" description="Top-ups and invoices paid online, against spend and refunds, by month" isEmpty={data.moneyInOut.length === 0} emptyMessage={NO_LEDGER} palette={palette}>
             <StackedBars
               bars={data.moneyInOut.map((month) => ({

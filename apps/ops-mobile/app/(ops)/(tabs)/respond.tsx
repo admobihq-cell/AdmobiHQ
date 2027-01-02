@@ -22,6 +22,7 @@ import { useState } from "react"
 import { View } from "react-native"
 
 import { SectionLabel } from "@/components/app/section-label"
+import { AckClock } from "@/components/safety/ack-clock"
 import { formatOpsError } from "@/lib/format-error"
 import { API_URL, useCan, useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
@@ -119,12 +120,22 @@ function Incidents({ query }: { query: ListQuery<Incident> }) {
             <Divided inset={62}>
               {live.map((incident) => {
                 const look = incidentLook(incident)
+                const waiting = needsAck(incident)
+                const escalated = escalatedAt(incident)
+                const title = `${incident.driver_name ?? "Unnamed driver"} · ${sentence(incident.type)}`
                 return (
                   <Row
                     key={incident.id}
-                    tile={<IconTile icon="alert-triangle" tone={needsAck(incident) ? "bad" : "neutral"} />}
-                    title={`${incident.driver_name ?? "Unnamed driver"} · ${sentence(incident.type)}`}
-                    detail={[look.label, escalatedAt(incident)].filter(Boolean).join(" · ")}
+                    tile={<IconTile icon="alert-triangle" tone={waiting ? "bad" : "neutral"} />}
+                    title={title}
+                    detail={
+                      <>
+                        {waiting ? <AckClock incident={incident} /> : look.label}
+                        {escalated ? ` · ${escalated}` : ""}
+                      </>
+                    }
+                    // Without the running seconds, which a screen reader would read out again and again.
+                    accessibilityLabel={[title, look.label, escalated, ago(incident.created_at)].filter(Boolean).join(", ")}
                     detailTone={look.tone}
                     trailing={<Time iso={incident.created_at} />}
                     onPress={() => router.push(`/(ops)/sos/${incident.id}`)}

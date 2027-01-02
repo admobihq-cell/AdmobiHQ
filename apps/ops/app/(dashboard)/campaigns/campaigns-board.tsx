@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import { CalendarArrowDown, CalendarArrowUp, CalendarDays, Check, Clock, KanbanSquare, PhoneCall, Rows3, Wallet } from "lucide-react"
 import {
   CAMPAIGN_STAGE_LABELS,
+  campaignQueueFigures,
   nairobiDay,
   type CampaignBoardItemDto,
   type CampaignListItemDto,
@@ -315,19 +316,7 @@ export function CampaignsBoard({ onViewAll }: { onViewAll: (status: string) => v
   }
 
   const data = boardQuery.data
-  const column = (stage: CampaignStage) => data.columns.find((c) => c.stage === stage)
-  const inReview = column("in_review")
-  // ponytail: oldest / starting / ending count only the loaded (capped at 50) cards; can under-read past 50 a column — add these figures to the board payload then.
-  const oldest = inReview?.items.reduce<number | null>((max, i) => {
-    if (!i.submitted_at) return max
-    const age = daysSince(i.submitted_at)
-    return max == null || age > max ? age : max
-  }, null)
-  const unfunded = column("scheduled")?.items.filter((i) => !i.funded_at).length ?? 0
-  const today = nairobiDay(new Date())
-  const withinWeek = (day: string | null) => day != null && daysBetween(today, day) >= 0 && daysBetween(today, day) < 7
-  const starting = column("scheduled")?.items.filter((i) => withinWeek(i.starts_on)).length ?? 0
-  const ending = column("live")?.items.filter((i) => withinWeek(i.ends_on)).length ?? 0
+  const { oldest, unfunded, starting, ending } = campaignQueueFigures(data, new Date())
 
   const columns: KanbanColumn<CampaignBoardItemDto & { stage: CampaignStage }>[] = data.columns.map((c) => {
     const status = STAGE_STATUS[c.stage]
@@ -361,7 +350,7 @@ export function CampaignsBoard({ onViewAll }: { onViewAll: (status: string) => v
         columns={4}
         items={[
           // Column headers already count each stage; these are what the columns don't show.
-          { label: "Oldest in queue", value: oldest == null ? "—" : `${oldest}d`, note: oldest == null ? "Queue is clear" : "Waiting for review", icon: <Clock /> },
+          { label: "Oldest in queue", value: oldest, note: oldest === "—" ? "Queue is clear" : "Waiting for review", icon: <Clock /> },
           { label: "Approved, not funded", value: unfunded, note: "Can't go live yet", icon: <Wallet /> },
           { label: "Starting this week", value: starting, note: "Next 7 days", icon: <CalendarArrowUp /> },
           { label: "Ending this week", value: ending, note: "Next 7 days", icon: <CalendarArrowDown /> },

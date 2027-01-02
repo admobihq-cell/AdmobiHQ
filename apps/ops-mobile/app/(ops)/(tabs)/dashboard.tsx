@@ -25,6 +25,7 @@ import { View } from "react-native"
 import { DashboardBanner } from "@/components/app/dashboard-banner"
 import { FabMenu } from "@/components/app/fab-menu"
 import { SectionLabel } from "@/components/app/section-label"
+import { PauseStrip } from "@/components/settings/pause-strip"
 import { SkeletonStatGrid, StatCard, StatGrid } from "@/components/ui/stat-card"
 import { useDashboardStats } from "@/hooks/use-dashboard-stats"
 import { useRecentActivity } from "@/hooks/use-recent-activity"
@@ -37,6 +38,7 @@ import { ago } from "@/lib/respond"
 import { sentence } from "@/lib/sentence"
 import { useFinanceOverview, useFinancePayouts, usePaystackBalance } from "@/lib/use-finance"
 import { useNeedsYou } from "@/lib/use-needs-you"
+import { usePauses } from "@/lib/use-pauses"
 import { useStaff } from "@/lib/use-staff"
 
 const IN_RANGE: Record<DateRangeKey, string> = { "7d": "Last 7 days", "30d": "Last 30 days", "90d": "Last 90 days", all: "All time" }
@@ -59,6 +61,7 @@ export default function OverviewScreen() {
   const open = useOpenHref()
   const { firstName } = useStaff()
   const needs = useNeedsYou()
+  const pauses = usePauses()
   const [range, setRange] = useState<DateRangeKey>("30d")
   const finances = can(["finances"])
   const campaigns = can(["campaigns"])
@@ -78,6 +81,7 @@ export default function OverviewScreen() {
         refreshing={needs.refreshing || stats.refreshing}
         onRefresh={() => {
           needs.refetch()
+          if (pauses.isEnabled) void pauses.refetch()
           stats.refetch()
           recent.refetch()
         }}
@@ -86,12 +90,15 @@ export default function OverviewScreen() {
           <DashboardBanner
             eyebrow={greeting()}
             title={`Welcome back, ${firstName}`}
-            description={needs.total === 0 && needs.loading ? "Checking what needs you…" : needs.total === 0 && needs.error ? undefined : needs.total === 0 ? "Nothing needs you right now." : `${needs.total} ${needs.total === 1 ? "thing needs" : "things need"} you today.`}
+            description={needs.total === 0 && needs.loading ? "Checking what needs you…" : needs.total === 0 && needs.error ? undefined : needs.total === 0 ? (needs.groups.length > 0 ? "Nothing is waiting on you. What's new is below." : "Nothing needs you right now.") : `${needs.total} ${needs.total === 1 ? "thing needs" : "things need"} you today.`}
           />
         </TourTarget>
 
+        <PauseStrip />
+
         {needs.error ? <LoadError message={formatOpsError(needs.error, API_URL)} onRetry={needs.refetch} /> : null}
-        {needs.loading && needs.groups.length === 0 ? (
+        {/* While only new enquiries have loaded, something urgent may still be on its way. */}
+        {needs.loading && needs.total === 0 ? (
           <Card flush>
             <SkeletonRows count={3} />
           </Card>
@@ -111,7 +118,7 @@ export default function OverviewScreen() {
                 />
               ))}
             </Divided>
-            {needs.total > 1 ? <Button kind="text" size="medium" label={`See all ${needs.total}`} onPress={() => open("/notifications")} /> : null}
+            {needs.total > 1 || needs.groups.length > 4 ? <Button kind="text" size="medium" label={needs.total > 1 ? `See all ${needs.total}` : "See all"} onPress={() => open("/notifications")} /> : null}
           </Card>
         ) : null}
 

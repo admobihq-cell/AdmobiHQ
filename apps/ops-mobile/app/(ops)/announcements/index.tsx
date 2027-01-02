@@ -39,6 +39,7 @@ import { sentence } from "@/lib/sentence"
 import { useAnnouncementTemplates } from "@/lib/use-announcement-templates"
 import { HOLIDAYS_KEY, holidaysQuery } from "@/lib/use-holidays"
 import { useListView } from "@/lib/use-list-view"
+import { useSelection } from "@/lib/use-selection"
 
 type View = "sent" | "templates" | "holidays"
 const VIEWS: { value: View; label: string }[] = [
@@ -63,6 +64,7 @@ function Sent({ tabs }: { tabs: React.ReactElement }) {
   const list = useListView("announcements")
   const { search } = list
   const order = useOldestFirst()
+  const selection = useSelection(`${order.sortDir}:${list.rowsKey}`)
   const [open, setOpen] = useState<AnnouncementDto | null>(null)
   const query = useInfiniteQuery({
     queryKey: ["announcements", "list", list.filters, order.sortDir],
@@ -71,11 +73,14 @@ function Sent({ tabs }: { tabs: React.ReactElement }) {
     getNextPageParam: (last) => (last.page < last.totalPages ? last.page + 1 : undefined),
   })
   const source = pagedSource(query)
+  const exportButton = <FilteredExportButton list={list} listKey="announcements" rows={source.items} total={query.data?.pages[0]?.total} selectedIds={selection.ids} />
   return (
     <>
       <RecordList
         inset={14}
         source={source}
+        selection={selection}
+        picked={exportButton}
         skeleton={<SkeletonListRows lead="none" />}
         header={
           <>
@@ -83,7 +88,7 @@ function Sent({ tabs }: { tabs: React.ReactElement }) {
             <TourTarget id="announcements-tools">
               <SearchBox value={search.text} onChange={search.setText} placeholder="Title or message">
                 <Button size="medium" icon="plus" label="New" onPress={() => router.push("/(ops)/announcements/new")} />
-                <FilteredExportButton list={list} listKey="announcements" rows={source.items} total={query.data?.pages[0]?.total} />
+                {selection.active ? null : exportButton}
               </SearchBox>
             </TourTarget>
             <ListFilterBar list={list}>{order.chip}</ListFilterBar>
@@ -94,7 +99,7 @@ function Sent({ tabs }: { tabs: React.ReactElement }) {
             ? { icon: "search", title: "No matches", detail: "Try other words." }
             : { icon: "send", title: "Nothing sent yet", detail: "Announcements you send show up here with how many people they reached." }
         }
-        renderRow={(item) => (
+        renderRow={(item, selecting) => (
           <ListRow
             title={item.title}
             subtitle={`${sentence(item.category ?? "announcement")} · ${describeAudience(item)}`}
@@ -102,7 +107,8 @@ function Sent({ tabs }: { tabs: React.ReactElement }) {
             statusLabel={item.deleted_at ? "Deleted" : formatLabel(item.status)}
             statusVariant={item.deleted_at || item.status === "failed" ? "attention" : "muted"}
             time={formatRelativeTime(item.created_at)}
-            onPress={() => setOpen(item)}
+            onPress={() => (selecting ? selection.toggle(item.id) : setOpen(item))}
+            onLongPress={() => selection.toggle(item.id)}
             showChevron={false}
           />
         )}

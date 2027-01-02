@@ -21,6 +21,9 @@ export const statsKeys = {
   stats: (range: DateRangeKey) => ["stats", range] as const,
 }
 
+/** Scheduled jobs and services: the Health screen and Needs you share it. */
+export const healthKey = ["ops-health"] as const
+
 export const meKeys = {
   me: () => ["me"] as const,
 }

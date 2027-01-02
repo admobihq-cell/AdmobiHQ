@@ -119,7 +119,7 @@ export function ListExportButton<T extends object>({
   title: string
   columns: ExportColumn<T>[]
   rows: T[]
-  selectedIds?: Set<number>
+  selectedIds?: ReadonlySet<string | number>
 }) {
   const client = useOpsClient()
   const selected = (selectedIds?.size ?? 0) > 0
@@ -130,7 +130,7 @@ export function ListExportButton<T extends object>({
       choices={[
         {
           onExport: async (kind) => {
-            const wanted = selected ? rows.filter((row) => "id" in row && selectedIds!.has(row.id as number)) : rows
+            const wanted = selected ? rows.filter((row) => "id" in row && selectedIds!.has(row.id as string | number)) : rows
             const { headers, cells } = tableCells(columns, kind === "csv" ? wanted : wanted.slice(0, MAX_SENT_ROWS))
             await exportRows({ client, kind, entity, title, headers, rows: cells, selected })
           },
@@ -161,7 +161,7 @@ export function FilteredExportButton<K extends OpsListKey>({
   total?: number
   /** How many there are, when `rows` are only the newest of them and no more can be loaded. */
   newestOf?: number
-  selectedIds?: Set<number>
+  selectedIds?: ReadonlySet<string | number>
 }) {
   const client = useOpsClient()
   const { title, permission } = OPS_LISTS[listKey]
@@ -169,7 +169,7 @@ export function FilteredExportButton<K extends OpsListKey>({
   const disabled = rows.length === 0
 
   const these = async (kind: ExportKind) => {
-    const wanted = selected ? rows.filter((row) => selectedIds!.has(row.id as number)) : rows
+    const wanted = selected ? rows.filter((row) => selectedIds!.has(row.id)) : rows
     const columns = LIST_EXPORT_COLUMNS[listKey] as unknown as (ExportColumn<OpsListRow<K>> & { key: string })[]
     // Drivers have no company, and their list shows none.
     const { headers, cells } = tableCells(list.filters.type === "drivers" ? columns.filter((c) => c.key !== "company") : columns, wanted)

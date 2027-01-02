@@ -15,6 +15,7 @@ import {
 } from "@/lib/advertiser/advertiser-activity"
 import { jsonError, parseId, requireOpsPermissionAccess } from "@/lib/api-utils"
 import { prisma } from "@/lib/prisma"
+import { advertiserOrgRows } from "@/lib/queries/advertiser-orgs"
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -42,7 +43,7 @@ export async function GET(_req: Request, { params }: Params) {
   })
   if (!org) return jsonError("Organization not found", 404)
 
-  const [members, inviteRows, campaigns, activityRows] = await Promise.all([
+  const [members, inviteRows, campaigns, activityRows, [row]] = await Promise.all([
     prisma.advertiserMember.findMany({
       where: { org_id: id, removed_at: null },
       include: { role: true },
@@ -85,6 +86,7 @@ export async function GET(_req: Request, { params }: Params) {
         created_at: true,
       },
     }),
+    advertiserOrgRows({}, { id, take: 1, owners: false }),
   ])
 
   const roleIds = [
@@ -126,6 +128,14 @@ export async function GET(_req: Request, { params }: Params) {
       }
     }),
     activity: await toAdvertiserActivityItems(activityRows, org.id),
+    account: row && {
+      walletBalanceKes: row.walletBalanceKes,
+      billingEmail: row.billingEmail,
+      hasTaxPin: row.hasTaxPin,
+      liveCampaignCount: row.liveCampaignCount,
+      lastActivityAt: row.lastActivityAt,
+      deletedAt: row.deletedAt,
+    },
     ...(auth.access.role === "admin" ? await orgAdminDetail(org) : {}),
   }
 

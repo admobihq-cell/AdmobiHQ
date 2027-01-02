@@ -86,6 +86,8 @@ export function opsKeysForEvent(event: LiveEvent): unknown[][] {
       const entity = OPS_SUBMISSIONS[event.type ?? ""]
       return entity ? [["entities", entity], ["stats"]] : []
     }
+    case "pause":
+      return [["ops-pauses"]]
     default:
       return []
   }

@@ -8,6 +8,7 @@ import { Alert, View } from "react-native"
 import { ListExportButton } from "@/components/app/export-button"
 import { FilterChips } from "@/components/app/filter-chips"
 import { ListRow } from "@/components/app/list-row"
+import { PickedBar, SelectableRow } from "@/components/app/record-list"
 import { SectionLabel } from "@/components/app/section-label"
 import { SkeletonListRows } from "@/components/app/skeleton"
 import { InviteSheet } from "@/components/team/invite-sheet"
@@ -18,6 +19,7 @@ import { SearchBox } from "@/components/ui/search-box"
 import { formatOpsError } from "@/lib/format-error"
 import { API_URL, useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
+import { useSelection } from "@/lib/use-selection"
 import { ADMIN_VALUE, decodeTier, memberValue, tierOptions } from "@/lib/team-tier"
 
 const TIERS = [
@@ -40,7 +42,10 @@ export default function TeamMembersScreen() {
   const teamQuery = useQuery({ queryKey: ["team"], queryFn: () => client.team.list() })
   const rolesQuery = useQuery({ queryKey: ["roles"], queryFn: () => client.roles.list() })
   const team = teamQuery.data
-  const members = (team?.members ?? []).filter((m) => (!tier || m.role === tier) && m.email.toLowerCase().includes(text.trim().toLowerCase()))
+  const members = (team?.members ?? [])
+    .filter((m) => (!tier || m.role === tier) && m.email.toLowerCase().includes(text.trim().toLowerCase()))
+    .map((m) => ({ ...m, id: m.userId }))
+  const selection = useSelection<string>(`${tier}:${text}`)
   const roles = rolesQuery.data?.items ?? []
   const error = teamQuery.error ?? rolesQuery.error
   const refetch = () => {
@@ -77,6 +82,20 @@ export default function TeamMembersScreen() {
     setInviting(email)
   }
 
+  const exportButton = (
+    <ListExportButton
+      entity="admin"
+      title="Team"
+      rows={members}
+      selectedIds={selection.ids}
+      columns={[
+        { header: "Email", value: (m) => m.email },
+        { header: "Role", value: (m) => m.roleName ?? (m.role === "admin" ? "Admin" : "Member") },
+        { header: "Joined", value: (m) => formatDateTime(m.joinedAt) },
+      ]}
+    />
+  )
+
   return (
     <>
       <Screen refreshing={teamQuery.isRefetching} onRefresh={refetch}>
@@ -84,16 +103,7 @@ export default function TeamMembersScreen() {
           <View style={{ flex: 1 }}>
             <TeamTabs active="members" />
           </View>
-          <ListExportButton
-            entity="admin"
-            title="Team"
-            rows={members}
-            columns={[
-              { header: "Email", value: (m) => m.email },
-              { header: "Role", value: (m) => m.roleName ?? (m.role === "admin" ? "Admin" : "Member") },
-              { header: "Joined", value: (m) => formatDateTime(m.joinedAt) },
-            ]}
-          />
+          {selection.active ? null : exportButton}
           <IconButton icon="user-plus" label="Invite someone" tone="ink" size={44} onPress={() => openInvite("")} />
         </TourTarget>
 
@@ -108,6 +118,11 @@ export default function TeamMembersScreen() {
             {rolesQuery.error ? <LoadError message={formatOpsError(rolesQuery.error, API_URL)} onRetry={refetch} /> : null}
             <SearchBox value={text} onChange={setText} placeholder="Search email" />
             <FilterChips options={TIERS} selected={tier} onSelect={setTier} embedded />
+            {selection.active ? (
+              <PickedBar count={selection.ids.size} onClear={selection.clear}>
+                {exportButton}
+              </PickedBar>
+            ) : null}
             <Card flush>
               {members.length === 0 ? (
                 <EmptyState icon="users" title={team.members.length ? "No one matches" : "No members yet"} />
@@ -116,14 +131,16 @@ export default function TeamMembersScreen() {
                   {members.map((member) => {
                     const admin = member.role === "admin"
                     return (
-                      <ListRow
-                        key={member.userId}
-                        title={member.email}
-                        subtitle={[admin ? "Admin" : (member.roleName ?? "No role yet"), member.userId === me ? "you" : `joined ${formatDate(member.joinedAt)}`].join(" · ")}
-                        initials={member.email}
-                        // Admins are locked here, as on the web console.
-                        onPress={admin ? undefined : () => setChanging(member)}
-                      />
+                      <SelectableRow key={member.userId} id={member.userId} selection={selection}>
+                        <ListRow
+                          title={member.email}
+                          subtitle={[admin ? "Admin" : (member.roleName ?? "No role yet"), member.userId === me ? "you" : `joined ${formatDate(member.joinedAt)}`].join(" · ")}
+                          initials={member.email}
+                          // Admins are locked here, as on the web console.
+                          onPress={selection.active ? () => selection.toggle(member.userId) : admin ? undefined : () => setChanging(member)}
+                          onLongPress={() => selection.toggle(member.userId)}
+                        />
+                      </SelectableRow>
                     )
                   })}
                 </Divided>

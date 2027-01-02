@@ -100,7 +100,8 @@ export default function AccountScreen() {
               <Text style={{ ...typeScale.row, flex: 1 }}>Appearance</Text>
               <Segmented options={THEMES} value={theme} onChange={setTheme} />
             </View>
-            <Row icon="bell" title="Push alerts" detail="Turn them on or off in your phone's settings" onPress={() => void Linking.openSettings()} />
+            <Row icon="bell" title="My alerts" detail="Choose what reaches you by phone and email" onPress={() => router.push("/(ops)/settings/alerts" as never)} />
+            <Row icon="smartphone" title="Push alerts" detail="Turn them on or off in your phone's settings" onPress={() => void Linking.openSettings()} />
             <Row icon="refresh-cw" title="App updates" detail={checking ? "Checking…" : `Version ${Constants.expoConfig?.version ?? "unknown"}`} onPress={() => void checkForUpdates()} />
             <TourTarget id="profile-tour">
               <Row icon="play-circle" title="Product tour" detail="Short guides to each part of the app" onPress={() => router.push("/(ops)/tour")} />

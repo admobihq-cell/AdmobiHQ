@@ -11,6 +11,7 @@ export default function MediaKitScreen() {
       client.mediaKit.list({ page, pageSize: 20, ...filters }),
     [client],
   )
+  const onBulkDelete = useCallback((ids: number[]) => client.mediaKit.bulk({ action: "delete", ids }), [client])
 
   return (
     <EntityList
@@ -21,6 +22,7 @@ export default function MediaKitScreen() {
       getTitle={(item) => item.name}
       getSubtitle={(item) => item.email}
       getInitials={(item) => item.name}
+      onBulkDelete={onBulkDelete}
       detailHref={(id) => `/(ops)/media-kit/${id}`}
     />
   )

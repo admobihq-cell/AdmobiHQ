@@ -53,6 +53,12 @@ export function normalizeMpesaNumber(phone: string): string | null {
   return m ? `0${m[1]}` : null
 }
 
+/** A WhatsApp chat with this number. WhatsApp only takes the international form, and people type 0712 345 678. */
+export function whatsappUrl(phone: string): string {
+  const local = normalizeMpesaNumber(phone)
+  return `https://wa.me/${local ? `254${local.slice(1)}` : phone.replace(/[^\d]/g, "")}`
+}
+
 /** "Payout details changed 12 Dec": shown to ops beside money that hasn't been sent yet. */
 export function payoutDetailsChangedLabel(changedAt: string | null | undefined): string | null {
   if (!changedAt) return null

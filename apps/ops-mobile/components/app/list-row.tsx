@@ -13,7 +13,9 @@ type ListRowProps = {
   subtitleLines?: number
   /** The subtitle says what went wrong. */
   subtitleBad?: boolean
-  meta?: string
+  /** Words, or words with a `Text` among them that keeps its own colour. */
+  meta?: ReactNode
+  metaLines?: number
   /** Money, over the status. */
   amount?: string
   /** A name to take initials from. */
@@ -42,6 +44,7 @@ export function ListRow({
   subtitleLines = 1,
   subtitleBad = false,
   meta,
+  metaLines = 1,
   amount,
   initials,
   company = false,
@@ -69,7 +72,7 @@ export function ListRow({
           </Text>
         ) : null}
         {meta ? (
-          <Text style={line} numberOfLines={1}>
+          <Text style={line} numberOfLines={metaLines}>
             {meta}
           </Text>
         ) : null}
@@ -90,13 +93,17 @@ export function ListRow({
     </>
   )
   const style: ViewStyle = { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 10, minHeight: 56 }
-  if (!onPress) return <View style={style}>{content}</View>
+  if (!onPress && !onLongPress) return <View style={style}>{content}</View>
   return (
     <Pressable
-      onPress={() => {
-        buzz(Haptics.ImpactFeedbackStyle.Light)
-        onPress()
-      }}
+      onPress={
+        onPress
+          ? () => {
+              buzz(Haptics.ImpactFeedbackStyle.Light)
+              onPress()
+            }
+          : undefined
+      }
       onLongPress={
         onLongPress
           ? () => {
@@ -105,7 +112,8 @@ export function ListRow({
             }
           : undefined
       }
-      accessibilityRole="button"
+      accessibilityRole={onPress ? "button" : undefined}
+      accessibilityHint={onLongPress ? "Hold to select" : undefined}
       accessibilityLabel={[title, subtitle, amount, statusLabel, time].filter(Boolean).join(", ")}
       style={({ pressed }) => [style, pressed ? { backgroundColor: ui.hairline } : null]}
     >

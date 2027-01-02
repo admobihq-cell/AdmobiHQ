@@ -6,8 +6,10 @@ import { ChevronDown } from "lucide-react"
 import { toast } from "sonner"
 import {
   JOB_STATUS_LABEL,
+  jobCounts,
   jobNeedsAttention,
   JOBS,
+  jobsSummary,
   runOutcome,
   type JobHealthDto,
   type JobRunDto,
@@ -60,7 +62,7 @@ export function SystemHealthView() {
         <>
           <p role="status" className="flex items-start gap-2 text-sm font-medium">
             <span aria-hidden className={cn("mt-1.5 size-2 shrink-0 rounded-full", troubled.length > 0 ? "bg-destructive" : "bg-green-600")} />
-            {summaryLine(troubled, jobs)}
+            {jobsSummary(jobs)}
           </p>
           <section aria-labelledby="jobs-title" className="space-y-3">
             <h3 id="jobs-title" className="text-sm font-semibold">
@@ -108,14 +110,6 @@ export function SystemHealthView() {
       )}
     </div>
   )
-}
-
-function summaryLine(troubled: JobHealthDto[], jobs: JobHealthDto[]): string {
-  if (troubled.length > 0) {
-    const names = troubled.map((job) => `${JOBS[job.key].label} ${job.status === "late" ? "is late" : "failed"}`).join(", ")
-    return `${troubled.length} ${troubled.length === 1 ? "job needs" : "jobs need"} attention: ${names}`
-  }
-  return jobs.some((job) => job.status === "none") ? "Nothing has failed. Some jobs haven't run yet." : "Every scheduled job is running on time."
 }
 
 function JobRow({ job, reportOnly }: { job: JobHealthDto; reportOnly: boolean }) {
@@ -202,7 +196,7 @@ function RunStrip({ runs }: { runs: JobRunDto[] }) {
 
 function LastRun({ run }: { run: JobRunDto }) {
   const outcome = runOutcome(run)
-  const counts = flatten(run.summary)
+  const counts = jobCounts(run.summary)
   return (
     <div className="space-y-2">
       {outcome === "failed" ? (
@@ -222,16 +216,6 @@ function LastRun({ run }: { run: JobRunDto }) {
       ) : null}
       {run.trigger === "manual" ? <p className="text-xs text-muted-foreground">Started by hand.</p> : null}
     </div>
-  )
-}
-
-/** The counts a job returned that aren't zero, as "payments settled: 3", and its notes. What failed is shown above them. */
-function flatten(value: unknown, prefix = ""): [string, string][] {
-  if (typeof value === "number") return value === 0 ? [] : [[prefix, value.toLocaleString("en-KE")]]
-  if (Array.isArray(value)) return value.length > 0 && value.every((note) => typeof note === "string") ? [[prefix, value.join("; ")]] : []
-  if (!value || typeof value !== "object") return []
-  return Object.entries(value).flatMap(([key, inner]) =>
-    key === "failedSteps" ? [] : flatten(inner, `${prefix} ${key.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()}`.trim()),
   )
 }
 

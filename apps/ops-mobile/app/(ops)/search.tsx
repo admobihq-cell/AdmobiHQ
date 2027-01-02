@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { Card, CardHeader, Divided, EmptyState, LoadError, Row, Screen, SkeletonRows, type IconName } from "@workspace/mobile-ui"
-import { opsAllows, opsScreenRule, shouldSearch, type SearchHit } from "@workspace/ops-contracts"
+import { opsAllows, opsScreenRule, shouldSearch, type OpsRule, type SearchHit } from "@workspace/ops-contracts"
 
 import { SearchBox } from "@/components/ui/search-box"
 import { formatOpsError } from "@/lib/format-error"
@@ -8,6 +8,7 @@ import { useOpenHref } from "@/lib/open-href"
 import { API_URL, useOpsAccess, useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
 import { SECTION_GROUPS } from "@/lib/sections"
+import { useTheme } from "@/lib/theme"
 import { useSearch } from "@/lib/use-search"
 
 const ICONS: Record<string, IconName> = {
@@ -26,6 +27,18 @@ const ICONS: Record<string, IconName> = {
   waitlist: "mail",
   mediaKit: "file",
 }
+
+type QuickAction = { label: string; icon: IconName; /** Other words someone might type for it. */ words: string; rule?: OpsRule; href: string }
+
+/** The web palette's actions, plus the two a phone is most often picked up for. */
+const QUICK_ACTIONS: QuickAction[] = [
+  { label: "Log an SOS", icon: "alert-triangle", words: "incident safety driver phoned", rule: ["safety"], href: "/sos/new" },
+  { label: "Book for a customer", icon: "phone-call", words: "campaign booking", rule: ["campaigns"], href: "/campaigns/book" },
+  { label: "New invoice or quote", icon: "file-text", words: "bill quotation", rule: ["finances"], href: "/finances/documents/edit/new" },
+  { label: "New payout run", icon: "smartphone", words: "drivers pay", rule: ["finances"], href: "/finances/payout-run" },
+  { label: "Record a transaction", icon: "credit-card", words: "ledger manual top up", rule: ["finances"], href: "/finances?tab=ledger&record=1" },
+  { label: "New announcement", icon: "send", words: "broadcast push message", rule: ["announcements"], href: "/announcements/new" },
+]
 
 /** The console opens these lists; the phone has a screen for each record, so go straight to it. */
 const RECORD_ROUTES: Record<string, string> = { drivers: "/drivers", fleet: "/fleet", leads: "/leads", waitlist: "/waitlist", mediaKit: "/media-kit" }
@@ -47,9 +60,26 @@ export default function SearchScreen() {
   const query = useQuery({ queryKey: ["search", words], queryFn: ({ signal }) => client.search.query(words, signal), enabled: searching, gcTime: 60_000 })
   const sections = SECTION_GROUPS.flatMap((group) => group.sections).filter((s) => !s.route.startsWith("dashboards/") && opsAllows(access, opsScreenRule(s.route)))
 
+  const { resolvedTheme, toggleTheme } = useTheme()
+  const typed = text.trim().toLowerCase()
+  const actions = [
+    ...QUICK_ACTIONS.filter((a) => opsAllows(access, a.rule)).map((a) => ({ ...a, detail: undefined, run: () => open(a.href) })),
+    { label: "Switch theme", icon: "moon" as const, words: "dark light appearance", detail: resolvedTheme === "dark" ? "Use light mode" : "Use dark mode", run: toggleTheme },
+  ].filter((a) => `${a.label} ${a.words}`.toLowerCase().includes(typed))
+
   return (
     <Screen>
       <SearchBox value={text} onChange={setText} placeholder="Name, phone, invoice or #number" autoFocus />
+      {actions.length ? (
+        <Card flush>
+          <CardHeader title="Quick actions" />
+          <Divided inset={62}>
+            {actions.map((a) => (
+              <Row key={a.label} icon={a.icon} title={a.label} detail={a.detail} onPress={a.run} />
+            ))}
+          </Divided>
+        </Card>
+      ) : null}
       {!searching ? (
         sections.length ? (
           <Card flush>

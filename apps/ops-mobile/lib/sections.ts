@@ -48,6 +48,14 @@ export const SECTION_GROUPS: { title: string; sections: Section[] }[] = [
       { route: "map", label: "Network map", icon: "map" },
       { route: "team", label: "Team and roles", icon: "shield" },
       { route: "activity", label: "Activity", icon: "clock" },
+    ],
+  },
+  {
+    title: "Settings",
+    sections: [
+      { route: "settings/pauses", label: "Pause switches", icon: "pause-circle" },
+      { route: "settings/health", label: "System health", icon: "activity" },
+      { route: "settings/company", label: "Company and billing", icon: "file-text" },
       { route: "settings/integrations", label: "Integrations", icon: "layers" },
     ],
   },

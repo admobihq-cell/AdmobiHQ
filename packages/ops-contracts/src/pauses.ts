@@ -100,3 +100,12 @@ export const pauseUpdateSchema = z.discriminatedUnion("paused", [
   z.object({ key: z.enum(PAUSE_KEYS), paused: z.literal(false) }),
 ])
 export type PauseUpdateInput = z.input<typeof pauseUpdateSchema>
+
+/** When to ask whether it should still be paused, in hours from now. Values are text because both apps use them in a picker. */
+export const PAUSE_REMINDERS = [
+  { value: "none", label: "Don't remind us" },
+  { value: "1", label: "In 1 hour" },
+  { value: "4", label: "In 4 hours" },
+  { value: "24", label: "Tomorrow at this time" },
+  { value: "72", label: "In 3 days" },
+]

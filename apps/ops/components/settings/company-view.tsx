@@ -6,12 +6,15 @@ import { toast } from "sonner"
 import {
   changedFields,
   changedPaymentFields,
+  COMPANY_FIELD_GROUPS,
   COMPANY_FIELD_LABEL,
+  COMPANY_LONG_FIELDS,
   companySchema,
   payToLines,
   type CompanyDetails,
   type CompanyDto,
   type CompanyField,
+  type CompanyFieldGroup,
 } from "@workspace/ops-contracts"
 
 import {
@@ -37,26 +40,6 @@ import { useOpsClient } from "@/lib/ops-client"
 
 const COMPANY_KEY = ["ops-company"]
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong. Try again.")
-
-type Group = { title: string; about: string; fields: CompanyField[] }
-const GROUPS: Group[] = [
-  {
-    title: "Company details",
-    about: "Printed at the top of invoices, quotes, statements and the media kit.",
-    fields: ["name", "taxPin", "contactPerson", "city", "email", "phone", "website"],
-  },
-  {
-    title: "How customers pay",
-    about: "Printed on unpaid invoices. Changing these emails every admin.",
-    fields: ["bankName", "branch", "accountName", "accountNumber", "paybill", "paybillAccount", "paymentInstructions"],
-  },
-  {
-    title: "Standard wording",
-    about: "What a new invoice or quote starts with. It can be changed on each one.",
-    fields: ["note", "invoiceTerms", "quoteTerms"],
-  },
-]
-const LONG = new Set<CompanyField>(["note", "paymentInstructions", "invoiceTerms", "quoteTerms"])
 
 export function CompanyView() {
   const client = useOpsClient()
@@ -93,15 +76,15 @@ function CompanyForm({ saved }: { saved: CompanyDto }) {
   const client = useOpsClient()
   const queryClient = useQueryClient()
   const [draft, setDraft] = useState<CompanyDetails>(saved.details)
-  const [confirming, setConfirming] = useState<Group | null>(null)
+  const [confirming, setConfirming] = useState<CompanyFieldGroup | null>(null)
 
   const checked = companySchema.safeParse(draft)
   const errors = new Map(checked.success ? [] : checked.error.issues.map((issue) => [issue.path[0] as CompanyField, issue.message]))
-  const only = (group: Group) => Object.fromEntries(group.fields.map((field) => [field, draft[field]])) as Partial<CompanyDetails>
+  const only = (group: CompanyFieldGroup) => Object.fromEntries(group.fields.map((field) => [field, draft[field]])) as Partial<CompanyDetails>
   const changed = new Set(changedFields(saved.details, draft))
 
   const save = useMutation({
-    mutationFn: ({ group, confirmPayment }: { group: Group; confirmPayment: boolean }) =>
+    mutationFn: ({ group, confirmPayment }: { group: CompanyFieldGroup; confirmPayment: boolean }) =>
       client.company.update({ details: only(group), confirmPayment }),
     onSuccess: (dto, { group }) => {
       queryClient.setQueryData(COMPANY_KEY, dto)
@@ -125,7 +108,7 @@ function CompanyForm({ saved }: { saved: CompanyDto }) {
     },
   })
 
-  const submit = (group: Group) => {
+  const submit = (group: CompanyFieldGroup) => {
     if (changedPaymentFields(saved.details, { ...saved.details, ...only(group) }).length > 0) setConfirming(group)
     else save.mutate({ group, confirmPayment: false })
   }
@@ -141,7 +124,7 @@ function CompanyForm({ saved }: { saved: CompanyDto }) {
         {missing.length > 0 ? (
           <AlertStrip title={`Missing: ${missing.join(" and ")}`} body="New invoices and quotes go out without it until you add it here." />
         ) : null}
-        {GROUPS.map((group) => {
+        {COMPANY_FIELD_GROUPS.map((group) => {
           const invalid = group.fields.some((field) => errors.has(field))
           const dirty = group.fields.some((field) => changed.has(field))
           return (
@@ -237,9 +220,9 @@ function Field({ field, value, error, onChange }: { field: CompanyField; value: 
     onChange: (event: { target: { value: string } }) => onChange(event.target.value),
   }
   return (
-    <div className={LONG.has(field) ? "space-y-2 sm:col-span-2" : "space-y-2"}>
+    <div className={COMPANY_LONG_FIELDS.has(field) ? "space-y-2 sm:col-span-2" : "space-y-2"}>
       <Label htmlFor={id}>{COMPANY_FIELD_LABEL[field]}</Label>
-      {LONG.has(field) ? (
+      {COMPANY_LONG_FIELDS.has(field) ? (
         <Textarea rows={2} {...props} />
       ) : (
         <Input autoComplete="off" inputMode={field === "paybill" ? "numeric" : undefined} {...props} />

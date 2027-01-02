@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router"
-import { ChartCard, HeroMetric, KpiStrip, RankBars, TrendChart } from "@workspace/mobile-charts"
+import { ActivityGrid, ChartCard, HeroMetric, KpiStrip, RankBars, TrendChart } from "@workspace/mobile-charts"
 import { formatLabel, waiting, type NamedValue, type StatusTone, type SupportDashboardDto } from "@workspace/ops-contracts"
 
 import { DashboardScreen, Note, QueueList } from "@/components/dashboards/dashboard-screen"
@@ -47,6 +47,15 @@ export default function SupportDashboardScreen() {
               palette={palette}
             >
               <TrendChart points={data.casesTrend} series={[{ key: "opened", label: "Opened" }]} palette={palette} />
+            </ChartCard>
+            <ChartCard
+              title="When cases come in"
+              description="Cases opened per day. Darker days were busier"
+              isEmpty={data.casesTrend.every((p) => p.opened === 0)}
+              emptyMessage="No cases were opened in this period."
+              palette={palette}
+            >
+              <ActivityGrid points={data.casesTrend} valueKey="opened" label="Cases opened per day" palette={palette} />
             </ChartCard>
             <ChartCard title="By category" description="Cases opened in the period" isEmpty={data.byCategory.length === 0} emptyMessage="No cases were opened in this period." palette={palette}>
               <RankBars data={labelled(data.byCategory)} palette={palette} />

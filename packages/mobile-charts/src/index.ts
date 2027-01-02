@@ -1,3 +1,4 @@
+export * from "./charts/activity-grid"
 export * from "./charts/donut-chart"
 export * from "./charts/heatmap"
 export * from "./charts/rank-bars"

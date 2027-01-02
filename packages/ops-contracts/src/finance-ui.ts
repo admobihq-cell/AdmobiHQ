@@ -1,5 +1,6 @@
 import type { StatusTone } from "./analytics"
 import type { WalletStatus } from "./ops-dashboards"
+import { formatKes } from "./format"
 import { recordTransactionSchema, type RecordTransactionInput } from "./schemas"
 import type { WalletTransactionKind } from "./analytics"
 
@@ -57,6 +58,13 @@ export const WALLET_FILTERS: { value: "all" | WalletStatus; label: string }[] = 
 /** Net margin as a share of revenue, or an honest "No revenue yet". */
 export const netMarginNote = (netMarginKes: number, revenueKes: number): string =>
   revenueKes > 0 ? `${Math.round((netMarginKes / revenueKes) * 100)}% of revenue` : "No revenue yet"
+
+/** What was left of the period's revenue after its costs, in a sentence. Nothing to say without revenue. */
+export function revenueKeptNote(revenueKes: number, costsKes: number): string | undefined {
+  if (!(revenueKes > 0)) return undefined
+  const kept = Math.round(((revenueKes - costsKes) / revenueKes) * 100)
+  return kept >= 0 ? `KES ${kept} of every 100 earned was kept as margin.` : `Costs ran ${formatKes(costsKes - revenueKes)} over revenue in this period.`
+}
 
 /**
  * What is wrong with a refund form, in the order the form shows its fields, or null when it can be

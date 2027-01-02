@@ -6,6 +6,7 @@ import { useState } from "react"
 
 import { FilteredExportButton, ListExportButton } from "@/components/app/export-button"
 import { FilterChips } from "@/components/app/filter-chips"
+import { useSort, type SortChoice } from "@/components/app/filter-menus"
 import { ListFilterBar } from "@/components/app/list-filter-bar"
 import { ListRow } from "@/components/app/list-row"
 import { RecordList } from "@/components/app/record-list"
@@ -15,6 +16,7 @@ import type { ExportColumn } from "@/lib/export-list"
 import { useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
 import { useListView } from "@/lib/use-list-view"
+import { useSelection } from "@/lib/use-selection"
 import { userStatus } from "@/lib/user-status"
 
 type Segment = PlatformUserType | "admins"
@@ -25,6 +27,15 @@ const ROLES = [
   { key: "admin", label: "Admins" },
   { key: "member", label: "Members" },
 ]
+
+const SORTS = [
+  // As the API lists them when no order is asked for.
+  { label: "Default" },
+  { label: "Newest first", sortBy: "createdAt", sortDir: "desc" },
+  { label: "Oldest first", sortBy: "createdAt", sortDir: "asc" },
+  { label: "Email, A to Z", sortBy: "email", sortDir: "asc" },
+  { label: "Phone number", sortBy: "phone", sortDir: "asc" },
+] as const satisfies readonly SortChoice<"email" | "phone" | "createdAt">[]
 
 const STAFF_COLUMNS: ExportColumn<TeamMemberDto>[] = [
   { header: "Email", value: (m) => m.email },
@@ -57,10 +68,12 @@ export default function UsersScreen() {
   const { search } = list
   const words = list.filters.search ?? ""
   const [role, setRole] = useState<string | null>(null)
+  const order = useSort<"email" | "phone" | "createdAt">(SORTS)
+  const selection = useSelection<string>(`${segment}:${words}:${role}:${order.sortBy}:${order.sortDir}:${list.rowsKey}`)
 
   const platform = useInfiniteQuery({
-    queryKey: ["ops-users", segment, words] as const,
-    queryFn: ({ pageParam }) => client.users.list({ type: segment as PlatformUserType, query: words || undefined, limit: PAGE_SIZE, offset: pageParam }),
+    queryKey: ["ops-users", segment, words, order.sortBy, order.sortDir] as const,
+    queryFn: ({ pageParam }) => client.users.list({ type: segment as PlatformUserType, query: words || undefined, limit: PAGE_SIZE, offset: pageParam, sortBy: order.sortBy, sortDir: order.sortDir }),
     initialPageParam: 0,
     getNextPageParam: (last, pages) => (last.hasMore ? pages.length * PAGE_SIZE : undefined),
     enabled: !staff,
@@ -77,8 +90,15 @@ export default function UsersScreen() {
   const total = staff ? items.length : platform.data?.pages[0]?.total
   const active = staff ? team : platform
 
+  const exportButton = staff ? (
+    <ListExportButton entity="admin" title="Admins" columns={STAFF_COLUMNS} rows={members} selectedIds={selection.ids} />
+  ) : (
+    <FilteredExportButton list={list} listKey="users" rows={users} total={platform.data?.pages[0]?.total} selectedIds={selection.ids} />
+  )
   return (
     <RecordList
+      selection={selection}
+      picked={exportButton}
       source={{
         items,
         loading: active.isLoading,
@@ -102,13 +122,9 @@ export default function UsersScreen() {
             ]}
           />
           <SearchBox value={search.text} onChange={search.setText} placeholder={staff ? "Search email or role" : "Search name, email or phone"}>
-            {staff ? (
-              <ListExportButton entity="admin" title="Admins" columns={STAFF_COLUMNS} rows={members} />
-            ) : (
-              <FilteredExportButton list={list} listKey="users" rows={users} total={platform.data?.pages[0]?.total} />
-            )}
+            {selection.active ? null : exportButton}
           </SearchBox>
-          {staff ? <FilterChips options={ROLES} selected={role} onSelect={setRole} embedded /> : <ListFilterBar list={list} />}
+          {staff ? <FilterChips options={ROLES} selected={role} onSelect={setRole} embedded /> : <ListFilterBar list={list}>{order.chip}</ListFilterBar>}
         </>
       }
       empty={words || (staff && role) ? { icon: "search", title: "No one matches", detail: "Try another part of the name or email." } : { icon: "users", title: "No accounts yet" }}
@@ -119,7 +135,7 @@ export default function UsersScreen() {
           </Text>
         ) : undefined
       }
-      renderRow={(item) =>
+      renderRow={(item, selecting) =>
         "userId" in item ? (
           <ListRow
             title={item.email}
@@ -127,6 +143,8 @@ export default function UsersScreen() {
             meta={`Joined ${formatDate(item.joinedAt)}`}
             initials={item.email}
             statusLabel={item.role === "admin" ? "Admin" : "Member"}
+            onPress={selecting ? () => selection.toggle(item.id) : undefined}
+            onLongPress={() => selection.toggle(item.id)}
           />
         ) : (
           <ListRow
@@ -136,7 +154,8 @@ export default function UsersScreen() {
             initials={item.name || item.email || "?"}
             statusLabel={userStatus(item).label}
             statusVariant={userStatus(item).variant}
-            onPress={() => router.push(`/(ops)/users/${segment}/${item.id}` as never)}
+            onPress={() => (selecting ? selection.toggle(item.id) : router.push(`/(ops)/users/${segment}/${item.id}` as never))}
+            onLongPress={() => selection.toggle(item.id)}
           />
         )
       }

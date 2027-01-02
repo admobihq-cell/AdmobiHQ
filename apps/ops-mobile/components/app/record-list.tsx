@@ -1,5 +1,5 @@
 import type { InfiniteData, UseInfiniteQueryResult } from "@tanstack/react-query"
-import { EDGE, EmptyState, Icon, LoadError, RevealContext, radii, useUi, type IconName } from "@workspace/mobile-ui"
+import { EDGE, EmptyState, Icon, IconButton, LoadError, RevealContext, Text, radii, type as typeScale, useUi, type IconName } from "@workspace/mobile-ui"
 import { useCallback, useRef, type ReactElement, type ReactNode } from "react"
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, View } from "react-native"
 
@@ -7,7 +7,7 @@ import { SkeletonListRows } from "@/components/app/skeleton"
 import { formatOpsError } from "@/lib/format-error"
 import { API_URL } from "@/lib/ops-client"
 import { useResolvedTheme } from "@/lib/theme"
-import type { useSelection } from "@/lib/use-selection"
+import type { Selection } from "@/lib/use-selection"
 
 type ListSource<T> = {
   items: T[]
@@ -33,6 +33,40 @@ export function pagedSource<P extends { items: unknown[] }>(query: UseInfiniteQu
   }
 }
 
+/** Above a list while rows are selected: how many, what can be done with them, and the way out. */
+export function PickedBar({ count, onClear, children }: { count: number; onClear: () => void; children: ReactNode }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <IconButton icon="x" label="Clear selection" size={44} onPress={onClear} />
+      <Text style={{ ...typeScale.row, flex: 1 }} accessibilityLiveRegion="polite">
+        {count} selected
+      </Text>
+      {children}
+    </View>
+  )
+}
+
+/** A row with a checkbox in front of it while any row is selected. */
+export function SelectableRow<Id extends string | number>({ id, selection, children }: { id: Id; selection?: Selection<Id>; children: ReactNode }) {
+  const ui = useUi()
+  if (!selection?.active) return children
+  const checked = selection.ids.has(id)
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center" }}>
+      <Pressable
+        onPress={() => selection.toggle(id)}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked }}
+        accessibilityLabel={checked ? "Take this one out" : "Select this one"}
+        style={{ width: 44, minHeight: 44, alignItems: "center", justifyContent: "center", marginRight: -8 }}
+      >
+        <Icon name={checked ? "check-square" : "square"} size={20} color={checked ? ui.text : ui.faint} />
+      </Pressable>
+      <View style={{ flex: 1, minWidth: 0 }}>{children}</View>
+    </View>
+  )
+}
+
 /**
  * The long list behind every section: one bordered card that scrolls with its search and filters,
  * loads more as you reach the end, and turns into checkboxes while rows are selected.
@@ -42,6 +76,7 @@ export function RecordList<T extends { id: number | string }>({
   header,
   renderRow,
   selection,
+  picked,
   skeleton,
   empty,
   footer,
@@ -50,7 +85,9 @@ export function RecordList<T extends { id: number | string }>({
   source: ListSource<T>
   header?: ReactElement
   renderRow: (item: T, selecting: boolean) => ReactNode
-  selection?: ReturnType<typeof useSelection>
+  selection?: Selection<T["id"]>
+  /** What can be done with the selected rows, kept in view above the list. Leave it out when the screen has its own bar. */
+  picked?: ReactNode
   skeleton?: ReactElement
   empty: { icon: IconName; title: string; detail?: string }
   footer?: ReactElement
@@ -67,6 +104,13 @@ export function RecordList<T extends { id: number | string }>({
   const reveal = useCallback(() => list.current?.scrollToOffset({ offset: 0, animated: false }), [])
   return (
     <RevealContext.Provider value={reveal}>
+      {selecting && picked ? (
+        <View style={{ paddingHorizontal: EDGE, paddingVertical: 8 }}>
+          <PickedBar count={selection!.ids.size} onClear={selection!.clear}>
+            {picked}
+          </PickedBar>
+        </View>
+      ) : null}
       <FlatList
         ref={list}
         style={{ flex: 1, backgroundColor: ui.ground }}
@@ -104,7 +148,6 @@ export function RecordList<T extends { id: number | string }>({
           const first = index === 0
           const last = index === items.length - 1
           const row = renderRow(item, selecting)
-          const checked = typeof item.id === "number" && (selection?.ids.has(item.id) ?? false)
           return (
             <View
               style={{
@@ -123,22 +166,9 @@ export function RecordList<T extends { id: number | string }>({
               }}
             >
               {first ? null : <View style={{ height: 1, marginLeft: inset, backgroundColor: ui.hairline }} />}
-              {selecting ? (
-                <View style={{ flexDirection: "row", alignItems: "center" }}>
-                  <Pressable
-                    onPress={() => selection!.toggle(item.id as number)}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked }}
-                    accessibilityLabel={checked ? "Take this one out" : "Select this one"}
-                    style={{ width: 44, minHeight: 44, alignItems: "center", justifyContent: "center", marginRight: -8 }}
-                  >
-                    <Icon name={checked ? "check-square" : "square"} size={20} color={checked ? ui.text : ui.faint} />
-                  </Pressable>
-                  <View style={{ flex: 1, minWidth: 0 }}>{row}</View>
-                </View>
-              ) : (
-                row
-              )}
+              <SelectableRow<T["id"]> id={item.id} selection={selection}>
+                {row}
+              </SelectableRow>
             </View>
           )
         }}

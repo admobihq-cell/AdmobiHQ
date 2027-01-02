@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Button, Card, CardHeader, Divided, LoadError, Notice, Row, Screen, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { Button, Card, CardHeader, Divided, InfoRow, LoadError, Notice, Row, Screen, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
 import { orgTarget } from "@workspace/ops-api-client"
-import { formatDate, formatDateTime, orgConfirmName } from "@workspace/ops-contracts"
+import { formatDate, formatDateTime, formatKes, formatRelativeTime, orgConfirmName } from "@workspace/ops-contracts"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useState, type ReactNode } from "react"
 import { View } from "react-native"
@@ -69,6 +69,19 @@ export default function AdvertiserOrgDetailScreen() {
         </View>
       ) : null}
       {history ? <AccountControls target={target} page={history} refresh={refresh} /> : null}
+
+      {org.account ? (
+        <Card flush>
+          <CardHeader title="Account" />
+          <Divided>
+            <InfoRow label="Wallet balance" tone="money" value={formatKes(org.account.walletBalanceKes)} />
+            <InfoRow label="Billing email" tone={org.account.billingEmail || org.account.deletedAt ? undefined : "review"} value={org.account.billingEmail ?? "None on file"} />
+            <InfoRow label="KRA PIN" tone={org.account.hasTaxPin || org.account.deletedAt ? undefined : "review"} value={org.account.hasTaxPin ? "On file" : "None on file"} />
+            <InfoRow label="Live campaigns" value={String(org.account.liveCampaignCount)} />
+            <InfoRow label="Last activity" value={org.account.lastActivityAt ? formatRelativeTime(org.account.lastActivityAt) : "None yet"} />
+          </Divided>
+        </Card>
+      ) : null}
 
       <Section title="Campaigns" empty="No campaigns yet.">
         {org.campaigns.map((campaign) => (

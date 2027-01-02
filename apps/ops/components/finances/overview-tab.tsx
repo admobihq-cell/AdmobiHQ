@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { ArrowDownCircle, ArrowDownToLine, Landmark, PiggyBank, ReceiptText, Truck, Wrench } from "lucide-react"
-import { NO_LEDGER, financeFlow, formatCompact, formatKes, monthLabel } from "@workspace/ops-contracts"
+import { NO_LEDGER, financeFlow, formatCompact, formatKes, monthLabel, revenueKeptNote } from "@workspace/ops-contracts"
 
 import { Card, CardContent } from "@workspace/ui/components/card"
 import { ChartCard } from "@workspace/ui/components/charts/chart-card"
@@ -33,8 +33,6 @@ export function OverviewTab({ data, orgs }: { data: FinanceOverviewDto; orgs: Re
     feesKes: data.feesKes,
     toolCostsKes: data.toolCostsKes,
   })
-  const costs = data.payoutsKes + data.feesKes + data.toolCostsKes
-  const kept = data.revenue.current > 0 ? Math.round(((data.revenue.current - costs) / data.revenue.current) * 100) : null
   const paystackBalance = usePaystackBalance()
   // An overview cached before invoices could be paid online has no such figure.
   const invoiceFeesKes = data.invoiceFeesKes ?? 0
@@ -160,13 +158,7 @@ export function OverviewTab({ data, orgs }: { data: FinanceOverviewDto; orgs: Re
       <ChartCard
         title="Where revenue went"
         description="Revenue by category, then what it paid for: driver payouts, Paystack fees, tools, and what was left"
-        takeaway={
-          kept === null
-            ? undefined
-            : kept >= 0
-              ? `KES ${kept} of every 100 earned was kept as margin.`
-              : `Costs ran ${formatKes(costs - data.revenue.current)} over revenue in this period.`
-        }
+        takeaway={revenueKeptNote(data.revenue.current, data.payoutsKes + data.feesKes + data.toolCostsKes)}
         isEmpty={cashFlow.links.length === 0}
         emptyMessage={NO_LEDGER}
         table={{

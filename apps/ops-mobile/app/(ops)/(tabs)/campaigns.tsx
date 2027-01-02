@@ -1,8 +1,10 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query"
+import { KpiStrip, KpiStripSkeleton } from "@workspace/mobile-charts"
 import { Button, Notice, Text, TourTarget, type as typeScale, useUi } from "@workspace/mobile-ui"
 import {
   CAMPAIGN_STAGE_LABELS,
   OPS_CREATIVE_CHANGE_LABELS,
+  campaignQueueFigures,
   campaignStage,
   formatKes,
   formatRelativeTime,
@@ -22,6 +24,7 @@ import { SelectionBar } from "@/components/app/selection-bar"
 import { SkeletonListRows } from "@/components/app/skeleton"
 import type { StatusChipVariant } from "@/components/app/status-chip"
 import { SearchBox } from "@/components/ui/search-box"
+import { useChartPalette } from "@/lib/chart-palette"
 import { useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
 import { useListView } from "@/lib/use-list-view"
@@ -51,6 +54,7 @@ const CHIPS = { status: ["submitted"] }
 export default function CampaignsScreen() {
   usePageHeader("Campaigns")
   const ui = useUi()
+  const palette = useChartPalette()
   const router = useRouter()
   const client = useOpsClient()
   const queryClient = useQueryClient()
@@ -84,6 +88,7 @@ export default function CampaignsScreen() {
     enabled: paged,
   })
 
+  const figures = board.data && campaignQueueFigures(board.data, new Date())
   const column = board.data?.columns.find((c) => c.stage === stage)
   const source = paged
     ? pagedSource(list)
@@ -174,6 +179,19 @@ export default function CampaignsScreen() {
                 onPress={() => router.push("/(ops)/campaigns/calendar")}
               />
             )}
+            {filters.search ? null : figures ? (
+              <KpiStrip
+                palette={palette}
+                items={[
+                  { label: "Oldest in queue", value: figures.oldest, note: figures.oldest === "—" ? "Queue is clear" : "Waiting for review" },
+                  { label: "Approved, not funded", value: figures.unfunded, note: "Can't go live yet" },
+                  { label: "Starting this week", value: figures.starting, note: "Next 7 days" },
+                  { label: "Ending this week", value: figures.ending, note: "Next 7 days" },
+                ]}
+              />
+            ) : board.isPending ? (
+              <KpiStripSkeleton palette={palette} />
+            ) : null}
             {result ? <Notice tone={result.ok ? "good" : "review"} title={result.text} onPress={() => setResult(null)} /> : null}
             {stage === "in_review" && filters.sort === "oldest" && source.items.length > 1 ? (
               <Text style={{ ...typeScale.meta, color: ui.muted }}>Longest wait first. Hold one to select several.</Text>

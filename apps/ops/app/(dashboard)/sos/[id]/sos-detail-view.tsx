@@ -21,7 +21,7 @@ import {
   formatDateTime,
   formatLabel,
   type SafetyIncidentDetailDto,
-  normalizeMpesaNumber,
+  whatsappUrl,
 } from "@workspace/ops-contracts"
 import { formatApiError } from "@workspace/ops-api-client"
 
@@ -214,11 +214,7 @@ export function SosDetailView({ incidentId }: { incidentId: number }) {
   const reachable = incident.has_account !== false
   const noteOnly = internalNote || !reachable
   const escalated = escalationNote(incident)
-  // WhatsApp only takes the international form, and drivers type 0712 345 678.
-  const localNumber = incident.driver_phone ? normalizeMpesaNumber(incident.driver_phone) : null
-  const whatsappHref = incident.driver_phone
-    ? `https://wa.me/${localNumber ? `254${localNumber.slice(1)}` : incident.driver_phone.replace(/[^\d]/g, "")}`
-    : null
+  const whatsappHref = incident.driver_phone ? whatsappUrl(incident.driver_phone) : null
 
   return (
     <div className="flex w-full flex-1 flex-col gap-6">

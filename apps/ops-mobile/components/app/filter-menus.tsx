@@ -56,6 +56,35 @@ export function FilterMenus({ lead, menus, before, children }: { lead?: FilterMe
   )
 }
 
+export type SortChoice<By extends string = string> = { label: string; sortBy?: By; sortDir?: "asc" | "desc" }
+
+/** The order to ask the API for, and the chip that opens the choices. The first is the one it starts with. */
+export function useSort<By extends string>(choices: readonly SortChoice<By>[]) {
+  const [label, setLabel] = useState(choices[0]!.label)
+  const [open, setOpen] = useState(false)
+  const chosen = choices.find((c) => c.label === label) ?? choices[0]!
+  return {
+    sortBy: chosen.sortBy,
+    sortDir: chosen.sortDir,
+    chip: (
+      <>
+        <Chip menu label={`Sort: ${chosen.label}`} selected={chosen !== choices[0]} onPress={() => setOpen(true)} />
+        <BottomSheetPicker
+          visible={open}
+          onClose={() => setOpen(false)}
+          title="Sort"
+          options={choices.map((c) => ({ value: c.label, label: c.label }))}
+          value={chosen.label}
+          onSelect={(next) => {
+            setLabel(next)
+            setOpen(false)
+          }}
+        />
+      </>
+    ),
+  }
+}
+
 /** Newest or oldest first: the `sortDir` to ask the API for, and the chip that flips it. */
 export function useOldestFirst() {
   const [oldest, setOldest] = useState(false)

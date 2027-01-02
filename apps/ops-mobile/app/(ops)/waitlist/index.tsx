@@ -11,6 +11,7 @@ export default function WaitlistScreen() {
       client.waitlist.list({ page, pageSize: 20, ...filters }),
     [client],
   )
+  const onBulkDelete = useCallback((ids: number[]) => client.waitlist.bulk({ action: "delete", ids }), [client])
 
   return (
     <EntityList
@@ -21,6 +22,7 @@ export default function WaitlistScreen() {
       getTitle={(item) => item.email}
       getSubtitle={(item) => item.source ?? "Unknown source"}
       getInitials={(item) => item.email}
+      onBulkDelete={onBulkDelete}
       detailHref={(id) => `/(ops)/waitlist/${id}`}
     />
   )

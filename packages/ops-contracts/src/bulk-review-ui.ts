@@ -20,7 +20,7 @@ export function suspendedNote(count: number, suspended: number): string | null {
 }
 
 /** Adds or removes `id`, leaving the original set alone. Adding past the batch limit is ignored. */
-export function toggleSelection(selected: ReadonlySet<number>, id: number): Set<number> {
+export function toggleSelection<Id extends string | number>(selected: ReadonlySet<Id>, id: Id): Set<Id> {
   const next = new Set(selected)
   if (next.has(id)) next.delete(id)
   else if (next.size < BULK_REVIEW_MAX) next.add(id)

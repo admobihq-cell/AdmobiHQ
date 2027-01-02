@@ -74,7 +74,8 @@ export function Row({
   tile?: ReactNode
   tone?: Tone
   title: string
-  detail?: string
+  /** Words, or words with a `Text` among them that keeps its own colour. */
+  detail?: ReactNode
   /** Set when the detail is a status, so it's coloured as one. */
   detailTone?: Tone
   value?: string

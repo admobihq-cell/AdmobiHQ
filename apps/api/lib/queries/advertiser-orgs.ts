@@ -10,10 +10,10 @@ import { advertiserOrgWhere, inOrder } from "@/lib/queries/list-filters"
  */
 export async function advertiserOrgRows(
   filters: ListFilters,
-  { skip = 0, take, owners }: { skip?: number; take: number; owners: boolean },
+  { skip = 0, take, owners, id }: { skip?: number; take: number; owners: boolean; /** Just this one. */ id?: number },
 ): Promise<OpsAdvertiserOrgListItemDto[]> {
   const rows = await prisma.advertiserOrg.findMany({
-    where: advertiserOrgWhere(filters),
+    where: { ...advertiserOrgWhere(filters), id },
     orderBy: inOrder(),
     skip,
     take,

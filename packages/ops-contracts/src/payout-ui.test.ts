@@ -6,6 +6,7 @@ import {
   disburseReceiptTitle,
   mergeAmounts,
   parseBalanceShortBody,
+  payoutsToSend,
   canSendPayout,
   moneyOutcomeUnknown,
   refundOutcome,
@@ -169,5 +170,20 @@ describe("mergeAmounts", () => {
 
   it("drops a driver who left the run and adds a new one", () => {
     expect(mergeAmounts({ ...before, 1: "500" }, before, [row(6, 100), row(7, null)])).toEqual({ 6: "100", 7: "" })
+  })
+})
+
+describe("payoutsToSend", () => {
+  const row = (driverProfileId: number, status: string | null, amountKes = 1000, hold: object | null = null) => ({ driverProfileId, hold, payout: status ? { amountKes, status } : null })
+
+  it("takes only saved drivers who were filled in, aren't on hold and haven't been sent", () => {
+    const saved = [row(1, "pending"), row(2, null), row(3, "pending", 1000, { id: 9 }), row(4, "processing"), row(5, "pending")]
+    const { ready, different } = payoutsToSend(saved, { 1: 1000, 2: 1000, 3: 1000, 4: 1000 })
+    expect(ready.map((r) => r.driverProfileId)).toEqual([1])
+    expect(different).toEqual([])
+  })
+
+  it("names a driver whose saved amount isn't the one that was on screen", () => {
+    expect(payoutsToSend([row(1, "pending", 9000), row(2, "pending")], { 1: 1000, 2: 1000 }).different.map((r) => r.driverProfileId)).toEqual([1])
   })
 })

@@ -130,3 +130,23 @@ export function jobRunsAgainToday(key: JobKey, now: Date): boolean {
 }
 
 export const jobNeedsAttention = (status: JobStatus) => status === "failed" || status === "late"
+
+/** One line for all of them: what needs attention, or that nothing does. */
+export function jobsSummary(jobs: readonly JobHealthDto[]): string {
+  const troubled = jobs.filter((job) => jobNeedsAttention(job.status))
+  if (troubled.length > 0) {
+    const names = troubled.map((job) => `${JOBS[job.key].label} ${job.status === "late" ? "is late" : "failed"}`).join(", ")
+    return `${troubled.length} ${troubled.length === 1 ? "job needs" : "jobs need"} attention: ${names}`
+  }
+  return jobs.some((job) => job.status === "none") ? "Nothing has failed. Some jobs haven't run yet." : "Every scheduled job is running on time."
+}
+
+/** The counts a job returned that aren't zero, as "payments settled: 3", and its notes. What failed is shown above them. */
+export function jobCounts(value: unknown, prefix = ""): [string, string][] {
+  if (typeof value === "number") return value === 0 ? [] : [[prefix, value.toLocaleString("en-KE")]]
+  if (Array.isArray(value)) return value.length > 0 && value.every((note) => typeof note === "string") ? [[prefix, value.join("; ")]] : []
+  if (!value || typeof value !== "object") return []
+  return Object.entries(value).flatMap(([key, inner]) =>
+    key === "failedSteps" ? [] : jobCounts(inner, `${prefix} ${key.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()}`.trim()),
+  )
+}

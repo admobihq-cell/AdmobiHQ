@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Button, Card, CardHeader, Divided, Segmented, Sheet, Screen, Text, lightUi, radii, toneColors, type as typeScale, useUi } from "@workspace/mobile-ui"
-import { formatDateTime, formatRelativeTime, type SafetyIncidentDetailDto } from "@workspace/ops-contracts"
+import { formatDateTime, formatRelativeTime, whatsappUrl, type SafetyIncidentDetailDto } from "@workspace/ops-contracts"
 import { useLocalSearchParams } from "expo-router"
 import { useState } from "react"
 import { Linking, View } from "react-native"
 
 import { Avatar, initialsOf } from "@/components/app/header-actions"
 import { SkeletonIncident } from "@/components/app/skeleton"
+import { AckClock } from "@/components/safety/ack-clock"
 import { IncidentPhotos } from "@/components/safety/incident-photos"
 import { Field, Label } from "@/components/ui"
 import { ApiErrorBanner } from "@/components/ui/api-error-banner"
@@ -107,11 +108,22 @@ export default function SosDetailScreen() {
           </View>
         </View>
         {incident.driver_phone || map ? (
-          <View style={{ flexDirection: "row", gap: 8 }}>
+          <View style={{ gap: 8 }}>
             {incident.driver_phone ? (
-              <Button size="medium" icon="phone" label="Call driver" style={{ flex: 1 }} onPress={() => void Linking.openURL(`tel:${incident.driver_phone}`)} />
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <Button size="medium" icon="phone" label="Call driver" style={{ flex: 1 }} onPress={() => void Linking.openURL(`tel:${incident.driver_phone}`)} />
+                <Button
+                  size="medium"
+                  kind="secondary"
+                  icon="message-circle"
+                  label="WhatsApp"
+                  accessibilityHint="Opens a chat with the driver"
+                  style={{ flex: 1 }}
+                  onPress={() => void Linking.openURL(whatsappUrl(incident.driver_phone!))}
+                />
+              </View>
             ) : null}
-            {map ? <Button size="medium" kind="secondary" icon="map-pin" label="Open map" style={{ flex: 1 }} onPress={() => void Linking.openURL(map)} /> : null}
+            {map ? <Button size="medium" kind="secondary" icon="map-pin" label="Open map" onPress={() => void Linking.openURL(map)} /> : null}
           </View>
         ) : null}
         {incident.reported_place ? (
@@ -130,6 +142,12 @@ export default function SosDetailScreen() {
                 : "No place was given. Ask the driver where they are."
               : "No location: the phone had no signal. Ask the driver where they are."}
         </Text>
+        {lat !== null && lng !== null ? (
+          <Text style={{ ...typeScale.meta, color: ui.muted }} selectable>
+            {/* How close the phone could tell is only known for where it was reported, not for where they've moved since. */}
+            {`${lat.toFixed(5)}, ${lng.toFixed(5)}${incident.last_lat === null && incident.reported_accuracy_m ? ` (within ${incident.reported_accuracy_m} m)` : ""}`}
+          </Text>
+        ) : null}
       </Card>
 
       <Card>
@@ -211,6 +229,11 @@ function Banner({ incident, driver }: { incident: SafetyIncidentDetailDto; drive
       <Text style={{ ...typeScale.meta, color: fg }}>
         {`${sentence(incident.type)} · ${incident.severity} · ${incident.logged_by_name ? `logged by ${incident.logged_by_name}` : "reported"} ${formatRelativeTime(incident.created_at)}`}
       </Text>
+      {waiting ? (
+        <View style={{ paddingVertical: 4 }}>
+          <AckClock incident={incident} pill />
+        </View>
+      ) : null}
       {escalationNotes(incident).map((note) => (
         <Text key={note} style={{ ...typeScale.meta, color: fg }}>
           {note}

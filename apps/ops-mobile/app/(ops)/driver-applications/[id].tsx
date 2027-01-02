@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Card, CardHeader, Divided, IconButton, InfoRow, Notice, Pill, Row, Screen, Text, radii, type as typeScale, useUi, type Tone } from "@workspace/mobile-ui"
-import { formatRelativeTime } from "@workspace/ops-contracts"
+import { formatDateTime, formatRelativeTime } from "@workspace/ops-contracts"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useState } from "react"
 import { Linking, Pressable, View } from "react-native"
@@ -122,6 +122,16 @@ export default function DriverApplicationDetailScreen() {
           <InfoRow label="National ID" value={data.national_id_number ?? "Not given"} />
           <InfoRow label="KRA PIN" value={data.kra_pin ?? "Not given"} />
           <InfoRow label="Payout" value={payout} />
+        </Divided>
+      </Card>
+
+      <Card flush>
+        <CardHeader title="Timeline" />
+        <Divided>
+          <InfoRow label="Created" value={formatDateTime(data.created_at)} />
+          <InfoRow label="Submitted" value={data.submitted_at ? formatDateTime(data.submitted_at) : "Not yet"} />
+          <InfoRow label="Reviewed" value={data.reviewed_at ? formatDateTime(data.reviewed_at) : "Not yet"} />
+          <InfoRow label="Last updated" value={formatDateTime(data.updated_at)} />
         </Divided>
       </Card>
 

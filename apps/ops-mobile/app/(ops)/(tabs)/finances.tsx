@@ -28,9 +28,9 @@ export default function MoneyScreen() {
   const router = useRouter()
   const unseen = useUnseenPayments()
   // The address holds the tab, so a link from Needs you lands on the right one even when Money is already open.
-  const params = useLocalSearchParams<{ tab?: string }>()
+  const params = useLocalSearchParams<{ tab?: string; record?: string }>()
   const tab: MoneyTab = TABS.find((name) => name === params.tab) ?? "overview"
-  const setTab = (next: MoneyTab) => router.setParams({ tab: next })
+  const setTab = (next: MoneyTab) => router.setParams({ tab: next, record: undefined })
   const [range, setRange] = useState<DateRangeKey>("30d")
 
   return (
@@ -54,7 +54,7 @@ export default function MoneyScreen() {
       </View>
       {tab === "overview" ? <OverviewTab range={range} onRange={setRange} onOpen={setTab} /> : null}
       {tab === "payouts" ? <PayoutsTab /> : null}
-      {tab === "ledger" ? <LedgerTab range={range} onRange={setRange} /> : null}
+      {tab === "ledger" ? <LedgerTab range={range} onRange={setRange} record={params.record === "1"} onRecordClosed={() => router.setParams({ record: undefined })} /> : null}
       {tab === "wallets" ? <WalletsTab /> : null}
       {tab === "documents" ? <DocumentsTab /> : null}
       {tab === "paystack" ? <PaystackTab range={range} onRange={setRange} /> : null}

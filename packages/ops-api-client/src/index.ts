@@ -342,6 +342,8 @@ export type OpsClient = {
     update: (body: PlatformFlagUpdateInput) => Promise<PlatformFlagDto>
   }
   pauses: {
+    /** Every switch, paused or not. Needs `flags`. */
+    list: () => Promise<{ items: PauseDto[] }>
     update: (body: PauseUpdateInput) => Promise<PauseDto>
   }
   /** Settings → My alerts: always your own. */
@@ -960,6 +962,7 @@ export function createOpsClient(options: OpsClientOptions): OpsClient {
       runJob: (job) => request<unknown>(JOBS[job].path, { method: "POST" }, SLOW_TIMEOUT_MS),
     },
     pauses: {
+      list: () => request<{ items: PauseDto[] }>(`${apiPrefix}/pauses`),
       update: (body) =>
         request<PauseDto>(`${apiPrefix}/pauses`, {
           method: "PATCH",

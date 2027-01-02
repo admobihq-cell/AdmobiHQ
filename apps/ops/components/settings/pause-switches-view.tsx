@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { canResume, isPauseOverdue, PAUSE_COPY, type OpsAccess, type PauseDto } from "@workspace/ops-contracts"
+import { canResume, isPauseOverdue, PAUSE_COPY, PAUSE_REMINDERS, type OpsAccess, type PauseDto } from "@workspace/ops-contracts"
 
 import { Button } from "@workspace/ui/components/button"
 import { Card } from "@workspace/ui/components/card"
@@ -22,14 +22,6 @@ import { Textarea } from "@workspace/ui/components/textarea"
 
 import { formatWhen } from "@/lib/format-when"
 import { useOpsClient } from "@/lib/ops-client"
-
-const REMINDERS = [
-  { value: "none", label: "Don't remind us" },
-  { value: "1", label: "In 1 hour" },
-  { value: "4", label: "In 4 hours" },
-  { value: "24", label: "Tomorrow at this time" },
-  { value: "72", label: "In 3 days" },
-]
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : "That didn't save. Try again.")
 
@@ -177,7 +169,7 @@ function PauseDialog({ pause, onClose }: { pause: PauseDto; onClose: () => void 
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {REMINDERS.map((r) => (
+                    {PAUSE_REMINDERS.map((r) => (
                       <SelectItem key={r.value} value={r.value}>
                         {r.label}
                       </SelectItem>

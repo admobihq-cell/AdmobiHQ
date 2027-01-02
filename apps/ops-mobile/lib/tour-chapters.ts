@@ -328,6 +328,11 @@ const CHAPTERS: TourChapter[] = [
         title: "Platform switches",
         description: "These change what every advertiser and driver sees straight away, so check before you flip one.",
       },
+      {
+        route: "/settings/pauses",
+        title: "Pause switches",
+        description: "In an emergency, stop payments, payouts, bookings or driver sign-ups here. You write a reason first, and Overview shows a notice until it is running again.",
+      },
     ],
   },
 ]

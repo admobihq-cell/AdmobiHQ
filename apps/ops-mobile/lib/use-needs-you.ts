@@ -1,8 +1,9 @@
 import { useQueries } from "@tanstack/react-query"
-import { formatKes, type OpsPermission } from "@workspace/ops-contracts"
+import { formatKes, jobNeedsAttention, JOBS, type OpsPermission } from "@workspace/ops-contracts"
 import type { IconName, Tone } from "@workspace/mobile-ui"
 
 import { useCan, useOpsAccess, useOpsAuthReady, useOpsClient } from "@/lib/ops-client"
+import { entityKeys, healthKey } from "@/lib/query-keys"
 import { caseFrom } from "@/lib/respond"
 import { sentence } from "@/lib/sentence"
 import { financeKeys, unseenPaymentsKey } from "@/lib/use-finance"
@@ -10,8 +11,8 @@ import { financeKeys, unseenPaymentsKey } from "@/lib/use-finance"
 export type NeedItem = { key: string; title: string; detail: string; at: string | null; href: string }
 
 export type NeedGroup = {
-  key: "sos" | "failed" | "campaigns" | "applications" | "cases" | "ready" | "payments"
-  area: "Review" | "Respond" | "Money"
+  key: "sos" | "failed" | "jobs" | "campaigns" | "applications" | "cases" | "ready" | "payments" | "leads" | "fleet" | "drivers" | "waitlist" | "mediaKit"
+  area: "Review" | "Respond" | "Money" | "System" | "New"
   icon: IconName
   tone: Tone
   /** The row on Overview. */
@@ -25,12 +26,21 @@ export type NeedGroup = {
   href: string
 }
 
+/** The waitlist and media kit have no status to clear, so only recent ones are listed, as on the web. */
+const RECENT_DAYS = 21
+const RECENT_PAGE = 25
+const isRecent = (row: { created_at: string }) => Date.now() - new Date(row.created_at).getTime() < RECENT_DAYS * 86_400_000
+/** "25+" when a whole page is recent and there are more behind it. */
+const recentSummary = (recent: number, total: number) => `${recent}${recent === RECENT_PAGE && total > recent ? "+" : ""} in the last 3 weeks`
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /**
  * Everything waiting on this person, most urgent first. The bell, the tab badges, Overview and the
  * Needs you screen all read this, so their counts always agree. Nothing is asked for that the person
  * may not read, and keys start with each list's own key so acting on an item refreshes it here.
+ * New enquiries come last and stay out of the total: the bell stops at "9+", so counting them would
+ * hide an SOS behind a pile of sign-ups.
  */
 export function useNeedsYou() {
   const client = useOpsClient()
@@ -39,7 +49,7 @@ export function useNeedsYou() {
   const access = useOpsAccess()
   const on = (permission: OpsPermission) => ready && can([permission])
 
-  const [sos, payouts, unseen, campaigns, applications, cases] = useQueries({
+  const [sos, payouts, unseen, campaigns, applications, cases, health, leads, fleet, drivers, waitlist, mediaKit] = useQueries({
     queries: [
       {
         queryKey: ["safety", "waiting"],
@@ -67,11 +77,20 @@ export function useNeedsYou() {
         enabled: on("support"),
         staleTime: 60_000,
       },
+      { queryKey: healthKey, queryFn: () => client.health.get(), enabled: ready && can("admin"), staleTime: 5 * 60_000 },
+      { queryKey: [...entityKeys.all("leads"), "waiting"], queryFn: () => client.leads.list({ status: "new", pageSize: 20 }), enabled: on("leads") },
+      { queryKey: [...entityKeys.all("fleet"), "waiting"], queryFn: () => client.fleet.list({ status: "pending", pageSize: 20 }), enabled: on("fleet") },
+      { queryKey: [...entityKeys.all("drivers"), "waiting"], queryFn: () => client.drivers.list({ status: "pending", pageSize: 20 }), enabled: on("drivers") },
+      { queryKey: [...entityKeys.all("waitlist"), "waiting"], queryFn: () => client.waitlist.list({ pageSize: RECENT_PAGE }), enabled: on("waitlist") },
+      { queryKey: [...entityKeys.all("mediaKit"), "waiting"], queryFn: () => client.mediaKit.list({ pageSize: RECENT_PAGE }), enabled: on("media_kit") },
     ],
   })
 
   const failed = payouts.data?.byStatus.find((s) => s.status === "failed")
   const pending = payouts.data?.byStatus.find((s) => s.status === "pending")
+  const troubled = (health.data?.jobs ?? []).filter((job) => job.runs[0] && jobNeedsAttention(job.status))
+  const newWaitlist = (waitlist.data?.items ?? []).filter(isRecent)
+  const newMediaKit = (mediaKit.data?.items ?? []).filter(isRecent)
 
   const groups: NeedGroup[] = [
     {
@@ -109,6 +128,23 @@ export function useNeedsYou() {
           at: null,
           href: "/finances?tab=payouts",
         })),
+    },
+    {
+      key: "jobs",
+      area: "System",
+      icon: "activity",
+      tone: "bad",
+      title: "Scheduled jobs",
+      summary: `${plural(troubled.length, "job")} failed or late`,
+      count: troubled.length,
+      href: "/settings/health",
+      items: troubled.map((job) => ({
+        key: `job-${job.key}`,
+        title: `${JOBS[job.key].label} ${job.status === "late" ? "is late" : "failed"}`,
+        detail: job.status === "late" ? "It hasn't run when it should have." : (job.runs[0]!.error ?? "It never finished."),
+        at: job.runs[0]!.started_at,
+        href: "/settings/health",
+      })),
     },
     {
       key: "cases",
@@ -186,9 +222,87 @@ export function useNeedsYou() {
       href: "/finances?tab=ledger",
       items: [],
     },
+    {
+      key: "leads",
+      area: "New",
+      icon: "volume-2",
+      tone: "neutral",
+      title: "Campaign leads",
+      summary: `${leads.data?.total ?? 0} new`,
+      count: leads.data?.total ?? 0,
+      info: true,
+      href: "/leads",
+      items: (leads.data?.items ?? []).map((l) => ({
+        key: `lead-${l.id}`,
+        title: l.company_name || l.contact_name,
+        detail: ["Campaign lead", l.contact_name].join(" · "),
+        at: l.created_at,
+        href: `/leads/${l.id}`,
+      })),
+    },
+    {
+      key: "fleet",
+      area: "New",
+      icon: "truck",
+      tone: "neutral",
+      title: "Fleet partners",
+      summary: `${fleet.data?.total ?? 0} new`,
+      count: fleet.data?.total ?? 0,
+      info: true,
+      href: "/fleet",
+      items: (fleet.data?.items ?? []).map((f) => ({
+        key: `fleet-${f.id}`,
+        title: f.company_name,
+        detail: ["Fleet partner", f.primary_contact_name, sentence(f.city)].filter(Boolean).join(" · "),
+        at: f.created_at,
+        href: `/fleet/${f.id}`,
+      })),
+    },
+    {
+      key: "drivers",
+      area: "New",
+      icon: "users",
+      tone: "neutral",
+      title: "Driver sign-ups",
+      summary: `${drivers.data?.total ?? 0} new`,
+      count: drivers.data?.total ?? 0,
+      info: true,
+      href: "/drivers",
+      items: (drivers.data?.items ?? []).map((d) => ({
+        key: `driver-${d.id}`,
+        title: d.name,
+        detail: ["Driver sign-up", sentence(d.city)].filter(Boolean).join(" · "),
+        at: d.created_at,
+        href: `/drivers/${d.id}`,
+      })),
+    },
+    {
+      key: "waitlist",
+      area: "New",
+      icon: "mail",
+      tone: "neutral",
+      title: "Waitlist",
+      summary: recentSummary(newWaitlist.length, waitlist.data?.total ?? 0),
+      count: newWaitlist.length,
+      info: true,
+      href: "/waitlist",
+      items: newWaitlist.map((w) => ({ key: `waitlist-${w.id}`, title: w.email, detail: "Joined the waitlist", at: w.created_at, href: `/waitlist/${w.id}` })),
+    },
+    {
+      key: "mediaKit",
+      area: "New",
+      icon: "file",
+      tone: "neutral",
+      title: "Media kit requests",
+      summary: recentSummary(newMediaKit.length, mediaKit.data?.total ?? 0),
+      count: newMediaKit.length,
+      info: true,
+      href: "/media-kit",
+      items: newMediaKit.map((m) => ({ key: `media-kit-${m.id}`, title: m.name, detail: ["Asked for the media kit", m.company].filter(Boolean).join(" · "), at: m.created_at, href: `/media-kit/${m.id}` })),
+    },
   ]
 
-  const queries = [sos, payouts, unseen, campaigns, applications, cases]
+  const queries = [sos, payouts, unseen, campaigns, applications, cases, health, leads, fleet, drivers, waitlist, mediaKit]
   const waiting = groups.filter((g) => g.count > 0)
   const count = (key: NeedGroup["key"]) => groups.find((g) => g.key === key)!.count
   return {

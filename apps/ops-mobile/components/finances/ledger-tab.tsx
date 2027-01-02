@@ -1,6 +1,7 @@
 import { RangeToolbar } from "@workspace/mobile-charts"
 import { Button, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
-import { LEDGER_FILTERS, LEDGER_KIND_LABEL, NO_LEDGER, SPEND_CATEGORY_LABELS, formatDate, formatKes, nairobiDay, type DateRangeKey, type LedgerRowDto } from "@workspace/ops-contracts"
+import { DELETED_ORG, LEDGER_FILTERS, LEDGER_KIND_LABEL, NO_LEDGER, SPEND_CATEGORY_LABELS, formatDate, formatKes, nairobiDay, type DateRangeKey, type LedgerRowDto } from "@workspace/ops-contracts"
+import { useRouter } from "expo-router"
 import { useEffect, useRef, useState } from "react"
 import { View } from "react-native"
 
@@ -12,6 +13,7 @@ import { SkeletonListRows } from "@/components/app/skeleton"
 import { RecordTransactionSheet } from "@/components/finances/record-transaction-sheet"
 import { SkeletonStatGrid, StatCard, StatGrid } from "@/components/ui/stat-card"
 import type { ExportColumn } from "@/lib/export-list"
+import { useCan } from "@/lib/ops-client"
 import { sentence } from "@/lib/sentence"
 import { useFinanceLedger, useMarkPaymentsSeen, useRecordOptions } from "@/lib/use-finance"
 
@@ -27,8 +29,10 @@ const EXPORT_COLUMNS: ExportColumn<LedgerRowDto>[] = [
   { header: "amount_kes", value: (r) => r.amountKes },
 ]
 
-/** Every wallet movement in the period, newest first. Opening it marks new payments as seen. */
-export function LedgerTab({ range, onRange }: { range: DateRangeKey; onRange: (range: DateRangeKey) => void }) {
+/** Every wallet movement in the period, newest first. Opening it marks new payments as seen. `record` opens straight on the form for a new one. */
+export function LedgerTab({ range, onRange, record, onRecordClosed }: { range: DateRangeKey; onRange: (range: DateRangeKey) => void; record: boolean; onRecordClosed: () => void }) {
+  const router = useRouter()
+  const canOpenAdvertisers = useCan()(["campaigns"])
   const ui = useUi()
   const ledger = useFinanceLedger(range)
   const options = useRecordOptions()
@@ -88,12 +92,23 @@ export function LedgerTab({ range, onRange }: { range: DateRangeKey; onRange: (r
             meta={[row.reference, row.category && (SPEND_CATEGORY_LABELS[row.category as keyof typeof SPEND_CATEGORY_LABELS] ?? sentence(row.category))].filter(Boolean).join(" · ") || undefined}
             amount={`${row.amountKes > 0 ? "+" : "−"}${Math.abs(row.amountKes).toLocaleString("en-KE")}`}
             time={formatDate(row.occurredAt)}
+            onPress={canOpenAdvertisers && row.orgId && row.orgName !== DELETED_ORG ? () => router.push(`/(ops)/advertiser-orgs/${row.orgId}`) : undefined}
+            showChevron={false}
           />
         )}
         skeleton={<SkeletonListRows lead="company" />}
         empty={{ icon: "list", title: data?.rows.length ? "None of this kind" : "No transactions yet", detail: data?.rows.length ? "Try another filter or a longer period." : NO_LEDGER }}
       />
-      {options.data ? <RecordTransactionSheet visible={recording} onClose={() => setRecording(false)} options={options.data} /> : null}
+      {options.data ? (
+        <RecordTransactionSheet
+          visible={recording || record}
+          onClose={() => {
+            setRecording(false)
+            if (record) onRecordClosed()
+          }}
+          options={options.data}
+        />
+      ) : null}
     </>
   )
 }

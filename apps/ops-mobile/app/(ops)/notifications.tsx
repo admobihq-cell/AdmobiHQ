@@ -14,10 +14,11 @@ import { useNeedsYou, type NeedGroup } from "@/lib/use-needs-you"
 
 const SHOWN = 3
 const SECTIONS: { title: string; has: (g: NeedGroup) => boolean }[] = [
-  { title: "Now", has: (g) => g.key === "sos" || g.key === "failed" },
+  { title: "Now", has: (g) => g.key === "sos" || g.key === "failed" || g.key === "jobs" },
   { title: "To review", has: (g) => g.area === "Review" },
   { title: "Respond", has: (g) => g.key === "cases" },
-  { title: "Money", has: (g) => g.info === true },
+  { title: "Money", has: (g) => g.area === "Money" && g.info === true },
+  { title: "New enquiries", has: (g) => g.area === "New" },
 ]
 
 /** Everything waiting on this person, item by item. The bell opens it. */
@@ -54,7 +55,7 @@ export default function NeedsYouScreen() {
         </ScrollView>
       ) : null}
       {needs.error ? <LoadError message={formatOpsError(needs.error, API_URL)} onRetry={refetch} /> : null}
-      {needs.loading && needs.groups.length === 0 ? (
+      {needs.loading && needs.total === 0 ? (
         <Card flush>
           <SkeletonRows count={5} end="time" />
         </Card>
@@ -70,7 +71,7 @@ export default function NeedsYouScreen() {
             <Card flush>
               <Divided inset={62}>
                 {groups.flatMap((group) => {
-                  if (group.info) return [<Row key={group.key} icon={group.icon} tone={group.tone} title={group.title} detail={group.summary} onPress={() => open(group.href)} />]
+                  if (group.items.length === 0) return [<Row key={group.key} icon={group.icon} tone={group.tone} title={group.title} detail={group.summary} onPress={() => open(group.href)} />]
                   const items = group.items.slice(0, SHOWN)
                   const more = group.count - items.length
                   return [

@@ -225,6 +225,8 @@ export type OpsAdvertiserOrgDetailDto = {
   invitations: AdvertiserInvitationDto[]
   campaigns: OpsAdvertiserOrgCampaignSummaryDto[]
   activity: import("./advertiser-activity").AdvertiserActivityItemDto[]
+  /** The same figures as its row in the list. Absent on an older API. */
+  account?: Pick<OpsAdvertiserOrgListItemDto, "walletBalanceKes" | "billingEmail" | "hasTaxPin" | "liveCampaignCount" | "lastActivityAt" | "deletedAt">
   /** Admins only, as are the notes and timeline inside it. */
   history?: import("./account-controls").AccountHistoryDto
   /** Admins only: the roles a member can be put back with, starter roles and the organization's own. */

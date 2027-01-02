@@ -1,6 +1,6 @@
 import { Button, Card, Divided, EDGE, Icon, Pill, Skeleton, Text, Bone, BoneText, type as typeScale, useUi, type Tone } from "@workspace/mobile-ui"
-import { ChartCard, StackedBars } from "@workspace/mobile-charts"
-import { canSendPayout, estimateTransferFeeKes, formatCompact, formatKes, monthLabel, nairobiDay, payoutDetailsChangedLabel, payoutStatus } from "@workspace/ops-contracts"
+import { ChartCard, ProgressCard, StackedBars } from "@workspace/mobile-charts"
+import { canSendPayout, estimateTransferFeeKes, formatCompact, formatDate, formatKes, monthLabel, nairobiDay, payoutDetailsChangedLabel, payoutStatus } from "@workspace/ops-contracts"
 import { useRouter } from "expo-router"
 import { useMemo, useState } from "react"
 import { Pressable, View } from "react-native"
@@ -46,6 +46,9 @@ export function PayoutsTab() {
   const sendable = rows.filter((row) => canSendPayout(row.status) && row.driverProfileId !== null && row.method !== null && row.provider === "paystack" && !holdOf(row.id))
   // What's ticked and can still go: a row sent from somewhere else drops out by itself.
   const chosen = sendable.filter((row) => ticked.has(row.id))
+  // Over every payout, as on the web, not just this month's.
+  const everything = (payouts.data?.byStatus ?? []).reduce((sum, item) => sum + item.amountKes, 0)
+  const settled = payouts.data?.byStatus.find((item) => item.status === "settled")?.amountKes ?? 0
   const count = (status: string) => rows.filter((row) => row.status === status).length
   const detail = [
     [count("pending"), "pending"],
@@ -102,6 +105,7 @@ export function PayoutsTab() {
                         {row.method ? `${row.method === "mpesa" ? "M-Pesa" : "Bank"} ${row.destinationMasked ?? ""}` : "Recorded by hand"}
                         {row.mpesaRef ? ` · ${row.mpesaRef}` : ""}
                       </Text>
+                      {row.paidAt ? <Text style={{ ...typeScale.meta, color: ui.muted }}>{`Paid ${formatDate(row.paidAt)}`}</Text> : null}
                       {canSendPayout(row.status) && row.detailsChangedAt ? (
                         <Text style={{ ...typeScale.meta, fontWeight: "600" }}>{payoutDetailsChangedLabel(row.detailsChangedAt)}</Text>
                       ) : null}
@@ -161,6 +165,15 @@ export function PayoutsTab() {
         </View>
         {payouts.data && !canSend && sendable.length ? (
           <Text style={{ ...typeScale.meta, color: ui.muted }}>Sending payouts needs the Driver Payouts permission. An admin can add it under Team.</Text>
+        ) : null}
+        {everything > 0 ? (
+          <ProgressCard
+            title={`${Math.round((settled / everything) * 100)}% settled`}
+            subtitle="Share of all payout value that has been paid"
+            progress={settled / everything}
+            caption={`${formatKes(settled)} of ${formatKes(everything)}`}
+            palette={palette}
+          />
         ) : null}
         {payouts.data?.byMonth.length ? (
           <ChartCard title="Payouts by month" description="The last six months, by status" isEmpty={false} emptyMessage="" palette={palette}>

@@ -40,6 +40,8 @@ export function SendPayoutsSheet({
   month,
   refreshing,
   onOpen,
+  leftOut = [],
+  onSent,
 }: {
   visible: boolean
   onClose: () => void
@@ -52,6 +54,10 @@ export function SendPayoutsSheet({
   refreshing: boolean
   /** Reads the amounts again, so what is confirmed is what will be sent. */
   onOpen: () => void
+  /** Drivers this was meant for who can't be sent to now. */
+  leftOut?: string[]
+  /** Called instead of `onClose` once something was sent, or may have been. */
+  onSent?: () => void
 }) {
   const ui = useUi()
   const client = useOpsClient()
@@ -117,10 +123,12 @@ export function SendPayoutsSheet({
   // Closing mid-send would hide the answer, so it waits.
   const close = () => {
     if (busy) return
+    const tried = receipt !== null || unknown
     setReceipt(null)
     setUnknown(false)
     setError(null)
-    onClose()
+    if (tried && onSent) onSent()
+    else onClose()
   }
 
   if (receipt) return <Receipt receipt={receipt} month={month} visible={visible} onClose={close} />
@@ -160,6 +168,7 @@ export function SendPayoutsSheet({
       {!checking && check.state === "unavailable" ? (
         <Notice icon="alert-triangle" title="We can't read the Paystack balance, so sending is paused." detail="Tap to check again." onPress={() => void balance.refetch()} />
       ) : null}
+      {leftOut.length ? <Notice tone="review" icon="alert-circle" title={`Not included: ${leftOut.join(", ")}`} detail="They weren't saved, or their payouts are on hold." /> : null}
       {changed.length ? (
         <Notice
           tone="review"

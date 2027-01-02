@@ -7,6 +7,7 @@ import {
   describeCampaignObjectives,
   formatBytes,
   formatDate,
+  formatDateTime,
   formatRelativeTime,
   specsForFormat,
   type CampaignCreativeDto,
@@ -159,6 +160,16 @@ export default function CampaignDetailScreen() {
             <InfoRow key={label} label={label} value={value} />
           ))}
           <InfoRow label="Budget" tone="money" value={data.budget_kes ? `KES ${Number(data.budget_kes).toLocaleString("en-KE")}` : "Not given"} />
+        </Divided>
+      </Card>
+
+      <Card flush>
+        <CardHeader title="Timeline" />
+        <Divided>
+          <InfoRow label="Created" value={formatDateTime(data.created_at)} />
+          <InfoRow label="Submitted" value={data.submitted_at ? formatDateTime(data.submitted_at) : "Not yet"} />
+          <InfoRow label="Reviewed" value={data.reviewed_at ? formatDateTime(data.reviewed_at) : "Not yet"} />
+          <InfoRow label="Last updated" value={formatDateTime(data.updated_at)} />
         </Divided>
       </Card>
 

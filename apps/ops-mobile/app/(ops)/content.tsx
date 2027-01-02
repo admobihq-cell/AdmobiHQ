@@ -1,10 +1,12 @@
-import { Button, Card, Divided, EmptyState, LoadError, Row, Screen, SkeletonRows, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { Button, Card, Divided, EmptyState, LoadError, Screen, SkeletonRows } from "@workspace/mobile-ui"
 import { formatBytes, formatDateTime, formatLabel } from "@workspace/ops-contracts"
 import { useState } from "react"
 import { Linking } from "react-native"
 
 import { ListExportButton } from "@/components/app/export-button"
 import { FilterMenus } from "@/components/app/filter-menus"
+import { ListRow } from "@/components/app/list-row"
+import { PickedBar, SelectableRow } from "@/components/app/record-list"
 import { SectionLabel } from "@/components/app/section-label"
 import { SearchBox } from "@/components/ui/search-box"
 import { SkeletonStatGrid, StatCard, StatGrid } from "@/components/ui/stat-card"
@@ -13,17 +15,34 @@ import { usePageHeader } from "@/lib/page-header"
 import { ago } from "@/lib/respond"
 import { sentence } from "@/lib/sentence"
 import { cmsAdminUrl } from "@/lib/site-urls"
+import { useSelection } from "@/lib/use-selection"
 
 /** What's published and what's still a draft. Writing happens in the CMS. */
 export default function ContentScreen() {
   usePageHeader("Content")
-  const ui = useUi()
   const { stats, loading, refreshing, error, refetch } = useDashboardStats("30d")
   const content = stats?.content ?? null
   const [text, setText] = useState("")
   const [type, setType] = useState<string | null>(null)
   const drafts = content?.recentDrafts ?? []
-  const shown = drafts.filter((d) => (!type || d.type === type) && d.title.toLowerCase().includes(text.trim().toLowerCase()))
+  // A post and a help article can share a number, so the type is part of the id.
+  const shown = drafts
+    .filter((d) => (!type || d.type === type) && d.title.toLowerCase().includes(text.trim().toLowerCase()))
+    .map((d) => ({ ...d, id: `${d.type}-${d.id}` }))
+  const selection = useSelection<string>(`${type}:${text}`)
+  const exportButton = (
+    <ListExportButton
+      entity="content"
+      title="Content drafts"
+      rows={shown}
+      selectedIds={selection.ids}
+      columns={[
+        { header: "Title", value: (d) => d.title },
+        { header: "Type", value: (d) => formatLabel(d.type) },
+        { header: "Updated", value: (d) => formatDateTime(String(d.updatedAt)) },
+      ]}
+    />
+  )
   return (
     <Screen
       refreshing={refreshing}
@@ -52,21 +71,17 @@ export default function ContentScreen() {
           {drafts.length > 0 ? (
             <>
               <SearchBox value={text} onChange={setText} placeholder="Search drafts">
-                <ListExportButton
-                  entity="content"
-                  title="Content drafts"
-                  rows={shown}
-                  columns={[
-                    { header: "Title", value: (d) => d.title },
-                    { header: "Type", value: (d) => formatLabel(d.type) },
-                    { header: "Updated", value: (d) => formatDateTime(String(d.updatedAt)) },
-                  ]}
-                />
+                {selection.active ? null : exportButton}
               </SearchBox>
               <FilterMenus
                 menus={[{ label: "Type", options: [...new Set(drafts.map((d) => d.type))].sort().map((t) => ({ value: t, label: sentence(t) })), value: type, onChange: setType }]}
               />
             </>
+          ) : null}
+          {selection.active ? (
+            <PickedBar count={selection.ids.size} onClear={selection.clear}>
+              {exportButton}
+            </PickedBar>
           ) : null}
           <Card flush>
             {shown.length === 0 ? (
@@ -74,12 +89,16 @@ export default function ContentScreen() {
             ) : (
               <Divided>
                 {shown.map((draft) => (
-                  <Row
-                    key={`${draft.type}-${draft.id}`}
-                    title={draft.title}
-                    detail={sentence(draft.type)}
-                    trailing={<Text style={{ ...typeScale.meta, color: ui.muted }}>{ago(String(draft.updatedAt))}</Text>}
-                  />
+                  <SelectableRow key={draft.id} id={draft.id} selection={selection}>
+                    <ListRow
+                      title={draft.title}
+                      subtitle={sentence(draft.type)}
+                      time={ago(String(draft.updatedAt))}
+                      onPress={selection.active ? () => selection.toggle(draft.id) : undefined}
+                      onLongPress={() => selection.toggle(draft.id)}
+                      showChevron={false}
+                    />
+                  </SelectableRow>
                 ))}
               </Divided>
             )}

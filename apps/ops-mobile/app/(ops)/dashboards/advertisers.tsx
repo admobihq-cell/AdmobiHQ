@@ -1,8 +1,10 @@
 import { useRouter } from "expo-router"
+import { useState } from "react"
+import { Button } from "@workspace/mobile-ui"
 import { ChartCard, KpiStrip, RankBars, ShareBar, TrendChart } from "@workspace/mobile-charts"
-import { formatKes, intentForBlockers, outreachHref, percentOrDash, type AdvertiserDashboardDto, type AtRiskRow } from "@workspace/ops-contracts"
+import { MAX_OUTREACH_ORGS, formatKes, intentForBlockers, outreachHref, percentOrDash, type AdvertiserDashboardDto, type AtRiskRow } from "@workspace/ops-contracts"
 
-import { DashboardScreen, QueueList } from "@/components/dashboards/dashboard-screen"
+import { DashboardScreen, Note, QueueList } from "@/components/dashboards/dashboard-screen"
 import { useCan } from "@/lib/ops-client"
 
 const BLOCKER: Record<AtRiskRow["blocker"], string> = {
@@ -17,11 +19,23 @@ const NO_REVENUE = "Revenue appears here once advertisers are charged."
 export default function AdvertisersDashboardScreen() {
   const router = useRouter()
   const canMessage = useCan()(["announcements"])
+  const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set())
+  const toggle = (orgId: number) =>
+    setTicked((now) => {
+      const next = new Set(now)
+      if (!next.delete(orgId)) next.add(orgId)
+      return next
+    })
+  // `outreachHref` is the web's address; the phone writes announcements on a screen of its own.
+  const message = (rows: AtRiskRow[]) =>
+    router.push(outreachHref(rows.map((r) => r.orgId), intentForBlockers(rows.map((r) => r.blocker))).replace("/announcements", "/(ops)/announcements/new") as never)
   return (
     <DashboardScreen<AdvertiserDashboardDto> title="Advertisers" name="advertisers" load={(c, range) => c.dashboards.advertisers(range)}>
       {(data, palette) => {
         const { kpis, counts } = data
         const money = kpis.liveSpenders !== undefined
+        // Only accounts still on the list: one that dropped off it isn't messaged unseen.
+        const picked = data.atRisk.filter((r) => ticked.has(r.orgId)).slice(0, MAX_OUTREACH_ORGS)
         return (
           <>
             <KpiStrip
@@ -74,6 +88,7 @@ export default function AdvertisersDashboardScreen() {
               emptyMessage="No accounts have a blocker."
               palette={palette}
             >
+              {canMessage ? <Note palette={palette}>Tick accounts to message them together.</Note> : null}
               <QueueList
                 palette={palette}
                 items={data.atRisk.map((r) => ({
@@ -84,11 +99,14 @@ export default function AdvertisersDashboardScreen() {
                   tag: { label: BLOCKER[r.blocker], tone: "serious" as const },
                   trailing: r.balanceKes == null ? undefined : formatKes(r.balanceKes),
                   onPress: () => router.push(`/(ops)/advertiser-orgs/${r.orgId}`),
-                  action: canMessage
-                    ? { label: "Message", onPress: () => router.push(outreachHref([r.orgId], intentForBlockers([r.blocker])).replace("/announcements", "/(ops)/announcements/new") as never) }
-                    : undefined,
+                  pick: canMessage ? { on: ticked.has(r.orgId), onToggle: () => toggle(r.orgId) } : undefined,
+                  // One button while several are ticked, so it's clear who it goes to.
+                  action: canMessage && picked.length === 0 ? { label: "Message", onPress: () => message([r]) } : undefined,
                 }))}
               />
+              {picked.length > 0 ? (
+                <Button icon="send" label={`Message ${picked.length} ${picked.length === 1 ? "account" : "accounts"}`} onPress={() => message(picked)} />
+              ) : null}
             </ChartCard>
           </>
         )

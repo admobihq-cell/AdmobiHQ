@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChartCard, ChartSkeleton, DonutChart, HeroMetric, KpiStrip, KpiStripSkeleton } from "@workspace/mobile-charts"
-import { Button, Card, Divided, EmptyState, LoadError, Row, Screen, SkeletonRows, Text, type, useUi } from "@workspace/mobile-ui"
+import { Button, Card, Divided, EmptyState, LoadError, Screen, SkeletonRows, Text, type, useUi } from "@workspace/mobile-ui"
 import type { IntegrationDto } from "@workspace/ops-contracts"
 import {
   CATEGORIES,
@@ -19,6 +19,8 @@ import { Alert } from "react-native"
 
 import { ListExportButton } from "@/components/app/export-button"
 import { FilterMenus } from "@/components/app/filter-menus"
+import { ListRow } from "@/components/app/list-row"
+import { PickedBar, SelectableRow } from "@/components/app/record-list"
 import { SectionLabel } from "@/components/app/section-label"
 import { CYCLE_LABEL, IntegrationSheet, integrationsKey } from "@/components/settings/integration-sheet"
 import { SearchBox } from "@/components/ui/search-box"
@@ -27,6 +29,7 @@ import type { ExportColumn } from "@/lib/export-list"
 import { formatOpsError } from "@/lib/format-error"
 import { API_URL, useOpsAuthReady, useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
+import { useSelection } from "@/lib/use-selection"
 
 const EXPORT_COLUMNS: ExportColumn<IntegrationDto>[] = [
   { header: "Service", value: (i) => i.name },
@@ -66,6 +69,8 @@ export default function IntegrationsScreen() {
       (!status || i.status === status) &&
       (!term || [i.name, i.purpose, i.plan, i.owner].some((v) => v?.toLowerCase().includes(term))),
   )
+  const selection = useSelection(`${category}:${status}:${term}`)
+  const exportButton = <ListExportButton entity="admin" title="Integrations" columns={EXPORT_COLUMNS} rows={items} selectedIds={selection.ids} />
   const seed = useMutation({
     mutationFn: () => client.integrations.seed(),
     onError: (error) => Alert.alert("Couldn't load the starter list", formatOpsError(error, API_URL)),
@@ -123,7 +128,7 @@ export default function IntegrationsScreen() {
               <>
                 <SectionLabel title="Everything we pay for" />
                 <SearchBox value={text} onChange={setText} placeholder="Search integrations">
-                  <ListExportButton entity="admin" title="Integrations" columns={EXPORT_COLUMNS} rows={items} />
+                  {selection.active ? null : exportButton}
                 </SearchBox>
                 <FilterMenus
                   menus={[
@@ -131,19 +136,26 @@ export default function IntegrationsScreen() {
                     { label: "Status", options: STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] ?? s })), value: status, onChange: setStatus },
                   ]}
                 />
+                {selection.active ? (
+                  <PickedBar count={selection.ids.size} onClear={selection.clear}>
+                    {exportButton}
+                  </PickedBar>
+                ) : null}
                 <Card flush>
                   {items.length === 0 ? <EmptyState icon="search" title="No matches" detail="Try other words, or clear a filter." /> : null}
                   <Divided>
                     {items.map((item) => (
-                      <Row
-                        key={item.id}
-                        title={item.name}
-                        detail={[CATEGORY_LABEL[item.category] ?? item.category, item.plan, item.status === "active" ? null : (STATUS_LABEL[item.status] ?? item.status)]
-                          .filter(Boolean)
-                          .join(" · ")}
-                        value={item.billing_cycle === "free" ? "Free" : `${formatUsd(monthlyUsd(item), true)}/mo`}
-                        onPress={() => open(item)}
-                      />
+                      <SelectableRow key={item.id} id={item.id} selection={selection}>
+                        <ListRow
+                          title={item.name}
+                          subtitle={[CATEGORY_LABEL[item.category] ?? item.category, item.plan, item.status === "active" ? null : (STATUS_LABEL[item.status] ?? item.status)]
+                            .filter(Boolean)
+                            .join(" · ")}
+                          amount={item.billing_cycle === "free" ? "Free" : `${formatUsd(monthlyUsd(item), true)}/mo`}
+                          onPress={() => (selection.active ? selection.toggle(item.id) : open(item))}
+                          onLongPress={() => selection.toggle(item.id)}
+                        />
+                      </SelectableRow>
                     ))}
                   </Divided>
                 </Card>

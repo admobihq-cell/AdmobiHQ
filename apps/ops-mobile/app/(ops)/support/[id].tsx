@@ -1,6 +1,6 @@
 import { useUser } from "@clerk/clerk-expo"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Chip, EDGE, IconButton, Screen, Segmented, Text, radii, toneColors, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { Card, Chip, EDGE, IconButton, Row, Screen, Segmented, Text, radii, toneColors, type as typeScale, useUi } from "@workspace/mobile-ui"
 import { SUPPORT_PRIORITIES, SUPPORT_STATUSES, formatRelativeTime, type SupportCaseDetailDto } from "@workspace/ops-contracts"
 import { useLocalSearchParams } from "expo-router"
 import { useRef, useState } from "react"
@@ -14,7 +14,8 @@ import { Field } from "@/components/ui"
 import { ApiErrorBanner } from "@/components/ui/api-error-banner"
 import { BottomSheetPicker } from "@/components/ui/bottom-sheet-picker"
 import { formatOpsError, formatSendError } from "@/lib/format-error"
-import { API_URL, useOpsClient } from "@/lib/ops-client"
+import { useOpenHref } from "@/lib/open-href"
+import { API_URL, useCan, useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
 import { caseFrom, caseLook } from "@/lib/respond"
 import { sentence } from "@/lib/sentence"
@@ -29,6 +30,8 @@ export default function SupportCaseDetailScreen() {
   const client = useOpsClient()
   const { user } = useUser()
   const queryClient = useQueryClient()
+  const openHref = useOpenHref()
+  const can = useCan()
   const scroll = useRef<ScrollView>(null)
   const [text, setText] = useState("")
   const [to, setTo] = useState<"them" | "team">("them")
@@ -71,6 +74,16 @@ export default function SupportCaseDetailScreen() {
   const mine = Boolean(user && data.assigned_to_clerk_id === user.id)
   const first = data.contact_name.split(" ")[0] ?? data.contact_name
   const look = caseLook(data.status)
+  const related = data.related
+  // Invoices and quotes have a page of their own; a payment is found in Money.
+  const relatedHref = !related
+    ? null
+    : related.type === "campaign"
+      ? `/campaigns/${related.id}`
+      : related.type === "billing_document"
+        ? `/finances/documents/${related.id}`
+        : "/finances"
+  const canOpenRelated = can([related?.type === "campaign" ? "campaigns" : "finances"])
   const send = () => {
     if (text.trim() && !reply.isPending) reply.mutate()
   }
@@ -115,6 +128,16 @@ export default function SupportCaseDetailScreen() {
           />
         </View>
         <Text style={{ ...typeScale.meta, color: ui.muted }}>{`#${data.id} · ${sentence(data.category)} · opened ${formatRelativeTime(data.created_at)}`}</Text>
+        {related && relatedHref ? (
+          <Card flush>
+            <Row
+              icon={related.type === "campaign" ? "monitor" : "file-text"}
+              title={related.label}
+              detail={canOpenRelated ? "What this case is about" : "What this case is about. You don't have access to open it."}
+              onPress={canOpenRelated ? () => openHref(relatedHref) : undefined}
+            />
+          </Card>
+        ) : null}
         {data.messages.map((message) => (
           <Bubble key={message.id} message={message} from={data.contact_name} me={user?.primaryEmailAddress?.emailAddress} />
         ))}

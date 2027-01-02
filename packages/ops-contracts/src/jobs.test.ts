@@ -1,6 +1,6 @@
 import { expect, it } from "vitest"
 
-import { jobRunsAgainToday, jobStatus, lastDueAt, type JobRunDto } from "./jobs"
+import { jobCounts, jobRunsAgainToday, jobsSummary, jobStatus, lastDueAt, type JobRunDto } from "./jobs"
 
 const run = (started_at: string, status: JobRunDto["status"] = "ok"): JobRunDto => ({
   id: 1, trigger: "schedule", started_at, finished_at: null, status, error: null, summary: null,
@@ -48,4 +48,24 @@ it("knows whether another run comes today", () => {
   expect(jobRunsAgainToday("holiday_greetings", at("2026-12-30T14:00:00Z"))).toBe(false)
   // 01:00 in Nairobi on the 31st, with that day's runs ahead.
   expect(jobRunsAgainToday("holiday_greetings", at("2026-12-30T22:00:00Z"))).toBe(true)
+})
+
+it("sums up the jobs, naming the ones that need attention", () => {
+  expect(jobsSummary([{ key: "finance_daily", status: "ok", runs: [] }])).toBe("Every scheduled job is running on time.")
+  expect(jobsSummary([{ key: "finance_daily", status: "none", runs: [] }])).toBe("Nothing has failed. Some jobs haven't run yet.")
+  expect(
+    jobsSummary([
+      { key: "finance_daily", status: "failed", runs: [] },
+      { key: "push_receipts", status: "late", runs: [] },
+      { key: "reports_daily", status: "ok", runs: [] },
+    ]),
+  ).toBe("2 jobs need attention: Nightly finance failed, Push receipts is late")
+})
+
+it("reads a job's counts, leaving out zeros and the failed steps", () => {
+  expect(jobCounts({ payments: { settledCount: 3, failed: 0 }, missed_days: ["Eid", "Diwali"], failedSteps: ["refunds"], note: null })).toEqual([
+    ["payments settled count", "3"],
+    ["missed days", "Eid; Diwali"],
+  ])
+  expect(jobCounts(null)).toEqual([])
 })

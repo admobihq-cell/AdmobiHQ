@@ -11,7 +11,7 @@ import { API_URL } from "@/lib/ops-client"
 const QUIET_MS = 1500
 const MAX_WAIT_MS = 4000
 /** Everything an event can touch, for catching up after a gap. */
-const LIVE_KEYS = [["safety"], ["campaigns"], ["support"], ["driver-applications"], ["entities"], ["ops-finance"], ["billing-documents"], ["ops-unseen-payments"], ["ops-action-queue"], ["stats"]]
+const LIVE_KEYS = [["safety"], ["campaigns"], ["support"], ["driver-applications"], ["entities"], ["ops-finance"], ["billing-documents"], ["ops-unseen-payments"], ["ops-action-queue"], ["stats"], ["ops-pauses"]]
 
 /** Refreshes whatever changed while the app is open. The alert itself is the phone's own push banner. */
 export function LiveUpdates() {

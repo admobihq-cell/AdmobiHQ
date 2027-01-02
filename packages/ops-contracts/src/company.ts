@@ -81,3 +81,24 @@ export const companyUpdateSchema = z.object({
 export type CompanyUpdateInput = z.input<typeof companyUpdateSchema>
 
 export type CompanyDto = { details: CompanyDetails; updated_by_email: string | null; updated_at: string | null }
+
+export type CompanyFieldGroup = { title: string; about: string; fields: CompanyField[] }
+/** How the settings form is laid out. Each group is saved by itself. */
+export const COMPANY_FIELD_GROUPS: CompanyFieldGroup[] = [
+  {
+    title: "Company details",
+    about: "Printed at the top of invoices, quotes, statements and the media kit.",
+    fields: ["name", "taxPin", "contactPerson", "city", "email", "phone", "website"],
+  },
+  {
+    title: "How customers pay",
+    about: "Printed on unpaid invoices. Changing these emails every admin.",
+    fields: ["bankName", "branch", "accountName", "accountNumber", "paybill", "paybillAccount", "paymentInstructions"],
+  },
+  {
+    title: "Standard wording",
+    about: "What a new invoice or quote starts with. It can be changed on each one.",
+    fields: ["note", "invoiceTerms", "quoteTerms"],
+  },
+]
+export const COMPANY_LONG_FIELDS: ReadonlySet<CompanyField> = new Set<CompanyField>(["note", "paymentInstructions", "invoiceTerms", "quoteTerms"])

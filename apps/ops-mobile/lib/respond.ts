@@ -7,7 +7,7 @@ import {
 } from "@workspace/ops-contracts"
 import type { Tone } from "@workspace/mobile-ui"
 
-import { sentence } from "@/lib/sentence"
+import { sentence } from "./sentence"
 
 const TERMINAL = new Set<string>(SAFETY_TERMINAL_STATUSES)
 

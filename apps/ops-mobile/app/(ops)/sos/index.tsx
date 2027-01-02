@@ -1,21 +1,23 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { IconButton, Notice } from "@workspace/mobile-ui"
-import { formatLabel, formatRelativeTime, sosEmptyText } from "@workspace/ops-contracts"
+import { formatLabel, formatRelativeTime, sosEmptyText, type SafetyIncidentDto } from "@workspace/ops-contracts"
 import { useRouter } from "expo-router"
 import { useEffect } from "react"
 
 import { FilteredExportButton } from "@/components/app/export-button"
-import { useOldestFirst } from "@/components/app/filter-menus"
+import { useSort } from "@/components/app/filter-menus"
 import { ListFilterBar } from "@/components/app/list-filter-bar"
 import { ListRow } from "@/components/app/list-row"
 import { pagedSource, RecordList } from "@/components/app/record-list"
 import type { StatusChipVariant } from "@/components/app/status-chip"
+import { AckClock } from "@/components/safety/ack-clock"
 import { SearchBox } from "@/components/ui/search-box"
 import { useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
 import { ackFirst, escalatedAt, needsAck } from "@/lib/respond"
 import { sentence } from "@/lib/sentence"
 import { useListView } from "@/lib/use-list-view"
+import { useSelection } from "@/lib/use-selection"
 
 const STATUS_VARIANT: Record<string, StatusChipVariant> = {
   new: "attention",
@@ -25,6 +27,14 @@ const STATUS_VARIANT: Record<string, StatusChipVariant> = {
   cancelled: "muted",
 }
 
+const SORTS = [
+  { label: "Newest first", sortBy: "created_at", sortDir: "desc" },
+  { label: "Oldest first", sortBy: "created_at", sortDir: "asc" },
+  // By name, and "critical" comes before "high" and "medium".
+  { label: "Most serious first", sortBy: "severity", sortDir: "asc" },
+  { label: "By status", sortBy: "status", sortDir: "asc" },
+] as const
+
 /** Every SOS report, past ones included. The Respond tab has just the live ones. */
 export default function SosListScreen() {
   usePageHeader("All incidents")
@@ -32,15 +42,16 @@ export default function SosListScreen() {
   const client = useOpsClient()
   const list = useListView("safety")
   const { search } = list
-  const order = useOldestFirst()
+  const order = useSort(SORTS)
+  const selection = useSelection(`${order.sortBy}:${order.sortDir}:${list.rowsKey}`)
   const query = useInfiniteQuery({
-    queryKey: ["safety", "list", list.filters, order.sortDir],
+    queryKey: ["safety", "list", list.filters, order.sortBy, order.sortDir],
     queryFn: ({ pageParam }) => 
       client.safety.list({
         page: pageParam,
         pageSize: 50,
         ...list.filters,
-        sortBy: "created_at",
+        sortBy: order.sortBy,
         sortDir: order.sortDir,
       }),
     initialPageParam: 1,
@@ -64,13 +75,16 @@ export default function SosListScreen() {
   useEffect(() => {
     if (behind) void refetchList({ cancelRefetch: false })
   }, [behind, countedAt, refetchList])
+  const exportButton = <FilteredExportButton list={list} listKey="safety" rows={items} total={query.data?.pages[0]?.total} selectedIds={selection.ids} />
   return (
     <RecordList
       source={{ ...source, items }}
+      selection={selection}
+      picked={exportButton}
       header={
         <>
           <SearchBox value={search.text} onChange={search.setText} placeholder="Search driver, phone or report">
-            <FilteredExportButton list={list} listKey="safety" rows={items} total={query.data?.pages[0]?.total} />
+            {selection.active ? null : exportButton}
             <IconButton icon="plus" label="Log an SOS for a driver who phoned" tone="ink" size={44} onPress={() => router.push("/(ops)/sos/new")} />
           </SearchBox>
           <ListFilterBar list={list}>{order.chip}</ListFilterBar>
@@ -98,28 +112,37 @@ export default function SosListScreen() {
           title: sosEmptyText({ filtered: list.filtered, unacked: unseen, count: waiting.isError ? "failed" : waiting.isPending ? "pending" : "known" }),
         }
       }
-      renderRow={(item) => (
+      renderRow={(item, selecting) => (
         <ListRow
           title={item.driver_name ?? "Unnamed driver"}
           subtitle={`${sentence(item.type)} · ${formatLabel(item.severity)}`}
-          meta={
-            [
-              item.acknowledged_at ? `Acknowledged ${formatRelativeTime(item.acknowledged_at)}` : needsAck(item) ? "Not acknowledged" : null,
-              escalatedAt(item),
-              item.logged_by_name ? `Logged by ${item.logged_by_name}` : null,
-            ]
-              .filter(Boolean)
-              .join(" · ") || undefined
-          }
+          meta={progress(item)}
           initials={item.driver_name ?? "?"}
           statusLabel={formatLabel(item.status)}
           statusVariant={STATUS_VARIANT[item.status] ?? "muted"}
           time={formatRelativeTime(item.created_at)}
           destructive={needsAck(item)}
-          onPress={() => router.push(`/(ops)/sos/${item.id}`)}
+          onPress={() => (selecting ? selection.toggle(item.id) : router.push(`/(ops)/sos/${item.id}`))}
+          onLongPress={() => selection.toggle(item.id)}
           showChevron={false}
         />
       )}
     />
+  )
+}
+
+/** Where it has got to: still waiting, with the clock running, or when someone took it. */
+function progress(incident: SafetyIncidentDto) {
+  const rest = [
+    incident.acknowledged_at ? `Acknowledged ${formatRelativeTime(incident.acknowledged_at)}` : null,
+    escalatedAt(incident),
+    incident.logged_by_name ? `Logged by ${incident.logged_by_name}` : null,
+  ].filter(Boolean)
+  if (!needsAck(incident)) return rest.join(" · ") || undefined
+  return (
+    <>
+      <AckClock incident={incident} />
+      {rest.map((text) => ` · ${text}`)}
+    </>
   )
 }

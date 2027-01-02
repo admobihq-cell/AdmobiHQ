@@ -38,6 +38,19 @@ export function changedAmounts(shown: Amounts, rows: readonly RunRow[]): { drive
     .map(({ driverProfileId, amountKes }) => ({ driverProfileId, amountKes }))
 }
 
+/**
+ * Which of the drivers filled in can be sent to straight after saving: `ready`. Any whose saved amount isn't the one that
+ * was on screen come back in `different`, and then nothing is sent: a colleague may have changed it since.
+ */
+export function payoutsToSend<R extends RunRow & { hold?: unknown }>(saved: readonly R[], shown: Record<number, number>): { ready: R[]; different: R[] } {
+  const ready = saved.filter((r) => r.payout && !r.hold && canSendPayout(r.payout.status) && shown[r.driverProfileId]! > 0)
+  return { ready, different: ready.filter((r) => r.payout!.amountKes !== shown[r.driverProfileId]) }
+}
+
+export const NOTHING_TO_SEND = "Nothing here can be sent: it wasn't saved, or the driver's payouts are on hold."
+export const amountsDiffer = (names: readonly string[]): string =>
+  `The saved amount isn't the one you had here for ${names.join(", ")}. Check it above before you send.`
+
 export type DisburseBatchItem = { id: number; name: string; amountKes: number; feeKes: number }
 
 export type DisburseOutcome = {

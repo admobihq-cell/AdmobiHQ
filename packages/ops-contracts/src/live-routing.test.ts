@@ -75,6 +75,7 @@ describe("opsKeysForEvent", () => {
     expect(opsKeysForEvent({ topic: "billing-document", id: 5 })).toEqual([["billing-documents"], ["ops-finance"], ["ops-action-queue"]])
     expect(opsKeysForEvent({ topic: "submission", type: "driver-lead" })).toEqual([["entities", "drivers"], ["stats"]])
     expect(opsKeysForEvent({ topic: "submission", type: "media-kit" })).toContainEqual(["entities", "mediaKit"])
+    expect(opsKeysForEvent({ topic: "pause" })).toEqual([["ops-pauses"]])
   })
 
   it("ignores submissions it doesn't know and other people's notifications", () => {

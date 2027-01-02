@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { ArrowDownCircle } from "lucide-react"
 import { toast } from "sonner"
-import { canSendPayout, changedAmounts, disburseBalanceCheck, disburseReceiptTitle, formatKes, isPayoutEditable, mergeAmounts, moneyOutcomeUnknown, savedAmounts, settleDisburse } from "@workspace/ops-contracts"
+import { NOTHING_TO_SEND, amountsDiffer, canSendPayout, changedAmounts, disburseBalanceCheck, disburseReceiptTitle, formatKes, isPayoutEditable, mergeAmounts, moneyOutcomeUnknown, payoutsToSend, savedAmounts, settleDisburse } from "@workspace/ops-contracts"
 import { OpsApiError, type PayoutRunDto } from "@workspace/ops-api-client"
 
 import { Button } from "@workspace/ui/components/button"
@@ -128,11 +128,9 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
         const data = await load()
         router.refresh()
         if (thenDisburse && data) {
-          const ready = data.drivers.filter((d) => d.payout && !d.hold && canSendPayout(d.payout.status) && filled.some((f) => f.driverProfileId === d.driverProfileId))
-          if (!ready.length) return setError("Nothing here can be sent: it wasn't saved, or the driver's payouts are on hold.")
-          // Never send an amount this person hasn't seen: a colleague may have changed it since.
-          const other = ready.filter((d) => d.payout!.amountKes !== Number(amounts[d.driverProfileId]))
-          if (other.length) return setError(`The saved amount isn't the one you had here for ${other.map((d) => d.name).join(", ")}. Check it above before you send.`)
+          const { ready, different } = payoutsToSend(data.drivers, Object.fromEntries(filled.map((d) => [d.driverProfileId, Number(amounts[d.driverProfileId])])))
+          if (!ready.length) return setError(NOTHING_TO_SEND)
+          if (different.length) return setError(amountsDiffer(different.map((d) => d.name)))
           setSelected(new Set(ready.map((d) => d.payout!.id)))
           openConfirm()
         }
