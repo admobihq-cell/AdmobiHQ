@@ -7,7 +7,6 @@ import {
   BigAmount,
   Button,
   Card,
-  Chip,
   EmptyState,
   LoadError,
   Notice,
@@ -18,6 +17,7 @@ import {
   TourTarget,
   type,
   useUi,
+  SelectChip,
 } from "@workspace/mobile-ui"
 import {
   PAYOUT_STATUS_LABEL,
@@ -191,15 +191,15 @@ function EarningsScreen() {
                   <MonthChart items={items} />
                 </Card>
                 <Card flush>
-                  <TourTarget id="earnings-history" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, padding: 14, paddingBottom: 6 }}>
-                    {FILTERS.filter((f) => count(f.key) > 0).map((f) => (
-                      <Chip
-                        key={f.key}
-                        label={`${f.label} · ${count(f.key)}`}
-                        selected={filter === f.key}
-                        onPress={() => setFilter(f.key)}
-                      />
-                    ))}
+                  <TourTarget id="earnings-history" style={{ flexDirection: "row", padding: 14, paddingBottom: 6 }}>
+                    <SelectChip
+                      title="Payouts"
+                      showTitle
+                      options={FILTERS.filter((f) => count(f.key) > 0).map((f) => ({ value: f.key, label: `${f.label} (${count(f.key)})` }))}
+                      value={filter}
+                      onChange={setFilter}
+                      usual="all"
+                    />
                   </TourTarget>
                   {shown.map((p) => (
                     <PayoutRow key={p.id} payout={p} onPress={() => setOpen(p)} />

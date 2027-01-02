@@ -16,7 +16,7 @@ export type FilterMenu = {
 
 const ALL = "all"
 
-/** Several filters in one row, each opening its own list. For one short list of choices use `FilterChips`. */
+/** Filters in one row, each opening its own list. For the parts of one screen use `FilterChips`. */
 export function FilterMenus({ lead, menus, before, children }: { lead?: FilterMenu; menus: FilterMenu[]; before?: ReactNode; children?: ReactNode }) {
   const [open, setOpen] = useState<string | null>(null)
   const chip = (menu: FilterMenu) => {

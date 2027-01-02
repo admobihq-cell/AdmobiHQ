@@ -9,7 +9,7 @@ export type FilterChipOption = {
   label: string
 }
 
-/** Filters in one row that scrolls past the screen's edge. `embedded` means the parent already has the side padding. */
+/** The parts of one screen, or actions, all in view: to filter a list use `FilterMenus`. One row that scrolls past the screen's edge. `embedded` means the parent already has the side padding. */
 export function FilterChips({
   options,
   selected,

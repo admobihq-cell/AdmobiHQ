@@ -6,7 +6,7 @@ import { useState } from "react"
 import { Pressable, View } from "react-native"
 
 import { DescriptionField } from "@/components/announcements/picture-field"
-import { FilterChips } from "@/components/app/filter-chips"
+import { FilterMenus } from "@/components/app/filter-menus"
 import { PhotoViewer, type OpenPhoto } from "@/components/app/private-image"
 import { SkeletonMediaGrid } from "@/components/app/skeleton"
 import { MediaPager } from "@/components/media/media-picker-sheet"
@@ -116,14 +116,18 @@ export default function MediaScreen() {
         <SearchBox value={search.text} onChange={search.setText} placeholder="Search files">
           <Button size="medium" icon="upload" label="Upload" disabled={uploading !== null} onPress={() => void addFiles()} />
         </SearchBox>
-        <FilterChips
-          embedded
-          options={FILTERS}
-          selected={filter === "all" ? null : filter}
-          onSelect={(key) => {
-            setFilter((key as MediaFilter | null) ?? "all")
-            setPage(1)
-          }}
+        <FilterMenus
+          menus={[
+            {
+              label: "Show",
+              options: FILTERS.map(({ key, label }) => ({ value: key, label })),
+              value: filter === "all" ? null : filter,
+              onChange: (key) => {
+                setFilter((key as MediaFilter | null) ?? "all")
+                setPage(1)
+              },
+            },
+          ]}
         />
         <View style={{ flexDirection: "row", gap: 8 }}>
           {folder ? (

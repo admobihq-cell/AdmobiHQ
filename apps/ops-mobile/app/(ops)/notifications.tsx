@@ -1,8 +1,9 @@
-import { Card, Chip, Divided, EmptyState, IconTile, LoadError, Row, Screen, SkeletonRows, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { Card, Divided, EmptyState, IconTile, LoadError, Row, Screen, SkeletonRows, Text, type as typeScale, useUi } from "@workspace/mobile-ui"
 import { useFocusEffect } from "expo-router"
 import { useCallback, useState } from "react"
-import { ScrollView, View } from "react-native"
+import { View } from "react-native"
 
+import { FilterMenus } from "@/components/app/filter-menus"
 import { SectionLabel } from "@/components/app/section-label"
 import { formatOpsError } from "@/lib/format-error"
 import { useOpenHref } from "@/lib/open-href"
@@ -47,12 +48,17 @@ export default function NeedsYouScreen() {
   return (
     <Screen onRefresh={refetch} refreshing={needs.refreshing}>
       {areas.length > 1 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
-          <Chip label={`All · ${needs.total}`} selected={area === null} onPress={() => setArea(null)} />
-          {areas.map((a) => (
-            <Chip key={a} label={`${a} · ${total(a)}`} selected={area === a} onPress={() => setArea(a)} />
-          ))}
-        </ScrollView>
+        <FilterMenus
+          menus={[
+            {
+              label: "Show",
+              all: `All (${needs.total})`,
+              options: areas.map((a) => ({ value: a, label: `${a} (${total(a)})` })),
+              value: area,
+              onChange: (next) => setArea(next as NeedGroup["area"] | null),
+            },
+          ]}
+        />
       ) : null}
       {needs.error ? <LoadError message={formatOpsError(needs.error, API_URL)} onRetry={refetch} /> : null}
       {needs.loading && needs.total === 0 ? (

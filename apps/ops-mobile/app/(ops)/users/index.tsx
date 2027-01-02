@@ -5,8 +5,7 @@ import { useRouter } from "expo-router"
 import { useState } from "react"
 
 import { FilteredExportButton, ListExportButton } from "@/components/app/export-button"
-import { FilterChips } from "@/components/app/filter-chips"
-import { useSort, type SortChoice } from "@/components/app/filter-menus"
+import { FilterMenus, useSort, type SortChoice } from "@/components/app/filter-menus"
 import { ListFilterBar } from "@/components/app/list-filter-bar"
 import { ListRow } from "@/components/app/list-row"
 import { RecordList } from "@/components/app/record-list"
@@ -124,7 +123,7 @@ export default function UsersScreen() {
           <SearchBox value={search.text} onChange={search.setText} placeholder={staff ? "Search email or role" : "Search name, email or phone"}>
             {selection.active ? null : exportButton}
           </SearchBox>
-          {staff ? <FilterChips options={ROLES} selected={role} onSelect={setRole} embedded /> : <ListFilterBar list={list}>{order.chip}</ListFilterBar>}
+          {staff ? <FilterMenus menus={[{ label: "Access", options: ROLES.map(({ key, label }) => ({ value: key, label })), value: role, onChange: setRole }]} /> : <ListFilterBar list={list}>{order.chip}</ListFilterBar>}
         </>
       }
       empty={words || (staff && role) ? { icon: "search", title: "No one matches", detail: "Try another part of the name or email." } : { icon: "users", title: "No accounts yet" }}

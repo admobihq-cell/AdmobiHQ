@@ -2,7 +2,7 @@ import { WALLET_FILTERS, WALLET_STATUS_VIEW, formatDate, formatKes, type WalletS
 import { useRouter } from "expo-router"
 import { useMemo, useState } from "react"
 
-import { FilterChips } from "@/components/app/filter-chips"
+import { FilterMenus } from "@/components/app/filter-menus"
 import { ListRow } from "@/components/app/list-row"
 import { RecordList } from "@/components/app/record-list"
 import { SkeletonListRows } from "@/components/app/skeleton"
@@ -37,7 +37,7 @@ export function WalletsTab() {
           ) : wallets.isPending ? (
             <SkeletonStatGrid count={2} />
           ) : null}
-          <FilterChips options={WALLET_FILTERS.filter((f) => f.value !== "all").map((f) => ({ key: f.value, label: f.label }))} selected={status} onSelect={setStatus} embedded />
+          <FilterMenus menus={[{ label: "Status", options: WALLET_FILTERS.filter((f) => f.value !== "all"), value: status, onChange: setStatus }]} />
         </>
       }
       renderRow={(w) => (

@@ -18,6 +18,7 @@ import {
   TourTarget,
   type,
   useUi,
+  SelectChip,
 } from "@workspace/mobile-ui"
 import { exportFileName, formatCompact, nairobiDay } from "@workspace/ops-contracts"
 import { driverReportCsv, driverReportHtml, paidBetween, reportPeriods, type PeriodKey } from "@workspace/ops-contracts/driver-reports"
@@ -25,7 +26,6 @@ import { formatHours, formatKm, sampleTelemetry, shortDay } from "@workspace/ops
 
 import { ReportsLoading } from "@/components/app/skeleton"
 import { withProfileGate } from "@/components/profile-setup/with-profile-gate"
-import { ChipRow } from "@/components/ui/chip-row"
 import { SampleTag } from "@/components/ui/sample-tag"
 import { formatKes, monthName, payoutLook, useDriverPayouts } from "@/lib/driver-payouts"
 import { useDriverProfile } from "@/lib/driver-profile"
@@ -80,8 +80,8 @@ function ReportsScreen() {
         </TourTarget>
       }
     >
-      <TourTarget id="reports-period">
-        <ChipRow items={periods.map((p) => ({ value: p.key, label: p.label }))} value={key} onChange={setKey} />
+      <TourTarget id="reports-period" style={{ flexDirection: "row" }}>
+        <SelectChip title="Period" options={periods.map((p) => ({ value: p.key, label: p.label }))} value={key} onChange={setKey} />
       </TourTarget>
       <Text style={{ ...type.meta, color: ui.muted }}>
         {shortDay(period.from)} to {shortDay(period.to)}

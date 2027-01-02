@@ -13,10 +13,10 @@ import {
   Text,
   type,
   useUi,
+  SelectChip,
 } from "@workspace/mobile-ui"
 
 import { NotificationRow } from "@/components/notifications/notification-row"
-import { ChipRow } from "@/components/ui/chip-row"
 import type { NotificationItem } from "@/lib/notifications-data"
 import { useCustomerInbox } from "@/lib/use-customer-inbox"
 
@@ -69,11 +69,16 @@ export default function NotificationsScreen() {
     >
       {failed ? <LoadError message="We couldn't load all your notifications." onRetry={() => void refetch()} /> : null}
       {items.length > 0 ? (
-        <ChipRow
-          items={[{ value: "all", label: "All" }, { value: "unread", label: "Unread" }, ...labels.map((l) => ({ value: l, label: l }))]}
-          value={active}
-          onChange={setFilter}
-        />
+        <View style={{ flexDirection: "row" }}>
+          <SelectChip
+            title="Show"
+            showTitle
+            usual="all"
+            options={[{ value: "all", label: "All" }, { value: "unread", label: "Unread" }, ...labels.map((l) => ({ value: l, label: l }))]}
+            value={active}
+            onChange={setFilter}
+          />
+        </View>
       ) : null}
       {loading && items.length === 0 ? (
         <Card flush>

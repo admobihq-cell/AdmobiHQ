@@ -32,7 +32,7 @@ npm run dev -w ops-mobile        # Metro on port 8081
 npm run dev:clear -w ops-mobile  # same, clears Metro cache
 ```
 
-Staff must sign in with an **`@admobihq.com`** Clerk account (same restriction as the ops web console). Sign-in is an emailed code only; the first screen takes the name before `@admobihq.com`. The privacy policy and terms open before signing in, and from Account.
+Staff must sign in with an **`@admobihq.com`** Clerk account (same restriction as the ops web console). Sign-in is an emailed code only; the first screen takes the name before `@admobihq.com`. The privacy policy and terms open before signing in, and from Account. The code screen stays up until Overview replaces it: the gate in `app/_layout.tsx` keeps the navigator mounted once a screen has been shown.
 
 **Account** also has **Edit** (your name and picture) and **Where you're signed in**, which can sign out your other devices. The email can't be changed there, because it is how staff sign in.
 
@@ -240,6 +240,9 @@ On **Campaigns** and **Driver applications**, long-press a row to start selectin
 **Leads**, **Waitlist** and **Media kit** can also delete the selected rows, after asking. On the other lists with an Export button, apart from Roles and the Ledger, selecting only chooses what to export.
 
 ## Filters and saved views
+
+A filter on a list is always a dropdown (`FilterMenus`). `FilterChips`, with every choice in view, is for the parts of one
+screen, such as the campaign stages, and for actions.
 
 Campaigns, Leads, Fleet, Drivers, Waitlist, Media kit, Driver applications, Advertisers, Support, Activity, Announcements, SOS and the Advertisers and Drivers parts of Users have the web list's filters and a **Views** chip, in one row under the search. A chip with an arrow opens a list to choose from. On Campaigns (**Stage**), Driver applications, Leads, Fleet and Drivers (**Status**) the main filter comes first in that row, with counts where there are any. Views are the same ones as on ops web ([OPS-ADMIN.md](./OPS-ADMIN.md), "Saved views"): save, open, rename, delete, or make one open by itself. SOS has no default. A view holds filters, not the order. If a saved filter no longer exists, it is left out and a note names it.
 

@@ -1,18 +1,14 @@
 import { useEffect, useState } from "react"
-import { ScrollView, View } from "react-native"
+import { View } from "react-native"
 import {
   Button,
   Card,
-  Chip,
   Divided,
-  EDGE,
   EmptyState,
   Icon,
   InfoRow,
   LoadError,
-  Row,
   Screen,
-  Sheet,
   SkeletonInfoRows,
   SkeletonRows,
   Text,
@@ -20,6 +16,8 @@ import {
   radii,
   type,
   useUi,
+  SelectChip,
+  ChipScroll,
 } from "@workspace/mobile-ui"
 import {
   exportFileName,
@@ -62,8 +60,13 @@ export default function TransactionsScreen() {
   const [page, setPage] = useState(1)
   const period = usePeriod("all", () => setPage(1))
   const [selected, setSelected] = useState<TransactionDto | null>(null)
-  const [options, setOptions] = useState(false)
   const download = useDownloadFile()
+  const fromPageOne =
+    <T,>(set: (value: T) => void) =>
+    (value: T) => {
+      set(value)
+      setPage(1)
+    }
 
   // Wait for a pause in typing before asking the server.
   useEffect(() => {
@@ -115,31 +118,11 @@ export default function TransactionsScreen() {
             style={{ flex: 1, fontSize: 16, color: ui.text }}
           />
         </View>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={{ marginHorizontal: -EDGE, flexGrow: 0 }}
-          contentContainerStyle={{ paddingHorizontal: EDGE, gap: 8 }}
-        >
-          {KINDS.map((k) => (
-            <Chip
-              key={k.value}
-              label={k.label}
-              selected={kind === k.value}
-              onPress={() => {
-                setKind(k.value)
-                setPage(1)
-              }}
-            />
-          ))}
-        </ScrollView>
-        <Button
-          kind="secondary"
-          size="medium"
-          icon="sliders"
-          label={`${period.label} · ${SORTS.find((s) => s.value === sort)!.label}`}
-          onPress={() => setOptions(true)}
-        />
+        <ChipScroll>
+          <SelectChip title="Kind" showTitle options={KINDS} value={kind} onChange={fromPageOne(setKind)} usual="all" />
+          <SelectChip title="Period" options={period.options} value={period.value} onChange={period.select} usual="all" />
+          <SelectChip title="Order" options={SORTS} value={sort} onChange={fromPageOne(setSort)} />
+        </ChipScroll>
 
         {query.error ? <LoadError message={formatCampaignError(query.error)} onRetry={() => void query.refetch()} /> : null}
         {download.error ? <LoadError message={formatCampaignError(download.error)} /> : null}
@@ -220,32 +203,6 @@ export default function TransactionsScreen() {
         ) : null}
       </Screen>
 
-      <Sheet visible={options && !period.picking} onClose={() => setOptions(false)} title="Period and order" footer={<Button label="Done" onPress={() => setOptions(false)} />}>
-        {[
-          { title: "Period", items: period.options, value: period.value as string, set: (v: string) => period.select(v as typeof period.value) },
-          { title: "Order", items: SORTS, value: sort, set: setSort },
-        ].map((group) => (
-          <View key={group.title} style={{ gap: 8 }}>
-            <Text style={{ ...type.label, color: ui.muted }}>{group.title}</Text>
-            <Card flush>
-              <Divided>
-                {group.items.map((item) => (
-                  <Row
-                    key={item.value}
-                    title={item.label}
-                    accessibilityLabel={item.value === group.value ? `${item.label}, selected` : item.label}
-                    trailing={item.value === group.value ? <Icon name="check" /> : <View />}
-                    onPress={() => {
-                      group.set(item.value)
-                      setPage(1)
-                    }}
-                  />
-                ))}
-              </Divided>
-            </Card>
-          </View>
-        ))}
-      </Sheet>
       {period.calendar}
       <TransactionSheet item={selected} onClose={() => setSelected(null)} />
     </>

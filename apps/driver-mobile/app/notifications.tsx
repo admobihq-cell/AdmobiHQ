@@ -14,12 +14,12 @@ import {
   type,
   useAccountRestriction,
   useUi,
+  SelectChip,
 } from "@workspace/mobile-ui"
 import { isOpenPath } from "@workspace/ops-contracts/account-gate"
 
 import { RESTRICTED_OPEN } from "@/components/account-gate"
 import { NotificationRow } from "@/components/notifications/notification-row"
-import { ChipRow } from "@/components/ui/chip-row"
 import type { NotificationItem } from "@/lib/notifications-data"
 import { useDriverInbox } from "@/lib/use-driver-inbox"
 
@@ -74,11 +74,16 @@ export default function NotificationsScreen() {
     >
       {failed ? <LoadError message="We couldn't load all your updates." onRetry={() => void refetch()} /> : null}
       {items.length > 0 ? (
-        <ChipRow
-          items={[{ value: "all", label: "All" }, { value: "unread", label: "Unread" }, ...labels.map((l) => ({ value: l, label: l }))]}
-          value={active}
-          onChange={setFilter}
-        />
+        <View style={{ flexDirection: "row" }}>
+          <SelectChip
+            title="Show"
+            showTitle
+            options={[{ value: "all", label: "All" }, { value: "unread", label: "Unread" }, ...labels.map((l) => ({ value: l, label: l }))]}
+            value={active}
+            onChange={setFilter}
+            usual="all"
+          />
+        </View>
       ) : null}
       {loading && items.length === 0 ? (
         <Card flush>

@@ -20,6 +20,8 @@ import {
   type,
   useUi,
   useBlockedReason,
+  SelectChip,
+  ChipScroll,
 } from "@workspace/mobile-ui"
 import { MEDIA_ASSET_NAME_MAX, MEDIA_FOLDER_NAME_MAX, formatBytes, type MediaAssetDto, type MediaFolderDto } from "@workspace/ops-contracts"
 import type { MediaFilter, MediaSort } from "@workspace/ops-contracts/customer-paths"
@@ -28,7 +30,6 @@ import { OrgNotice } from "@/components/account-gate"
 import { SkeletonMediaGrid } from "@/components/app/skeleton"
 import { ArtworkPreview } from "@/components/media/artwork-viewer"
 import { MediaImage } from "@/components/media/media-image"
-import { ChipRow } from "@/components/ui/chip-row"
 import { Field } from "@/components/ui/field"
 import { SearchField } from "@/components/ui/search-field"
 import { mediaFileUrl } from "@/lib/media-client"
@@ -220,7 +221,6 @@ export default function MediaScreen() {
   const [adding, setAdding] = useState(false)
   const [layout, setLayout] = useStored("admobi.media.layout")
   const asList = layout === "list"
-  const [sorting, setSorting] = useState(false)
   const [uploading, setUploading] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
 
@@ -335,7 +335,10 @@ export default function MediaScreen() {
           <>
             <TourTarget id="media-find" style={{ gap: GAP }}>
               <SearchField value={search} onChange={(v) => reset(() => setSearch(v))} placeholder="Search files" label="Search files by name" />
-              <ChipRow items={FILTERS} value={filter} onChange={(v) => reset(() => setFilter(v))} />
+              <ChipScroll>
+                <SelectChip title="Show" options={FILTERS} value={filter} onChange={(v) => reset(() => setFilter(v))} usual="all" />
+                <SelectChip title="Order" options={SORTS} value={sort} onChange={(v) => reset(() => setSort(v))} />
+              </ChipScroll>
             </TourTarget>
             {uploading ? (
               <Text style={{ ...type.label, color: ui.muted }} accessibilityLiveRegion="polite">
@@ -370,7 +373,6 @@ export default function MediaScreen() {
                     {query.data!.total} file{query.data!.total === 1 ? "" : "s"}
                   </Text>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                    <Button kind="text" size="medium" label={SORTS.find((s) => s.value === sort)!.label} onPress={() => setSorting(true)} />
                     <IconButton
                       icon={asList ? "grid" : "list"}
                       label={asList ? "Show as pictures" : "Show as a list"}
@@ -495,23 +497,6 @@ export default function MediaScreen() {
                 })
               }}
             />
-          </Divided>
-        </Card>
-      </Sheet>
-      <Sheet visible={sorting} onClose={() => setSorting(false)} title="Order">
-        <Card flush>
-          <Divided>
-            {SORTS.map((s) => (
-              <Row
-                key={s.value}
-                title={s.label}
-                trailing={s.value === sort ? <Icon name="check" /> : <View />}
-                onPress={() => {
-                  reset(() => setSort(s.value))
-                  setSorting(false)
-                }}
-              />
-            ))}
           </Divided>
         </Card>
       </Sheet>

@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { View } from "react-native"
-import { Button, Card, Divided, EmptyState, InfoRow, LoadError, Pill, ProgressBar, Row, Screen, Text, type, useUi } from "@workspace/mobile-ui"
+import { Button, Card, Divided, EmptyState, InfoRow, LoadError, Pill, ProgressBar, Row, Screen, Text, type, useUi, SelectChip } from "@workspace/mobile-ui"
 import { exportFileName, formatKes, formatLabel } from "@workspace/ops-contracts"
 import { LINKED_REPORT_NOTE, linkedCampaignFacts } from "@workspace/ops-contracts/campaign-change-format"
 import { shortDate } from "@workspace/ops-contracts/campaign-flight"
@@ -22,7 +22,6 @@ import { CreativesPanel, DailyLogPanel, MeasurementRow, PacingPanel, Panel, Stat
 import { ReportShare } from "@/components/reports/report-share"
 import { MarketHeatPanel, hasValues } from "@/components/reports/tabs"
 import { usePeriod } from "@/components/reports/use-period"
-import { ChipRow } from "@/components/ui/chip-row"
 import { FORMAT_NAMES, uiTone } from "@/lib/campaign-view"
 import { useCampaignReport } from "@/lib/use-analytics"
 import { formatCampaignError, useDownloadFile } from "@/lib/use-campaigns"
@@ -97,7 +96,9 @@ export default function CampaignReportScreen() {
             .join(" · ")}
         </Text>
       </View>
-      <ChipRow items={period.options} value={period.value} onChange={period.select} />
+      <View style={{ flexDirection: "row" }}>
+        <SelectChip title="Period" options={period.options} value={period.value} onChange={period.select} />
+      </View>
       {period.calendar}
       {query.isError ? <LoadError message={formatCampaignError(query.error)} onRetry={() => void query.refetch()} /> : null}
 

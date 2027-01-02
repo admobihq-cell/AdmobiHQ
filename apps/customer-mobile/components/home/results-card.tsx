@@ -1,13 +1,12 @@
 import { DeltaPill, TrendChart, type DeltaGood } from "@workspace/mobile-charts"
 import { useState } from "react"
 import { View } from "react-native"
-import { Button, Card, CardHeader, Segmented, SkeletonChart, Text, type, useUi } from "@workspace/mobile-ui"
+import { Button, Card, CardHeader, Segmented, SkeletonChart, Text, type, useUi, SelectChip } from "@workspace/mobile-ui"
 import { formatCompact, formatKes, type DailyPoint, type Delta } from "@workspace/ops-contracts"
 import { percentOrDash } from "@workspace/ops-contracts/report-format"
 import { overlayPrevious } from "@workspace/ops-contracts/report-takeaways"
 
 import { usePeriod } from "@/components/reports/use-period"
-import { ChipRow } from "@/components/ui/chip-row"
 import { useChartPalette } from "@/lib/chart-palette"
 import { useFinanceSummary, useReportOverview } from "@/lib/use-analytics"
 
@@ -88,11 +87,13 @@ export function ResultsCard({ canBilling, canReports, onReports }: { canBilling:
 
   return (
     <>
-      <ChipRow items={period.options} value={period.value} onChange={period.select} />
       {period.calendar}
       <Card flush>
         <CardHeader title="Results" action={canReports ? { label: "Reports", onPress: onReports } : undefined} />
         <View style={{ padding: 14, paddingTop: 4, gap: 14, opacity: changing ? 0.5 : 1 }} accessibilityState={{ busy: changing }}>
+          <View style={{ flexDirection: "row" }}>
+            <SelectChip title="Period" options={period.options} value={period.value} onChange={period.select} />
+          </View>
           {figures.length > 0 ? (
             <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 12, rowGap: 10 }}>
               {figures.map((figure) => (

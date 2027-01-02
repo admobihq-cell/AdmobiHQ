@@ -105,6 +105,11 @@ npm run dev:mobile:driver          # Metro :8083, cleared cache
 
 Google opens as an account picker over the app once its client IDs are set, and in the browser until
 then: [AUTH.md](../shared/AUTH.md#google-on-phones). Closing Google returns to the form without an error.
+The form stays up until Home replaces it, whether they came by Google or by email: `AuthGate` keeps the navigator mounted
+once a screen has been shown, because Clerk reports "not loaded" for a moment whenever the session changes. Google's way
+back, `admobihq-driver://sso-callback`, is a signal and not a screen (`app/+native-intent.ts`).
+
+Payouts, reports and updates are filtered with the shared dropdown, `SelectChip` in `packages/mobile-ui`.
 
 The first screen offers Google or email. An address we don't know goes on to create an account.
 

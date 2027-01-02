@@ -10,8 +10,8 @@ import {
   useWindowDimensions,
 } from "react-native"
 import Animated, {
+  Easing,
   FadeIn,
-  SlideInDown,
   runOnJS,
   useAnimatedStyle,
   useReducedMotion,
@@ -293,10 +293,13 @@ export function Sheet({
 
   // The handle and title drag down to close, as sheets do everywhere else on a phone. The content
   // below keeps its own scrolling, so the two never fight over a finger.
-  const drag = useSharedValue(0)
+  // It slides in on the same value. Reanimated's SlideInDown aims for where the sheet was first laid out, and Android
+  // makes the window taller just after, which left the sheet floating above the bottom edge.
+  const drag = useSharedValue(height)
   useEffect(() => {
-    if (visible) drag.value = 0
-  }, [visible, drag])
+    drag.value = height
+    if (shown) drag.value = still ? 0 : withTiming(0, { duration: 260, easing: Easing.out(Easing.cubic) })
+  }, [shown, still, height, drag])
   const dragStyle = useAnimatedStyle(() => ({ transform: [{ translateY: drag.value }] }))
   const handle = useMemo(() => {
     const dismiss = () => {
@@ -307,7 +310,8 @@ export function Sheet({
       }, 60)
     }
     return PanResponder.create({
-      onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && g.dy > Math.abs(g.dx),
+      // From the first touch: inside a Modal, Android never asks again once the finger moves. Close, deeper, still gets its taps.
+      onStartShouldSetPanResponder: () => true,
       onPanResponderMove: (_, g) => {
         drag.value = Math.max(0, g.dy)
       },
@@ -339,7 +343,7 @@ export function Sheet({
           />
         </Animated.View>
         <Animated.View
-          entering={still ? FadeIn.duration(160) : SlideInDown.duration(260)}
+          entering={still ? FadeIn.duration(160) : undefined}
           accessibilityViewIsModal
           style={[
             {
@@ -354,7 +358,8 @@ export function Sheet({
             dragStyle,
           ]}
         >
-          <View {...handle.panHandlers} style={{ paddingTop: 10 }}>
+          {/* Not collapsable, or Android merges this view away and its touches with it. */}
+          <View {...handle.panHandlers} collapsable={false} style={{ paddingTop: 10 }}>
             <View style={{ alignSelf: "center", width: 40, height: 5, borderRadius: 3, backgroundColor: ui.track }} />
             <View
               style={{

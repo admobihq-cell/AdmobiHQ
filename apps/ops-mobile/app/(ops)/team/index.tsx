@@ -6,7 +6,7 @@ import { useState } from "react"
 import { Alert, View } from "react-native"
 
 import { ListExportButton } from "@/components/app/export-button"
-import { FilterChips } from "@/components/app/filter-chips"
+import { FilterMenus } from "@/components/app/filter-menus"
 import { ListRow } from "@/components/app/list-row"
 import { PickedBar, SelectableRow } from "@/components/app/record-list"
 import { SectionLabel } from "@/components/app/section-label"
@@ -117,7 +117,7 @@ export default function TeamMembersScreen() {
           <>
             {rolesQuery.error ? <LoadError message={formatOpsError(rolesQuery.error, API_URL)} onRetry={refetch} /> : null}
             <SearchBox value={text} onChange={setText} placeholder="Search email" />
-            <FilterChips options={TIERS} selected={tier} onSelect={setTier} embedded />
+            <FilterMenus menus={[{ label: "Access", options: TIERS.map(({ key, label }) => ({ value: key, label })), value: tier, onChange: setTier }]} />
             {selection.active ? (
               <PickedBar count={selection.ids.size} onClear={selection.clear}>
                 {exportButton}

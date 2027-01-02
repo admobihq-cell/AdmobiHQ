@@ -1,7 +1,6 @@
-import { ScrollView } from "react-native"
-import { Chip, EDGE } from "@workspace/mobile-ui"
+import { Chip, ChipScroll } from "@workspace/mobile-ui"
 
-/** One choice from a few, in a row that scrolls to the screen's edges. */
+/** The parts of one screen, all in view. To filter a list or pick a period, use `SelectChip`. */
 export function ChipRow<T extends string>({
   items,
   value,
@@ -12,15 +11,10 @@ export function ChipRow<T extends string>({
   onChange: (value: T) => void
 }) {
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={{ marginHorizontal: -EDGE, flexGrow: 0 }}
-      contentContainerStyle={{ paddingHorizontal: EDGE, gap: 8 }}
-    >
+    <ChipScroll>
       {items.map((item) => (
         <Chip key={item.value} label={item.label} selected={item.value === value} onPress={() => onChange(item.value)} />
       ))}
-    </ScrollView>
+    </ChipScroll>
   )
 }

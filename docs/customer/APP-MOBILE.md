@@ -133,7 +133,7 @@ Parity with customer-web:
 |--------|-------|
 | `app/settings/team/index.tsx` | Org rename, invite, member roles, transfer ownership, remove, invitations (resend / revoke, declined shown with **Ask again**), and admin access requests (approving grants the "Admin" role — an org can have several) |
 | `app/settings/team/roles.tsx` | Create, edit and delete org roles; editing a shared starter clones it for the org. Owner-only. **What each role can do** explains Owner, Admin and Member |
-| `app/settings/activity.tsx` | Org activity feed. Hidden from Settings without `activity:read` |
+| `app/settings/activity.tsx` | Org activity feed, with search and the kind, period and order dropdowns, as on the web. Hidden from Settings without `activity:read` |
 | `app/settings/account.tsx` | Profile: name, username, sign-in methods, whether two-factor is on, signed-in devices, leave or delete the organization, delete the account. Deleting asks for DELETE to be typed |
 | `app/settings/billing-details.tsx` | Billing email and KRA PIN. Needs `billing:read` to see, `billing:write` to change |
 | `app/settings/data.tsx` | Your data: choose sections, download the PDF, past downloads, ask for deletion |
@@ -246,6 +246,10 @@ API-backed against `/v1/customer/campaigns` (same contracts as customer-web):
 
 ## Reports, media and search
 
+- **Filters, periods and orders are dropdowns** (`SelectChip` in `packages/mobile-ui`, also used by the driver app): a chip says what is chosen and opens the
+  list, and turns dark when it filters something out. Several sit in one `ChipScroll` row. `ChipRow`, with every choice in
+  view, is only for the parts of one screen, such as the report tabs. Campaigns adds a red **Needs you** chip beside its
+  Status dropdown while something waits on the person.
 - **Reports** (`app/reports`, from Home and Search) has the web's five tabs, filters and permissions:
   `reports:read` to open, `billing:read` for money. Delivery and Campaigns export CSV through the
   share sheet. A campaign's own report (`/reports/campaigns/[id]`) downloads the report and
@@ -253,7 +257,7 @@ API-backed against `/v1/customer/campaigns` (same contracts as customer-web):
   Wallet and Transactions). The Audience grids are laid out like the one in the booking step, with each time of day's hours, but show
   the campaign's own estimated impressions. The Audience tab draws the areas shaded by impressions (`market-map.tsx`): a
   plain drawing, so it needs no map tiles. Wording and the spend-pace rule are shared from `ops-contracts/report-format`.
-- **Saved views** — the bookmark on Reports saves the tab, period and filters, and opens, renames, deletes or sets the one
+- **Saved views** — the **Saved views** chip on Reports saves the tab, period and filters, and opens, renames, deletes or sets the one
   that opens by itself (`useSavedViews`, `GET/POST /v1/customer/saved-views`, the same list as the web). The default opens only
   when Reports was opened without a tab or filter in the link and nothing has been chosen yet. A filter that no longer works, such as a
   deleted campaign, is left out and named in a note. `/reports` takes the web's link parameters (`tab`, `range`, `from`, `to`, `campaign`…).
@@ -285,7 +289,7 @@ in-app toasts: the phone's own push banner is the alert. The hook, `useLiveEvent
 
 ## Notifications + push
 
-- **Merged inbox** (`useCustomerInbox`) — announcements + `/v1/customer/notifications`, newest-first; row tap marks read and follows `href` (e.g. `/campaigns/:id`); the dot on the right switches one row between read and unread. Chips filter by All, Unread or category, and **Show older notifications** loads the next page of both feeds. The unread count is the server's. If either feed fails, the screen says so instead of "all caught up".
+- **Merged inbox** (`useCustomerInbox`) — announcements + `/v1/customer/notifications`, newest-first; row tap marks read and follows `href` (e.g. `/campaigns/:id`); the dot on the right switches one row between read and unread. A dropdown filters by All, Unread or category, and **Show older notifications** loads the next page of both feeds. The unread count is the server's. If either feed fails, the screen says so instead of "all caught up".
 - **Notification settings** (`/settings/notifications`) — a phone and an email switch for each optional message, and **Who gets the reports** for people with `org:manage`. Rules and wording are shared with the web: see [APP.md](./APP.md#notification-choices-report-recipients-and-share-links). The **Share link** button on a campaign's report is the same too, with the phone's share sheet.
 - **Feedback links** — `/feedback/[token]` in the app opens the web form in the in-app browser, then goes back. Works signed out.
 - **Push deep links** — `usePushRegistration` reads `data.href` from cold start, background, and foreground taps; sign-in re-registers so `clerk_user_id` is linked immediately (`userId` in effect deps), and signing out sends `signedOut: true`, which stops the last account's alerts. Permission is asked for once per launch.

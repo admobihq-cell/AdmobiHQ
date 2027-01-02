@@ -15,6 +15,8 @@ import {
   Text,
   type,
   useUi,
+  SelectChip,
+  ChipScroll,
 } from "@workspace/mobile-ui"
 import {
   DAYPARTS,
@@ -48,7 +50,6 @@ import {
 import { average, leader, low, pct, peak, shortDay, sum, topCell } from "@workspace/ops-contracts/report-takeaways"
 
 import { CreativesPanel, DailyLogPanel, PacingPanel, Panel, Stats, count } from "@/components/reports/parts"
-import { ChipRow } from "@/components/ui/chip-row"
 import { SearchField } from "@/components/ui/search-field"
 import { MarketMap } from "@/components/reports/market-map"
 import { uiTone } from "@/lib/campaign-view"
@@ -498,16 +499,15 @@ export function CampaignsTab({ rows, canSeeMoney }: { rows: ReportCampaignRowDto
       </Card>
     )
   }
-  const nextSort = SORTS[(SORTS.findIndex((s) => s.value === sort) + 1) % SORTS.length]!
   return (
     <>
       <SearchField value={search} onChange={setSearch} placeholder="Search campaigns" label="Search campaigns by name" />
-      <ChipRow items={FILTERS} value={filter} onChange={setFilter} />
+      <ChipScroll>
+        <SelectChip title="Status" showTitle options={FILTERS} value={filter} onChange={setFilter} usual="all" />
+        <SelectChip title="Sort" showTitle options={SORTS} value={sort} onChange={setSort} />
+      </ChipScroll>
       <Card flush>
-        <CardHeader
-          title={`${visible.length} campaign${visible.length === 1 ? "" : "s"}`}
-          action={{ label: `Sort: ${SORTS.find((s) => s.value === sort)!.label}`, onPress: () => setSort(nextSort.value) }}
-        />
+        <CardHeader title={`${visible.length} campaign${visible.length === 1 ? "" : "s"}`} />
         {visible.length === 0 ? (
           <Row title={NO_MATCH_MESSAGE} />
         ) : (

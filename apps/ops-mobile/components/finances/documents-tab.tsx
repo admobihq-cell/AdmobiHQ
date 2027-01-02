@@ -12,7 +12,7 @@ import { billingPillProps } from "@workspace/ops-contracts/billing-format"
 import { useRouter } from "expo-router"
 import { useState } from "react"
 
-import { FilterChips } from "@/components/app/filter-chips"
+import { FilterMenus } from "@/components/app/filter-menus"
 import { ListRow } from "@/components/app/list-row"
 import { RecordList } from "@/components/app/record-list"
 import { SkeletonListRows } from "@/components/app/skeleton"
@@ -70,7 +70,7 @@ export function DocumentsTab() {
           <SearchBox value={search} onChange={setSearch} placeholder="Number or customer">
             <Button size="medium" icon="plus" label="New" onPress={() => router.push("/(ops)/finances/documents/edit/new" as never)} />
           </SearchBox>
-          <FilterChips options={FILTERS} selected={filter} onSelect={(key) => setFilter(key as BillingDocumentFilter | null)} embedded />
+          <FilterMenus menus={[{ label: "Show", options: FILTERS.map(({ key, label }) => ({ value: key, label })), value: filter, onChange: (key) => setFilter(key as BillingDocumentFilter | null) }]} />
         </>
       }
       renderRow={(doc) => {

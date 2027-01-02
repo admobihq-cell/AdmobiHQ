@@ -8,7 +8,6 @@ import {
   Button,
   Card,
   CardHeader,
-  Chip,
   Divided,
   EDGE,
   EmptyState,
@@ -30,6 +29,7 @@ import {
   useUi,
   useBlockedReason,
   BlockableButton,
+  SelectChip,
 } from "@workspace/mobile-ui"
 import { exportFileName, formatKes, type TransactionDto } from "@workspace/ops-contracts"
 import { fundingCopy } from "@workspace/ops-contracts/billing-format"
@@ -188,13 +188,11 @@ export default function WalletScreen() {
           ) : null}
 
           <Card>
-            <Text style={type.card} accessibilityRole="header">
-              Spent by campaign
-            </Text>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-              {period.options.map((r) => (
-                <Chip key={r.value} label={r.label} selected={period.value === r.value} onPress={() => period.select(r.value)} />
-              ))}
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+              <Text style={{ ...type.card, flexShrink: 1 }} accessibilityRole="header">
+                Spent by campaign
+              </Text>
+              <SelectChip title="Period" options={period.options} value={period.value} onChange={period.select} />
             </View>
             {spending.error && !s ? (
               <Text style={{ ...type.body, color: ui.muted }}>We couldn&apos;t load this. Pull down to try again.</Text>

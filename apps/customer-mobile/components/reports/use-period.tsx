@@ -29,8 +29,6 @@ export function usePeriod(
   select: (value: PeriodKey) => void
   /** Shows a period saved or linked to, without opening the calendar. */
   open: (range: RangeParams) => void
-  /** The calendar is up. A sheet that offers these options hides meanwhile: iOS shows one at a time. */
-  picking: boolean
   /** Render this beside the screen. */
   calendar: ReactNode
 } {
@@ -50,7 +48,8 @@ export function usePeriod(
     label: options.find((o) => o.value === value)!.label,
     options,
     select: (next) => {
-      if (next === "custom") return setPicking(true)
+      // iOS drops a sheet opened over one that is still closing, so let the list finish.
+      if (next === "custom") return void setTimeout(() => setPicking(true), 350)
       setDates(null)
       setPreset(next)
       onChange?.()
@@ -59,7 +58,6 @@ export function usePeriod(
       setDates(datesOf(next))
       setPreset(presetOf(next))
     },
-    picking,
     calendar: picking ? (
       <FlightPickerSheet
         past

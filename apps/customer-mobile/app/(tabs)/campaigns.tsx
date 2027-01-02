@@ -1,7 +1,7 @@
 import { useScrollToTop } from "@react-navigation/native"
 import { useMemo, useRef, useState } from "react"
 import { useRouter } from "expo-router"
-import { Pressable, ScrollView, View } from "react-native"
+import { Pressable, type ScrollView, View } from "react-native"
 import {
   Card,
   Chip,
@@ -22,6 +22,8 @@ import {
   useUi,
   BlockableButton,
   useBlockedReason,
+  SelectChip,
+  ChipScroll,
 } from "@workspace/mobile-ui"
 import { campaignStage, formatCompact, formatKes, sumNullable, type CampaignDto, type ReportCampaignRowDto } from "@workspace/ops-contracts"
 import { flightOf, shortDate } from "@workspace/ops-contracts/campaign-flight"
@@ -159,6 +161,8 @@ export default function CampaignsScreen() {
   const campaigns = query.data ?? []
   const active = FILTERS.find((f) => f.label === filter) ?? FILTERS[0]!
   const visible = campaigns.filter(active.match)
+  const statuses = FILTERS.filter((f) => f.label === "All" || f.label === filter || campaigns.some(f.match))
+  const needsYou = campaigns.filter(sentBack).length
   const estimate = sumNullable((reportQuery.data?.items ?? []).map((r) => r.impressions.likely))
   const impressions = reportQuery.data
     ? estimate === null
@@ -190,26 +194,20 @@ export default function CampaignsScreen() {
         {campaigns.length > 0 ? <CampaignFigures campaigns={campaigns} impressions={canReport ? impressions : null} /> : null}
         {campaigns.length > 0 ? (
           <TourTarget id="campaigns-filters">
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={{ marginHorizontal: -EDGE, flexGrow: 0 }}
-              contentContainerStyle={{ paddingHorizontal: EDGE, gap: 8 }}
-            >
-              {FILTERS.map((f) => {
-                const count = campaigns.filter(f.match).length
-                if (count === 0 && f.label !== "All" && f.label !== filter) return null
-                return (
-                  <Chip
-                    key={f.label}
-                    label={`${f.label} ${count}`}
-                    selected={filter === f.label}
-                    tone={f.label === "Needs you" ? "bad" : "neutral"}
-                    onPress={() => setFilter(f.label)}
-                  />
-                )
-              })}
-            </ScrollView>
+            <ChipScroll>
+              <SelectChip
+                title="Status"
+                showTitle
+                options={statuses.map((f) => ({ value: f.label, label: `${f.label} (${campaigns.filter(f.match).length})` }))}
+                value={filter}
+                onChange={setFilter}
+                usual="All"
+              />
+              {/* Waiting on them, so it stays in view and not only in the list. */}
+              {needsYou > 0 && filter !== "Needs you" ? (
+                <Chip label={`Needs you (${needsYou})`} tone="bad" onPress={() => setFilter("Needs you")} />
+              ) : null}
+            </ChipScroll>
           </TourTarget>
         ) : null}
 

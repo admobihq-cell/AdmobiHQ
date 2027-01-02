@@ -1,7 +1,6 @@
 import { useLocalSearchParams } from "expo-router"
 import { useState } from "react"
-import { View } from "react-native"
-import { Button, Card, Chip, EmptyState, IconButton, LoadError, Notice, Screen, Sheet, Text, TourTarget, type, useUi } from "@workspace/mobile-ui"
+import { Button, Card, Chip, EmptyState, LoadError, Notice, Screen, TourTarget, SelectChip, ChipScroll } from "@workspace/mobile-ui"
 import {
   AD_FORMATS,
   CUSTOMER_VIEW_FILTERS,
@@ -54,28 +53,18 @@ function inFull(tab: string, { range, from, to }: RangeParams, filters: ReportFi
   return Object.fromEntries(Object.entries(all).filter((entry): entry is [string, string] => Boolean(entry[1])))
 }
 
-function FilterGroup({
-  title,
-  options,
-  value,
-  onChange,
-}: {
-  title: string
-  options: { value: string; label: string }[]
-  value: string | undefined
-  onChange: (value: string | undefined) => void
-}) {
-  const ui = useUi()
+const ALL = "all"
+
+function FilterChip({ title, options, value, onChange }: { title: string; options: { value: string; label: string }[]; value: string | undefined; onChange: (value: string | undefined) => void }) {
   return (
-    <View style={{ gap: 8 }}>
-      <Text style={{ ...type.label, color: ui.muted }}>{title}</Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        <Chip check label="All" selected={!value} onPress={() => onChange(undefined)} />
-        {options.map((o) => (
-          <Chip check key={o.value} label={o.label} selected={value === o.value} onPress={() => onChange(o.value)} />
-        ))}
-      </View>
-    </View>
+    <SelectChip
+      title={title}
+      showTitle
+      usual={ALL}
+      options={[{ value: ALL, label: "All" }, ...options]}
+      value={value ?? ALL}
+      onChange={(next) => onChange(next === ALL ? undefined : next)}
+    />
   )
 }
 
@@ -94,7 +83,6 @@ export default function ReportsScreen() {
   const [tab, setTab] = useState<Tab>(asTab(linked.query.tab))
   const period = usePeriod("30d", undefined, linked.query)
   const [chosen, setChosen] = useState<ReportFilterParams>(filtersOf(linked.query))
-  const [choosing, setChoosing] = useState(false)
   const [viewsOpen, setViewsOpen] = useState(false)
   /** Nothing linked to or chosen yet: the only time the default view opens by itself. */
   const [bare, setBare] = useState(Object.keys(linked.query).length + linked.dropped.length === 0)
@@ -140,13 +128,14 @@ export default function ReportsScreen() {
   const campaigns = useReportCampaigns(range, filters, on("campaigns"))
   const open = { overview, delivery, audience, spend, campaigns }[tab]
 
-  const set = (key: keyof ReportFilterParams) => (value: string | undefined) => setChosen((f) => ({ ...f, [key]: value }))
-  const active = [
-    filters.campaign ? (campaignList.find((c) => String(c.id) === filters.campaign)?.name ?? "One campaign") : null,
-    filters.market,
-    filters.format ? (FORMAT_NAMES[filters.format] ?? formatLabel(filters.format)) : null,
-    filters.daypart ? DAYPART_LABELS[filters.daypart as (typeof DAYPARTS)[number]] : null,
-  ].filter(Boolean)
+  /** They picked something, so the default view no longer opens by itself. */
+  const choose =
+    <T,>(pick: (value: T) => void) =>
+    (value: T) => {
+      setBare(false)
+      pick(value)
+    }
+  const set = (key: keyof ReportFilterParams) => choose((value: string | undefined) => setChosen((f) => ({ ...f, [key]: value })))
 
   if (!orgLoading && !canRead) {
     return (
@@ -188,29 +177,39 @@ export default function ReportsScreen() {
             }}
           />
         </TourTarget>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <TourTarget id="reports-filter" style={{ flex: 1 }}>
-            <Button
-              kind="secondary"
-              size="medium"
-              icon="sliders"
-              label={[period.label, ...(active.length ? active : ["Everything"])].join(" · ")}
+        <TourTarget id="reports-filter">
+          <ChipScroll>
+            <SelectChip title="Period" options={period.options} value={period.value} onChange={choose(period.select)} />
+            <Chip
+              menu
+              label="Saved views"
               onPress={() => {
                 setBare(false)
-                setChoosing(true)
+                setViewsOpen(true)
               }}
             />
-          </TourTarget>
-          <IconButton
-            icon="bookmark"
-            label="Saved views"
-            size={44}
-            onPress={() => {
-              setBare(false)
-              setViewsOpen(true)
-            }}
-          />
-        </View>
+            <FilterChip
+              title="Campaign"
+              value={filters.campaign}
+              onChange={set("campaign")}
+              options={campaignList.map((c) => ({ value: String(c.id), label: c.name }))}
+            />
+            <FilterChip title="Area" value={filters.market} onChange={set("market")} options={REPORT_MARKETS.map((m) => ({ value: m, label: m }))} />
+            <FilterChip
+              title="Format"
+              value={filters.format}
+              onChange={set("format")}
+              options={AD_FORMATS.map((f) => ({ value: f, label: FORMAT_NAMES[f] ?? formatLabel(f) }))}
+            />
+            <FilterChip
+              title="Time of day"
+              value={filters.daypart}
+              onChange={set("daypart")}
+              options={DAYPARTS.map((d) => ({ value: d, label: DAYPART_LABELS[d] }))}
+            />
+            {Object.values(filters).some(Boolean) ? <Chip label="Clear filters" onPress={() => setChosen({})} /> : null}
+          </ChipScroll>
+        </TourTarget>
         {droppedNote ? (
           <Notice tone="review" title={droppedNote}>
             <Button
@@ -246,40 +245,6 @@ export default function ReportsScreen() {
         ) : null}
       </Screen>
 
-      <Sheet
-        visible={choosing && !period.picking}
-        onClose={() => setChoosing(false)}
-        title="Period and filters"
-        footer={
-          <>
-            <Button label="Show report" onPress={() => setChoosing(false)} />
-            {active.length ? <Button kind="text" label="Clear filters" onPress={() => setChosen({})} /> : null}
-          </>
-        }
-      >
-        <View style={{ gap: 8 }}>
-          <Text style={type.label}>Period</Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {period.options.map((r) => (
-              <Chip check key={r.value} label={r.label} selected={period.value === r.value} onPress={() => period.select(r.value)} />
-            ))}
-          </View>
-        </View>
-        <FilterGroup
-          title="Campaign"
-          value={filters.campaign}
-          onChange={set("campaign")}
-          options={campaignList.map((c) => ({ value: String(c.id), label: c.name }))}
-        />
-        <FilterGroup title="Area" value={filters.market} onChange={set("market")} options={REPORT_MARKETS.map((m) => ({ value: m, label: m }))} />
-        <FilterGroup title="Format" value={filters.format} onChange={set("format")} options={AD_FORMATS.map((f) => ({ value: f, label: FORMAT_NAMES[f] ?? formatLabel(f) }))} />
-        <FilterGroup
-          title="Time of day"
-          value={filters.daypart}
-          onChange={set("daypart")}
-          options={DAYPARTS.map((d) => ({ value: d, label: DAYPART_LABELS[d] }))}
-        />
-      </Sheet>
       {period.calendar}
       {viewsOpen ? (
         <SavedViewsSheet

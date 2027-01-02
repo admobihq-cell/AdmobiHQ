@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react"
 import { View } from "react-native"
 
 import { ListExportButton } from "@/components/app/export-button"
-import { FilterChips } from "@/components/app/filter-chips"
+import { FilterMenus } from "@/components/app/filter-menus"
 import { ListRow } from "@/components/app/list-row"
 import { RecordList } from "@/components/app/record-list"
 import { SkeletonListRows } from "@/components/app/skeleton"
@@ -77,7 +77,7 @@ export function LedgerTab({ range, onRange, record, onRecordClosed }: { range: D
               <Button size="medium" kind="secondary" icon="plus" label="Record a transaction" disabled={!options.data} onPress={() => setRecording(true)} style={{ flex: 1 }} />
               <ListExportButton entity="finances" title="Ledger" columns={EXPORT_COLUMNS} rows={rows} />
             </View>
-            <FilterChips options={LEDGER_FILTERS.filter((f) => f.value !== "all").map((f) => ({ key: f.value, label: f.label }))} selected={kind} onSelect={setKind} embedded />
+            <FilterMenus menus={[{ label: "Type", options: LEDGER_FILTERS.filter((f) => f.value !== "all"), value: kind, onChange: setKind }]} />
             {data && data.totals.count > data.rows.length ? (
               <Text style={{ ...typeScale.meta, color: ui.muted }}>{`Showing the latest ${data.rows.length} of ${data.totals.count}. The totals cover them all.`}</Text>
             ) : null}
