@@ -1,21 +1,20 @@
-import { useInfiniteQuery } from "@tanstack/react-query"
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { IconButton, Notice } from "@workspace/mobile-ui"
-import { SAFETY_INCIDENT_STATUSES, SAFETY_INCIDENT_TYPES, formatDateTime, formatLabel, formatRelativeTime, type SafetyIncidentDto } from "@workspace/ops-contracts"
+import { formatLabel, formatRelativeTime } from "@workspace/ops-contracts"
 import { useRouter } from "expo-router"
-import { useState } from "react"
 
-import { ListExportButton } from "@/components/app/export-button"
-import { FilterMenus, useOldestFirst } from "@/components/app/filter-menus"
+import { FilteredExportButton } from "@/components/app/export-button"
+import { useOldestFirst } from "@/components/app/filter-menus"
+import { ListFilterBar } from "@/components/app/list-filter-bar"
 import { ListRow } from "@/components/app/list-row"
 import { pagedSource, RecordList } from "@/components/app/record-list"
 import type { StatusChipVariant } from "@/components/app/status-chip"
 import { SearchBox } from "@/components/ui/search-box"
-import type { ExportColumn } from "@/lib/export-list"
 import { useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
-import { ackFirst, escalatedAt, escalationNotes, needsAck } from "@/lib/respond"
+import { ackFirst, escalatedAt, needsAck } from "@/lib/respond"
 import { sentence } from "@/lib/sentence"
-import { useSearch } from "@/lib/use-search"
+import { useListView } from "@/lib/use-list-view"
 
 const STATUS_VARIANT: Record<string, StatusChipVariant> = {
   new: "attention",
@@ -25,39 +24,21 @@ const STATUS_VARIANT: Record<string, StatusChipVariant> = {
   cancelled: "muted",
 }
 
-const toOptions = (keys: readonly string[]) => keys.map((value) => ({ value, label: sentence(value) }))
-
-const EXPORT_COLUMNS: ExportColumn<SafetyIncidentDto>[] = [
-  { header: "Reported", value: (r) => formatDateTime(r.created_at) },
-  { header: "Driver", value: (r) => r.driver_name },
-  { header: "Phone", value: (r) => r.driver_phone },
-  { header: "Type", value: (r) => formatLabel(r.type) },
-  { header: "Severity", value: (r) => formatLabel(r.severity) },
-  { header: "Status", value: (r) => formatLabel(r.status) },
-  { header: "Description", value: (r) => r.description },
-  { header: "Place given", value: (r) => r.reported_place ?? null },
-  { header: "Logged by", value: (r) => r.logged_by_name ?? null },
-  { header: "Escalated", value: (r) => escalationNotes(r).join(" · ") || null },
-]
-
 /** Every SOS report, past ones included. The Respond tab has just the live ones. */
 export default function SosListScreen() {
   usePageHeader("All incidents")
   const router = useRouter()
   const client = useOpsClient()
-  const search = useSearch()
+  const list = useListView("safety")
+  const { search } = list
   const order = useOldestFirst()
-  const [status, setStatus] = useState<string | null>(null)
-  const [type, setType] = useState<string | null>(null)
   const query = useInfiniteQuery({
-    queryKey: ["safety", "list", status, type, order.sortDir, search.query],
+    queryKey: ["safety", "list", list.filters, order.sortDir],
     queryFn: ({ pageParam }) => 
       client.safety.list({
         page: pageParam,
         pageSize: 50,
-        search: search.query || undefined,
-        status: status ?? undefined,
-        type: type ?? undefined,
+        ...list.filters,
         sortBy: "created_at",
         sortDir: order.sortDir,
       }),
@@ -69,38 +50,46 @@ export default function SosListScreen() {
   })
   const source = pagedSource(query)
   const items = ackFirst(source.items)
-  const unseen = items.filter(needsAck)
+  // Filters, a saved view or a later page can leave a new report off the screen, so they are always counted on their own.
+  // Same key as `useNeedsYou`, so the bell and this agree.
+  const waiting = useQuery({ queryKey: ["safety", "waiting"], queryFn: () => client.safety.list({ status: "new", pageSize: 20 }), refetchInterval: 15_000 })
+  const shown = items.filter(needsAck)
+  const unseen = Math.max(shown.length, waiting.data?.total ?? 0)
+  const first = shown[0] ?? waiting.data?.items[0]
   return (
     <RecordList
       source={{ ...source, items }}
       header={
         <>
           <SearchBox value={search.text} onChange={search.setText} placeholder="Search driver, phone or report">
-            <ListExportButton entity="safety" title="SOS" columns={EXPORT_COLUMNS} rows={items} />
+            <FilteredExportButton list={list} listKey="safety" rows={items} total={query.data?.pages[0]?.total} />
             <IconButton icon="plus" label="Log an SOS for a driver who phoned" tone="ink" size={44} onPress={() => router.push("/(ops)/sos/new")} />
           </SearchBox>
-          <FilterMenus
-            menus={[
-              { label: "Status", options: toOptions(SAFETY_INCIDENT_STATUSES), value: status, onChange: setStatus },
-              { label: "Type", options: toOptions(SAFETY_INCIDENT_TYPES), value: type, onChange: setType },
-            ]}
-          >
-            {order.chip}
-          </FilterMenus>
-          {unseen.length > 0 ? (
+          <ListFilterBar list={list}>{order.chip}</ListFilterBar>
+          {unseen > 0 && first ? (
             <Notice
               icon="alert-triangle"
-              title={`${unseen.length} ${unseen.length === 1 ? "incident" : "incidents"} not acknowledged`}
-              detail="Acknowledge it, then call the driver."
-              onPress={() => router.push(`/(ops)/sos/${unseen[0]!.id}`)}
+              title={`${unseen} ${unseen === 1 ? "incident" : "incidents"} not acknowledged`}
+              detail={unseen > shown.length ? "Some aren't in the list below. Acknowledge, then call the driver." : "Acknowledge it, then call the driver."}
+              onPress={() => router.push(`/(ops)/sos/${first.id}`)}
+            />
+          ) : null}
+          {waiting.isError ? (
+            <Notice
+              icon="alert-triangle"
+              title="We couldn't check for new reports"
+              detail="There may be some that aren't shown here. Tap to try again."
+              onPress={() => void waiting.refetch()}
             />
           ) : null}
         </>
       }
       empty={
-        search.query || status || type
-          ? { icon: "search", title: "No matches", detail: "Try other words, or clear the filter." }
-          : { icon: "check", title: "No incidents", detail: "SOS reports show up here." }
+        list.filtered
+          ? { icon: "search", title: "No matches", detail: "Try other words, or clear the filters." }
+          : waiting.isError
+            ? { icon: "alert-triangle", title: "No reports loaded" }
+            : { icon: "check", title: "No incidents", detail: "SOS reports show up here." }
       }
       renderRow={(item) => (
         <ListRow

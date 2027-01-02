@@ -10,12 +10,14 @@ export type FilterMenu = {
   /** Null is "All". */
   value: string | null
   onChange: (value: string | null) => void
+  /** What no choice is called, when "All" doesn't fit. */
+  all?: string
 }
 
 const ALL = "all"
 
 /** Several filters in one row, each opening its own list. For one short list of choices use `FilterChips`. */
-export function FilterMenus({ menus, children }: { menus: FilterMenu[]; children?: ReactNode }) {
+export function FilterMenus({ menus, before, children }: { menus: FilterMenu[]; before?: ReactNode; children?: ReactNode }) {
   const [open, setOpen] = useState<string | null>(null)
   return (
     <>
@@ -26,10 +28,11 @@ export function FilterMenus({ menus, children }: { menus: FilterMenu[]; children
         contentContainerStyle={{ gap: 8, paddingHorizontal: EDGE }}
         keyboardShouldPersistTaps="handled"
       >
+        {before}
         {menus.map((menu) => (
           <Chip
             key={menu.label}
-            label={`${menu.label}: ${menu.options.find((o) => o.value === menu.value)?.label ?? "All"}`}
+            label={`${menu.label}: ${menu.options.find((o) => o.value === menu.value)?.label ?? menu.all ?? "All"}`}
             selected={menu.value !== null}
             onPress={() => setOpen(menu.label)}
           />
@@ -42,7 +45,7 @@ export function FilterMenus({ menus, children }: { menus: FilterMenu[]; children
           visible={open === menu.label}
           onClose={() => setOpen(null)}
           title={menu.label}
-          options={[{ value: ALL, label: "All" }, ...menu.options]}
+          options={[{ value: ALL, label: menu.all ?? "All" }, ...menu.options]}
           value={menu.value ?? ALL}
           onSelect={(value) => {
             menu.onChange(value === ALL ? null : value)

@@ -4,29 +4,28 @@ import {
   CAMPAIGN_STAGE_LABELS,
   OPS_CREATIVE_CHANGE_LABELS,
   campaignStage,
-  formatDateTime,
   formatKes,
-  formatLabel,
   formatRelativeTime,
   type CampaignListItemDto,
+  type CampaignListQueryParams,
   type CampaignStage,
 } from "@workspace/ops-contracts"
 import { useRouter } from "expo-router"
 import { useState } from "react"
 import { View } from "react-native"
 
-import { ListExportButton } from "@/components/app/export-button"
+import { FilteredExportButton } from "@/components/app/export-button"
 import { FilterChips } from "@/components/app/filter-chips"
+import { ListFilterBar } from "@/components/app/list-filter-bar"
 import { ListRow } from "@/components/app/list-row"
 import { pagedSource, RecordList } from "@/components/app/record-list"
 import { SelectionBar } from "@/components/app/selection-bar"
 import { SkeletonListRows } from "@/components/app/skeleton"
 import type { StatusChipVariant } from "@/components/app/status-chip"
 import { SearchBox } from "@/components/ui/search-box"
-import type { ExportColumn } from "@/lib/export-list"
 import { useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
-import { useSearch } from "@/lib/use-search"
+import { useListView } from "@/lib/use-list-view"
 import { useSelection } from "@/lib/use-selection"
 
 /** The web board's columns, in the order a reviewer needs them. */
@@ -42,19 +41,12 @@ const STAGE_VARIANT: Record<CampaignStage, StatusChipVariant> = {
   closed: "muted",
 }
 
-const EXPORT_COLUMNS: ExportColumn<CampaignListItemDto>[] = [
-  { header: "Submitted", value: (r) => formatDateTime(r.submitted_at ?? r.created_at) },
-  { header: "Campaign", value: (r) => r.name },
-  { header: "Account", value: (r) => r.advertiser_org_name },
-  { header: "Contact", value: (r) => r.contact_email },
-  { header: "Market", value: (r) => r.market },
-  { header: "Format", value: (r) => formatLabel(r.format) },
-  { header: "Budget (KES)", value: (r) => r.budget_kes },
-  { header: "Starts", value: (r) => r.starts_on },
-  { header: "Ends", value: (r) => r.ends_on },
-  { header: "Status", value: (r) => formatLabel(r.status) },
-  { header: "Creatives", value: (r) => r.creative_count },
-]
+/** The queue: longest wait first. */
+const QUEUE = { status: "submitted", sort: "oldest" }
+/** A search looks through everything, whichever stage was open. */
+const WIDE = ["status", "sort"]
+/** The other statuses have no chip of their own, so a saved view that holds one shows it beside the filters. */
+const CHIPS = { status: ["submitted"] }
 
 /** Every campaign past draft. Opens on what's waiting for a decision, longest wait first. */
 export default function CampaignsScreen() {
@@ -63,24 +55,31 @@ export default function CampaignsScreen() {
   const router = useRouter()
   const client = useOpsClient()
   const queryClient = useQueryClient()
-  const search = useSearch()
-  const [chosen, setChosen] = useState<CampaignStage | null>("in_review")
-  // A search looks through everything, whichever stage was open.
-  const stage = search.query ? null : chosen
-  const paged = stage === null || stage === "in_review"
-  const selection = useSelection(`${stage}:${search.query}`)
+  const view = useListView("campaigns", { start: QUEUE, wide: WIDE })
+  const { search, filters } = view
+  /**
+   * A stage worked out from dates, which the list can't filter by, so it shows the board's column as it is. Any filter,
+   * search or saved view goes to the list instead.
+   */
+  const [boardStage, setBoardStage] = useState<CampaignStage | null>(null)
+  // A view or filter chosen from a stage leaves that stage for good; a search only steps out of it.
+  if (boardStage !== null && view.filtered && !filters.search) setBoardStage(null)
+  const paged = view.filtered || boardStage === null
+  const stage = !paged ? boardStage : filters.status === "submitted" ? "in_review" : null
+  const openStage = (next: CampaignStage | null) => {
+    setBoardStage(next === "in_review" ? null : next)
+    if (next === null || next === "in_review") view.change({ search: null, status: null, sort: null, ...(next ? QUEUE : null) })
+    else view.open({})
+  }
+  const selection = useSelection(`${stage}:${view.rowsKey}`)
   const [result, setResult] = useState<{ text: string; ok: boolean } | null>(null)
 
   const waiting = useQuery({ queryKey: ["campaigns", "bookings"], queryFn: () => client.bookings.list() })
   const board = useQuery({ queryKey: ["campaigns", "board"], queryFn: () => client.campaigns.board() })
   const list = useInfiniteQuery({
-    queryKey: ["campaigns", "list", stage, search.query],
+    queryKey: ["campaigns", "list", filters],
     queryFn: ({ pageParam }) =>
-      client.campaigns.list({
-        page: pageParam,
-        search: search.query || undefined,
-        ...(stage === "in_review" ? { status: "submitted", sort: "oldest" as const } : null),
-      }),
+      client.campaigns.list({ page: pageParam, ...filters } as CampaignListQueryParams),
     initialPageParam: 1,
     getNextPageParam: (last) => (last.page < last.totalPages ? last.page + 1 : undefined),
     enabled: paged,
@@ -129,7 +128,13 @@ export default function CampaignsScreen() {
         header={
           <>
             <SearchBox value={search.text} onChange={search.setText} placeholder="Search name, email or market">
-              <ListExportButton entity="campaigns" title="Campaigns" columns={EXPORT_COLUMNS} rows={source.items} selectedIds={selection.ids} />
+              <FilteredExportButton
+                list={view}
+                listKey="campaigns"
+                rows={source.items}
+                total={paged ? list.data?.pages[0]?.total : undefined}
+                selectedIds={selection.ids}
+              />
             </SearchBox>
             <TourTarget id="campaigns-stages">
               <FilterChips
@@ -137,15 +142,14 @@ export default function CampaignsScreen() {
                   const total = board.data?.columns.find((c) => c.stage === key)?.total
                   return { key, label: total ? `${CAMPAIGN_STAGE_LABELS[key]} · ${total}` : CAMPAIGN_STAGE_LABELS[key] }
                 })}
-                selected={stage}
-                onSelect={(key) => {
-                  search.setText("")
-                  setChosen(key as CampaignStage | null)
-                }}
+                // A status with no chip of its own is neither a stage nor "All".
+                selected={stage ?? filters.status ?? null}
+                onSelect={(key) => openStage(key as CampaignStage | null)}
                 embedded
               />
             </TourTarget>
-            {search.query ? null : (
+            <ListFilterBar list={view} chips={CHIPS} menus={paged} />
+            {filters.search ? null : (
               <View style={{ flexDirection: "row", gap: 8 }}>
                 <Button size="medium" icon="phone-call" label="Book for a customer" onPress={() => router.push("/(ops)/campaigns/book" as never)} style={{ flex: 1 }} />
                 <Button
@@ -157,7 +161,7 @@ export default function CampaignsScreen() {
                 />
               </View>
             )}
-            {search.query ? null : (
+            {filters.search ? null : (
               <Button
                 kind="secondary"
                 size="medium"
@@ -167,15 +171,17 @@ export default function CampaignsScreen() {
               />
             )}
             {result ? <Notice tone={result.ok ? "good" : "review"} title={result.text} onPress={() => setResult(null)} /> : null}
-            {stage === "in_review" && source.items.length > 1 ? (
+            {stage === "in_review" && filters.sort === "oldest" && source.items.length > 1 ? (
               <Text style={{ ...typeScale.meta, color: ui.muted }}>Longest wait first. Hold one to select several.</Text>
             ) : null}
           </>
         }
         empty={
-          search.query
+          filters.search
             ? { icon: "search", title: "No matches", detail: "Try the campaign's name, email or market." }
-            : stage === "in_review"
+            : Object.keys(filters).some((name) => name !== "status" && name !== "sort")
+              ? { icon: "search", title: "No matches", detail: "Nothing fits these filters. Clear them to see the rest." }
+              : stage === "in_review"
               ? { icon: "check", title: "Nothing to review", detail: "Campaigns show up here as advertisers send them in." }
               : { icon: "monitor", title: "No campaigns here" }
         }

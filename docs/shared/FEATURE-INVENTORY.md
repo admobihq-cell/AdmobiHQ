@@ -17,7 +17,7 @@ Compiled by direct repository inspection on 2026-08-27; living-doc corrections 2
 | Notification choices and unsubscribe links | All customer and driver apps | None |
 | Welcome, team and payout notices | API | None |
 | Bans, suspensions, payout holds, notes and warnings | Ops web and phone — [SECURITY.md](./SECURITY.md) | None |
-| Filters in the address, saved views, export of every matching row | Ops web. Saved views for customer Reports exist in the API only | None |
+| Filters in the address, saved views, export of every matching row | Ops web and phone (the phone has no address). Saved views also on the customer web Reports page | None |
 | Log an SOS for a caller, alert every admin when nobody answers | Ops web and phone — [SAFETY-SOS.md](./SAFETY-SOS.md) | None |
 
 Every switch starts off.

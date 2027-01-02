@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { cellText, isPdfBase64, isXlsxBase64 } from "./export-ui"
+import { cellText, isCsvBase64, isPdfBase64, isXlsxBase64 } from "./export-ui"
 import { buildStyledXlsx } from "./xlsx"
 
 describe("isPdfBase64", () => {
@@ -8,6 +8,13 @@ describe("isPdfBase64", () => {
     expect(isPdfBase64(Buffer.from("%PDF-1.7\n...").toString("base64"))).toBe(true)
     expect(isPdfBase64(Buffer.from("<html>502 Bad Gateway</html>").toString("base64"))).toBe(false)
     expect(isPdfBase64("")).toBe(false)
+  })
+})
+
+describe("isCsvBase64", () => {
+  it("accepts a CSV with the mark ours carry and refuses an HTML error page", () => {
+    expect(isCsvBase64(Buffer.from("\uFEFFName\nWanjikũ").toString("base64"))).toBe(true)
+    expect(isCsvBase64(Buffer.from("<html>502 Bad Gateway</html>").toString("base64"))).toBe(false)
   })
 })
 

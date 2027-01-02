@@ -3,7 +3,7 @@ import {
   DRIVER_STATUSES,
   DRIVER_STATUS_OPTIONS,
   formatLabel,
-  formatDateTime,
+  type ListFilters,
 } from "@workspace/ops-contracts"
 
 import { DriverListRow } from "@/components/app/entity-list-rows"
@@ -13,16 +13,8 @@ import { useOpsClient } from "@/lib/ops-client"
 export default function DriversScreen() {
   const client = useOpsClient()
   const loadPage = useCallback(
-    (
-      page: number,
-      options?: { status?: string | null; search?: string | null }
-    ) =>
-      client.drivers.list({
-        page,
-        pageSize: 20,
-        status: options?.status ?? undefined,
-        search: options?.search ?? undefined,
-      }),
+    (page: number, filters: ListFilters) =>
+      client.drivers.list({ page, pageSize: 20, ...filters }),
     [client]
   )
   const onBulkStatusChange = useCallback(
@@ -50,19 +42,6 @@ export default function DriversScreen() {
       statusOptions={DRIVER_STATUS_OPTIONS}
       onBulkStatusChange={onBulkStatusChange}
       onBulkDelete={onBulkDelete}
-      exports={{
-        entity: "drivers",
-        columns: [
-          { header: "Date", value: (r) => formatDateTime(r.created_at) },
-        { header: "Name", value: (r) => r.name },
-        { header: "Phone", value: (r) => r.phone },
-        { header: "City", value: (r) => r.city },
-        { header: "Vehicle", value: (r) => r.vehicle_type },
-        { header: "Source", value: (r) => r.heard_about },
-        { header: "Ownership", value: (r) => r.vehicle_ownership },
-        { header: "Status", value: (r) => r.status },
-        ],
-      }}
       detailHref={(id) => `/(ops)/drivers/${id}`}
       renderRow={(item, { onPress, onLongPress }) => (
         <DriverListRow

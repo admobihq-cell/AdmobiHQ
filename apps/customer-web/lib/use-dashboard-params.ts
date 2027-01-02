@@ -13,11 +13,15 @@ const DEFAULT_RANGE = "30d"
  * Writes go through the history API rather than a router push: Next keeps `useSearchParams` in
  * sync, and nothing re-fetches on the server. Tab changes push (Back returns to the last tab);
  * range and filter changes replace.
+ *
+ * `hasDefaultView`: an empty address opens the person's default saved view, so a page with nothing chosen is
+ * written as `?all=1`, as on the ops lists.
  */
 export function useDashboardParams(
   defaultTab: string,
   filterKeys: readonly string[] = [],
-  defaultRange: string = DEFAULT_RANGE
+  defaultRange: string = DEFAULT_RANGE,
+  { hasDefaultView = false }: { hasDefaultView?: boolean } = {}
 ) {
   const searchParams = useSearchParams()
 
@@ -37,6 +41,10 @@ export function useDashboardParams(
       if (value) next.set(key, value)
       else next.delete(key)
     }
+    if (hasDefaultView) {
+      next.delete("all")
+      if (next.toString() === "") next.set("all", "1")
+    }
     const query = next.toString()
     const url = `${window.location.pathname}${query ? `?${query}` : ""}`
     window.history[mode === "push" ? "pushState" : "replaceState"](null, "", url)
@@ -46,6 +54,8 @@ export function useDashboardParams(
     tab: searchParams.get("tab") ?? defaultTab,
     range,
     filters,
+    /** Nothing in the address at all: the only time a default view opens by itself. */
+    bare: searchParams.toString() === "",
     setTab: (tab: string) => write({ tab: tab === defaultTab ? null : tab }, "push"),
     setRange: (next: RangeParams) =>
       write(
@@ -54,5 +64,11 @@ export function useDashboardParams(
       ),
     setFilter: (key: string, value: string | null) => write({ [key]: value }, "replace"),
     clearFilters: () => write(Object.fromEntries(filterKeys.map((key) => [key, null])), "replace"),
+    /** Shows exactly this tab, range and filters, such as a saved view. */
+    openView: (query: Record<string, string>, mode: "push" | "replace" = "push") =>
+      write(
+        { ...Object.fromEntries(["tab", "range", "from", "to", ...filterKeys].map((key) => [key, null])), ...query },
+        mode
+      ),
   }
 }

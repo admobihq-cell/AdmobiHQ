@@ -4,8 +4,9 @@ import { formatDate, formatDateTime, type PlatformUserDto, type PlatformUserType
 import { useRouter } from "expo-router"
 import { useState } from "react"
 
-import { ListExportButton } from "@/components/app/export-button"
+import { FilteredExportButton, ListExportButton } from "@/components/app/export-button"
 import { FilterChips } from "@/components/app/filter-chips"
+import { ListFilterBar } from "@/components/app/list-filter-bar"
 import { ListRow } from "@/components/app/list-row"
 import { RecordList } from "@/components/app/record-list"
 import { SkeletonListRows } from "@/components/app/skeleton"
@@ -13,7 +14,7 @@ import { SearchBox } from "@/components/ui/search-box"
 import type { ExportColumn } from "@/lib/export-list"
 import { useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
-import { useSearch } from "@/lib/use-search"
+import { useListView } from "@/lib/use-list-view"
 import { userStatus } from "@/lib/user-status"
 
 type Segment = PlatformUserType | "admins"
@@ -31,14 +32,12 @@ const STAFF_COLUMNS: ExportColumn<TeamMemberDto>[] = [
   { header: "Joined", value: (m) => formatDateTime(m.joinedAt) },
 ]
 
-const userColumns = (type: PlatformUserType): ExportColumn<PlatformUserDto>[] => [
-  { header: "Name", value: (u) => u.name },
-  ...(type === "customers" ? [{ header: "Company", value: (u: PlatformUserDto) => u.company }] : []),
-  { header: "Email", value: (u) => u.email },
-  { header: "Phone", value: (u) => u.phone },
-  { header: "Joined", value: (u) => formatDateTime(u.createdAt) },
-  { header: "Status", value: (u) => userStatus(u).label },
-]
+const SHOWN: Record<Segment, { type: PlatformUserType }> = {
+  customers: { type: "customers" },
+  drivers: { type: "drivers" },
+  // Staff are a different list, with no saved views.
+  admins: { type: "customers" },
+}
 
 /**
  * Everyone with an account, as on the ops console's Users page: drivers and customers from the
@@ -50,21 +49,23 @@ export default function UsersScreen() {
   const ui = useUi()
   const client = useOpsClient()
   const router = useRouter()
-  const search = useSearch()
   const [segment, setSegment] = useState<Segment>("customers")
   const staff = segment === "admins"
+  const list = useListView("users", { fixed: SHOWN[segment], enabled: !staff })
+  const { search } = list
+  const words = list.filters.search ?? ""
   const [role, setRole] = useState<string | null>(null)
 
   const platform = useInfiniteQuery({
-    queryKey: ["ops-users", segment, search.query] as const,
-    queryFn: ({ pageParam }) => client.users.list({ type: segment as PlatformUserType, query: search.query || undefined, limit: PAGE_SIZE, offset: pageParam }),
+    queryKey: ["ops-users", segment, words] as const,
+    queryFn: ({ pageParam }) => client.users.list({ type: segment as PlatformUserType, query: words || undefined, limit: PAGE_SIZE, offset: pageParam }),
     initialPageParam: 0,
     getNextPageParam: (last, pages) => (last.hasMore ? pages.length * PAGE_SIZE : undefined),
     enabled: !staff,
   })
   const team = useQuery({ queryKey: ["team"], queryFn: () => client.team.list(), enabled: staff })
 
-  const needle = search.query.toLowerCase()
+  const needle = words.toLowerCase()
   const members = (team.data?.members ?? [])
     .filter((m) => !role || m.role === role)
     .filter((m) => !needle || m.email.toLowerCase().includes(needle) || (m.roleName ?? "").toLowerCase().includes(needle))
@@ -102,18 +103,13 @@ export default function UsersScreen() {
             {staff ? (
               <ListExportButton entity="admin" title="Admins" columns={STAFF_COLUMNS} rows={members} />
             ) : (
-              <ListExportButton
-                entity="admin"
-                title={segment === "customers" ? "Customers" : "Drivers"}
-                columns={userColumns(segment as PlatformUserType)}
-                rows={users}
-              />
+              <FilteredExportButton list={list} listKey="users" rows={users} total={platform.data?.pages[0]?.total} />
             )}
           </SearchBox>
-          {staff ? <FilterChips options={ROLES} selected={role} onSelect={setRole} embedded /> : null}
+          {staff ? <FilterChips options={ROLES} selected={role} onSelect={setRole} embedded /> : <ListFilterBar list={list} />}
         </>
       }
-      empty={search.query || (staff && role) ? { icon: "search", title: "No one matches", detail: "Try another part of the name or email." } : { icon: "users", title: "No accounts yet" }}
+      empty={words || (staff && role) ? { icon: "search", title: "No one matches", detail: "Try another part of the name or email." } : { icon: "users", title: "No accounts yet" }}
       footer={
         total !== undefined && items.length > 0 ? (
           <Text style={{ ...typeScale.meta, color: ui.muted, textAlign: "center", paddingTop: 12 }}>

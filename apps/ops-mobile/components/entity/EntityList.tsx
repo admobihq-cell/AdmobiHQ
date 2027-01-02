@@ -1,14 +1,15 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query"
 import { Button, EDGE, IconButton, Text, TourTarget, type as typeScale, useUi } from "@workspace/mobile-ui"
-import { formatRelativeTime, type DocumentExportRequest, type FormFieldOption, type PaginatedResponse } from "@workspace/ops-contracts"
+import { formatRelativeTime, type FormFieldOption, type ListFilters, type OpsListKey, type PaginatedResponse } from "@workspace/ops-contracts"
 import * as Haptics from "expo-haptics"
 import { useRouter } from "expo-router"
 import { useState, type ReactNode } from "react"
 import { Platform, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
-import { ListExportButton } from "@/components/app/export-button"
+import { FilteredExportButton } from "@/components/app/export-button"
 import { FilterChips, type FilterChipOption } from "@/components/app/filter-chips"
+import { ListFilterBar } from "@/components/app/list-filter-bar"
 import { ListRow } from "@/components/app/list-row"
 import { pagedSource, RecordList } from "@/components/app/record-list"
 import { SkeletonListRows } from "@/components/app/skeleton"
@@ -17,25 +18,27 @@ import { ApiErrorBanner } from "@/components/ui/api-error-banner"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { SearchBox } from "@/components/ui/search-box"
 import type { EntityKey } from "@/lib/entity-form-config"
-import type { ExportColumn } from "@/lib/export-list"
 import { formatOpsError } from "@/lib/format-error"
 import { API_URL } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
 import { entityKeys } from "@/lib/query-keys"
-import { useSearch } from "@/lib/use-search"
+import { useListView } from "@/lib/use-list-view"
 import { useSelection } from "@/lib/use-selection"
 
-type EntityListLoadOptions = {
-  status?: string | null
-  search?: string | null
-}
+const ENTITY_LISTS = {
+  leads: "leads",
+  fleet: "fleet",
+  drivers: "drivers",
+  waitlist: "waitlist",
+  mediaKit: "media_kit",
+} as const satisfies Record<EntityKey, OpsListKey>
 
 type EntityListProps<T extends { id: number }> = {
   entity: EntityKey
   title: string
   loadPage: (
     page: number,
-    options?: EntityListLoadOptions
+    filters: ListFilters
   ) => Promise<PaginatedResponse<T>>
   /** Required unless `renderRow` is provided. */
   getTitle?: (item: T) => string
@@ -47,6 +50,7 @@ type EntityListProps<T extends { id: number }> = {
     item: T,
     ctx: { onPress: () => void; onLongPress?: () => void }
   ) => ReactNode
+  /** The list's statuses, as chips. Its other filters get menus by themselves. */
   filterOptions?: FilterChipOption[]
   detailHref: (id: number) => string
   addHref?: string
@@ -55,8 +59,6 @@ type EntityListProps<T extends { id: number }> = {
   onBulkStatusChange?: (ids: number[], status: string) => Promise<unknown>
   /** Enables bulk delete from the same long-press selection UI. Independent of statusOptions/onBulkStatusChange — either or both may be provided. */
   onBulkDelete?: (ids: number[]) => Promise<unknown>
-  /** Adds an Export button: CSV or PDF of the selected rows, or else every row loaded so far (at most 500, the PDF route's limit). */
-  exports?: { entity: DocumentExportRequest["entity"]; columns: ExportColumn<T>[] }
 }
 
 /** Search, filter, add, export and bulk-edit one kind of record. */
@@ -76,26 +78,25 @@ export function EntityList<T extends { id: number; created_at?: string }>({
   statusOptions,
   onBulkStatusChange,
   onBulkDelete,
-  exports,
 }: EntityListProps<T>) {
   usePageHeader(title)
   const ui = useUi()
   const insets = useSafeAreaInsets()
   const router = useRouter()
   const queryClient = useQueryClient()
-  const search = useSearch()
-  const [filter, setFilter] = useState<string | null>(null)
-  const selection = useSelection(`${filter}:${search.query}`)
+  const list = useListView(ENTITY_LISTS[entity])
+  const { search } = list
+  const selection = useSelection(list.rowsKey)
   const [busy, setBusy] = useState(false)
   const [bulkError, setBulkError] = useState<string | null>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const canSetStatus = Boolean(statusOptions?.length && onBulkStatusChange)
   const canSelect = canSetStatus || Boolean(onBulkDelete)
 
-  const queryKey = entityKeys.list(entity, filter, search.query)
+  const queryKey = entityKeys.list(entity, list.filters)
   const query = useInfiniteQuery({
     queryKey,
-    queryFn: ({ pageParam }) => loadPage(pageParam, { status: filter ?? undefined, search: search.query || undefined }),
+    queryFn: ({ pageParam }) => loadPage(pageParam, list.filters),
     initialPageParam: 1,
     getNextPageParam: (last) => (last.page < last.totalPages ? last.page + 1 : undefined),
   })
@@ -119,7 +120,10 @@ export function EntityList<T extends { id: number; created_at?: string }>({
     }
   }
 
-  const exportButton = exports ? <ListExportButton entity={exports.entity} title={title} columns={exports.columns} rows={source.items} selectedIds={selection.ids} /> : null
+  const exportButton = (
+    // The rows are this list's own; `T` only loses the link to its key.
+    <FilteredExportButton list={list} listKey={ENTITY_LISTS[entity]} rows={source.items as never[]} total={query.data?.pages[0]?.total} selectedIds={selection.ids} />
+  )
 
   return (
     <View style={{ flex: 1 }}>
@@ -141,13 +145,16 @@ export function EntityList<T extends { id: number; created_at?: string }>({
                 ) : null}
               </SearchBox>
             </TourTarget>
-            {filterOptions?.length ? <FilterChips options={filterOptions} selected={filter} onSelect={setFilter} embedded /> : null}
+            {filterOptions?.length ? (
+              <FilterChips options={filterOptions} selected={list.filters.status ?? null} onSelect={(status) => list.change({ status })} embedded />
+            ) : null}
+            <ListFilterBar list={list} chips={filterOptions?.length ? { status: filterOptions.map((option) => option.key) } : undefined} />
             {bulkError ? <ApiErrorBanner message={bulkError} onDismiss={() => setBulkError(null)} /> : null}
           </>
         }
         empty={
-          search.query || filter
-            ? { icon: "search", title: "No matches", detail: "Try other words, or clear the filter." }
+          list.filtered
+            ? { icon: "search", title: "No matches", detail: "Try other words, or clear the filters." }
             : { icon: "inbox", title: `No ${title.toLowerCase()} yet`, detail: "New ones show up here." }
         }
         renderRow={(item, selecting) => {
