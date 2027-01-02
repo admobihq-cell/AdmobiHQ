@@ -2,6 +2,7 @@ import { useSSO } from "@clerk/expo"
 import { useSignInWithGoogle } from "@clerk/expo/google"
 import * as Sentry from "@sentry/react-native"
 import Constants from "expo-constants"
+import type { WebBrowserOpenOptions } from "expo-web-browser"
 import { Platform } from "react-native"
 
 import { useWarmUpBrowser } from "@/lib/auth/use-warm-up-browser"
@@ -12,6 +13,9 @@ import { useWarmUpBrowser } from "@/lib/auth/use-warm-up-browser"
  * `incomplete`: Google answered but Clerk still needs something, so there is no session.
  */
 export type GoogleSignInResult = "signed-in" | "cancelled" | "incomplete"
+
+/** In the app's own task, or Android covers the way back with the launch screen. Clerk passes it on, though its type leaves it out. */
+const BROWSER: { showInRecents?: boolean } & WebBrowserOpenOptions = { createTask: false }
 
 /** Set by app.config.js. Until the Google client IDs exist, sign-in uses the browser. */
 function hasNativeGoogle(): boolean {
@@ -41,7 +45,10 @@ export function useGoogleSignIn(): () => Promise<GoogleSignInResult> {
   }
 
   async function withBrowser(): Promise<GoogleSignInResult> {
-    const { createdSessionId, setActive, authSessionResult } = await startSSOFlow({ strategy: "oauth_google" })
+    const { createdSessionId, setActive, authSessionResult } = await startSSOFlow({
+      strategy: "oauth_google",
+      authSessionOptions: BROWSER,
+    })
     if (createdSessionId && setActive) {
       await setActive({ session: createdSessionId })
       return "signed-in"

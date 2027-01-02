@@ -31,7 +31,7 @@ import {
   BlockableButton,
   useBlockedReason,
 } from "@workspace/mobile-ui"
-import { formatKes, type CampaignDto } from "@workspace/ops-contracts"
+import { formatKes, type AdvertiserPermission, type CampaignDto } from "@workspace/ops-contracts"
 import { buildAttentionItems } from "@workspace/ops-contracts/attention"
 import { shortDate } from "@workspace/ops-contracts/campaign-flight"
 import { percentOrDash } from "@workspace/ops-contracts/report-format"
@@ -156,10 +156,12 @@ export default function HomeScreen() {
   const scrollRef = useRef<ScrollView>(null)
   useScrollToTop(scrollRef)
   const { user } = useUser()
-  const { org, can } = useOrgPermissions()
+  const { org, can, isLoading: orgLoading } = useOrgPermissions()
   const canBilling = can("billing:read")
   const canReports = can("reports:read")
   const canCreate = can("campaigns:write")
+  // Until we know what they may do, the band keeps the shape most people get. The screens behind it check for themselves.
+  const may = (permission: AdvertiserPermission) => orgLoading || can(permission)
   const blocked = useBlockedReason() !== null
 
   const campaignsQuery = useCampaigns()
@@ -195,7 +197,7 @@ export default function HomeScreen() {
   const f = finance.data
   const available = f ? (f.availableKes ?? 0) : null
   const held = f?.committedKes ?? 0
-  const walletLine = !canBilling
+  const walletLine = !may("billing:read")
     ? "Ask your account owner for billing access"
     : finance.isError
       ? "We couldn't load your balance"
@@ -214,7 +216,7 @@ export default function HomeScreen() {
     void queryClient.refetchQueries({ queryKey: ANALYTICS_QUERY_KEY, type: "active" })
   }
 
-  const name = org?.name ?? user?.firstName ?? "Admobi"
+  const name = org?.name ?? (orgLoading ? "" : (user?.firstName ?? "Admobi"))
   const recent = inbox.items.slice(0, 4)
   return (
     <Screen scrollRef={scrollRef} flush refreshing={campaignsQuery.isRefetching} onRefresh={refresh}>
@@ -251,21 +253,21 @@ export default function HomeScreen() {
 
         <View style={{ alignItems: "center", gap: 8 }}>
           <Text style={{ ...type.label, color: ui.onMoneyMuted }}>Wallet · available now</Text>
-          {canBilling && finance.isPending ? <SkeletonAmount onMoney /> : <BigAmount value={canBilling ? available : null} onMoney />}
+          {may("billing:read") && finance.isPending ? <SkeletonAmount onMoney /> : <BigAmount value={canBilling ? available : null} onMoney />}
           <Text style={{ ...type.body, color: ui.onMoney, textAlign: "center" }}>{walletLine}</Text>
           {finance.isError ? (
             <Button kind="onMoneySoft" size="medium" label="Try again" onPress={() => void finance.refetch()} />
           ) : firstVisit && can("billing:write") ? (
             <BlockableButton kind="onMoney" size="medium" label="Top up wallet" onPress={() => go("/billing?topup=")} />
-          ) : canBilling ? (
+          ) : may("billing:read") ? (
             <Button kind="onMoneySoft" size="medium" label="View wallet" onPress={() => go("/billing")} />
           ) : null}
         </View>
 
         {firstVisit ? null : (
           <View style={{ flexDirection: "row", gap: 8 }}>
-            {can("billing:write") ? <BandAction blockable icon="arrow-up" label="Top up" onPress={() => go("/billing?topup=")} /> : null}
-            {canCreate ? (
+            {may("billing:write") ? <BandAction blockable icon="arrow-up" label="Top up" onPress={() => go("/billing?topup=")} /> : null}
+            {may("campaigns:write") ? (
               <TourTarget id="home-new-campaign" style={{ flex: 1, flexDirection: "row" }}>
                 <BandAction blockable icon="plus" label="New campaign" onPress={() => go("/campaigns/new")} />
               </TourTarget>

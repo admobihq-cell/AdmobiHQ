@@ -67,8 +67,17 @@ range installs a second copy, and hooks from it can't see the app's navigator.
 **Signing in.** `/sign-in` offers two choices, Google or email; `/sign-up` is the same screen. Email
 opens `/sign-in/email`: an address with an account gets a code, a new one is asked for a name and an
 optional company first, as on the web. Google opens as an account picker over the app once its client IDs are set, and in the browser until
-then ([AUTH.md](../shared/AUTH.md#google-on-phones)). While it is in progress the app shows "Signing you in with
-Google" until Home is ready, and closing Google returns to the two choices without an error.
+then ([AUTH.md](../shared/AUTH.md#google-on-phones)). While it is in progress the same screen stays up with
+its button turning until Home fades in, and closing Google returns to the two choices without an error.
+
+`AuthGate` shows the splash only until the first screen. After that the navigator stays mounted, because Clerk
+reports "not loaded" for a moment whenever the session changes.
+
+**Coming back from the browser.** Google (`admobihq-app://sso-callback`) and Paystack
+(`admobihq-app://payment-return`) end on links that aren't screens. `app/+native-intent.ts` stops the router
+opening them; the screen that opened the browser carries on. If Android closed the app meanwhile, a payment opens
+its own screen instead. A new link of this kind goes in `lib/browser-return.ts`, or people see "We can't find that page".
+Both browsers open with `createTask: false`, or Android shows the launch screen on the way back.
 
 **Legal documents.** `/legal/privacy` and `/legal/terms` show the published documents inside the app,
 offline too. They're linked from Account, Your data and the line under the sign-in choices, and open
@@ -186,7 +195,9 @@ case, as on the web. Amount rules, suggested amounts and labels are shared with 
 **Paying.** Top-ups, campaign payments and invoice payments go through `openCheckout` (`lib/payments.ts`): the app
 opens `/wallet/payment/[reference]`, then Paystack's page in the in-app browser. That screen checks
 `GET /v1/customer/payments/:reference` every 3 s for up to 5 minutes, and again whenever the app
-comes back to the front. Leaving it is safe: a notification arrives when the payment lands. If the money landed but the campaign didn't go to review
+comes back to the front. Coming back drops a check still in progress, because Android may have put the app to sleep and
+lost its answer. The app starts checkouts with `?from=app`, so Paystack ends on `GET /v1/public/payment-return`, which opens the app;
+when Chrome won't do that by itself the page's button does. Leaving it is safe: a notification arrives when the payment lands. If the money landed but the campaign didn't go to review
 (its space went, or more is due), the screen says so and opens the campaign (`campaignSubmitted: false`).
 For an invoice the screen names the invoice, never the wallet, and leads back to it.
 

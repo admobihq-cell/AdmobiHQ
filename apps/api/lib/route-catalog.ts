@@ -133,6 +133,7 @@ const NOTES: Record<string, string> = {
   "/v1/public/campaign-reports/[token]/pdf": "The shared campaign report as a PDF, without money",
   "/v1/public/campaign-feedback/[token]": "Read or answer a feedback request; the link is the credential",
   "/v1/public/unsubscribe/[token]": "Show one email choice, and turn it off; opening it changes nothing",
+  "/v1/public/payment-return": "Where Paystack sends phone payers; opens the advertiser app",
   "/v1/public/push-tokens": "Register an advertiser device for push",
   "/v1/public/driver-push-tokens": "Register a driver device for push",
 

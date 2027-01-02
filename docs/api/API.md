@@ -33,6 +33,7 @@ Every handler under `/v1` is on the landing page at `/`, which is generated. Gro
 | `POST /v1/public/waitlist` | None | Waitlist signup. Always answers `{ success: true }`, whether or not the email was already on the list |
 | `POST /v1/public/media-kit` | None (Turnstile) | Media kit request; emails the creative spec PDF |
 | `GET /v1/public/announcements` | None | Public announcement poll |
+| `GET /v1/public/payment-return` | None | Page Paystack sends phone payers to. Opens `admobihq-app://payment-return?reference=…` and says nothing about the payment |
 | `POST /v1/public/push-tokens`, `/v1/public/driver-push-tokens` | None | Expo push-token registration. Both apps: `signedOut: true` unlinks the phone from its last account; without it, a request that lost its token keeps the link |
 | `POST /v1/public/support`, `/v1/public/support/[id]/messages` | Per-case token or account token (see below) | Customer/driver support cases |
 | `/v1/leads`, `/v1/fleet`, `/v1/drivers`, `/v1/waitlist`, `/v1/media-kit` | Ops Clerk JWT | Ops admin CRUD (+ `[id]`, `bulk`). A `PATCH` changes only the fields it is sent; `null` empties an optional one. Adding a waitlist email that is already there is a `409`; adding a deleted one brings it back |
@@ -515,7 +516,7 @@ Opening and replying to one case is unchanged: the per-case `accessToken` return
 | `RELEASE_BROADCAST_SECRET` | For the OTA release notifier | Only authorizes the customer-mobile "new update" push. See [Service-to-service auth](#service-to-service-auth) |
 | `PAYSTACK_SECRET_KEY` | For payments | Paystack secret key (`sk_test_…` in dev/preview, `sk_live_…` in prod). Signs webhooks and authorises every Paystack call; never sent to a client. Anything not starting `sk_test_`/`sk_live_` (e.g. the `REPLACE_ME` placeholder in Infisical) counts as unset: payments answer 503 and webhooks 401 |
 | `PAYSTACK_PUBLIC_KEY` | Not used yet | Kept for a future in-app Paystack SDK |
-| `PAYSTACK_CALLBACK_URL` | For payments | Customer-web return page, e.g. `https://app.admobihq.com/billing/payment-return` |
+| `PAYSTACK_CALLBACK_URL` | For payments | Customer-web return page, e.g. `https://app.admobihq.com/billing/payment-return`. The three customer checkouts use `/v1/public/payment-return` on `NEXT_PUBLIC_API_URL` instead when called with `?from=app` |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | For rate limiting | Sliding-window limiter on `/v1/public/*` — see [Rate limiting](#rate-limiting) |
 | `CLOUDINARY_URL` | For private media | Driver documents **and** campaign creatives (`apps/api/lib/storage/private-media.ts`) |
 

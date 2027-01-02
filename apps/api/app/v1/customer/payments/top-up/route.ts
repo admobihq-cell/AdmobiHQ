@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { z } from "zod"
 
 import { jsonError, parseJsonBody, requireCustomerPermissionAccess } from "@/lib/api-utils"
+import { checkoutCallback } from "@/lib/payments/app-return"
 import { checkoutErrorResponse } from "@/lib/payments/checkout-errors"
 import { payerEmail, startCheckout } from "@/lib/payments/start-checkout"
 
@@ -26,6 +27,7 @@ export async function POST(req: Request) {
         amountKes: parsed.data.amountKes,
         userId: auth.access.userId,
         email,
+        callbackUrl: checkoutCallback(req),
       }),
     )
   } catch (error) {

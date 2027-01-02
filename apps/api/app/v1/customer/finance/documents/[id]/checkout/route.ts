@@ -4,6 +4,7 @@ import { formatKes, MIN_ONLINE_PAYMENT_KES, type CheckoutStartDto } from "@works
 
 import { jsonError, parseId, requireCustomerPermissionAccess } from "@/lib/api-utils"
 import { getCustomerBillingDocument } from "@/lib/billing/documents"
+import { checkoutCallback } from "@/lib/payments/app-return"
 import { checkoutErrorResponse } from "@/lib/payments/checkout-errors"
 import { neverOpened } from "@/lib/payments/paystack"
 import { settlePayment } from "@/lib/payments/settle-payment"
@@ -13,7 +14,7 @@ import { prisma } from "@/lib/prisma"
 type Params = { params: Promise<{ id: string }> }
 
 /** Pay all that is still owed on an invoice. No body: the amount is always our own figure. Needs `billing:write`. */
-export async function POST(_req: Request, { params }: Params) {
+export async function POST(req: Request, { params }: Params) {
   const auth = await requireCustomerPermissionAccess("billing:write")
   if (auth.error) return auth.error
   const { userId, orgId } = auth.access
@@ -66,7 +67,7 @@ export async function POST(_req: Request, { params }: Params) {
     if (dueKes < MIN_ONLINE_PAYMENT_KES) {
       return jsonError(`${formatKes(dueKes)} is too small to pay online. Use the payment details on the invoice.`, 409)
     }
-    const checkout: CheckoutStartDto = await startCheckout({ orgId, campaignId: null, billingDocumentId: id, amountKes: dueKes, userId, email })
+    const checkout: CheckoutStartDto = await startCheckout({ orgId, campaignId: null, billingDocumentId: id, amountKes: dueKes, userId, email, callbackUrl: checkoutCallback(req) })
     return NextResponse.json(checkout)
   } catch (error) {
     return checkoutErrorResponse(error)

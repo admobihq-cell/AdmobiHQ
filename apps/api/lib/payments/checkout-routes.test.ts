@@ -126,6 +126,19 @@ describe.skipIf(!databaseUrl)("checkout, top-up and status routes", { timeout: 3
     )
   })
 
+  it("a payment started in the phone app comes back to the app", async () => {
+    vi.stubEnv("NEXT_PUBLIC_API_URL", "https://api.test")
+    const fromApp = (body?: unknown) =>
+      new Request("http://localhost/?from=app", { method: "POST", ...(body ? { body: JSON.stringify(body) } : {}) })
+    const c = await campaign()
+    expect((await checkout(fromApp(), { params: Promise.resolve({ id: String(c.id) }) })).status).toBe(200)
+    expect((await topUp(fromApp({ amountKes: 700 }))).status).toBe(200)
+    expect(initializeTransaction.mock.calls.slice(-2).map(([input]) => input.callbackUrl)).toEqual([
+      "https://api.test/v1/public/payment-return",
+      "https://api.test/v1/public/payment-return",
+    ])
+  })
+
   it("a pause refuses checkout and top-up with ops's message, and keeps the space an open payment page holds", async () => {
     const heldUntil = new Date(Date.now() + 20 * 60_000)
     const c = await campaign({ slots_held_until: heldUntil })

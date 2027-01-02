@@ -1,4 +1,4 @@
-import { Pressable } from "react-native"
+import { ActivityIndicator, Pressable } from "react-native"
 import { Text, radii, type, useUi } from "@workspace/mobile-ui"
 import Svg, { Path } from "react-native-svg"
 
@@ -6,6 +6,7 @@ type GoogleButtonProps = {
   label: string
   onPress: () => void
   disabled?: boolean
+  loading?: boolean
 }
 
 /** Google's brand "G" mark is fixed multi-color regardless of app theme —
@@ -33,14 +34,14 @@ function GoogleLogo({ size = 18 }: { size?: number }) {
   )
 }
 
-export function GoogleButton({ label, onPress, disabled }: GoogleButtonProps) {
+export function GoogleButton({ label, onPress, disabled, loading }: GoogleButtonProps) {
   const ui = useUi()
   return (
     <Pressable
-      disabled={disabled}
+      disabled={disabled || loading}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled }}
+      accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
       style={({ pressed }) => ({
         flexDirection: "row",
         alignItems: "center",
@@ -54,7 +55,7 @@ export function GoogleButton({ label, onPress, disabled }: GoogleButtonProps) {
         opacity: disabled ? 0.45 : pressed ? 0.85 : 1,
       })}
     >
-      <GoogleLogo size={18} />
+      {loading ? <ActivityIndicator size="small" color={ui.ink} /> : <GoogleLogo size={18} />}
       <Text style={{ ...type.row, fontSize: 16 }}>{label}</Text>
     </Pressable>
   )

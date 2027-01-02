@@ -8,12 +8,14 @@ import { assertCheckoutAmount, type DocumentCheck } from "@workspace/ops-contrac
 
 import { ANALYTICS_QUERY_KEY } from "@/lib/analytics-client"
 import { useTokenGetter } from "@/lib/auth/use-token-getter"
-import { authedFetch, jsonInit, type GetToken } from "@/lib/campaigns-client"
+import { authedFetch, jsonInit, timeoutSignal, type GetToken } from "@/lib/campaigns-client"
 
 export type CheckoutStart = { authorizationUrl: string; reference: string; amountKes: number }
 export type PaymentStatus = "pending" | "success" | "failed" | "abandoned" | "amount_mismatch"
 
 const POLL_MS = 3_000
+/** Nothing is asked again while a check is out, so a lost one may not hold the rest up for long. */
+const CHECK_TIMEOUT_MS = 15_000
 const POLL_FOR_MS = 5 * 60_000
 
 export type PaymentView = {
@@ -34,11 +36,11 @@ export type PaymentView = {
 }
 
 export async function checkoutCampaign(getToken: GetToken, campaignId: number): Promise<CheckoutStart> {
-  return (await authedFetch(getToken, `/v1/customer/campaigns/${campaignId}/checkout`, { method: "POST" })).json()
+  return (await authedFetch(getToken, `/v1/customer/campaigns/${campaignId}/checkout?from=app`, { method: "POST" })).json()
 }
 
 export async function startTopUp(getToken: GetToken, amountKes: number): Promise<CheckoutStart> {
-  return (await authedFetch(getToken, "/v1/customer/payments/top-up", jsonInit("POST", { amountKes }))).json()
+  return (await authedFetch(getToken, "/v1/customer/payments/top-up?from=app", jsonInit("POST", { amountKes }))).json()
 }
 
 /** Paystack pages opened since launch, so the waiting screen can reopen one. Kept here and not in the
@@ -47,14 +49,18 @@ const checkoutUrls = new Map<string, string>()
 
 export const checkoutUrlFor = (reference: string | undefined) => checkoutUrls.get(reference ?? "")
 
-/** The in-app browser, or the phone's own when that can't open. */
+/**
+ * The in-app browser, or the phone's own when that can't open. In the app's own task, so coming back is not
+ * a switch between two apps, which Android covers with the launch screen.
+ */
 export async function openPaystack(url: string) {
-  await WebBrowser.openBrowserAsync(url).catch(() => Linking.openURL(url).catch(() => {}))
+  await WebBrowser.openBrowserAsync(url, { createTask: false }).catch(() => Linking.openURL(url).catch(() => {}))
 }
 
 /**
  * Puts the waiting screen up, then Paystack's hosted checkout over it in the in-app browser.
- * The waiting screen does the checking, so it doesn't matter how the browser gets closed, or
+ * Paystack ends on a page that opens the app again (`from=app`; see +native-intent). The waiting
+ * screen does the checking, so it doesn't matter how the browser gets closed, or
  * that Android reports it as opened rather than closed.
  */
 export async function openCheckout(router: Router, start: CheckoutStart, { replace = false, invoice }: { replace?: boolean; /** Its number. */ invoice?: string } = {}) {
@@ -81,7 +87,7 @@ export function usePayment(reference: string | undefined) {
   const query = useQuery({
     queryKey: ["customer-payment", reference],
     queryFn: async (): Promise<PaymentView> =>
-      (await authedFetch(getToken, `/v1/customer/payments/${encodeURIComponent(reference!)}`)).json(),
+      (await authedFetch(getToken, `/v1/customer/payments/${encodeURIComponent(reference!)}`, { signal: timeoutSignal(CHECK_TIMEOUT_MS) })).json(),
     enabled: Boolean(reference),
     staleTime: 0,
     refetchInterval: (q) =>
@@ -92,7 +98,9 @@ export function usePayment(reference: string | undefined) {
 
   function checkAgain() {
     setSince(Date.now())
-    void refetch()
+    // Android puts the app to sleep behind Paystack's page, and the answer to a check made just before never arrives.
+    // Before the first answer, refetch would only wait for that one.
+    void queryClient.cancelQueries({ queryKey: ["customer-payment", reference] }).then(() => refetch())
   }
   const checkAgainRef = useRef(checkAgain)
   useEffect(() => {
@@ -169,7 +177,7 @@ export function useDocumentActions(doc: Pick<CustomerBillingDocumentDto, "id">, 
     ...shared,
     mutationFn: async (saidKes: number): Promise<CheckoutStart> => {
       const start: CheckoutStart = await (
-        await authedFetch(getToken, `/v1/customer/finance/documents/${doc.id}/checkout`, { method: "POST" })
+        await authedFetch(getToken, `/v1/customer/finance/documents/${doc.id}/checkout?from=app`, { method: "POST" })
       ).json()
       assertCheckoutAmount(start, saidKes)
       return start

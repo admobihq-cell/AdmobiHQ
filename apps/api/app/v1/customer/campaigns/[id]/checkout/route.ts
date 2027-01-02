@@ -13,13 +13,14 @@ import { availableKes, dueNowKes, flightEnded, unspentBudgetKes } from "@/lib/pa
 import { payerEmail, startCheckout } from "@/lib/payments/start-checkout"
 import { prisma } from "@/lib/prisma"
 import { pausedResponse } from "@/lib/pauses"
+import { checkoutCallback } from "@/lib/payments/app-return"
 import { checkoutErrorResponse } from "@/lib/payments/checkout-errors"
 import { holdSlots, refusalMessage, releaseHold } from "@/lib/slots/slot-store"
 
 type Params = { params: Promise<{ id: string }> }
 
 /** Pay what the balance doesn't cover, then the webhook funds and submits (spec §5.1). */
-export async function POST(_req: Request, { params }: Params) {
+export async function POST(req: Request, { params }: Params) {
   const auth = await requireCustomerPermissionAccess("campaigns:submit")
   if (auth.error) return auth.error
 
@@ -72,7 +73,7 @@ export async function POST(_req: Request, { params }: Params) {
 
   try {
     return NextResponse.json(
-      await startCheckout({ orgId: auth.access.orgId, campaignId: id, amountKes: dueKes, userId: auth.access.userId, email }),
+      await startCheckout({ orgId: auth.access.orgId, campaignId: id, amountKes: dueKes, userId: auth.access.userId, email, callbackUrl: checkoutCallback(req) }),
     )
   } catch (error) {
     await releaseHold(id)

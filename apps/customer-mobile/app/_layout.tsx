@@ -134,7 +134,7 @@ function RootNavigator({
           ),
         }}
       >
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false, animation: "fade" }} />
         <Stack.Screen name="sign-in" options={{ headerShown: false, animation: "fade", gestureEnabled: false }} />
         <Stack.Screen name="sign-up" options={{ headerShown: false, animation: "fade" }} />
         <Stack.Screen name="invitations/[token]" options={{ headerShown: false }} />
