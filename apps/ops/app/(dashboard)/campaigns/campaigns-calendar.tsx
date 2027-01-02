@@ -12,6 +12,7 @@ import {
   areaCapacityKey,
   capacityUnits,
   changedScreenHours,
+  dayFill,
   daysInRange,
   flightDaysBetween,
   nairobiDay,
@@ -283,20 +284,6 @@ function Timeline({ campaigns, days, filtered }: { campaigns: OpsCalendarCampaig
       </div>
     </div>
   )
-}
-
-/** Sold share of the day in one area. Null when ops hasn't entered hours for any period. */
-function dayFill(cells: AreaFillCell[]) {
-  const limited = cells.filter((c) => c.capacityUnits != null)
-  const used = cells.reduce((sum, c) => sum + c.usedUnits, 0)
-  if (limited.length === 0) return { used, share: null, oversold: false }
-  const capacity = limited.reduce((sum, c) => sum + c.capacityUnits!, 0)
-  const usedLimited = limited.reduce((sum, c) => sum + c.usedUnits, 0)
-  return {
-    used,
-    share: capacity > 0 ? usedLimited / capacity : usedLimited > 0 ? 1 : 0,
-    oversold: limited.some((c) => c.usedUnits > c.capacityUnits!),
-  }
 }
 
 function AreaFill({
