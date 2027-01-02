@@ -172,7 +172,7 @@ The bell at the top of every tab opens `/(ops)/notifications`, **Needs you**: th
 
 ## Overview
 
-Built from what the person may open: the Needs you card first, then the period's figures for their areas. `scopeSubmissions` in `@workspace/ops-contracts` (`overview-scope.ts`, shared with ops web) decides which form figures a permission allows, and no request is sent for a figure the person can't see.
+Built from what the person may open: the Needs you card first, then the period's figures for their areas. `scopeSubmissions` in `@workspace/ops-contracts` (`overview-scope.ts`, shared with ops web) decides which form figures a permission allows, and no request is sent for a figure the person can't see. Until the API has said what the person's role is, it shows loading placeholders and "Checking what needs you…"; if that fails, it shows the error with a retry.
 
 ## Network map
 

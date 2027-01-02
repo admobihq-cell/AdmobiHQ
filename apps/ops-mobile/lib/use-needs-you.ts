@@ -2,7 +2,7 @@ import { useQueries } from "@tanstack/react-query"
 import { formatKes, type OpsPermission } from "@workspace/ops-contracts"
 import type { IconName, Tone } from "@workspace/mobile-ui"
 
-import { useCan, useOpsAuthReady, useOpsClient } from "@/lib/ops-client"
+import { useCan, useOpsAccess, useOpsAuthReady, useOpsClient } from "@/lib/ops-client"
 import { caseFrom } from "@/lib/respond"
 import { sentence } from "@/lib/sentence"
 import { financeKeys, unseenPaymentsKey } from "@/lib/use-finance"
@@ -36,6 +36,7 @@ export function useNeedsYou() {
   const client = useOpsClient()
   const ready = useOpsAuthReady()
   const can = useCan()
+  const access = useOpsAccess()
   const on = (permission: OpsPermission) => ready && can([permission])
 
   const [sos, payouts, unseen, campaigns, applications, cases] = useQueries({
@@ -194,11 +195,13 @@ export function useNeedsYou() {
     groups: waiting,
     count,
     total: waiting.reduce((sum, g) => sum + (g.info ? 0 : g.count), 0),
+    // Until the role is known nothing is asked, and that must not read as nothing waiting.
     // Disabled queries stay pending for good, so ask what's actually being fetched.
-    loading: queries.some((q) => q.isLoading),
+    loading: access.loading || queries.some((q) => q.isLoading),
     refreshing: queries.some((q) => q.isRefetching),
-    error: queries.find((q) => q.error && !q.data)?.error ?? null,
+    error: access.error ?? queries.find((q) => q.error && !q.data)?.error ?? null,
     refetch: () => {
+      if (access.error) access.retry()
       queries.forEach((q) => {
         if (q.isEnabled) void q.refetch()
       })

@@ -31,7 +31,7 @@ import { useRecentActivity } from "@/hooks/use-recent-activity"
 import { useChartPalette } from "@/lib/chart-palette"
 import { formatOpsError } from "@/lib/format-error"
 import { useOpenHref } from "@/lib/open-href"
-import { API_URL, useCan, useOpsClient } from "@/lib/ops-client"
+import { API_URL, useCan, useOpsAccess, useOpsClient } from "@/lib/ops-client"
 import { usePageHeader } from "@/lib/page-header"
 import { ago } from "@/lib/respond"
 import { sentence } from "@/lib/sentence"
@@ -55,6 +55,7 @@ function greeting(): string {
 export default function OverviewScreen() {
   usePageHeader("Overview")
   const can = useCan()
+  const { loading: roleLoading } = useOpsAccess()
   const open = useOpenHref()
   const { firstName } = useStaff()
   const needs = useNeedsYou()
@@ -85,7 +86,7 @@ export default function OverviewScreen() {
           <DashboardBanner
             eyebrow={greeting()}
             title={`Welcome back, ${firstName}`}
-            description={needs.loading ? undefined : needs.total === 0 ? "Nothing needs you right now." : `${needs.total} ${needs.total === 1 ? "thing needs" : "things need"} you today.`}
+            description={needs.total === 0 && needs.loading ? "Checking what needs you…" : needs.total === 0 && needs.error ? undefined : needs.total === 0 ? "Nothing needs you right now." : `${needs.total} ${needs.total === 1 ? "thing needs" : "things need"} you today.`}
           />
         </TourTarget>
 
@@ -114,12 +115,12 @@ export default function OverviewScreen() {
           </Card>
         ) : null}
 
-        {blocks.length > 0 ? (
+        {blocks.length > 0 || roleLoading ? (
           <SectionLabel title="In this period">
             <RangeToolbar value={range} onChange={setRange} />
           </SectionLabel>
         ) : null}
-        {blocks}
+        {roleLoading ? <SkeletonStatGrid count={4} /> : blocks}
 
         {recent.items.length > 0 ? (
           <>
@@ -139,7 +140,7 @@ export default function OverviewScreen() {
               </Divided>
             </Card>
           </>
-        ) : recent.loading ? (
+        ) : recent.loading || roleLoading ? (
           <Card flush>
             <SkeletonRows count={3} end="time" />
           </Card>

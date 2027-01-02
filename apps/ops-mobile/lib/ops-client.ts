@@ -103,7 +103,8 @@ export function useOpsAccess(): { role: OpsRole; permissions: OpsPermission[]; l
   return {
     role: query.data?.role ?? "member",
     permissions: query.data?.permissions ?? [],
-    loading: authReady && query.isPending,
+    // Also while Clerk is still signing in: nothing is known yet, which isn't the same as having no permissions.
+    loading: query.isPending,
     // Only when the role isn't known at all; the last one we read still counts.
     error: query.data ? null : query.error,
     retry: () => void query.refetch(),
