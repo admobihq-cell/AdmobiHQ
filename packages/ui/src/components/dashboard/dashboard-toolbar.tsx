@@ -128,7 +128,8 @@ export function DashboardToolbar({
 
   return (
     <div data-tour-id="toolbar" className={cn("flex flex-wrap items-center justify-between gap-2", className)}>
-      <div className="flex flex-wrap items-center gap-2">
+      {/* min-w-0: at phone width the tabs scroll in their own row, not the page. */}
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         {view}
         {filters ? (
           <Popover>
