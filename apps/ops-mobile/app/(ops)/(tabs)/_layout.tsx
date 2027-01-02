@@ -1,6 +1,7 @@
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs"
 import { TabBar, TabHeader, type IconName } from "@workspace/mobile-ui"
-import { opsTabs, type OpsTab } from "@workspace/ops-contracts"
+import { OpsApiError } from "@workspace/ops-api-client"
+import { opsTabs, type OpsAccess, type OpsTab } from "@workspace/ops-contracts"
 import { Tabs } from "expo-router"
 
 import { AccessGate } from "@/components/app/access-gate"
@@ -23,17 +24,20 @@ const TABS: Record<OpsTab, { label: string; icon: IconName }> = {
   browse: { label: "Browse", icon: "menu" },
 }
 
+/** Names only, for when the role couldn't be loaded: AccessGate still keeps every one of these screens shut. */
+const UNKNOWN_ROLE: OpsAccess = { role: "admin", permissions: [] }
+
 function AppTabBar({ state, navigation }: BottomTabBarProps) {
   const access = useOpsAccess()
   const can = useCan()
   const badges = useTabBadges()
   // Named for what it holds: someone with only one of the two never sees the other mentioned.
-  const respond = can(["safety"]) ? (can(["support"]) ? "Respond" : "SOS") : "Support"
-  // Two tabs out of five would say "no access". Until the role is known there is nothing true to draw here.
-  if (access.loading || access.error) return null
+  const respond = access.error || can(["safety"]) ? (access.error || can(["support"]) ? "Respond" : "SOS") : "Support"
+  // Nothing true to draw yet, or someone who isn't on the team.
+  if (access.loading || (access.error instanceof OpsApiError && access.error.status === 403)) return null
   return (
     <TabBar
-      items={opsTabs(access).flatMap((name) => {
+      items={opsTabs(access.error ? UNKNOWN_ROLE : access).flatMap((name) => {
         const route = state.routes.find((r) => r.name === name)
         if (!route) return []
         const active = state.routes[state.index]?.key === route.key

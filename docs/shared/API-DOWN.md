@@ -15,7 +15,7 @@ What the three phone apps do while our API is down, or the phone has no connecti
 In the ops app the SOS list says that new reports won't show, and how old the list is.
 
 **The ops app remembers your role**, so its tabs stay as they were. Right after a first install there is no role to
-remember: the app shows the message above without tabs until the API answers.
+remember: it shows the five main tabs, each with the message above, and changes them to the person's own once the API answers.
 
 ## In the code
 

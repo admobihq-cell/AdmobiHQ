@@ -4,12 +4,14 @@ import { useQuery } from "@tanstack/react-query"
 import { createOpsClient, OpsApiError, type OpsClient } from "@workspace/ops-api-client"
 import { opsAllows, type OpsPermission, type OpsRole, type OpsRule } from "@workspace/ops-contracts"
 import { suspectService, watchedFetch } from "@workspace/ops-contracts/service-status"
+import { useServiceState } from "@workspace/mobile-ui"
 
 import { API_URL, DESIGN_PREVIEW } from "@/lib/env"
 import { saveAccess, savedAccess } from "@/lib/query-client"
 import { meKeys } from "@/lib/query-keys"
 
 const NO_PERMISSIONS: readonly OpsPermission[] = []
+const ROLE_NOT_LOADED = new Error("The role didn't load")
 
 const TOKEN_RETRY_MS = [0, 150, 300, 600, 1000]
 
@@ -101,6 +103,7 @@ export function useOpsAccess(): { role: OpsRole; permissions: readonly OpsPermis
   const client = useOpsClient()
 
   const { userId } = useAuth()
+  const out = useServiceState() !== "up"
 
   const query = useQuery({
     queryKey: meKeys.me(),
@@ -123,9 +126,10 @@ export function useOpsAccess(): { role: OpsRole; permissions: readonly OpsPermis
     role: access?.role ?? "member",
     permissions: access?.permissions ?? NO_PERMISSIONS,
     // Also while Clerk is still signing in: nothing is known yet, which isn't the same as having no permissions.
-    loading: !access && query.isPending,
+    // During an outage it counts as failed at once, so the tabs don't come and go with every retry.
+    loading: !access && query.isPending && !out,
     // Only when the role isn't known at all; the last one we read still counts.
-    error: access ? null : query.error,
+    error: access ? null : (query.error ?? (out ? ROLE_NOT_LOADED : null)),
     retry: () => void query.refetch(),
   }
 }

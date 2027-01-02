@@ -31,7 +31,11 @@ export function AccessGate({ route, needsRole = false, children }: { route: stri
   if (error) {
     return (
       <View style={{ flex: 1, backgroundColor: ui.ground, justifyContent: "center", padding: 20 }}>
-        <LoadError message={formatOpsError(error, API_URL)} onRetry={retry} />
+        <LoadError
+          message={formatOpsError(error, API_URL)}
+          note={route === "respond" ? "SOS reports didn't load, so someone may be waiting." : undefined}
+          onRetry={retry}
+        />
       </View>
     )
   }
