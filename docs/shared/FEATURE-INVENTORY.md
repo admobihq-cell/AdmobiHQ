@@ -180,7 +180,7 @@ Every third-party service actually wired into the code — confirmed by reading 
 
 `apps/api/lib/storage/private-media.ts` wraps the `cloudinary` v2 SDK for **authenticated** (private) assets — images and video. Three thin wrappers sit on it: `lib/driver/driver-document-storage.ts` (image-only), `lib/campaigns/campaign-creative-storage.ts` (PNG/JPG/GIF/MP4), and `lib/safety/incident-photo-storage.ts`. Bytes reach clients only through authenticated `/file` proxy routes. Callers: `apps/api/app/v1/driver/documents/*`, `driver-applications/*`, `customer/campaigns/*/creatives/*`, `campaigns/*/creatives/*/file`, `driver/sos/[id]/photos`, `safety-incidents/*/photos/*/file`.
 
-`apps/api/app/v1/customer/media/*` calls it too. Campaign creatives are org-owned `MediaAsset` rows stored under `media/{orgId}/…`; files uploaded before the Media Library keep their `campaign-creatives/{campaignId}/…` ids.
+`apps/api/app/v1/customer/media/*` calls it too. Campaign creatives are org-owned `MediaAsset` rows stored under `media/{orgId}/…`; files uploaded before the Media Library keep their `campaign-creatives/{campaignId}/…` ids. The ops Media Manager (`/v1/ops/media`, `apps/api/lib/ops-media/`) stores the team's own files the same way under `ops-media/…`; a file used in a booking is copied to the customer's org.
 
 Creatives don't pass through the API: Vercel refuses a function request body over 4.5 MB, and creatives go up to 50 MB. The customer web and mobile apps get a signed ticket from `POST /v1/customer/media/uploads` (`signPrivateUpload`), upload straight to Cloudinary, then register the `uploadId` with `POST /v1/customer/media` or `POST /v1/customer/campaigns/[id]/creatives`. Registration reads the stored file back through the Admin API (`getPrivateAssetDetails`, one rate-limited call per upload) and deletes it if it breaks the rules. A ticket that is never registered leaves an orphan in Cloudinary, which is harmless: nothing can fetch it without a signed URL minted from our database.
 
@@ -231,7 +231,7 @@ Transactional mail sends from `mail.admobihq.com`, and marketing broadcasts from
 ### Vercel Blob — two unrelated uses
 
 1. **Payload CMS media** (`apps/web/collections/Media.ts`) — blog/help-article images via `@payloadcms/storage-vercel-blob`, conditional on `BLOB_READ_WRITE_TOKEN`. `addRandomSuffix` was removed in October because it made every resized size 404.
-2. **Announcement images** (`apps/api/lib/ops-media/pictures.ts`, used by the picture library at `/v1/ops/media` and by `/v1/notifications/broadcast-image` for older phone apps) — direct `@vercel/blob` `put()`, 5MB cap, jpeg/png/webp only by the file's own bytes, `access: "public"`. The URL surfaces in Android push notifications (`richContent.image` in `apps/api/lib/push/expo-push.ts`). iOS falls back to text-only because there is no Notification Service Extension yet.
+2. **Announcement images** (`apps/api/lib/ops-media/pictures.ts`, used when a file of the ops Media Manager goes in a message, and by `/v1/notifications/broadcast-image` for older phone apps: 5MB cap, jpeg/png/webp by the file's own bytes) — direct `@vercel/blob` `put()`, `access: "public"`. The URL surfaces in Android push notifications (`richContent.image` in `apps/api/lib/push/expo-push.ts`). iOS falls back to text-only because there is no Notification Service Extension yet.
 
 ### Payload CMS
 

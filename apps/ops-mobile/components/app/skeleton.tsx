@@ -263,3 +263,40 @@ export function SkeletonFormRecord() {
     </Screen>
   )
 }
+
+/** Media Manager tiles, two to a row. */
+export function SkeletonMediaGrid({ count = 6 }: { count?: number }) {
+  return (
+    <Skeleton style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+      {Array.from({ length: count }, (_, i) => (
+        <View key={i} style={{ width: "48%", gap: 6 }}>
+          <Bone h={112} r={radii.card} />
+          <BoneText w="80%" line={19} />
+          <BoneText w="52%" line={18} />
+        </View>
+      ))}
+    </Skeleton>
+  )
+}
+
+/** Files to choose from: a wide thumbnail, name and size, and the button under them. */
+export function SkeletonMediaChoices({ count = 3 }: { count?: number }) {
+  return (
+    <>
+      {Array.from({ length: count }, (_, i) => (
+        <Card key={i}>
+          <Skeleton style={{ gap: 10 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <Bone w={96} h={56} r={radii.tile} />
+              <View style={{ flex: 1, gap: 4 }}>
+                <BoneText w="80%" />
+                <BoneText w="46%" line={18} />
+              </View>
+            </View>
+            <Bone h={44} r={radii.button} />
+          </Skeleton>
+        </Card>
+      ))}
+    </>
+  )
+}

@@ -97,12 +97,12 @@ Ops admins can ban or suspend an advertiser or driver, and suspend an organizati
 
 | Data | How it is protected |
 |---|---|
-| Driver documents (National ID, KRA PIN certificate, payout proof), campaign creatives, SOS photos | Cloudinary **`authenticated`** delivery type. A signed URL is minted and fetched **server-side only** after an ownership check, then streamed back with `Cache-Control: private` — the URL and Cloudinary public id never reach a client ([lib/storage/private-media.ts](../../apps/api/lib/storage/private-media.ts)). |
+| Driver documents (National ID, KRA PIN certificate, payout proof), campaign creatives, SOS photos, files in the ops Media Manager | Cloudinary **`authenticated`** delivery type. A signed URL is minted and fetched **server-side only** after an ownership check, then streamed back with `Cache-Control: private` — the URL and Cloudinary public id never reach a client ([lib/storage/private-media.ts](../../apps/api/lib/storage/private-media.ts)). |
 | Support case access tokens, invitation tokens | 192 bits from `crypto.randomBytes`, returned once, stored only as **SHA-256 hashes**, compared with `timingSafeEqual` ([lib/support/support-token.ts](../../apps/api/lib/support/support-token.ts)). |
 | Invitations | Bound to the invited email (fails closed if Clerk can't resolve the caller's address), 7-day expiry, single use, explicit decline state. |
 | Support threads | Ops internal notes (`internal_note`) are filtered out of every public response; public DTOs (`toPublicCase`, `toPublicMessage`) are allowlists. Cases are listed only by account token; the email-level identity token is retired and `?email=` lists nothing (#169). |
 | Org activity feed | Allowlisted projection over `audit_events`; never exposes raw summaries or ops staff emails. |
-| Ops broadcast images | Public Vercel Blob (by design — announcement images), type- and size-checked. |
+| Pictures in announcements and holiday greetings | Public Vercel Blob by design: emails and phone alerts load them without signing in. Only a 1200×600 copy is public, made when someone with `campaigns` or `announcements` chooses a file for a message. It stays public after the file is deleted. |
 
 Personal data export, account deletion and the retention schedule are described in [DATA-PROTECTION.md](DATA-PROTECTION.md). Export and deletion need a Clerk identity re-check within the last 10 minutes, email the account holder afterwards, and are audited.
 

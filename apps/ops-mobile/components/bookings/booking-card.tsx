@@ -6,6 +6,7 @@ import {
   BOOKING_STAGE_LABELS,
   HOLD_DAYS,
   HOLD_DAY_OPTIONS,
+  bookingArtworkCheck,
   bookingPaymentSchema,
   createInFlightGuard,
   formatDateTime,
@@ -14,6 +15,7 @@ import {
   moneyOutcomeUnknown,
   type BookingPaymentInput,
   type CampaignDto,
+  type CampaignFormat,
   type OpsBookingDto,
 } from "@workspace/ops-contracts"
 import { useRouter } from "expo-router"
@@ -23,12 +25,14 @@ import { View } from "react-native"
 import { TypedField } from "@/components/bookings/booking-fields"
 import { ShareLink, shareBookingLink } from "@/components/bookings/share-link"
 import { BOOKING_STAGE_TONE } from "@/components/bookings/stage"
+import { MediaPickerSheet } from "@/components/media/media-picker-sheet"
 import { PickerField } from "@/components/finances/picker-field"
 import { ApiErrorBanner } from "@/components/ui/api-error-banner"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { formatOpsError } from "@/lib/format-error"
 import { API_URL, useCan, useOpsClient } from "@/lib/ops-client"
-import { pickArtwork } from "@/lib/pick-artwork"
+import { pickArtwork, sizeProblem } from "@/lib/pick-artwork"
+import { OPS_MEDIA_KEY } from "@/lib/use-ops-media"
 
 const EDITABLE = new Set(["draft", "changes_requested"])
 type Result = { text: string; ok: boolean }
@@ -41,7 +45,7 @@ export function BookingCard({ campaign }: { campaign: CampaignDto }) {
   const canRecordPayment = useCan()(["finances"])
   const id = campaign.id
   const query = useQuery({ queryKey: ["campaigns", "booking", id], queryFn: () => client.bookings.get(id) })
-  const [open, setOpen] = useState<"pay" | "hold" | "cancel" | null>(null)
+  const [open, setOpen] = useState<"pay" | "hold" | "cancel" | "media" | null>(null)
   const [link, setLink] = useState<{ url: string; email: string | null } | null>(null)
   const [result, setResult] = useState<Result | null>(null)
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["campaigns"] })
@@ -139,14 +143,17 @@ export function BookingCard({ campaign }: { campaign: CampaignDto }) {
                   {...busy("artwork")}
                   onPress={() =>
                     act("artwork", async () => {
-                      const file = await pickArtwork()
+                      const [file] = await pickArtwork()
                       if (!file) return null
+                      const tooBig = sizeProblem(file)
+                      if (tooBig) return { text: tooBig, ok: false }
                       const { warning } = await client.bookings.addArtwork(id, file)
                       return { text: warning ?? "Artwork added", ok: !warning }
                     })
                   }
                 />
               ) : null}
+              {editable ? <Button size="medium" kind="secondary" icon="folder" label="Add from the Media Manager" disabled={action.isPending} onPress={() => setOpen("media")} /> : null}
               {campaign.status === "draft" ? (
                 <Button size="medium" kind="secondary" icon="clock" label={booking.stage === "hold_lapsed" ? "Hold again" : "Change hold"} disabled={action.isPending} onPress={() => setOpen("hold")} />
               ) : null}
@@ -157,6 +164,17 @@ export function BookingCard({ campaign }: { campaign: CampaignDto }) {
         </View>
       )}
 
+      {open === "media" ? (
+        <ArtworkSheet
+          campaign={campaign}
+          onClose={() => setOpen(null)}
+          onDone={(said) => {
+            setResult(said)
+            setOpen(null)
+            void refresh()
+          }}
+        />
+      ) : null}
       {open === "pay" ? <PaymentSheet booking={booking} onClose={() => setOpen(null)} onDone={(said) => { setResult(said); setOpen(null) }} onSettled={() => void refresh()} /> : null}
       <HoldSheet
         visible={open === "hold"}
@@ -180,6 +198,28 @@ export function BookingCard({ campaign }: { campaign: CampaignDto }) {
         onCancel={() => setOpen(null)}
       />
     </Card>
+  )
+}
+
+/** Copies a file of ours to the customer: theirs stays when ours is changed or deleted. */
+function ArtworkSheet({ campaign, onClose, onDone }: { campaign: CampaignDto; onClose: () => void; onDone: (said: Result) => void }) {
+  const client = useOpsClient()
+  const queryClient = useQueryClient()
+  const add = useMutation({
+    networkMode: "always",
+    mutationFn: (opsMediaId: number) => client.bookings.addArtworkFromMedia(campaign.id, opsMediaId),
+    onSuccess: ({ warning }) => onDone({ text: warning ?? "Artwork added", ok: !warning }),
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: OPS_MEDIA_KEY }),
+  })
+  return (
+    <MediaPickerSheet
+      title="Add artwork"
+      check={(asset) => bookingArtworkCheck(campaign.format as CampaignFormat, asset)}
+      pendingId={add.isPending ? add.variables : null}
+      problem={add.error ? formatOpsError(add.error, API_URL) : null}
+      onPick={(asset) => add.mutate(asset.id)}
+      onClose={onClose}
+    />
   )
 }
 

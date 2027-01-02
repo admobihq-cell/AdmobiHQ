@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Button, Notice, Segmented, TourTarget, radii, useUi } from "@workspace/mobile-ui"
+import { Button, Notice, Segmented, TourTarget } from "@workspace/mobile-ui"
 import {
   HOLIDAY_STATE_LABELS,
   INTENT_LABELS,
@@ -17,16 +17,13 @@ import {
   type AnnouncementDto,
   type HolidayGreetingDto,
   type HolidayListDto,
-  type OpsPictureDto,
 } from "@workspace/ops-contracts"
 import { SECOND_PRESS_MS } from "@workspace/ops-contracts/campaign-change-format"
-import { Image } from "expo-image"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useRef, useState } from "react"
 import { Alert, Switch, View as Box } from "react-native"
 
 import { AnnouncementDetailSheet } from "@/components/announcements/announcement-detail-sheet"
-import { PictureSheet, usePictures } from "@/components/announcements/pictures"
 import { FilteredExportButton } from "@/components/app/export-button"
 import { useOldestFirst } from "@/components/app/filter-menus"
 import { ListFilterBar } from "@/components/app/list-filter-bar"
@@ -42,14 +39,12 @@ import { sentence } from "@/lib/sentence"
 import { useAnnouncementTemplates } from "@/lib/use-announcement-templates"
 import { HOLIDAYS_KEY, holidaysQuery } from "@/lib/use-holidays"
 import { useListView } from "@/lib/use-list-view"
-import { useSearch } from "@/lib/use-search"
 
-type View = "sent" | "templates" | "holidays" | "pictures"
+type View = "sent" | "templates" | "holidays"
 const VIEWS: { value: View; label: string }[] = [
   { value: "sent", label: "Sent" },
   { value: "templates", label: "Templates" },
   { value: "holidays", label: "Holidays" },
-  { value: "pictures", label: "Pictures" },
 ]
 
 /** What's been sent to advertisers and drivers and how each one went, and the ready-made wording. */
@@ -59,7 +54,7 @@ export default function AnnouncementsScreen() {
   const params = useLocalSearchParams<{ view?: string }>()
   const [view, setView] = useState<View>(VIEWS.find((v) => v.value === params.view)?.value ?? "sent")
   const tabs = <Segmented fill options={VIEWS} value={view} onChange={setView} />
-  return view === "sent" ? <Sent tabs={tabs} /> : view === "templates" ? <Templates tabs={tabs} /> : view === "holidays" ? <Holidays tabs={tabs} /> : <Pictures tabs={tabs} />
+  return view === "sent" ? <Sent tabs={tabs} /> : view === "templates" ? <Templates tabs={tabs} /> : <Holidays tabs={tabs} />
 }
 
 function Sent({ tabs }: { tabs: React.ReactElement }) {
@@ -172,50 +167,6 @@ function Holidays({ tabs }: { tabs: React.ReactElement }) {
       empty={{ icon: "calendar", title: "No holidays planned", detail: "Add one to greet advertisers and drivers on the day." }}
       renderRow={(h) => <HolidayRow holiday={h} greetingsOn={query.data?.greetings_on ?? false} />}
     />
-  )
-}
-
-/** The team's own pictures, for announcements and greetings. */
-function Pictures({ tabs }: { tabs: React.ReactElement }) {
-  const ui = useUi()
-  const search = useSearch()
-  const query = usePictures(search.query)
-  const [open, setOpen] = useState<OpsPictureDto | "new" | null>(null)
-  return (
-    <>
-      <RecordList
-        inset={98}
-        source={pagedSource(query)}
-        skeleton={<SkeletonListRows lead="company" end="none" count={6} />}
-        header={
-          <>
-            {tabs}
-            <SearchBox value={search.text} onChange={search.setText} placeholder="Name or description">
-              <Button size="medium" icon="plus" label="Add" onPress={() => setOpen("new")} />
-            </SearchBox>
-          </>
-        }
-        empty={
-          search.query
-            ? { icon: "search", title: "No matches", detail: "Try other words." }
-            : { icon: "image", title: "No pictures yet", detail: "Add one to use it in announcements and holiday greetings." }
-        }
-        renderRow={(picture) => (
-          <Box style={{ flexDirection: "row", alignItems: "center", paddingLeft: 14 }}>
-            <Image source={{ uri: picture.url }} contentFit="cover" accessible={false} style={{ width: 72, height: 36, borderRadius: radii.tile, backgroundColor: ui.fill }} />
-            <Box style={{ flex: 1, minWidth: 0 }}>
-              <ListRow
-                title={picture.name}
-                subtitle={picture.alt}
-                meta={picture.used_by.length > 0 ? `Used for ${picture.used_by.join(", ")}` : undefined}
-                onPress={() => setOpen(picture)}
-              />
-            </Box>
-          </Box>
-        )}
-      />
-      <PictureSheet key={open === "new" ? "new" : open?.id} picture={open} onClose={() => setOpen(null)} />
-    </>
   )
 }
 

@@ -29,6 +29,7 @@ export const SECTION_GROUPS: { title: string; sections: Section[] }[] = [
       { route: "waitlist", label: "Waitlist", icon: "mail" },
       { route: "media-kit", label: "Media kit requests", icon: "file" },
       { route: "announcements", label: "Announcements", icon: "send" },
+      { route: "media", label: "Media Manager", icon: "image" },
       { route: "content", label: "Content", icon: "book-open" },
     ],
   },

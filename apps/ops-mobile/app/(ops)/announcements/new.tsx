@@ -27,7 +27,7 @@ import { AnnouncementPreview } from "@/components/announcements/announcement-pre
 import { CheckRow } from "@/components/announcements/check-row"
 import { ChannelRows, EMPTY_MESSAGE, MessageFields, messageProblem, type Message } from "@/components/announcements/message-fields"
 import { OrgAudience, plural, type PickedOrg } from "@/components/announcements/org-audience"
-import { PictureField } from "@/components/announcements/pictures"
+import { PictureField } from "@/components/announcements/picture-field"
 import { PickerField } from "@/components/finances/picker-field"
 import { Label } from "@/components/ui"
 import { formatOpsError } from "@/lib/format-error"

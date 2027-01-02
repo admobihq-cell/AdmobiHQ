@@ -100,7 +100,7 @@ For someone who called or emailed and has no account, with the same rules as [op
 - After booking, **Share link** opens the phone's share menu (WhatsApp, SMS and so on) with the message written, and **Copy link** copies it.
 - **Waiting** opens `/(ops)/campaigns/bookings`: bookings that still need payment or artwork, soonest deadline first.
 - The booking card on the campaign shares or emails the link, records a payment (needs `finances`), adds artwork, changes the hold, edits, sends to review and cancels.
-- **Add artwork** picks from the phone's photo library, so a file that arrived by email has to be saved there first. The app has no file picker: adding one needs a new build, not an OTA.
+- **Add artwork** picks from the phone's photo library, so a file that arrived by email has to be saved there first. The app has no file picker: adding one needs a new build, not an OTA. **Add from the Media Manager** gives the customer a copy of one of our files.
 
 ## Advertiser orgs
 
@@ -195,12 +195,12 @@ The magnifier at the top of every tab opens `/(ops)/search`, on the same `GET /v
 
 ## Announcements
 
-`/(ops)/announcements` (permission `announcements`) has **Sent**, **Templates**, **Holidays** and **Pictures**. **New** writes one of two kinds:
+`/(ops)/announcements` (permission `announcements`) has **Sent**, **Templates** and **Holidays**. **New** writes one of two kinds:
 
 - **Everyone**: a push or in-app notice to every user of the chosen apps.
 - **Chosen advertisers**: in-app notice, push and email, in any mix, to the owners and admins (or every member) of the advertisers picked. It can start from a template, and shows how many people it reaches before sending. **Message** on an at-risk account in the Advertisers dashboard opens it on that account with the matching template (`?orgs=1&intent=dormant`).
 
-Either kind can have a picture from the library.
+Either kind, and a holiday greeting, can have a picture from the [Media Manager](#media-manager), or one uploaded to it there and then. A file without a description asks for one first. Phones without this version still upload through `POST /v1/notifications/broadcast-image`. The rules are in [OPS-ADMIN.md](./OPS-ADMIN.md#pictures).
 
 **First name** and **Organisation** insert `{{first_name}}` or `{{org_name}}` at the cursor of whichever field was used last, and are refused if they would pass the limit (**65** title, **178** message). A tag that nothing would fill in stops the send. The preview uses sample values; drivers have no organisation. Templates are written, changed and archived at `/(ops)/announcements/templates/[id]`.
 
@@ -208,7 +208,9 @@ Sending waits up to 310 seconds, because a large send takes minutes. If no answe
 
 **Holidays** lists the automatic greetings of the coming 12 months. Each has a switch that saves at once. Open one to confirm its date, change or skip it, and **Add a holiday** for one that isn't listed, this year only or every year. Confirming today sends at once (from 8 am when it is still night), and turning on one that is due today can send it at the next run, so both ask first. **Count who gets it** looks everyone up, so it waits for a tap. A reminder to confirm a date opens this tab. The rules are in [OPS-ADMIN.md](./OPS-ADMIN.md#announcements). The full email preview is on the web only.
 
-**Pictures** is the same library as on the web: add one from your photos with a name and a description, search, rename or remove. A greeting and a new announcement choose from it, or add to it there and then. Phones without this version still upload through `POST /v1/notifications/broadcast-image`. The rules are in [OPS-ADMIN.md](./OPS-ADMIN.md#pictures).
+## Media Manager
+
+`/(ops)/media`, from **Browse → Media Manager**, for anyone with `campaigns` or `announcements`. The same files, folders and stars as `/media` on the web: search, filter, order, upload several at once, rename, describe, move and delete. A folder opens as its own screen (`?folder=3`), so going back leaves it. iPhone photos arrive as JPG. Videos show no preview. Tapping a file also lists where it is used. The rules are in [OPS-ADMIN.md](./OPS-ADMIN.md#media-manager).
 
 ## Shared list, record and form screens
 
