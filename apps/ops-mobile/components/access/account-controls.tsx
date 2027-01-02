@@ -15,13 +15,16 @@ import { API_URL } from "@/lib/ops-client"
 type Props = { target: AccessTarget; page: AccountHistoryDto; refresh: () => Promise<unknown> }
 
 /** What is in force, and the buttons to change it. Only admins are shown this. */
-export function AccountControls({ target, page, refresh, warning }: Props & { warning?: ReactNode }) {
+export function AccountControls({ target, page: given, refresh, warning }: Props & { warning?: ReactNode }) {
   const [adding, setAdding] = useState<RestrictionKind | null>(null)
   const [lifting, setLifting] = useState<AccountRestrictionDto | null>(null)
   const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null)
   const [signingOut, setSigningOut] = useState(false)
   /** Blocked, but their sessions are still open or we don't know. */
   const [stillIn, setStillIn] = useState(false)
+  /** Just placed. The page may not show it yet, or can't be read again while Clerk is down. */
+  const [added, setAdded] = useState<AccountRestrictionDto | null>(null)
+  const page = added && !given.restrictions.some((r) => r.id === added.id) ? { ...given, restrictions: [added, ...given.restrictions] } : given
 
   const block = blockOf(page)
   const hold = holdOf(page)
@@ -31,6 +34,7 @@ export function AccountControls({ target, page, refresh, warning }: Props & { wa
 
   const placed = async (kind: RestrictionKind, result: RestrictionResultDto | null) => {
     setAdding(null)
+    if (result) setAdded(result.restriction)
     setNotice({ text: kind === "payout_hold" ? "Payouts are on hold." : kind === "ban" ? "The ban is in place." : "The suspension is in place." })
     // No answer came back, so we don't know if they were signed out.
     setStillIn(kind !== "payout_hold" && target.signOut !== null && result?.signedOut !== true)
@@ -100,6 +104,7 @@ export function AccountControls({ target, page, refresh, warning }: Props & { wa
           onClose={() => setLifting(null)}
           onDone={async () => {
             setLifting(null)
+            setAdded(null)
             setStillIn(false)
             setNotice({ text: lifting.kind === "payout_hold" ? "Payouts are released." : lifting.kind === "ban" ? "The ban is lifted." : "The suspension is lifted." })
             await refresh()

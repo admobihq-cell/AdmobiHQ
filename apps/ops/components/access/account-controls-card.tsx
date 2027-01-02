@@ -18,7 +18,7 @@ import { formatDateTime } from "@/lib/format"
 type Notice = { text: string; bad?: boolean }
 
 /** What is in force, and the buttons to change it. Only admins are shown this. */
-export function AccountControlsCard({ target, page, warning }: { target: AccessTarget; page: AccountHistoryDto; /** Above the buttons, before someone presses one. */ warning?: ReactNode }) {
+export function AccountControlsCard({ target, page: given, warning }: { target: AccessTarget; page: AccountHistoryDto; /** Above the buttons, before someone presses one. */ warning?: ReactNode }) {
   const queryClient = useQueryClient()
   const [adding, setAdding] = useState<RestrictionKind | null>(null)
   const [lifting, setLifting] = useState<AccountRestrictionDto | null>(null)
@@ -26,6 +26,9 @@ export function AccountControlsCard({ target, page, warning }: { target: AccessT
   const [signingOut, setSigningOut] = useState(false)
   /** Blocked, but their sessions are still open or we don't know. */
   const [stillIn, setStillIn] = useState(false)
+  /** Just placed. The page may not show it yet, or can't be read again while Clerk is down. */
+  const [added, setAdded] = useState<AccountRestrictionDto | null>(null)
+  const page = added && !given.restrictions.some((r) => r.id === added.id) ? { ...given, restrictions: [added, ...given.restrictions] } : given
 
   const refresh = () => Promise.all(target.queryKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })))
   const block = blockOf(page)
@@ -34,6 +37,7 @@ export function AccountControlsCard({ target, page, warning }: { target: AccessT
 
   const placed = async (kind: RestrictionKind, result: RestrictionResultDto | null) => {
     setAdding(null)
+    if (result) setAdded(result.restriction)
     setNotice({ text: kind === "payout_hold" ? "Payouts are on hold." : kind === "ban" ? "The ban is in place." : "The suspension is in place." })
     // No answer came back, so we don't know if they were signed out.
     setStillIn(kind !== "payout_hold" && target.signOut !== null && result?.signedOut !== true)
@@ -127,6 +131,7 @@ export function AccountControlsCard({ target, page, warning }: { target: AccessT
           onClose={() => setLifting(null)}
           onDone={async () => {
             setLifting(null)
+            setAdded(null)
             setStillIn(false)
             setNotice({ text: lifting.kind === "payout_hold" ? "Payouts are released." : lifting.kind === "ban" ? "The ban is lifted." : "The suspension is lifted." })
             await refresh()

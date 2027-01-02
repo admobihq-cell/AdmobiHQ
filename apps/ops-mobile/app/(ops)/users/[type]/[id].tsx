@@ -43,7 +43,8 @@ export default function PersonScreen() {
   // moment: someone may be typing a ban. Only Try again leaves the first.
   const [down, setDown] = useState(false)
   const [missing, setMissing] = useState(false)
-  if (!down && isSignInServiceDown(query.error)) setDown(true)
+  // A page that is already loaded stays when a later read fails.
+  if (!down && !person && isSignInServiceDown(query.error)) setDown(true)
   const isMissing = query.error instanceof OpsApiError && query.error.status === 404
   if (!missing && isMissing) setMissing(true)
 
@@ -186,7 +187,7 @@ function SignInDown({ type, id, onRetry }: { type: PlatformUserType; id: string;
   const [trying, setTrying] = useState(false)
   return (
     <Screen>
-      <Notice tone="review" title="We can't show this person right now" detail={SIGN_IN_DOWN_HELP} />
+      <Notice tone="review" title="We can't show this person right now" detail={done ? undefined : SIGN_IN_DOWN_HELP} />
       <Card flush>
         <InfoRow
           label="User id"

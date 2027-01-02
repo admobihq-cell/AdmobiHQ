@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  changedAmounts,
   disburseBalanceCheck,
   disburseReceiptTitle,
   mergeAmounts,
@@ -133,6 +134,23 @@ describe("refundOutcome", () => {
 
 it("only unsent, failed and reversed payouts can be sent", () => {
   expect(["pending", "processing", "settled", "failed", "reversed"].filter(canSendPayout)).toEqual(["pending", "failed", "reversed"])
+})
+
+describe("changedAmounts", () => {
+  const row = (driverProfileId: number, amountKes: number | null, status = "pending") => ({ driverProfileId, payout: amountKes === null ? null : { amountKes, status } })
+
+  it("sends only what differs from what was loaded, so a colleague's change to another row stands", () => {
+    const rows = [row(1, 400), row(2, 400), row(3, null), row(4, null)]
+    expect(changedAmounts({ 1: "400", 2: "500", 3: "250", 4: "" }, rows)).toEqual([
+      { driverProfileId: 2, amountKes: 500 },
+      { driverProfileId: 3, amountKes: 250 },
+    ])
+    expect(changedAmounts(savedAmounts(rows), rows)).toEqual([])
+  })
+
+  it("leaves out the same amount written another way, no amount, and a payout that can't be changed", () => {
+    expect(changedAmounts({ 1: " 400.0 ", 2: "", 3: "0", 4: "500" }, [row(1, 400), row(2, 400), row(3, 400), row(4, 400, "processing")])).toEqual([])
+  })
 })
 
 describe("mergeAmounts", () => {

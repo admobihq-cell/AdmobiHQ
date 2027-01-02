@@ -30,6 +30,14 @@ export function mergeAmounts(shown: Amounts, before: Amounts, rows: readonly Run
   return now
 }
 
+/** What a save sends: amounts above zero that differ from the rows as loaded. Sending the rest would put an old amount back over a colleague's. */
+export function changedAmounts(shown: Amounts, rows: readonly RunRow[]): { driverProfileId: number; amountKes: number }[] {
+  return rows
+    .map((r) => ({ driverProfileId: r.driverProfileId, amountKes: Number(shown[r.driverProfileId]), payout: r.payout }))
+    .filter((r) => isPayoutEditable(r.payout?.status) && r.amountKes > 0 && r.amountKes !== r.payout?.amountKes)
+    .map(({ driverProfileId, amountKes }) => ({ driverProfileId, amountKes }))
+}
+
 export type DisburseBatchItem = { id: number; name: string; amountKes: number; feeKes: number }
 
 export type DisburseOutcome = {

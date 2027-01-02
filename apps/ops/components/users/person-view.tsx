@@ -91,7 +91,7 @@ function SignInDown({ target, onRetry }: { target: AccessTarget; onRetry: () => 
   return (
     <SectionCard title="We can't show this person right now">
       <div className="space-y-4 text-sm">
-        <p>{SIGN_IN_DOWN_HELP}</p>
+        {done ? null : <p>{SIGN_IN_DOWN_HELP}</p>}
         <p className="[overflow-wrap:anywhere]">
           User id: <code className="select-all font-mono text-xs">{target.id}</code>
         </p>
@@ -167,7 +167,8 @@ export function PersonView({ type, id }: { type: PlatformUserType; id: string })
   // moment: someone may be typing a ban. Only Try again leaves the first.
   const [down, setDown] = useState(false)
   const [missing, setMissing] = useState(false)
-  if (!down && isSignInServiceDown(query.error)) setDown(true)
+  // A page that is already loaded stays when a later read fails.
+  if (!down && !person && isSignInServiceDown(query.error)) setDown(true)
   const isMissing = query.error instanceof OpsApiError && query.error.status === 404
   if (!missing && isMissing) setMissing(true)
 

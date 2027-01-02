@@ -6,8 +6,11 @@ import { createMMKV } from "react-native-mmkv"
  * Bump this whenever a cached query's data shape changes in a way that would
  * break old cached entries (e.g. a field is renamed or removed). Changing it
  * invalidates all persisted cache on next launch.
+ *
+ * v3: payout runs saved by an older version can hold private reasons. Their `gcTime: 0` doesn't remove those, because a
+ * query restored from the phone keeps the longer gcTime it was saved with.
  */
-export const QUERY_CACHE_BUSTER = "v2"
+export const QUERY_CACHE_BUSTER = "v3"
 
 export const queryClient = new QueryClient({
   defaultOptions: {

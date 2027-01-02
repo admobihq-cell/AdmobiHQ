@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { ArrowDownCircle } from "lucide-react"
 import { toast } from "sonner"
-import { canSendPayout, disburseBalanceCheck, disburseReceiptTitle, formatKes, isPayoutEditable, mergeAmounts, moneyOutcomeUnknown, savedAmounts, settleDisburse } from "@workspace/ops-contracts"
+import { canSendPayout, changedAmounts, disburseBalanceCheck, disburseReceiptTitle, formatKes, isPayoutEditable, mergeAmounts, moneyOutcomeUnknown, savedAmounts, settleDisburse } from "@workspace/ops-contracts"
 import { OpsApiError, type PayoutRunDto } from "@workspace/ops-api-client"
 
 import { Button } from "@workspace/ui/components/button"
@@ -114,24 +114,26 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
       return isPayoutEditable(d.payout?.status) && typed !== "" && !(Number(typed) >= 0)
     })
     if (unreadable) return setError(`The amount for ${unreadable.name} isn't a number. Type digits only, like 12500.`)
-    const items = run.drivers
-      .filter((d) => isPayoutEditable(d.payout?.status) && Number(amounts[d.driverProfileId]) > 0)
-      .map((d) => ({ driverProfileId: d.driverProfileId, amountKes: Number(amounts[d.driverProfileId]) }))
-    if (!items.length) return setError("Enter at least one amount above zero.")
+    const filled = run.drivers.filter((d) => isPayoutEditable(d.payout?.status) && Number(amounts[d.driverProfileId]) > 0)
+    const items = changedAmounts(amounts, run.drivers)
+    if (!filled.length) return setError("Enter at least one amount above zero.")
     startTransition(async () => {
       try {
-        const result = await client.payouts.saveRun({ periodMonth: month, items })
-        toast.success(`Saved ${result.saved} pending payout${result.saved === 1 ? "" : "s"}`)
-        if (result.skipped.length) toast.warning(`${result.skipped.length} skipped: ${result.skipped[0]!.reason}`)
+        if (items.length) {
+          const result = await client.payouts.saveRun({ periodMonth: month, items })
+          toast.success(`Saved ${result.saved} pending payout${result.saved === 1 ? "" : "s"}`)
+          if (result.skipped.length) toast.warning(`${result.skipped.length} skipped: ${result.skipped[0]!.reason}`)
+        } else toast.info("No new amounts to save.")
         await refreshFinance()
         const data = await load()
         router.refresh()
         if (thenDisburse && data) {
-          const ids = data.drivers.flatMap((d) =>
-            d.payout && !d.hold && canSendPayout(d.payout.status) && items.some((i) => i.driverProfileId === d.driverProfileId) ? [d.payout.id] : [],
-          )
-          if (!ids.length) return setError("Nothing here can be sent: it wasn't saved, or the driver's payouts are on hold.")
-          setSelected(new Set(ids))
+          const ready = data.drivers.filter((d) => d.payout && !d.hold && canSendPayout(d.payout.status) && filled.some((f) => f.driverProfileId === d.driverProfileId))
+          if (!ready.length) return setError("Nothing here can be sent: it wasn't saved, or the driver's payouts are on hold.")
+          // Never send an amount this person hasn't seen: a colleague may have changed it since.
+          const other = ready.filter((d) => d.payout!.amountKes !== Number(amounts[d.driverProfileId]))
+          if (other.length) return setError(`The saved amount isn't the one you had here for ${other.map((d) => d.name).join(", ")}. Check it above before you send.`)
+          setSelected(new Set(ready.map((d) => d.payout!.id)))
           openConfirm()
         }
       } catch (e) {
@@ -339,7 +341,7 @@ export function PayoutRunDialog({ canDisburse }: { canDisburse: boolean }) {
                               aria-label={`Amount for ${d.name}`}
                               className="ml-auto w-32 text-right"
                               inputMode="decimal"
-                              disabled={!isPayoutEditable(p?.status)}
+                              disabled={pending || !isPayoutEditable(p?.status)}
                               value={amounts[d.driverProfileId] ?? ""}
                               onChange={(e) => setAmounts((prev) => ({ ...prev, [d.driverProfileId]: e.target.value }))}
                             />

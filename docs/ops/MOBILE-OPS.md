@@ -147,7 +147,7 @@ appears. Full design: `docs/shared/SAFETY-SOS.md`.
 
 The Ledger badge counts settled payments nobody has looked at; opening the Ledger clears it (`POST /v1/ops/payments/unseen`).
 
-**New payout run** (`/(ops)/finances/payout-run?month=`) lists approved drivers with method and last 4 digits only, takes an amount for each and saves them as pending (`finances`). Rows already sent are read-only. Nothing is paid there. When a driver changed where their money goes in the last 30 days, unsent rows say "Payout details changed 12 Dec", here and on the web, and the send sheet names them.
+**New payout run** (`/(ops)/finances/payout-run?month=`) lists approved drivers with method and last 4 digits only, takes an amount for each and saves them as pending (`finances`). Here and on the web, saving sends only the amounts you changed, so a colleague's newer amount on another row stays. **Save & disburse** on the web stops if a saved amount isn't the one on your screen. Rows already sent are read-only. Nothing is paid there. When a driver changed where their money goes in the last 30 days, unsent rows say "Payout details changed 12 Dec", here and on the web, and the send sheet names them.
 
 **Sending** (`components/finances/send-sheet.tsx`):
 
