@@ -2,12 +2,12 @@ import { useRef, useState } from "react"
 import { Image, StyleSheet } from "react-native"
 import { WebView } from "react-native-webview"
 
-import { VEHICLE_IMAGES, type OpsMapProps } from "@/components/maps/fleet-map-model"
+import { SCREEN_IMAGES, VEHICLE_IMAGES, type OpsMapProps } from "@/components/maps/fleet-map-model"
 import { buildOpsMapHtml } from "@/components/maps/ops-map-html"
 import { useMapPage } from "@/components/maps/use-map-page"
 
 const images = () =>
-  Object.fromEntries(Object.entries(VEHICLE_IMAGES).map(([id, image]) => [id, Image.resolveAssetSource(image).uri]))
+  Object.fromEntries(Object.entries({ ...VEHICLE_IMAGES, ...SCREEN_IMAGES }).map(([id, image]) => [id, Image.resolveAssetSource(image).uri]))
 
 /** MapLibre GL JS in a WebView: works in Expo Go, which has no native map. */
 export function OpsMapWeb(props: OpsMapProps) {

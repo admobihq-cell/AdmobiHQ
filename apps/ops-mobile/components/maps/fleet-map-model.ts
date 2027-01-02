@@ -38,15 +38,23 @@ export type CameraMove =
 
 const TERRA = "#9B4525"
 const GREY = "#8A857D"
+/** A working screen with nothing playing. */
+const SCREEN_OFF = "#2B2F36"
 export const FLY_MS = 900
 export const FOLLOW_MS = 200
 
-/** Each picture is half the size of the website's; `iconSize` below brings a taxi to 60 points. */
+/** Each picture is half the size of the website's; `VEHICLE_SIZE` below allows for that. */
 export const VEHICLE_IMAGES = {
   "taxi-white": require("@/assets/demo-fleet/taxi-white.png"),
   "taxi-silver": require("@/assets/demo-fleet/taxi-silver.png"),
   "taxi-graphite": require("@/assets/demo-fleet/taxi-graphite.png"),
   bike: require("@/assets/demo-fleet/bike.png"),
+}
+
+/** The lit screen on each vehicle's roof or box, at the same scale. Plain white shapes that take the ad's colour. */
+export const SCREEN_IMAGES = {
+  "taxi-screen": require("@/assets/demo-fleet/taxi-screen.png"),
+  "bike-screen": require("@/assets/demo-fleet/bike-screen.png"),
 }
 
 const feature = (geometry: GeoJSON.Geometry, properties: GeoJSON.GeoJsonProperties): GeoJSON.Feature => ({
@@ -109,7 +117,9 @@ function vehicleShapes(t: number, selectedId: string | null, campaignId: AdId | 
           kind: v.kind,
           icon: v.kind === "bike" ? "bike" : `taxi-${v.paint}`,
           heading,
-          color: play ? play.ad.color : GREY,
+          color: play ? play.ad.color : SCREEN_OFF,
+          // A screen that has dropped off has no light to show.
+          lit: offline ? 0 : 1,
           opacity: campaignId && !showing && !selected ? 0.3 : 1,
           sprite: offline ? 0.5 : 1,
           glow: play ? 0.75 : 0,
@@ -204,6 +214,9 @@ const byZoom = (far: number, near: number | Expression): Expression => [
   "interpolate", ["linear"], ["zoom"], 11, far, 15, near,
 ]
 
+/** Brings a taxi to 60 points up close. */
+const VEHICLE_SIZE = byZoom(0.156, 0.347)
+
 /** Bottom to top. The website's look, in one list for both kinds of map. */
 export function fleetLayers(basemap: BasemapId, dark: boolean): FleetLayer[] {
   const font = BASEMAP_PRESETS[basemap].textFont
@@ -261,7 +274,7 @@ export function fleetLayers(basemap: BasemapId, dark: boolean): FleetLayer[] {
       source: "vehicles",
       layout: {
         "icon-image": get("icon"),
-        "icon-size": byZoom(0.156, 0.347),
+        "icon-size": VEHICLE_SIZE,
         "icon-rotate": get("heading"),
         "icon-rotation-alignment": "map",
         "icon-pitch-alignment": "map",
@@ -274,16 +287,18 @@ export function fleetLayers(basemap: BasemapId, dark: boolean): FleetLayer[] {
     },
     {
       id: "vehicle-screen",
-      type: "circle",
+      type: "symbol",
       source: "vehicles",
-      paint: {
-        "circle-radius": byZoom(3.5, 5),
-        "circle-color": get("color"),
-        "circle-opacity": get("opacity"),
-        "circle-stroke-color": "#FFFFFF",
-        "circle-stroke-width": 1,
-        "circle-stroke-opacity": get("opacity"),
+      layout: {
+        "icon-image": ["concat", get("kind"), "-screen"],
+        "icon-size": VEHICLE_SIZE,
+        "icon-rotate": get("heading"),
+        "icon-rotation-alignment": "map",
+        "icon-pitch-alignment": "map",
+        "icon-allow-overlap": true,
+        "icon-ignore-placement": true,
       },
+      paint: { "icon-color": get("color"), "icon-opacity": ["*", get("lit"), get("opacity")] },
     },
     {
       id: "vehicle-label",

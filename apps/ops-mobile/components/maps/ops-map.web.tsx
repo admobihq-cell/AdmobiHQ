@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react"
 
-import { VEHICLE_IMAGES, type OpsMapProps } from "@/components/maps/fleet-map-model"
+import { SCREEN_IMAGES, VEHICLE_IMAGES, type OpsMapProps } from "@/components/maps/fleet-map-model"
 import { buildOpsMapHtml } from "@/components/maps/ops-map-html"
 import { useMapPage } from "@/components/maps/use-map-page"
 
 /** On the web a required image is `{ uri }`; the page has a blob address, so it needs the full one. */
 const images = () =>
   Object.fromEntries(
-    Object.entries(VEHICLE_IMAGES).map(([id, image]) => [
+    Object.entries({ ...VEHICLE_IMAGES, ...SCREEN_IMAGES }).map(([id, image]) => [
       id,
       new URL((image as unknown as { uri: string }).uri, window.location.href).href,
     ]),

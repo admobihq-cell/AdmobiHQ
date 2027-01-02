@@ -88,8 +88,8 @@ export function buildOpsMapHtml(opts: { dark: boolean; basemap: BasemapId; image
         }
         Object.keys(cfg.images).forEach(function (id) {
           map.loadImage(cfg.images[id]).then(function (image) {
-            if (!map.hasImage(id)) map.addImage(id, image.data);
-          }, function () {}); // without its picture a vehicle is still a coloured dot
+            if (!map.hasImage(id)) map.addImage(id, image.data, { sdf: /-screen$/.test(id) });
+          }, function () {}); // without its picture a vehicle still has its glow
         });
         layers.forEach(function (layer) {
           var source = 'fleet-' + layer.source;

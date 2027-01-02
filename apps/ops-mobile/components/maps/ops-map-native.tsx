@@ -17,6 +17,7 @@ import { StyleSheet, View } from "react-native"
 import {
   FLY_MS,
   FOLLOW_MS,
+  SCREEN_IMAGES,
   VEHICLE_IMAGES,
   fleetLayers,
   useFleetMap,
@@ -24,6 +25,11 @@ import {
   type FleetShapes,
   type OpsMapProps,
 } from "@/components/maps/fleet-map-model"
+
+const IMAGES = {
+  ...VEHICLE_IMAGES,
+  ...Object.fromEntries(Object.entries(SCREEN_IMAGES).map(([id, source]) => [id, { source, sdf: true }])),
+}
 
 type LayerProps = { id: string; sourceID: string; maxZoomLevel?: number; style: object }
 const LAYERS = {
@@ -107,7 +113,7 @@ export function OpsMapNative(props: OpsMapProps) {
           pitch: basemap === "streets3d" ? 52 : 0,
         }}
       />
-      <Images images={VEHICLE_IMAGES} />
+      <Images images={IMAGES} />
 
       {basemap === "streets3d" ? (
         <FillExtrusionLayer
