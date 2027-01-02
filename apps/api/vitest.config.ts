@@ -34,10 +34,9 @@ export default mergeConfig(shared, {
       "app/**/*.{test,spec}.{ts,tsx}",
       "scripts/**/*.{test,spec}.{ts,tsx}",
     ],
-    // Several suites talk to the shared Neon instance, each with its own
-    // Prisma pool. Run files one at a time — in parallel they exhaust the
-    // connection limit and fail with pg-pool timeouts that look like test
-    // failures but aren't.
+    // Many suites use the same local database (lib/test-database-url.ts), each
+    // with its own Prisma pool. Run files one at a time: in parallel they change
+    // the same rows, such as platform flags, and can use up its connections.
     fileParallelism: false,
   },
 })

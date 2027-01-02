@@ -19,7 +19,8 @@ export async function GET(req: Request) {
     sortDir: searchParams.get("sortDir") ?? "desc",
   })
 
-  // Left out, an unknown value would show every row as if it were the answer.
+  // Left out, an unknown value would show every row as if it were the answer. Not so for `search`: it is a search box,
+  // and one with only spaces in it is an empty one.
   const given = Object.fromEntries([...searchParams].filter(([name]) => name in OPS_LISTS.activity.filters))
   const filters = cleanFilters("activity", given)
   const unknown = Object.keys(given).filter((name) => given[name] && name !== "search" && !filters[name])

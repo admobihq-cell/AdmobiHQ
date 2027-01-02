@@ -72,12 +72,41 @@ function cleanCopy(value, without = []) {
   return copy
 }
 
-/** What can hold an address too deep to reach, in an event we couldn't clean. */
-const UNSAFE_PARTS = ["request", "contexts", "breadcrumbs", "spans", "extra", "sdkProcessingMetadata"]
+/** Only these keys, and only plain values, cleaned. Whatever isn't named is left out. */
+function pick(value, keys) {
+  const copy = {}
+  for (const key of keys) {
+    const inner = value[key]
+    if (typeof inner === "string") copy[key] = SECRET_KEYS.has(key) ? "[token]" : scrubText(inner)
+    else if (typeof inner === "number" || typeof inner === "boolean") copy[key] = inner
+  }
+  return copy
+}
 
-function cleanException({ stacktrace, ...rest }) {
-  const clean = cleanCopy(rest)
-  return stacktrace?.frames ? { ...clean, stacktrace: { ...stacktrace, frames: stacktrace.frames.map((frame) => cleanCopy(frame)) } } : clean
+const EVENT_KEYS = ["event_id", "timestamp", "platform", "level", "logger", "environment", "release", "dist", "server_name", "message", "transaction"]
+const FRAME_KEYS = ["filename", "abs_path", "function", "module", "lineno", "colno", "in_app", "platform", "debug_id"]
+
+function safeException(exception) {
+  const { mechanism, stacktrace } = exception
+  return {
+    ...pick(exception, ["type", "value", "module", "thread_id"]),
+    ...(mechanism ? { mechanism: pick(mechanism, ["type", "handled", "synthetic"]) } : {}),
+    ...(stacktrace?.frames ? { stacktrace: { frames: stacktrace.frames.filter(Boolean).map((frame) => pick(frame, FRAME_KEYS)) } } : {}),
+  }
+}
+
+/** Built from known parts, so one we didn't think of can't carry an address. */
+function safeError(event) {
+  const { logentry, user, tags, exception, debug_meta } = event
+  return {
+    ...(logentry ? pick(logentry, ["message"]) : {}),
+    ...pick(event, EVENT_KEYS),
+    ...(user ? { user: pick(user, ["id"]) } : {}),
+    ...(tags ? { tags: pick(tags, Object.keys(tags)) } : {}),
+    ...(exception?.values ? { exception: { values: exception.values.filter(Boolean).map(safeException) } } : {}),
+    // Sentry needs these to turn built code back into our own file names.
+    ...(debug_meta?.images ? { debug_meta: { images: debug_meta.images.filter(Boolean).map((image) => pick(image, ["type", "code_file", "debug_id"])) } } : {}),
+  }
 }
 
 /** An error we can't clean is still worth having: it keeps its message, stack trace, tags and release. */
@@ -85,10 +114,11 @@ function scrubError(event) {
   try {
     return scrub(event)
   } catch {
-    const error = cleanCopy(event, UNSAFE_PARTS)
-    if (error.tags) error.tags = cleanCopy(error.tags)
-    if (error.exception?.values) error.exception = { ...error.exception, values: error.exception.values.map(cleanException) }
-    return error
+    try {
+      return safeError(event)
+    } catch {
+      return { ...pick(event, ["event_id", "level", "release"]), message: "An error we couldn't clean, so its details were left out" }
+    }
   }
 }
 

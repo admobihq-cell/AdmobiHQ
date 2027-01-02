@@ -147,6 +147,33 @@ describe("what leaves for Sentry", () => {
     })
   })
 
+  const secret = `/report/${TOKEN}`
+  const withValue = (over) => ({ exception: { values: [{ type: "Error", value: "x", ...over }] } })
+  it.each([
+    ["logentry.params", { logentry: { message: "Failed %s", params: [secret] } }, { message: "Failed %s" }],
+    ["mechanism.data", withValue({ mechanism: { type: "generic", handled: false, data: { url: secret } } }), withValue({ mechanism: { type: "generic", handled: false } })],
+    ["fingerprint", { message: "m", fingerprint: [secret] }, { message: "m" }],
+    ["nested user values", { message: "m", user: { id: "user_1", geo: { url: secret } } }, { message: "m", user: { id: "user_1" } }],
+    [
+      "frame vars and source lines",
+      withValue({ stacktrace: { frames: [{ filename: "a.js", lineno: 1, vars: { secret }, pre_context: [secret], context_line: secret, post_context: [secret] }] } }),
+      withValue({ stacktrace: { frames: [{ filename: "a.js", lineno: 1 }] } }),
+    ],
+    [
+      "null exception values and frames",
+      { exception: { values: [null, { type: "Error", value: "x", stacktrace: { frames: [null, { filename: "a.js" }] } }] } },
+      withValue({ stacktrace: { frames: [{ filename: "a.js" }] } }),
+    ],
+    ["the ids that make a stack trace readable", { message: "m", debug_meta: { images: [null, { type: "sourcemap", code_file: "a.js", debug_id: "d1" }] } }, { message: "m", debug_meta: { images: [{ type: "sourcemap", code_file: "a.js", debug_id: "d1" }] } }],
+  ])("keeps only safe parts of an error it couldn't clean: %s", (_, event, expected) => {
+    expect(scrubOptions.beforeSend({ ...event, extra: broken() })).toEqual(expected)
+  })
+
+  it("still reports an error of which nothing more can be read", () => {
+    const event = { event_id: "e1", level: "error", release: "r1", get tags() { throw new Error("no") } }
+    expect(scrubOptions.beforeSend(event)).toEqual({ event_id: "e1", level: "error", release: "r1", message: "An error we couldn't clean, so its details were left out" })
+  })
+
   it("drops a transaction it couldn't clean", () => {
     expect(scrubOptions.beforeSendTransaction({ type: "transaction", transaction: `/report/${TOKEN}`, contexts: { a: broken() } })).toBeNull()
   })

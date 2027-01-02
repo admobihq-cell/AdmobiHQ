@@ -564,6 +564,8 @@ describe.skipIf(!databaseUrl).each(["wallet", "invoice"] as const)("one payment'
     refund(300, over)
     await hearRefund()
     await nightly()
+    // Taken as the new payout when it doesn't name the dispute, so nothing came off. It may have been for another reason.
+    if (!linked) expect(failed[0]).toContain("If it was a refund for another reason and did not come off, take it off by hand.")
     expect([before, await left()]).toEqual([700, linked ? 400 : 700])
   })
 

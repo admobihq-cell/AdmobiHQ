@@ -59,7 +59,7 @@ describe.skipIf(!testDatabaseUrl())("GET /v1/audit", () => {
   })
 
   it("refuses a filter value it doesn't know, rather than showing everything", async () => {
-    for (const query of ["entity_type=nope", "action=nope", "app=nope", "entity_type=%20%20"]) {
+    for (const query of ["entity_type=nope", "action=nope", "app=nope", "entity_type=%20%20", "action=%20", "app=%20", "actor_email=%20"]) {
       const res = await get(`search=${TAG}&${query}`)
       expect([query, res.status]).toEqual([query, 400])
     }

@@ -366,6 +366,7 @@ async function tellClosed(where: Prisma.CampaignCreativeChangeWhereInput): Promi
     for (const { id, new_name, review_reason, campaign } of closed) {
       const members = campaign.org_id == null ? [] : await listOrgMemberIdsWithPermission(campaign.org_id, "campaigns:read")
       // This one is tried again for a week, and when it closed isn't saved. Who joined after the last day has no use for it.
+      // Someone who was removed and came back can still get it: their row keeps its first date, and nothing says when they rejoined.
       const newcomers =
         review_reason === FLIGHT_OVER && campaign.ends_on
           ? await prisma.advertiserMember.findMany({

@@ -331,6 +331,26 @@ describe.skipIf(!testDatabaseUrl())("lifecycle messages", { timeout: 60_000 }, (
       expect(clerkUsers).not.toHaveBeenCalled()
     })
 
+    it("still asks once about the next hundred when the time for asking one by one ran out", async () => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => {})
+      await prisma.advertiserMember.deleteMany({ where: { org_id: org } })
+      for (let i = 0; i < 101; i += 1) await book(`${tag}.${i}@contact.example`)
+      let now = Date.now()
+      const clock = vi.spyOn(Date, "now").mockImplementation(() => now)
+      clerkUsers.mockImplementation(async ({ emailAddress }: { emailAddress: string[] }) => {
+        if (emailAddress.length > 1) throw new Error("no")
+        now += 20_000
+        return { data: [] }
+      })
+      const run = await runLifecycleDaily(at("2031-03-01")).finally(() => {
+        clock.mockRestore()
+        log.mockRestore()
+      })
+      expect(clerkUsers).toHaveBeenCalledTimes(1 + 3 + 1)
+      expect(emailsTo()).toContain(`${tag}.100@contact.example`)
+      expect(run.failedSteps).toEqual(["97 booking contacts couldn't be checked"])
+    })
+
     it("stops asking one by one after a minute", async () => {
       const log = vi.spyOn(console, "error").mockImplementation(() => {})
       for (let i = 0; i < 8; i += 1) await book(`${tag}.${i}@contact.example`)
