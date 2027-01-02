@@ -14,6 +14,7 @@ import type {
 } from "@workspace/ops-contracts"
 import { noticeRefusal } from "@workspace/ops-contracts/account-gate"
 import { fetchSignedIn } from "@workspace/ops-contracts/fetch-in-time"
+import { noReasonGiven } from "@workspace/ops-contracts/service-status"
 
 import { timeoutSignal } from "@/lib/campaigns-client"
 import { EXPO_PUBLIC_API_URL } from "@/lib/env"
@@ -71,7 +72,7 @@ async function authedFetch(getToken: GetToken, path: string, init?: RequestInit)
     throw new OrgApiError(
       needsVerification
         ? "We couldn't confirm it's you. Try again and enter the new code."
-        : (body?.error ?? `Request failed (${res.status})`),
+        : (body?.error ?? noReasonGiven(res.status)),
       res.status,
       body ?? undefined,
     )

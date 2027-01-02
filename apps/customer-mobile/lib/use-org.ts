@@ -20,14 +20,20 @@ export function useOrg({ enabled = true }: { enabled?: boolean } = {}) {
 
 export function useOrgPermissions(): {
   org: AdvertiserOrgDto | undefined
+  /** What they may do isn't known, which is not the same as being allowed nothing. Also true when it failed to load. */
   isLoading: boolean
+  failed: boolean
+  retry: () => void
   can: (permission: AdvertiserPermission) => boolean
   isOwner: boolean
 } {
-  const { data, isLoading } = useOrg()
+  const { data, isLoading, isError, refetch } = useOrg()
+  const failed = isError && !data
   return {
     org: data,
-    isLoading,
+    isLoading: isLoading || failed,
+    failed,
+    retry: () => void refetch(),
     can: (permission) => orgCan(data, permission),
     isOwner: data?.isOwner ?? false,
   }

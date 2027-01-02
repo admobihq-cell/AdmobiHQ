@@ -1,5 +1,7 @@
 import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persister"
 import { QueryClient } from "@tanstack/react-query"
+import type { OpsAccess } from "@workspace/ops-contracts"
+import { serializeSaved } from "@workspace/ops-contracts/saved-queries"
 import { createMMKV } from "react-native-mmkv"
 
 /**
@@ -29,12 +31,29 @@ export const queryClient = new QueryClient({
 const storage = createMMKV({ id: "query-cache" })
 
 export const queryPersister = createSyncStoragePersister({
+  serialize: serializeSaved,
   storage: {
     getItem: (key) => storage.getString(key) ?? null,
     setItem: (key, value) => storage.set(key, value),
     removeItem: (key) => storage.remove(key),
   },
 })
+
+const ACCESS_KEY = "access"
+type SavedAccess = { userId: string } & OpsAccess
+let access: SavedAccess | null = JSON.parse(storage.getString(ACCESS_KEY) ?? "null")
+
+/**
+ * The last role we were told, kept apart from the rest because it outlives the 24 hours that figures are kept for:
+ * without it an outage looks like having no permissions. It only decides what is drawn. The API checks every request.
+ */
+export const savedAccess = (userId: string | null | undefined): OpsAccess | null => (access && access.userId === userId ? access : null)
+
+export function saveAccess(next: SavedAccess | null) {
+  access = next
+  if (next) storage.set(ACCESS_KEY, JSON.stringify(next))
+  else storage.remove(ACCESS_KEY)
+}
 
 const OWNER_KEY = "owner"
 
@@ -50,6 +69,10 @@ export function claimQueryCache(userId: string | null) {
   if (owner === next) return
   storage.set(OWNER_KEY, next)
   if (owner === undefined) return
+  saveAccess(null)
   queryClient.clear()
   void queryPersister.removeClient()
 }
+
+/** For when our API is back after an outage. */
+export const reloadFailed = () => queryClient.refetchQueries({ type: "active", predicate: (query) => query.state.status === "error" })

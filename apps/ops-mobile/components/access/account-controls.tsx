@@ -75,7 +75,7 @@ export function AccountControls({ target, page: given, refresh, warning }: Props
       {stillIn ? (
         <View style={{ gap: 8 }} accessibilityRole="alert">
           <Notice tone="review" title={unsigned.title} detail={unsigned.body} />
-          <Button kind="secondary" size="medium" label="Try again" loading={signingOut} onPress={() => void signOut()} />
+          <Button sends kind="secondary" size="medium" label="Try again" loading={signingOut} onPress={() => void signOut()} />
         </View>
       ) : null}
       {notice ? (
@@ -97,7 +97,7 @@ export function AccountControls({ target, page: given, refresh, warning }: Props
             }}
           />
         ))}
-        {target.signOut && !stillIn ? <Button size="medium" kind="secondary" label="Sign out everywhere" loading={signingOut} onPress={() => void signOut()} /> : null}
+        {target.signOut && !stillIn ? <Button sends size="medium" kind="secondary" label="Sign out everywhere" loading={signingOut} onPress={() => void signOut()} /> : null}
       </View>
       {adding ? <RestrictSheet key={adding} target={target} kind={adding} before={page} onClose={() => setAdding(null)} onDone={(result) => placed(adding, result)} /> : null}
       {lifting ? (
@@ -201,7 +201,7 @@ export function StaffNotes({ target, page, refresh }: Props) {
         footer={
           words ? (
             <>
-              <Button label={words.send} loading={control.busy} disabled={body.trim().length < 3 || !!control.recheck} onPress={send} />
+              <Button sends label={words.send} loading={control.busy} disabled={body.trim().length < 3 || !!control.recheck} onPress={send} />
               <Button kind="text" label="Cancel" disabled={control.busy} onPress={close} />
             </>
           ) : undefined

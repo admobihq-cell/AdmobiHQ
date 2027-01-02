@@ -19,6 +19,7 @@ import {
   Notice,
   ProgressBar,
   Row,
+  SavedNote,
   Screen,
   SkeletonAmount,
   SkeletonRows,
@@ -158,7 +159,7 @@ export default function HomeScreen() {
   const scrollRef = useRef<ScrollView>(null)
   useScrollToTop(scrollRef)
   const { user } = useUser()
-  const { org, can, isLoading: orgLoading } = useOrgPermissions()
+  const { org, can, isLoading: orgLoading, failed: orgFailed, retry: retryOrg } = useOrgPermissions()
   const canBilling = can("billing:read")
   const canReports = can("reports:read")
   const canCreate = can("campaigns:write")
@@ -201,7 +202,7 @@ export default function HomeScreen() {
   const held = f?.committedKes ?? 0
   const walletLine = !may("billing:read")
     ? "Ask your account owner for billing access"
-    : finance.isError
+    : orgFailed || (finance.isError && !f)
       ? "We couldn't load your balance"
       : !f
         ? "Loading your balance"
@@ -214,6 +215,7 @@ export default function HomeScreen() {
   const go = (href: string) => router.push(href as Href)
   const refresh = () => {
     void campaignsQuery.refetch()
+    if (orgFailed) retryOrg()
     void inbox.refetch()
     void queryClient.refetchQueries({ queryKey: ANALYTICS_QUERY_KEY, type: "active" })
   }
@@ -255,10 +257,11 @@ export default function HomeScreen() {
 
         <View style={{ alignItems: "center", gap: 8 }}>
           <Text style={{ ...type.label, color: ui.onMoneyMuted }}>Wallet · available now</Text>
-          {may("billing:read") && finance.isPending ? <SkeletonAmount onMoney /> : <BigAmount value={canBilling ? available : null} onMoney />}
+          {may("billing:read") && finance.isPending && !orgFailed ? <SkeletonAmount onMoney /> : <BigAmount value={canBilling ? available : null} onMoney />}
           <Text style={{ ...type.body, color: ui.onMoney, textAlign: "center" }}>{walletLine}</Text>
-          {finance.isError ? (
-            <Button kind="onMoneySoft" size="medium" label="Try again" onPress={() => void finance.refetch()} />
+          {canBilling ? <SavedNote queries={[finance, campaignsQuery]} color={ui.onMoneyMuted} /> : null}
+          {orgFailed || (finance.isError && !f) ? (
+            <Button kind="onMoneySoft" size="medium" label="Try again" onPress={() => (orgFailed ? retryOrg() : void finance.refetch())} />
           ) : firstVisit && can("billing:write") ? (
             <BlockableButton kind="onMoney" size="medium" label="Top up wallet" onPress={() => go("/billing?topup=")} />
           ) : may("billing:read") ? (
@@ -281,7 +284,7 @@ export default function HomeScreen() {
 
       <View style={{ paddingHorizontal: EDGE, gap: GAP }}>
         <OrgNotice />
-        {campaignsQuery.error ? (
+        {campaignsQuery.error && !campaignsQuery.data ? (
           <LoadError message={formatCampaignError(campaignsQuery.error)} onRetry={() => void campaignsQuery.refetch()} />
         ) : null}
 
@@ -304,7 +307,7 @@ export default function HomeScreen() {
           />
         ))}
 
-        {!firstVisit && !campaignsQuery.isPending && (canBilling || canReports) ? (
+        {!firstVisit && campaignsQuery.data && (canBilling || canReports) ? (
           <ResultsCard canBilling={canBilling} canReports={canReports} onReports={() => go("/reports")} />
         ) : null}
 

@@ -77,7 +77,7 @@ export function MediaPickerSheet({
           </SearchBox>
           {upload.isPending ? <Text style={{ ...typeScale.meta, color: ui.muted }}>You can close this. The upload goes on while the app is open, and the file goes to the Media Manager.</Text> : null}
           {(problem ?? uploadProblem) ? <Notice title={(problem ?? uploadProblem)!} /> : null}
-          {query.isError ? <LoadError message={formatOpsError(query.error, API_URL)} onRetry={() => void query.refetch()} /> : null}
+          {query.isError ? <LoadError message={formatOpsError(query.error, API_URL)} onRetry={() => void query.refetch()} saved={Boolean(query.data)} /> : null}
           {query.isPending ? (
             <SkeletonMediaChoices />
           ) : items.length === 0 && !query.isError ? (

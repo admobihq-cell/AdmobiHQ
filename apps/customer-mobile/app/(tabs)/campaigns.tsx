@@ -211,7 +211,7 @@ export default function CampaignsScreen() {
           </TourTarget>
         ) : null}
 
-        {query.error ? <LoadError message={formatCampaignError(query.error)} onRetry={() => void query.refetch()} /> : null}
+        {query.error ? <LoadError message={formatCampaignError(query.error)} onRetry={() => void query.refetch()} saved={Boolean(query.data)} /> : null}
 
         {query.isPending ? (
           <SkeletonCampaignCards count={4} />

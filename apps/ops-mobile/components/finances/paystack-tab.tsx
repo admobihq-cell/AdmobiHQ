@@ -268,7 +268,7 @@ export function PaystackTab({ range, onRange }: { range: DateRangeKey; onRange: 
             ) : null}
             <View style={{ flexDirection: "row", gap: 8 }}>
               {view === "refunds" ? (
-                <Button size="medium" kind="secondary" icon="refresh-cw" label="Match refunds" loading={sync.isPending} onPress={() => sync.mutate({ refunds: true })} />
+                <Button sends size="medium" kind="secondary" icon="refresh-cw" label="Match refunds" loading={sync.isPending} onPress={() => sync.mutate({ refunds: true })} />
               ) : null}
               {view === "transactions" ? (
                 <Button size="medium" kind="secondary" icon="download" label="Download payments" loading={download.isPending} onPress={() => download.mutate()} />
@@ -312,7 +312,7 @@ export function PaystackTab({ range, onRange }: { range: DateRangeKey; onRange: 
         title={open?.title ?? ""}
         footer={
           open?.sync && !synced ? (
-            <Button label="Check this payment again" loading={sync.isPending} onPress={() => sync.mutate({ reference: open.sync! })} />
+            <Button sends label="Check this payment again" loading={sync.isPending} onPress={() => sync.mutate({ reference: open.sync! })} />
           ) : (
             <Button kind="secondary" label="Close" onPress={() => setOpen(null)} />
           )

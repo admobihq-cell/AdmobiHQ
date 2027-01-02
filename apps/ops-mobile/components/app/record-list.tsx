@@ -127,7 +127,7 @@ export function RecordList<T extends { id: number | string }>({
         ListHeaderComponent={
           <View style={{ paddingHorizontal: EDGE, paddingTop: 12, paddingBottom: 12, gap: 12 }}>
             {header}
-            {error ? <LoadError message={formatOpsError(error, API_URL)} onRetry={refetch} /> : null}
+            {error ? <LoadError message={formatOpsError(error, API_URL)} onRetry={refetch} saved={items.length > 0} /> : null}
           </View>
         }
         ListEmptyComponent={

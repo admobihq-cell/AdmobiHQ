@@ -159,6 +159,7 @@ function PanelSection({
       {disabled || atLimit ? null : (
         <View style={{ gap: 8 }}>
           <Button
+            sends
             kind={mine.length > 0 ? "secondary" : "primary"}
             size="medium"
             icon="plus"

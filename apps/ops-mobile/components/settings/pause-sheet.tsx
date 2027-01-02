@@ -65,7 +65,7 @@ export function PauseSheet({ pause, onClose }: { pause: PauseDto; onClose: () =>
               <Notice title={error} />
             </View>
           ) : null}
-          <Button kind={pause.paused ? "primary" : "danger"} label={pause.paused ? `Resume ${name}` : `Pause ${name}`} loading={busy} onPress={submit} />
+          <Button sends kind={pause.paused ? "primary" : "danger"} label={pause.paused ? `Resume ${name}` : `Pause ${name}`} loading={busy} onPress={submit} />
           <Button kind="text" label="Cancel" disabled={busy} onPress={onClose} />
         </>
       }

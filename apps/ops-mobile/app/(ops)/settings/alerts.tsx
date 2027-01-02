@@ -48,6 +48,7 @@ export default function MyAlertsScreen() {
   })
   const testButton = (channel: AlertChannel) => (
     <Button
+      sends
       size="medium"
       kind="secondary"
       label="Send a test"

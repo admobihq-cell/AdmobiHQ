@@ -231,7 +231,7 @@ export default function ProfileScreen() {
             {org.isOwner ? (
               <Button kind="secondary" size="medium" label="Change the owner" onPress={() => router.push("/settings/team")} />
             ) : (
-              <Button kind="secondary" size="medium" label="Leave organization" loading={leave.isPending} onPress={confirmLeave} />
+              <Button sends kind="secondary" size="medium" label="Leave organization" loading={leave.isPending} onPress={confirmLeave} />
             )}
           </Card>
         ) : null}
@@ -244,6 +244,7 @@ export default function ProfileScreen() {
                 `Removes ${members === 1 ? "your" : `all ${members} members'`} access, pending invitations and billing details. This can't be undone.`}
             </Text>
             <Button
+              sends
               kind="secondary"
               size="medium"
               label="Delete organization"
@@ -265,6 +266,7 @@ export default function ProfileScreen() {
             <Button kind="secondary" size="medium" label="Change the owner" onPress={() => router.push("/settings/team")} />
           ) : (
             <Button
+              sends
               kind="danger"
               size="medium"
               label="Delete account"

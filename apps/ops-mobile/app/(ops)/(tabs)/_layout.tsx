@@ -29,6 +29,8 @@ function AppTabBar({ state, navigation }: BottomTabBarProps) {
   const badges = useTabBadges()
   // Named for what it holds: someone with only one of the two never sees the other mentioned.
   const respond = can(["safety"]) ? (can(["support"]) ? "Respond" : "SOS") : "Support"
+  // Two tabs out of five would say "no access". Until the role is known there is nothing true to draw here.
+  if (access.loading || access.error) return null
   return (
     <TabBar
       items={opsTabs(access).flatMap((name) => {
@@ -65,7 +67,7 @@ export default function TabsLayout() {
           </TabHeader>
         ),
       }}
-      screenLayout={({ children, route }) => <AccessGate route={route.name}>{children}</AccessGate>}
+      screenLayout={({ children, route }) => <AccessGate route={route.name} needsRole>{children}</AccessGate>}
     >
       <Tabs.Screen name="dashboard" options={{ title: "Overview" }} />
       <Tabs.Screen name="campaigns" options={{ title: "Campaigns" }} />

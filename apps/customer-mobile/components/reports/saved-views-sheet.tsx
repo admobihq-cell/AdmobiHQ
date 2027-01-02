@@ -103,9 +103,10 @@ function ViewForm({ saved, view, shown, onBack }: { saved: Saved; view: SavedVie
       title={view ? "Change view" : "Save this view"}
       footer={
         <>
-          <Button label="Save view" disabled={!name.trim() || !changed || remove.isPending} loading={save.isPending} onPress={() => save.mutate()} />
+          <Button sends label="Save view" disabled={!name.trim() || !changed || remove.isPending} loading={save.isPending} onPress={() => save.mutate()} />
           {view ? (
             <Button
+              sends
               kind="dangerSoft"
               label="Delete view"
               disabled={save.isPending}

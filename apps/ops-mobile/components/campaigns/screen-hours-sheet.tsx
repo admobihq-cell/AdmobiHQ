@@ -64,7 +64,7 @@ export function ScreenHoursSheet({ onClose }: { onClose: () => void }) {
       footer={
         <>
           {problem ? <Notice title={problem} /> : null}
-          <Button label="Save hours" loading={save.isPending} disabled={!query.data} onPress={submit} />
+          <Button sends label="Save hours" loading={save.isPending} disabled={!query.data} onPress={submit} />
         </>
       }
     >

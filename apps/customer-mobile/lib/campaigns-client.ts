@@ -14,6 +14,7 @@ import type {
 } from "@workspace/ops-contracts"
 import { noticeRefusal } from "@workspace/ops-contracts/account-gate"
 import { fetchSignedIn } from "@workspace/ops-contracts/fetch-in-time"
+import { noReasonGiven } from "@workspace/ops-contracts/service-status"
 
 import { EXPO_PUBLIC_API_URL } from "@/lib/env"
 
@@ -52,7 +53,7 @@ export async function authedFetch(getToken: GetToken, path: string, init?: Reque
       | null
     noticeRefusal(body)
     const error = new Error(
-      body?.error ?? `Request failed (${res.status})`,
+      body?.error ?? noReasonGiven(res.status),
     ) as CampaignApiError
     error.issues = body?.issues
     error.status = res.status

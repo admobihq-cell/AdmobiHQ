@@ -1,5 +1,5 @@
 import { ChartCard, ChartSkeleton, DonutChart, RankBars, RangeToolbar, StackedBars, TrendChart } from "@workspace/mobile-charts"
-import { BigAmount, Bone, Button, Card, Divided, Row, Skeleton, Text, TourTarget, radii, useHideAmounts, useUi, type as typeScale } from "@workspace/mobile-ui"
+import { BigAmount, Bone, Button, Card, Divided, Row, SavedNote, Skeleton, Text, TourTarget, radii, useHideAmounts, useServiceState, useUi, type as typeScale } from "@workspace/mobile-ui"
 import {
   LEDGER_KIND_LABEL,
   NO_LEDGER,
@@ -61,6 +61,9 @@ export function OverviewTab({ range, onRange, onOpen }: { range: DateRangeKey; o
   const balance = usePaystackBalance()
   const summary = usePaystackSummary("30d")
   const [refunding, setRefunding] = useState(false)
+  // Only Paystack's fault while our own API answers.
+  const out = useServiceState() !== "up"
+  const noPaystack = !out ? "Can't reach Paystack" : "Couldn't refresh"
 
   const data = overview.data
   // The web draws this as a flow. Its last column holds the same figures: what the revenue paid for, and what was left.
@@ -75,6 +78,7 @@ export function OverviewTab({ range, onRange, onOpen }: { range: DateRangeKey; o
 
   return (
     <MoneyScroll>
+      <SavedNote queries={[overview, wallets, balance, summary, attention, recent]} />
       {data ? (
         <View style={{ backgroundColor: ui.money, borderRadius: radii.card, padding: 16, gap: 4 }}>
           <Text style={{ ...typeScale.meta, fontWeight: "600", color: ui.onMoneyMuted }}>Advertiser wallets · total</Text>
@@ -91,8 +95,8 @@ export function OverviewTab({ range, onRange, onOpen }: { range: DateRangeKey; o
         </Skeleton>
       )}
       <StatGrid>
-        <StatCard label="Paystack balance" value={figure(balance.data?.balanceKes, balance)} note={balance.isError ? "Can't reach Paystack" : "For driver payouts"} />
-        <StatCard label="Waiting to settle" value={figure(summary.data?.waitingToSettleKes, summary)} note={summary.isError ? "Can't reach Paystack" : "From Paystack"} />
+        <StatCard label="Paystack balance" value={figure(balance.data?.balanceKes, balance)} note={balance.isError ? noPaystack : "For driver payouts"} />
+        <StatCard label="Waiting to settle" value={figure(summary.data?.waitingToSettleKes, summary)} note={summary.isError ? noPaystack : "From Paystack"} />
       </StatGrid>
       <TourTarget id="money-actions" style={{ flexDirection: "row", gap: 8 }}>
         <Button size="medium" label="New payout run" onPress={() => router.push("/(ops)/finances/payout-run")} />
@@ -103,7 +107,7 @@ export function OverviewTab({ range, onRange, onOpen }: { range: DateRangeKey; o
       {attention.isError ? (
         <ApiErrorBanner message={formatOpsError(attention.error, API_URL)} onRetry={() => void attention.refetch()} />
       ) : attention.data?.length === 0 ? (
-        <Text style={{ ...typeScale.body, color: ui.muted }}>Nothing right now.</Text>
+        <Text style={{ ...typeScale.body, color: ui.muted }}>{out ? "We can't check right now." : "Nothing right now."}</Text>
       ) : attention.data ? (
         <Card flush>
           <Divided inset={62}>

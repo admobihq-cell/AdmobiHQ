@@ -225,6 +225,7 @@ export function EntityDetail<T>({
         )}
       </Screen>
       <ConfirmDialog
+        sends
         visible={confirmDeleteVisible}
         title="Delete this record?"
         message={`${name || "It"} will be removed for everyone. This can't be undone.`}

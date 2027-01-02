@@ -33,7 +33,7 @@ function BillingForm({ org }: { org: AdvertiserOrgDto }) {
     <Screen
       footer={
         canWrite ? (
-          <BlockableButton label="Save" disabled={!changed} loading={save.isPending} onPress={() => save.mutate()} style={{ flex: 1 }} />
+          <BlockableButton sends label="Save" disabled={!changed} loading={save.isPending} onPress={() => save.mutate()} style={{ flex: 1 }} />
         ) : undefined
       }
     >

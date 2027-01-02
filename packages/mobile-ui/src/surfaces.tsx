@@ -4,6 +4,7 @@ import { lastFour } from "@workspace/ops-contracts/private-amounts"
 
 import { Button, Icon, IconTile, type IconName } from "./controls"
 import { useHideAmounts } from "./private-amounts"
+import { useServiceState } from "./service-state"
 import { Text } from "./text"
 import { useUi } from "./theme"
 import { radii, toneColors, type, type Tone } from "./tokens"
@@ -257,9 +258,44 @@ export function Notice({
   )
 }
 
-/** A failed load, with a way to try again. */
-/** Something failed. With `onRetry` it was loading; without, it was something they tried to do. */
-export function LoadError({ message, onRetry }: { message: string; onRetry?: () => void }) {
+/**
+ * Something failed. With `onRetry` it was loading; without, it was something they tried to do. While our API is out a
+ * failed load is one calm message, never an empty state: "No payouts yet" would be untrue.
+ */
+export function LoadError({
+  message,
+  onRetry,
+  note,
+  saved = false,
+}: {
+  message: string
+  onRetry?: () => void
+  /** Said during an outage too, where `message` isn't: "Your money is safe." */
+  note?: string
+  /** What loaded earlier is still on the screen below. */
+  saved?: boolean
+}) {
+  const service = useServiceState()
+  if (onRetry && saved) {
+    return (
+      <Card>
+        <Row icon="clock" title="This may be out of date" detail={service === "up" ? message : [note ?? "We couldn't refresh it.", "We'll keep trying."].join(" ")} />
+        <Button kind="secondary" size="medium" label="Try again" onPress={onRetry} />
+      </Card>
+    )
+  }
+  if (onRetry && service !== "up") {
+    return (
+      <View accessibilityLiveRegion="polite">
+        <EmptyState
+          icon={service === "down" ? "cloud-off" : "wifi-off"}
+          title="We can't reach Admobi right now"
+          detail={[note, service === "down" ? "The problem is on our side." : "Check your connection.", "We'll keep trying."].filter(Boolean).join(" ")}
+          action={{ label: "Try again", onPress: onRetry }}
+        />
+      </View>
+    )
+  }
   return (
     <Card>
       <Row icon="alert-circle" tone="bad" title={onRetry ? "That didn't load" : "That didn't work"} detail={message} />

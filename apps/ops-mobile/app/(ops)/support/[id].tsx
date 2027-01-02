@@ -183,6 +183,7 @@ export default function SupportCaseDetailScreen() {
             editable={!reply.isPending}
           />
           <IconButton
+            sends
             icon={reply.isPending ? "more-horizontal" : to === "team" ? "lock" : "arrow-up"}
             label={to === "team" ? "Save note" : "Send reply"}
             tone="ink"

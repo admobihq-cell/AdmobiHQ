@@ -151,6 +151,7 @@ export default function SupportCaseScreen() {
                 }}
               />
               <IconButton
+                sends
                 icon="arrow-up"
                 label="Send reply"
                 tone="ink"

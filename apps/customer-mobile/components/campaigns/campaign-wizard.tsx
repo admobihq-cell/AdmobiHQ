@@ -383,7 +383,7 @@ export function CampaignWizard({
   const ready = missing.length === 0 && budgetKes > 0 && days > 0 && !ended && !!market && !!name.trim()
 
   const draftButton = (
-    <BlockableButton kind="secondary" label="Save draft" disabled={busy} onPress={() => void saveAndClose()} />
+    <BlockableButton sends kind="secondary" label="Save draft" disabled={busy} onPress={() => void saveAndClose()} />
   )
 
   return (
@@ -422,6 +422,7 @@ export function CampaignWizard({
               {draftButton}
               {canSubmit ? (
                 <BlockableButton
+                  sends
                   label={due !== null && due > 0 ? "Pay and submit" : "Submit for review"}
                   loading={busy}
                   disabled={!ready}
@@ -434,6 +435,7 @@ export function CampaignWizard({
             <>
               {draftButton}
               <BlockableButton
+                sends
                 label={step === 1 && missing.length > 0 ? "Skip for now" : `Next · ${STEPS[step + 1]}`}
                 loading={busy}
                 onPress={() => void next()}
@@ -792,7 +794,7 @@ export function CampaignWizard({
         title={`Add ${formatKes(due ?? 0)} to send this`}
         footer={
           <>
-            <BlockableButton label={`Pay ${formatKes(due ?? 0)} and submit`} loading={pay.isPending} onPress={() => pay.mutate()} />
+            <BlockableButton sends label={`Pay ${formatKes(due ?? 0)} and submit`} loading={pay.isPending} onPress={() => pay.mutate()} />
             <Button kind="text" label="Not now" onPress={() => setPaying(false)} />
           </>
         }

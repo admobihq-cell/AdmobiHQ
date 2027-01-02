@@ -74,7 +74,7 @@ function FilterChip({ title, options, value, onChange }: { title: string; option
  */
 export default function ReportsScreen() {
   const params = useLocalSearchParams<Record<string, string>>()
-  const { can, isLoading: orgLoading } = useOrgPermissions()
+  const { can, isLoading: orgLoading, failed: orgFailed, retry: retryOrg } = useOrgPermissions()
   const canRead = can("reports:read")
   const canSeeMoney = can("billing:read")
   const [linked] = useState(() =>
@@ -137,6 +137,13 @@ export default function ReportsScreen() {
     }
   const set = (key: keyof ReportFilterParams) => choose((value: string | undefined) => setChosen((f) => ({ ...f, [key]: value })))
 
+  if (orgFailed) {
+    return (
+      <Screen>
+        <LoadError message="We couldn't check your access." onRetry={retryOrg} />
+      </Screen>
+    )
+  }
   if (!orgLoading && !canRead) {
     return (
       <Screen>

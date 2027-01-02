@@ -92,6 +92,7 @@ export function ReviewActions({
         footer={
           <>
             <Button
+              sends
               label={asking === "approve" ? "Approve" : `Send to ${reader}`}
               kind={asking === "reject" || asking === "unapprove" ? "danger" : "primary"}
               loading={busy}

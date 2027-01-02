@@ -121,7 +121,7 @@ export function DocumentForm({ id, options, initial }: { id: number | null; opti
               <Text style={{ ...typeScale.card, color: ui.moneyText }}>{formatKes(computeBillingTotals(totals).totalKes)}</Text>
             </View>
             <TourTarget id="document-save">
-              <Button label="Save draft" loading={busy} disabled={id !== null && !touched} onPress={submit} />
+              <Button sends label="Save draft" loading={busy} disabled={id !== null && !touched} onPress={submit} />
             </TourTarget>
           </>
         }

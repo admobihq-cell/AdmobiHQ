@@ -52,6 +52,7 @@ export default function NewSupportRequestScreen() {
     <Screen
       footer={
         <Button
+          sends
           label="Send request"
           disabled={!subject.trim() || !message.trim()}
           loading={send.isPending}

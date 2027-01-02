@@ -12,13 +12,14 @@ import { API_URL, useOpsAccess } from "@/lib/ops-client"
  * Wraps every screen in the app. A screen this person may not open is never mounted, so it never asks
  * the API for anything: a link in an old notification lands here instead.
  */
-export function AccessGate({ route, children }: { route: string; children: ReactNode }) {
+export function AccessGate({ route, needsRole = false, children }: { route: string; /** Every tab: what it holds depends on the role, even without a rule of its own. */ needsRole?: boolean; children: ReactNode }) {
   const ui = useUi()
   const router = useRouter()
   const { role, permissions, loading, error, retry } = useOpsAccess()
   const rule = opsScreenRule(route)
 
-  if (!rule || opsAllows({ role, permissions }, rule)) return <>{children}</>
+  const unknown = needsRole && Boolean(error)
+  if (!unknown && (!rule || opsAllows({ role, permissions }, rule))) return <>{children}</>
   // Only on the first launch after signing in: the role is kept on the phone after that.
   if (loading) {
     return (

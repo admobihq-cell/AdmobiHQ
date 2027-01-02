@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import type { PlatformFlagKey, PublicConfigDto } from "@workspace/ops-contracts"
 import { fetchInTime } from "@workspace/ops-contracts/fetch-in-time"
+import { noReasonGiven } from "@workspace/ops-contracts/service-status"
 
 import { API_URL } from "@/lib/campaigns-client"
 
@@ -23,7 +24,7 @@ function useFlagsQuery() {
     queryKey: ["platform-flags"],
     queryFn: async (): Promise<PublicConfigDto["flags"]> => {
       const res = await fetchInTime(`${API_URL}/v1/public/config`)
-      if (!res.ok) throw new Error(`Request failed (${res.status})`)
+      if (!res.ok) throw new Error(noReasonGiven(res.status))
       return ((await res.json()) as PublicConfigDto).flags
     },
     staleTime: 5 * 60_000,

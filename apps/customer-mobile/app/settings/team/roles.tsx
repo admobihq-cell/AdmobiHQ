@@ -111,6 +111,7 @@ function RoleSheet({
       footer={
         canEdit ? (
           <Button
+            sends
             label={role ? "Save role" : "Create role"}
             disabled={!name.trim() || !changed || remove.isPending}
             loading={save.isPending}
@@ -162,6 +163,7 @@ function RoleSheet({
           <Text style={{ ...type.meta, color: ui.muted }}>To delete this role, give its members another one first.</Text>
         ) : (
           <Button
+            sends
             kind="danger"
             label="Delete role"
             disabled={save.isPending}

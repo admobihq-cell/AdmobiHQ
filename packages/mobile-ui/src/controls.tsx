@@ -2,6 +2,7 @@ import Feather from "@expo/vector-icons/Feather"
 import type { ReactNode } from "react"
 import { ActivityIndicator, Keyboard, Pressable, View, type StyleProp, type ViewStyle } from "react-native"
 
+import { sayServiceDown, useServiceState } from "./service-state"
 import { Text } from "./text"
 import { useUi, useUiContext } from "./theme"
 import { radii, toneColors, type, type Tone, lightUi } from "./tokens"
@@ -27,6 +28,7 @@ export function Button({
   size = "large",
   loading = false,
   disabled = false,
+  sends = false,
   style,
   accessibilityHint,
   accessibilityLabel = label,
@@ -39,6 +41,8 @@ export function Button({
   size?: "large" | "medium"
   loading?: boolean
   disabled?: boolean
+  /** It sends something to our API: greyed while that is down, and a press says so. Never on anything about an SOS. */
+  sends?: boolean
   style?: StyleProp<ViewStyle>
   accessibilityHint?: string
   /** When the words on the button don't say which item it is for. */
@@ -57,17 +61,19 @@ export function Button({
     onMoneySoft: { bg: "rgba(28, 26, 23, 0.24)", fg: ui.onMoney },
   }[kind]
   const off = disabled || loading
+  const down = useServiceState() === "down" && sends
   return (
     <Pressable
       onPress={() => {
         // An open keyboard would hide whatever the press brings up, such as why it failed.
         Keyboard.dismiss()
-        onPress?.()
+        if (down) sayServiceDown()
+        else onPress?.()
       }}
       disabled={off}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityHint={accessibilityHint}
+      accessibilityHint={down ? "Admobi is down right now" : accessibilityHint}
       accessibilityState={{ disabled: off, busy: loading }}
       hitSlop={height < 44 ? { top: 4, bottom: 4 } : undefined}
       style={({ pressed }) => [
@@ -82,7 +88,7 @@ export function Button({
           justifyContent: "center",
           gap: 8,
         },
-        pressedStyle(pressed, off && !loading),
+        pressedStyle(pressed, (off || down) && !loading),
         style,
       ]}
     >
@@ -102,6 +108,7 @@ export function IconButton({
   tone = "fill",
   size: sizeProp,
   disabled = false,
+  sends = false,
 }: {
   icon: IconName
   /** Read out by screen readers; the button shows only its icon. */
@@ -112,12 +119,16 @@ export function IconButton({
   /** 48 unless given; 36 in the ops app. */
   size?: number
   disabled?: boolean
+  /** As on `Button`. */
+  sends?: boolean
 }) {
   const { colors: ui, compact } = useUiContext()
   const size = sizeProp ?? (compact ? 36 : 48)
+  const down = useServiceState() === "down" && sends
   return (
     <Pressable
-      onPress={onPress}
+      onPress={down ? sayServiceDown : onPress}
+      accessibilityHint={down ? "Admobi is down right now" : undefined}
       disabled={disabled}
       accessibilityState={{ disabled }}
       accessibilityRole="button"
@@ -137,7 +148,7 @@ export function IconButton({
             onMoney: "rgba(255, 255, 255, 0.16)",
           }[tone],
         },
-        pressedStyle(pressed, disabled),
+        pressedStyle(pressed, disabled || down),
       ]}
     >
       <Icon name={icon} size={size < 40 ? 18 : 20} color={tone === "onMoney" ? ui.onMoney : tone === "ink" ? ui.onInk : ui.text} />

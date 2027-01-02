@@ -28,6 +28,7 @@ export function InvitationRow({ orgId, invitation, canResend, refresh }: { orgId
           ) : null}
           <ControlProblem control={control} />
           <Button
+            sends
             kind="secondary"
             size="medium"
             label="Send again"
@@ -86,6 +87,7 @@ export function RemovedMemberRow({
         footer={
           <>
             <Button
+              sends
               label="Put back"
               loading={control.busy}
               disabled={roleId === null || !!control.recheck}

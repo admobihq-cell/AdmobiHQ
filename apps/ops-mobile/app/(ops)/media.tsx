@@ -114,7 +114,7 @@ export default function MediaScreen() {
         onRefresh={refresh}
       >
         <SearchBox value={search.text} onChange={search.setText} placeholder="Search files">
-          <Button size="medium" icon="upload" label="Upload" disabled={uploading !== null} onPress={() => void addFiles()} />
+          <Button sends size="medium" icon="upload" label="Upload" disabled={uploading !== null} onPress={() => void addFiles()} />
         </SearchBox>
         <FilterMenus
           menus={[
@@ -155,7 +155,7 @@ export default function MediaScreen() {
           </Card>
         ) : null}
 
-        {query.isError ? <LoadError message={wrong(query.error)} onRetry={refresh} /> : null}
+        {query.isError ? <LoadError message={wrong(query.error)} onRetry={refresh} saved={Boolean(query.data)} /> : null}
         {query.isPending ? (
           <SkeletonMediaGrid />
         ) : items.length > 0 ? (
@@ -257,7 +257,7 @@ function NameForm({ label, initial = "", max, save, onDone }: { label: string; i
         <Field value={name} onChangeText={setName} accessibilityLabel={label} maxLength={max} autoCapitalize="sentences" editable={!busy} />
       </View>
       {problem ? <Notice title={problem} /> : null}
-      <Button label="Save" loading={busy} disabled={busy || !name.trim() || name.trim() === initial} onPress={submit} />
+      <Button sends label="Save" loading={busy} disabled={busy || !name.trim() || name.trim() === initial} onPress={submit} />
     </View>
   )
 }
@@ -269,7 +269,7 @@ function DeleteQuestion({ text, label, pending, error, onDelete, onBack }: { tex
     <View style={{ gap: 14 }}>
       <Text style={{ ...typeScale.body, color: ui.muted }}>{text}</Text>
       {error ? <Notice title={wrong(error)} /> : null}
-      <Button kind="danger" label={label} loading={pending} disabled={pending} onPress={onDelete} />
+      <Button sends kind="danger" label={label} loading={pending} disabled={pending} onPress={onDelete} />
       <Button kind="text" label="Back" disabled={pending} onPress={onBack} />
     </View>
   )
@@ -337,7 +337,7 @@ function FileSheet({ asset, folders, onClose }: { asset: OpsMediaAssetDto; folde
           <DescriptionField value={alt} onChange={setAlt} editable={!update.isPending} />
           <Text style={{ ...typeScale.meta, color: ui.muted }}>Messages already sent keep the description they went out with.</Text>
           {update.error ? <Notice title={wrong(update.error)} /> : null}
-          <Button label="Save" loading={update.isPending} disabled={update.isPending || !alt.trim() || alt.trim() === asset.alt} onPress={() => update.mutate({ id: asset.id, alt: alt.trim() }, { onSuccess: onClose })} />
+          <Button sends label="Save" loading={update.isPending} disabled={update.isPending || !alt.trim() || alt.trim() === asset.alt} onPress={() => update.mutate({ id: asset.id, alt: alt.trim() }, { onSuccess: onClose })} />
           {back}
         </View>
       ) : step === "move" ? (

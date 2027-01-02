@@ -9,6 +9,7 @@ import * as WebBrowser from "expo-web-browser"
 import { useEffect, useState } from "react"
 import { InteractionManager, StyleSheet, View } from "react-native"
 import { StackHeader, Text } from "@workspace/mobile-ui"
+import { keepSaved } from "@workspace/ops-contracts/saved-queries"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 import { KeyboardProvider } from "react-native-keyboard-controller"
 import Animated, { FadeOut } from "react-native-reanimated"
@@ -226,6 +227,7 @@ function RootLayout() {
                   persister: queryPersister,
                   maxAge: 24 * 60 * 60 * 1000,
                   buster: QUERY_CACHE_BUSTER,
+                  dehydrateOptions: { shouldDehydrateQuery: (query) => keepSaved(query) },
                 }}
               >
                 <RootNavigator

@@ -3,12 +3,14 @@ import { useRouter, useSegments } from "expo-router"
 import { useEffect, useState } from "react"
 import { StyleSheet, View } from "react-native"
 import Animated, { FadeOut } from "react-native-reanimated"
+import { ServiceBanner } from "@workspace/mobile-ui"
 
 import { AccountGate } from "@/components/account-gate"
 import { BrandedSplashScreen } from "@/components/BrandedSplashScreen"
 import { takeSignedInRoute } from "@/lib/auth/pending-invitation"
 import { DESIGN_PREVIEW } from "@/lib/env"
-import { claimQueryCache } from "@/lib/query-client"
+import { API_URL } from "@/lib/campaigns-client"
+import { claimQueryCache, reloadFailed } from "@/lib/query-client"
 import { useThemeColors } from "@/lib/theme"
 
 const AUTH_SCREENS = ["sign-in", "sign-up"]
@@ -42,7 +44,13 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     }
   }, [isLoaded, isSignedIn, inAuthScreen, needsSignIn, router])
 
-  if (DESIGN_PREVIEW) return <>{children}</>
+  if (DESIGN_PREVIEW) {
+    return (
+      <ServiceBanner apiUrl={API_URL} shown onBack={reloadFailed}>
+        {children}
+      </ServiceBanner>
+    )
+  }
 
   // Once a screen has been shown the navigator stays mounted. Clerk reports "not loaded" for a moment whenever the
   // session changes, and unmounting for that is what flashed the splash and a second sign-in screen mid sign-in.
@@ -51,7 +59,11 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      {opened ? <AccountGate>{children}</AccountGate> : null}
+      {opened ? (
+        <ServiceBanner apiUrl={API_URL} shown={Boolean(isSignedIn)} onBack={reloadFailed}>
+          <AccountGate>{children}</AccountGate>
+        </ServiceBanner>
+      ) : null}
       {/* Fades off the first screen, which is already drawn under it. */}
       {opened ? null : (
         <Animated.View exiting={FadeOut.duration(240)} style={StyleSheet.absoluteFill}>

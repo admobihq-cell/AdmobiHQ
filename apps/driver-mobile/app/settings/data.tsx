@@ -197,6 +197,7 @@ export default function YourDataScreen() {
             tax law requires, and safety incidents are kept for claims until their scheduled deletion.
           </Text>
           <Button
+            sends
             kind="danger"
             size="medium"
             label="Delete account"

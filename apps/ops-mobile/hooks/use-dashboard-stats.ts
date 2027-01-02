@@ -16,6 +16,7 @@ export function useDashboardStats(range: DateRangeKey, wanted = true) {
   })
   return {
     stats: query.data ?? null,
+    query,
     loading: query.isLoading,
     refreshing: query.isRefetching,
     error: query.error ? formatOpsError(query.error, API_URL) : null,

@@ -43,7 +43,7 @@ export function StepScreen({
       }
       footer={
         <View style={{ flex: 1, gap: 8 }}>
-          <Button label={nextLabel} disabled={Boolean(missing)} loading={nextLoading} onPress={onNext} />
+          <Button sends label={nextLabel} disabled={Boolean(missing)} loading={nextLoading} onPress={onNext} />
           {missing ? <Text style={{ ...type.meta, color: ui.muted, textAlign: "center" }}>{missing}</Text> : null}
         </View>
       }

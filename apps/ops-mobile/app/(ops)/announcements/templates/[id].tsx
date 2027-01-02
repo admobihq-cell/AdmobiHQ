@@ -118,7 +118,7 @@ function TemplateForm({ template }: { template: AnnouncementTemplateDto | null }
         footer={
           <View style={{ flex: 1, gap: 10 }}>
             {problem ? <Notice title={problem} /> : null}
-            <Button label={template ? "Save changes" : "Save template"} loading={save.isPending} disabled={busy} onPress={submit} />
+            <Button sends label={template ? "Save changes" : "Save template"} loading={save.isPending} disabled={busy} onPress={submit} />
           </View>
         }
       >
@@ -152,6 +152,7 @@ function TemplateForm({ template }: { template: AnnouncementTemplateDto | null }
         ) : null}
       </Screen>
       <ConfirmDialog
+        sends
         visible={archiving}
         title={`Archive “${template?.name}”?`}
         message="It can no longer be chosen for new messages. Messages already sent from it aren't affected."

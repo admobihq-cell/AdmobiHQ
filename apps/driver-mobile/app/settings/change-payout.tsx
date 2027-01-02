@@ -45,7 +45,7 @@ export default function ChangePayoutScreen() {
         footer={
           profile ? (
             <View style={{ flex: 1, gap: 8 }}>
-              <Button label="Save" disabled={Boolean(missing)} loading={save.isPending} onPress={() => save.mutate()} />
+              <Button sends label="Save" disabled={Boolean(missing)} loading={save.isPending} onPress={() => save.mutate()} />
               <Text style={{ ...type.meta, color: ui.muted, textAlign: "center" }}>
                 {missing ?? "We'll check it's you before saving."}
               </Text>

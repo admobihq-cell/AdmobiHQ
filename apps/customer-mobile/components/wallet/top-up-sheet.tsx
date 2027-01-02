@@ -47,6 +47,7 @@ export function TopUpSheet({
       title="Top up your wallet"
       footer={
         <Button
+          sends
           label={valid ? `Pay ${formatKes(value)}` : "Enter an amount"}
           disabled={!valid}
           loading={pay.isPending}

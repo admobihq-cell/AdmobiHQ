@@ -46,7 +46,7 @@ export function InviteSheet({
       title="Invite someone"
       footer={
         <>
-          <Button label="Send invitation" loading={submitting} disabled={!email.trim() || !access} onPress={() => access && onSubmit({ email: email.trim(), ...access })} />
+          <Button sends label="Send invitation" loading={submitting} disabled={!email.trim() || !access} onPress={() => access && onSubmit({ email: email.trim(), ...access })} />
           <Button kind="text" label="Cancel" disabled={submitting} onPress={close} />
         </>
       }

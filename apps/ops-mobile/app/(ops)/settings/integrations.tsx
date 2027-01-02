@@ -123,7 +123,7 @@ export default function IntegrationsScreen() {
             {data.items.length === 0 ? (
               <Card>
                 <EmptyState icon="layers" title="No integrations yet" detail={`Load the starter list of ${SEED_INTEGRATIONS.length} known tools, then edit or remove any of them.`} />
-                <Button kind="secondary" label="Load the starter list" loading={seed.isPending} onPress={() => seed.mutate()} />
+                <Button sends kind="secondary" label="Load the starter list" loading={seed.isPending} onPress={() => seed.mutate()} />
               </Card>
             ) : (
               <>

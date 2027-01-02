@@ -115,7 +115,7 @@ export function RecordTransactionSheet({
       footer={
         <>
           {error ? <Notice title={error} /> : null}
-          <Button label="Record transaction" loading={busy} onPress={submit} />
+          <Button sends label="Record transaction" loading={busy} onPress={submit} />
           <Button label="Cancel" kind="text" disabled={busy} onPress={close} />
         </>
       }

@@ -44,6 +44,7 @@ function Review({ request }: { request: AdvertiserAdminRequestDto }) {
       {review.error ? <LoadError message={review.error.message} /> : null}
       <View style={{ flexDirection: "row", gap: 10 }}>
         <BlockableButton
+          sends
           size="medium"
           kind="secondary"
           label="Decline"
@@ -53,6 +54,7 @@ function Review({ request }: { request: AdvertiserAdminRequestDto }) {
           style={{ flex: 1 }}
         />
         <BlockableButton
+          sends
           size="medium"
           label={declining ? "Back" : "Make admin"}
           disabled={review.isPending}
@@ -98,6 +100,7 @@ function AskForAccess({ requests }: { requests: AdvertiserAdminRequestDto[] }) {
             problem={ask.error?.message}
           />
           <BlockableButton
+            sends
             label="Ask for admin access"
             disabled={reason.trim().length < REASON_MIN}
             loading={ask.isPending}

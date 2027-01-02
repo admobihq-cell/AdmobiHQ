@@ -130,7 +130,7 @@ function BookingForm({ lead }: { lead: LeadDto | null }) {
         <Text style={{ ...typeScale.body, color: ui.muted }}>The customer pays and adds artwork on this page. They don&rsquo;t need an account.</Text>
         <ShareLink campaign={brief.name.trim()} url={made.url} />
         {contact.email.trim() ? (
-          <Button size="medium" kind="secondary" icon="mail" label={made.emailed || resend.isSuccess ? "Resend email" : "Email link"} loading={resend.isPending} onPress={() => resend.mutate(made.id)} />
+          <Button sends size="medium" kind="secondary" icon="mail" label={made.emailed || resend.isSuccess ? "Resend email" : "Email link"} loading={resend.isPending} onPress={() => resend.mutate(made.id)} />
         ) : null}
         {resend.isSuccess ? <Notice tone="good" icon="check" title={`Link sent to ${contact.email.trim()}`} /> : null}
         {resend.error ? <Notice title={formatOpsError(resend.error, API_URL)} /> : null}
@@ -149,8 +149,8 @@ function BookingForm({ lead }: { lead: LeadDto | null }) {
               {problem}
             </Text>
           ) : null}
-          {conflict ? <Button kind="secondary" label={conflict.duplicate ? "Book it anyway" : "It's someone else, book anyway"} disabled={busy} onPress={() => save(true)} /> : null}
-          <Button label="Book and hold the space" loading={busy} onPress={() => save(false)} />
+          {conflict ? <Button sends kind="secondary" label={conflict.duplicate ? "Book it anyway" : "It's someone else, book anyway"} disabled={busy} onPress={() => save(true)} /> : null}
+          <Button sends label="Book and hold the space" loading={busy} onPress={() => save(false)} />
         </View>
       }
     >

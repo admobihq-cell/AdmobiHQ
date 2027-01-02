@@ -112,6 +112,10 @@ export default function SosSubmitScreen() {
       Alert.alert(
         "We couldn't confirm your report",
         "It may not have reached the team. Check your connection and try again. If this is an emergency, call 999.",
+        [
+          { text: "Close", style: "cancel" },
+          { text: "Call 999", onPress: () => void Linking.openURL("tel:999") },
+        ],
       )
       setSubmitting(false)
     }

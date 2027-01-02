@@ -141,6 +141,7 @@ export default function PaymentScreen() {
               <Button label="Back to wallet" onPress={() => leave("/billing")} />
             ) : stopped ? (
               <Button
+                sends
                 label="Try again"
                 loading={retry.isPending}
                 onPress={() =>

@@ -110,6 +110,7 @@ function InviteSheet({ visible, onClose, roles }: { visible: boolean; onClose: (
       title="Invite someone"
       footer={
         <Button
+          sends
           label="Send invitation"
           disabled={!email.includes("@") || roleId == null}
           loading={invite.isPending}
@@ -164,6 +165,7 @@ function MemberSheet({
       title={name}
       footer={
         <BlockableButton
+          sends
           label="Save role"
           disabled={busy || roleId == null || roleId === member.roleId}
           loading={changeRole.isPending}
@@ -237,6 +239,7 @@ function InvitationSheet({ invite, onClose }: { invite: AdvertiserInvitationDto;
       </Text>
       {problem ? <LoadError message={problem.message} /> : null}
       <BlockableButton
+        sends
         label={declined ? "Ask again" : "Send it again"}
         disabled={invite.roleId == null || revoke.isPending}
         loading={resend.isPending}
@@ -244,6 +247,7 @@ function InvitationSheet({ invite, onClose }: { invite: AdvertiserInvitationDto;
       />
       {declined ? null : (
         <Button
+          sends
           kind="danger"
           label="Cancel invitation"
           disabled={resend.isPending}
@@ -266,6 +270,7 @@ function RenameSheet({ visible, onClose, org }: { visible: boolean; onClose: () 
       title="Company name"
       footer={
         <BlockableButton
+          sends
           label="Save"
           disabled={!name.trim() || name.trim() === org.name}
           loading={rename.isPending}

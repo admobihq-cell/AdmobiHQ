@@ -108,12 +108,12 @@ function Recipients() {
             {result?.outcome === "unknown" ? (
               <>
                 <Notice tone="review" title={result.message} />
-                <Button kind="secondary" size="medium" label="Check again" onPress={() => save.mutate({ choices, onlyCheck: true })} />
+                <Button sends kind="secondary" size="medium" label="Check again" onPress={() => save.mutate({ choices, onlyCheck: true })} />
               </>
             ) : null}
             {result?.outcome === "saved" ? <Notice tone="good" icon="check" title="Saved" /> : null}
           </View>
-          {draft ? <Button label="Save who gets them" loading={save.isPending} onPress={() => save.mutate({ choices })} /> : null}
+          {draft ? <Button sends label="Save who gets them" loading={save.isPending} onPress={() => save.mutate({ choices })} /> : null}
         </>
       )}
     </View>

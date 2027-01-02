@@ -140,6 +140,7 @@ export function CampaignCopy({ campaign }: { campaign: CampaignDto }) {
           ) : mode && words ? (
             <>
               <Button
+                sends
                 label={copier.mode === mode && copier.drafts.length > 0 ? "Make another copy" : words.confirm}
                 disabled={copier.busy}
                 loading={copier.copying}

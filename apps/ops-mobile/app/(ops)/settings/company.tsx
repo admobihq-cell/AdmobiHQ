@@ -142,6 +142,7 @@ function CompanyForm({ saved }: { saved: CompanyDto }) {
                 {mine && save.isSuccess && !dirty ? <Notice tone="good" icon="check" title="Saved" /> : null}
               </View>
               <Button
+                sends
                 label="Save"
                 accessibilityLabel={`Save ${group.title.toLowerCase()}`}
                 loading={save.isPending && mine}
@@ -164,7 +165,7 @@ function CompanyForm({ saved }: { saved: CompanyDto }) {
         title="Change where customers pay?"
         footer={
           <>
-            <Button label="Change payment details" onPress={() => confirming && send(confirming, true)} />
+            <Button sends label="Change payment details" onPress={() => confirming && send(confirming, true)} />
             <Button kind="text" label="Go back" onPress={() => setConfirming(null)} />
           </>
         }

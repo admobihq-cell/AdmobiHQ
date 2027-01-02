@@ -220,6 +220,7 @@ function HolidayRow({ holiday: h, greetingsOn }: { holiday: HolidayGreetingDto; 
         accessibilityLabel={`Send the ${h.name} ${h.year} greeting`}
       />
       <ConfirmDialog
+        sends
         visible={question !== null}
         title={`Turn on ${h.name}?`}
         message={question ?? ""}

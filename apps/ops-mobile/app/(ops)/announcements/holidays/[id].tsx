@@ -91,7 +91,7 @@ function ClosedHoliday({ holiday: h }: { holiday: HolidayGreetingDto }) {
       </Card>
       <AnnouncementPreview title={h.title} body={h.body} imageUri={h.image_url} imageAlt={h.image_alt} targetApps={h.audiences} />
       {repeats ? (
-        <Button kind="secondary" label={h.repeats_yearly ? "Stop repeating" : "Repeat every year"} loading={change.isPending} disabled={change.isPending} onPress={() => change.mutate()} />
+        <Button sends kind="secondary" label={h.repeats_yearly ? "Stop repeating" : "Repeat every year"} loading={change.isPending} disabled={change.isPending} onPress={() => change.mutate()} />
       ) : null}
     </Screen>
   )
@@ -222,7 +222,7 @@ function HolidayForm({ holiday, greetingsOn = false }: { holiday: HolidayGreetin
         footer={
           <View style={{ flex: 1, gap: 10 }}>
             {problem ? <Notice title={problem} /> : null}
-            <Button label={before ? "Save changes" : "Add holiday"} loading={save.isPending} disabled={busy} onPress={submit} />
+            <Button sends label={before ? "Save changes" : "Add holiday"} loading={save.isPending} disabled={busy} onPress={submit} />
           </View>
         }
       >
@@ -301,6 +301,7 @@ function HolidayForm({ holiday, greetingsOn = false }: { holiday: HolidayGreetin
         {before ? <Button kind="text" label="Skip this year" disabled={busy} onPress={() => ask("skip")} /> : null}
       </Screen>
       <ConfirmDialog
+        sends
         visible={asking === "date"}
         title={sendsNow ? "Send the greeting now?" : `Set ${holiday?.name} for ${formatDate(day)}?`}
         message={
@@ -319,6 +320,7 @@ function HolidayForm({ holiday, greetingsOn = false }: { holiday: HolidayGreetin
         }}
       />
       <ConfirmDialog
+        sends
         visible={asking === "skip"}
         title={`Skip ${before?.name} ${before?.year}?`}
         message={!before?.repeats_yearly ? "No greeting goes out for it. You can't undo this." : "No greeting goes out this year. Next year's is planned as usual. You can't undo this."}

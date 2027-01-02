@@ -174,6 +174,7 @@ function ArtworkChangeCard({
       {state.reason ? <Text style={type.body}>{state.reason}</Text> : null}
       {change && state.open && canWrite ? (
         <Button
+          sends
           kind="secondary"
           size="medium"
           label="Withdraw new artwork"
@@ -275,6 +276,7 @@ function ReplaceSheets({
       footer={
         <>
           <Button
+            sends
             label="Send for review"
             disabled={!picked || change.busy}
             loading={change.sending}

@@ -213,6 +213,7 @@ export function EntityList<T extends { id: number; created_at?: string }>({
         </View>
       ) : null}
       <ConfirmDialog
+        sends
         visible={confirmingDelete}
         title={`Delete ${selection.ids.size} ${selection.ids.size === 1 ? "record" : "records"}?`}
         message="They're removed for everyone. This can't be undone."

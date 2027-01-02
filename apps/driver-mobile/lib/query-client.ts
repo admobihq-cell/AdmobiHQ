@@ -1,5 +1,6 @@
 import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persister"
 import { QueryClient } from "@tanstack/react-query"
+import { serializeSaved } from "@workspace/ops-contracts/saved-queries"
 import { createMMKV } from "react-native-mmkv"
 
 /**
@@ -26,6 +27,7 @@ export const queryClient = new QueryClient({
 const storage = createMMKV({ id: "query-cache" })
 
 export const queryPersister = createSyncStoragePersister({
+  serialize: serializeSaved,
   storage: {
     getItem: (key) => storage.getString(key) ?? null,
     setItem: (key, value) => storage.set(key, value),
@@ -50,3 +52,6 @@ export function claimQueryCache(userId: string | null) {
   queryClient.clear()
   void queryPersister.removeClient()
 }
+
+/** For when our API is back after an outage. */
+export const reloadFailed = () => queryClient.refetchQueries({ type: "active", predicate: (query) => query.state.status === "error" })

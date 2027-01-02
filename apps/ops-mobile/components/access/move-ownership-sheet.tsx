@@ -45,7 +45,7 @@ export function MoveOwnershipSheet({ org, onClose, onDone }: { org: OpsAdvertise
       title="Move ownership"
       footer={
         <>
-          {choices.length ? <Button label="Move ownership" loading={control.busy} disabled={!ready || !!control.recheck} onPress={submit} /> : null}
+          {choices.length ? <Button sends label="Move ownership" loading={control.busy} disabled={!ready || !!control.recheck} onPress={submit} /> : null}
           <Button kind="text" label={choices.length ? "Cancel" : "Close"} disabled={control.busy} onPress={onClose} />
         </>
       }

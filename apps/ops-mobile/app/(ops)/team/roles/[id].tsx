@@ -54,6 +54,7 @@ export default function EditRoleScreen() {
         deleteNote={role.memberCount > 0 ? "Give its members another role before deleting this one." : undefined}
       />
       <ConfirmDialog
+        sends
         visible={deleting}
         title={`Delete ${role.name}?`}
         message="This can't be undone."

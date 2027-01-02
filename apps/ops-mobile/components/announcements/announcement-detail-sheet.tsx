@@ -65,6 +65,7 @@ export function AnnouncementDetailSheet({ announcement: a, onClose }: { announce
           <>
             {unsure ? null : (
               <Button
+                sends
                 kind={asking === "delete" ? "danger" : "primary"}
                 label={asking === "delete" ? "Delete" : "Send again"}
                 loading={act.isPending}

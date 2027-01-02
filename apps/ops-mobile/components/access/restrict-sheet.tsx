@@ -87,7 +87,7 @@ export function RestrictSheet({
       title={`${isHold ? "Hold payouts to" : ACTION_LABELS[kind]} ${target.name ?? "this person"}`}
       footer={
         <>
-          <Button kind="danger" label={ACTION_LABELS[kind]} loading={control.busy} disabled={!ready || !!control.recheck} onPress={submit} />
+          <Button sends kind="danger" label={ACTION_LABELS[kind]} loading={control.busy} disabled={!ready || !!control.recheck} onPress={submit} />
           <Button kind="text" label="Cancel" disabled={control.busy} onPress={onClose} />
         </>
       }

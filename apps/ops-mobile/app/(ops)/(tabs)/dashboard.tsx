@@ -8,6 +8,7 @@ import {
   EmptyState,
   LoadError,
   Row,
+  SavedNote,
   Screen,
   Segmented,
   SkeletonChart,
@@ -15,6 +16,7 @@ import {
   Text,
   TourTarget,
   type as typeScale,
+  useServiceState,
   useUi,
   AmountsToggle,
 } from "@workspace/mobile-ui"
@@ -70,10 +72,14 @@ export default function OverviewScreen() {
   const stats = useDashboardStats(range, forms)
   const recent = useRecentActivity()
 
+  // During an outage one message speaks for every block that has nothing to show.
+  const out = useServiceState() !== "up"
+  const nothing = out && Boolean(needs.error) && needs.groups.length === 0
+  const noStats = forms && Boolean(stats.error) && !stats.stats
   const blocks = [
-    forms ? <Submissions key="forms" stats={stats} range={range} /> : null,
-    campaigns || finances ? <CampaignsAndMoney key="money" range={range} campaigns={campaigns} finances={finances} alone={!forms} /> : null,
-    can(["support"]) && !forms && !finances ? <Cases key="cases" range={range} /> : null,
+    forms ? <Submissions key="forms" stats={stats} range={range} quiet={nothing} /> : null,
+    campaigns || finances ? <CampaignsAndMoney key="money" range={range} campaigns={campaigns} finances={finances} alone={!forms} quiet={nothing || (out && noStats)} /> : null,
+    can(["support"]) && !forms && !finances ? <Cases key="cases" range={range} quiet={nothing} /> : null,
   ].filter(Boolean)
 
   return (
@@ -91,15 +97,23 @@ export default function OverviewScreen() {
           <DashboardBanner
             eyebrow={greeting()}
             title={`Welcome back, ${firstName}`}
-            description={needs.total === 0 && needs.loading ? "Checking what needs you…" : needs.total === 0 && needs.error ? undefined : needs.total === 0 ? (needs.groups.length > 0 ? "Nothing is waiting on you. What's new is below." : "Nothing needs you right now.") : `${needs.total} ${needs.total === 1 ? "thing needs" : "things need"} you today.`}
+            description={needs.total === 0 && needs.loading ? "Checking what needs you…" : needs.total === 0 && (needs.error || needs.stale) ? undefined : needs.total === 0 ? (needs.groups.length > 0 ? "Nothing is waiting on you. What's new is below." : "Nothing needs you right now.") : `${needs.total} ${needs.total === 1 ? "thing needs" : "things need"} you today.`}
           />
         </TourTarget>
 
         <PauseStrip />
+        <SavedNote queries={[...needs.queries, stats.query]} />
 
-        {needs.error ? <LoadError message={formatOpsError(needs.error, API_URL)} onRetry={needs.refetch} /> : null}
+        {needs.error ? (
+          <LoadError
+            message={formatOpsError(needs.error, API_URL)}
+            note={can(["safety"]) ? "New SOS reports may not show here." : undefined}
+            saved={needs.groups.length > 0}
+            onRetry={needs.refetch}
+          />
+        ) : null}
         {/* While only new enquiries have loaded, something urgent may still be on its way. */}
-        {needs.loading && needs.total === 0 ? (
+        {needs.loading && needs.total === 0 && !nothing ? (
           <Card flush>
             <SkeletonRows count={3} />
           </Card>
@@ -123,7 +137,7 @@ export default function OverviewScreen() {
           </Card>
         ) : null}
 
-        {blocks.length > 0 || roleLoading ? (
+        {(blocks.length > 0 && !(nothing && noStats)) || roleLoading ? (
           <SectionLabel title="In this period">
             <RangeToolbar value={range} onChange={setRange} />
             {finances ? <AmountsToggle /> : null}
@@ -149,7 +163,7 @@ export default function OverviewScreen() {
               </Divided>
             </Card>
           </>
-        ) : recent.loading || roleLoading ? (
+        ) : (recent.loading && !nothing) || roleLoading ? (
           <Card flush>
             <SkeletonRows count={3} end="time" />
           </Card>
@@ -167,14 +181,14 @@ function Meta({ text }: { text: string }) {
   return <Text style={{ ...typeScale.meta, color: ui.muted }}>{text}</Text>
 }
 
-function Submissions({ stats, range }: { stats: ReturnType<typeof useDashboardStats>; range: DateRangeKey }) {
+function Submissions({ stats, range, quiet }: { stats: ReturnType<typeof useDashboardStats>; range: DateRangeKey; /** Something above already says nothing loaded. */ quiet: boolean }) {
   const can = useCan()
   const open = useOpenHref()
   const palette = useChartPalette()
   const [split, setSplit] = useState<"type" | "city">("type")
   const scope = scopeSubmissions(stats.stats?.overview ?? null, (p) => can([p]))
 
-  if (stats.error && !stats.stats) return <LoadError message={stats.error} onRetry={stats.refetch} />
+  if (stats.error && !stats.stats) return quiet ? null : <LoadError message={stats.error} onRetry={stats.refetch} />
   if (!scope) return <SkeletonStatGrid count={4} />
 
   // The timeline adds every form together, so it's only shown to someone who may open them all.
@@ -225,7 +239,7 @@ function Submissions({ stats, range }: { stats: ReturnType<typeof useDashboardSt
   )
 }
 
-function CampaignsAndMoney({ range, campaigns, finances, alone }: { range: DateRangeKey; campaigns: boolean; finances: boolean; alone: boolean }) {
+function CampaignsAndMoney({ range, campaigns, finances, alone, quiet }: { range: DateRangeKey; campaigns: boolean; finances: boolean; alone: boolean; quiet: boolean }) {
   const client = useOpsClient()
   const router = useRouter()
   const open = useOpenHref()
@@ -233,14 +247,16 @@ function CampaignsAndMoney({ range, campaigns, finances, alone }: { range: DateR
   const overview = useFinanceOverview(range)
   const payouts = useFinancePayouts("all")
   const balance = usePaystackBalance()
+  const out = useServiceState() !== "up"
   const pipeline = useQuery({
     queryKey: ["ops-dashboards", "campaigns-pipeline", range],
     queryFn: () => client.dashboards.campaignsPipeline(range),
     enabled: campaigns,
   })
   const pending = payouts.data?.byStatus.find((s) => s.status === "pending")
-  const failed = (campaigns && pipeline.isError) || (finances && overview.isError)
+  const failed = (campaigns && pipeline.isError && !pipeline.data) || (finances && overview.isError && !overview.data)
   if (failed) {
+    if (quiet) return null
     return (
       <LoadError
         message="The campaign and money figures didn't load."
@@ -258,19 +274,20 @@ function CampaignsAndMoney({ range, campaigns, finances, alone }: { range: DateR
   return (
     <>
       {alone && !campaigns ? null : <SectionLabel title={campaigns && finances ? "Campaigns and money" : campaigns ? "Campaigns" : "Money"} />}
+      <SavedNote queries={[pipeline, overview, payouts, balance]} />
       <StatGrid>
         {campaigns ? <StatCard label="In review" value={pipeline.data?.inReview ?? null} note="Open queue" onPress={() => open("/campaigns")} /> : null}
         {campaigns ? <StatCard label="Live now" value={pipeline.data?.live ?? null} note="Running today" onPress={() => open("/dashboards/campaigns")} /> : null}
         {finances ? <StatCard tone="money" label="Wallet total" value={formatKes(overview.data?.fundsHeldKes)} note="Advertiser balances" onPress={() => open("/finances?tab=wallets")} /> : null}
         {finances ? (
-          <StatCard tone="money" label="Payouts pending" value={formatKes(pending?.amountKes ?? 0)} note={`${pending?.count ?? 0} ${pending?.count === 1 ? "driver" : "drivers"}`} onPress={() => open("/finances?tab=payouts")} />
+          <StatCard tone="money" label="Payouts pending" value={payouts.data ? formatKes(pending?.amountKes ?? 0) : null} note={payouts.data ? `${pending?.count ?? 0} ${pending?.count === 1 ? "driver" : "drivers"}` : payouts.isError ? "Didn't load" : "Loading"} onPress={() => open("/finances?tab=payouts")} />
         ) : null}
         {finances && alone ? (
           <StatCard
             tone="money"
             label="Paystack balance"
             value={balance.data ? formatKes(balance.data.balanceKes) : null}
-            note={balance.isError ? "Paystack didn't answer" : short ? "Below pending payouts" : "For driver payouts"}
+            note={balance.isError ? (out ? "Couldn't refresh" : "Paystack didn't answer") : short ? "Below pending payouts" : "For driver payouts"}
           />
         ) : null}
         {finances && alone ? <StatCard label="Collected" value={formatKes(overview.data?.moneyIn.current)} note={IN_RANGE[range]} /> : null}
@@ -288,12 +305,12 @@ function CampaignsAndMoney({ range, campaigns, finances, alone }: { range: DateR
   )
 }
 
-function Cases({ range }: { range: DateRangeKey }) {
+function Cases({ range, quiet }: { range: DateRangeKey; quiet: boolean }) {
   const client = useOpsClient()
   const open = useOpenHref()
   const palette = useChartPalette()
   const query = useQuery({ queryKey: ["ops-dashboards", "support", range], queryFn: () => client.dashboards.support(range) })
-  if (query.isError && !query.data) return <LoadError message={formatOpsError(query.error, API_URL)} onRetry={() => void query.refetch()} />
+  if (query.isError && !query.data) return quiet ? null : <LoadError message={formatOpsError(query.error, API_URL)} onRetry={() => void query.refetch()} />
   if (!query.data) {
     return (
       <>
@@ -305,6 +322,7 @@ function Cases({ range }: { range: DateRangeKey }) {
   const { openCases, urgentOpen, openedInRange, byCategory } = query.data
   return (
     <>
+      <SavedNote queries={[query]} />
       <StatGrid>
         <StatCard tone="ink" label="Open cases" value={openCases} note="Open the queue" onPress={() => open("/respond")} />
         <StatCard label="Urgent" value={urgentOpen} note="Open now" />

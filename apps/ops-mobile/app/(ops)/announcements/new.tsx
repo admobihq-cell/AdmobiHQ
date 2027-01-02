@@ -264,6 +264,7 @@ export default function NewAnnouncementScreen() {
               </>
             ) : (
               <Button
+                sends
                 icon="send"
                 label="Send now"
                 loading={send.isPending}

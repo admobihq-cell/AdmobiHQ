@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query"
 import { KpiStrip, KpiStripSkeleton } from "@workspace/mobile-charts"
-import { Button, Notice, Text, TourTarget, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { Button, Notice, Text, TourTarget, type as typeScale, useServiceState, useUi } from "@workspace/mobile-ui"
 import {
   CAMPAIGN_STAGE_LABELS,
   OPS_CREATIVE_CHANGE_LABELS,
@@ -88,6 +88,7 @@ export default function CampaignsScreen() {
     enabled: paged,
   })
 
+  const out = useServiceState() !== "up"
   const figures = board.data && campaignQueueFigures(board.data, new Date())
   const column = board.data?.columns.find((c) => c.stage === stage)
   const source = paged
@@ -183,7 +184,7 @@ export default function CampaignsScreen() {
               <KpiStrip
                 palette={palette}
                 items={[
-                  { label: "Oldest in queue", value: figures.oldest, note: figures.oldest === "—" ? "Queue is clear" : "Waiting for review" },
+                  { label: "Oldest in queue", value: figures.oldest, note: figures.oldest === "—" ? (out ? "Couldn't refresh" : "Queue is clear") : "Waiting for review" },
                   { label: "Approved, not funded", value: figures.unfunded, note: "Can't go live yet" },
                   { label: "Starting this week", value: figures.starting, note: "Next 7 days" },
                   { label: "Ending this week", value: figures.ending, note: "Next 7 days" },

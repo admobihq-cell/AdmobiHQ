@@ -37,7 +37,7 @@ const issued = (e: Entry) => (e.source === "receipt" ? e.invoice.issuedOn : e.do
 export default function InvoicesScreen() {
   const ui = useUi()
   const router = useRouter()
-  const { org, can, isLoading: orgLoading } = useOrgPermissions()
+  const { org, can, isLoading: orgLoading, failed: orgFailed, retry: retryOrg } = useOrgPermissions()
   const canRead = can("billing:read")
   const receipts = useInvoices({ enabled: canRead })
   const documents = useBillingDocuments({ enabled: canRead })
@@ -53,6 +53,13 @@ export default function InvoicesScreen() {
     router.setParams({ document: undefined })
   }, [document, router])
 
+  if (orgFailed) {
+    return (
+      <Screen>
+        <LoadError message="We couldn't check your access." note="Your money is safe." onRetry={retryOrg} />
+      </Screen>
+    )
+  }
   if (!orgLoading && !canRead) {
     return (
       <Screen>

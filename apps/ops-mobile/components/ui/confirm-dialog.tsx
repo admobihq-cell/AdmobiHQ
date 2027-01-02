@@ -8,6 +8,7 @@ export function ConfirmDialog({
   confirmLabel = "Confirm",
   cancelLabel = "Cancel",
   destructive = false,
+  sends = false,
   onConfirm,
   onCancel,
 }: {
@@ -17,6 +18,8 @@ export function ConfirmDialog({
   confirmLabel?: string
   cancelLabel?: string
   destructive?: boolean
+  /** As on `Button`. */
+  sends?: boolean
   onConfirm: () => void
   onCancel: () => void
 }) {
@@ -28,7 +31,7 @@ export function ConfirmDialog({
       title={title}
       footer={
         <>
-          <Button label={confirmLabel} kind={destructive ? "danger" : "primary"} onPress={onConfirm} />
+          <Button label={confirmLabel} kind={destructive ? "danger" : "primary"} sends={sends} onPress={onConfirm} />
           <Button label={cancelLabel} kind="text" onPress={onCancel} />
         </>
       }

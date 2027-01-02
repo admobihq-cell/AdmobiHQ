@@ -1,4 +1,4 @@
-import { Text, lightUi, radii, type as typeScale, useUi } from "@workspace/mobile-ui"
+import { Text, lightUi, radii, sayServiceDown, type as typeScale, useServiceState, useUi } from "@workspace/mobile-ui"
 import * as Haptics from "expo-haptics"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { AccessibilityInfo, ActivityIndicator, Alert, AppState, Platform, Pressable, View } from "react-native"
@@ -11,7 +11,7 @@ const SETTLE_MS = 80
 /**
  * Press and hold to do something that can't be taken back. Letting go, sliding off, leaving the app or
  * closing the screen before it fills does nothing, and one hold acts once. A screen reader can't hold,
- * so there a double tap asks in words instead.
+ * so there a double tap asks in words instead. While our API is down it is greyed, and a press says so.
  */
 export function HoldButton({
   label,
@@ -29,11 +29,12 @@ export function HoldButton({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [reader, setReader] = useState(false)
   const off = disabled || loading
+  const down = useServiceState() === "down"
 
   // Whatever is on screen when the hold completes, not when it began.
-  const latest = useRef({ off, onConfirm })
+  const latest = useRef({ off, down, onConfirm })
   useEffect(() => {
-    latest.current = { off, onConfirm }
+    latest.current = { off, down, onConfirm }
   })
 
   const cancel = useCallback(() => {
@@ -64,13 +65,14 @@ export function HoldButton({
   }, [])
 
   const start = () => {
-    if (off || reader) return
+    if (off || reader || down) return
     cancel()
     if (Platform.OS !== "web") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
     fill.value = withTiming(1, { duration: HOLD_MS, easing: Easing.linear })
     timer.current = setTimeout(() => {
       cancel()
       if (latest.current.off) return
+      if (latest.current.down) return sayServiceDown()
       if (Platform.OS !== "web") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
       latest.current.onConfirm()
     }, HOLD_MS + SETTLE_MS)
@@ -83,7 +85,8 @@ export function HoldButton({
         onPressIn={start}
         onPressOut={cancel}
         onPress={() => {
-          if (reader && !off) Alert.alert(label, "This can't be undone.", [{ text: "Cancel", style: "cancel" }, { text: "Send", onPress: () => latest.current.onConfirm() }])
+          if (down) sayServiceDown()
+          else if (reader && !off) Alert.alert(label, "This can't be undone.", [{ text: "Cancel", style: "cancel" }, { text: "Send", onPress: () => latest.current.onConfirm() }])
         }}
         disabled={off}
         accessibilityRole="button"
@@ -97,7 +100,7 @@ export function HoldButton({
           justifyContent: "center",
           paddingHorizontal: 16,
           overflow: "hidden",
-          opacity: disabled && !loading ? 0.45 : 1,
+          opacity: (disabled || down) && !loading ? 0.45 : 1,
         }}
       >
         <Animated.View style={[{ position: "absolute", left: 0, top: 0, bottom: 0, backgroundColor: lightUi.money }, fillStyle]} />

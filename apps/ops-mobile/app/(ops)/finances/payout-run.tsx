@@ -113,6 +113,7 @@ export default function PayoutRunScreen() {
                 <>
                   {changed.length ? (
                     <Button
+                      sends
                       kind="secondary"
                       label="Save"
                       accessibilityHint="Saves the amounts as pending. Nobody is paid."
@@ -122,6 +123,7 @@ export default function PayoutRunScreen() {
                     />
                   ) : null}
                   <Button
+                    sends
                     label={changed.length ? "Save and send" : "Review and send"}
                     accessibilityHint="Shows the total and the balance before anything is sent"
                     loading={save.isPending && save.variables.send !== null}
@@ -132,7 +134,7 @@ export default function PayoutRunScreen() {
               ) : save.isSuccess && !changed.length ? (
                 <Button label="Done" onPress={toPayouts} />
               ) : (
-                <Button label="Save as pending" loading={save.isPending} disabled={!changed.length || invalid.length > 0} onPress={() => submit(false)} />
+                <Button sends label="Save as pending" loading={save.isPending} disabled={!changed.length || invalid.length > 0} onPress={() => submit(false)} />
               )}
             </>
           ) : undefined

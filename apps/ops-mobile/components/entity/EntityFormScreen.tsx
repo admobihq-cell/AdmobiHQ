@@ -104,7 +104,7 @@ export function EntityFormScreen({
             {submitAttempted && missingFields.length > 0 ? (
               <Text style={{ ...typeScale.meta, color: ui.bad }}>Still needed: {missingFields.map((field) => field.label).join(", ")}</Text>
             ) : null}
-            <Button label={submitLabel} loading={saving} onPress={handleSubmit} />
+            <Button sends label={submitLabel} loading={saving} onPress={handleSubmit} />
           </View>
         }
       >

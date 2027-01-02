@@ -84,7 +84,7 @@ export function PaymentSheet({
       footer={
         <>
           {problem ? <Notice title={problem} /> : null}
-          <Button label="Record payment" loading={busy} onPress={submit} />
+          <Button sends label="Record payment" loading={busy} onPress={submit} />
           <Button label="Cancel" kind="text" disabled={busy} onPress={close} />
         </>
       }

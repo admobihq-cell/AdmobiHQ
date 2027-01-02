@@ -67,6 +67,7 @@ export function RefundSheet({
       title="Request a refund"
       footer={
         <Button
+          sends
           label={valid ? `Request ${formatKes(value)}` : "Request refund"}
           disabled={!valid}
           loading={send.isPending}

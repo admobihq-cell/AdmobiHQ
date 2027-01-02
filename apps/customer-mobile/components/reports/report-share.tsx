@@ -81,11 +81,12 @@ function ShareLinks({ campaign, canChange }: { campaign: { id: number; name: str
         footer={
           asking !== null ? (
             <>
-              <Button kind="danger" label={CANCEL_QUESTION.confirm} loading={state.cancelling !== null} onPress={() => void cancel()} />
+              <Button sends kind="danger" label={CANCEL_QUESTION.confirm} loading={state.cancelling !== null} onPress={() => void cancel()} />
               <Button kind="text" label={CANCEL_QUESTION.keep} disabled={state.cancelling !== null} onPress={() => !tooSoon() && setAsking(null)} />
             </>
           ) : canChange && state.status === "ready" ? (
             <BlockableButton
+              sends
               kind={url ? "secondary" : "primary"}
               label={url ? "Make another link" : "Make a link"}
               loading={state.busy && !state.unsure}

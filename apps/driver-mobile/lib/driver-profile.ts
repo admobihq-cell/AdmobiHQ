@@ -10,11 +10,12 @@ import type {
 } from "@workspace/ops-contracts"
 import { noticeRefusal } from "@workspace/ops-contracts/account-gate"
 import { fetchSignedIn } from "@workspace/ops-contracts/fetch-in-time"
+import { noReasonGiven } from "@workspace/ops-contracts/service-status"
 
 import { DESIGN_PREVIEW, PREVIEW_PROFILE, SKIP_SIGN_IN, previewPayouts } from "@/lib/design-preview"
 import { EXPO_PUBLIC_API_URL } from "@/lib/env"
 
-const API_URL = EXPO_PUBLIC_API_URL ?? "http://localhost:3003"
+export const API_URL = EXPO_PUBLIC_API_URL ?? "http://localhost:3003"
 
 type GetToken = () => Promise<string | null>
 
@@ -23,7 +24,7 @@ export async function authedFetch(getToken: GetToken, path: string, init?: Reque
   if (!res.ok) {
     const body = await res.json().catch(() => null)
     noticeRefusal(body)
-    throw new Error(body?.error ?? `Request failed (${res.status})`)
+    throw Object.assign(new Error(body?.error ?? noReasonGiven(res.status)), { status: res.status })
   }
   return res
 }
@@ -102,6 +103,9 @@ export function useDriverProfile() {
     enabled: Boolean(userId) || SKIP_SIGN_IN,
     // Holds ID, KRA PIN and payout numbers, so it never goes into the saved copy on the phone.
     meta: { persist: false },
+    // `withProfileGate` swaps the screen for its placeholder while this loads, and the screen asks again as it opens:
+    // after a failure that went round for ever. The app asks again itself once our API is back.
+    retryOnMount: false,
   })
   return {
     profile: query.data ?? null,

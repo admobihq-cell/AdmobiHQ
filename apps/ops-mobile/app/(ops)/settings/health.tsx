@@ -153,6 +153,7 @@ function JobRow({ job, reportOnly }: { job: JobHealthDto; reportOnly: boolean })
         </View>
       ) : null}
       <ConfirmDialog
+        sends
         visible={confirming}
         title={`Run ${label.toLowerCase()} now?`}
         message={`This does the real work, not a test. ${does} It can take a few minutes.`}

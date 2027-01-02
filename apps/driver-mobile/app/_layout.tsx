@@ -9,6 +9,7 @@ import * as WebBrowser from "expo-web-browser"
 import { useEffect, useState } from "react"
 import { InteractionManager, StyleSheet, useColorScheme, View } from "react-native"
 import { StackHeader, Text } from "@workspace/mobile-ui"
+import { keepSaved } from "@workspace/ops-contracts/saved-queries"
 import { KeyboardProvider } from "react-native-keyboard-controller"
 import Animated, { FadeOut } from "react-native-reanimated"
 import { SafeAreaProvider } from "react-native-safe-area-context"
@@ -220,21 +221,7 @@ function RootLayout() {
                 persister: queryPersister,
                 maxAge: 24 * 60 * 60 * 1000,
                 buster: QUERY_CACHE_BUSTER,
-                dehydrateOptions: {
-                  // The persister round-trips query data through JSON. Any
-                  // query holding a Date or a method (a Clerk resource's
-                  // revoke(), say) comes back as a string / undefined and
-                  // throws "undefined is not a function" the moment the
-                  // screen renders it. Such queries opt out with
-                  // `meta: { persist: false }`.
-                  // (inlines TanStack's default success-only check rather than
-                  // importing defaultShouldDehydrateQuery — the persist-client
-                  // package resolves its own query-core copy, so the imported
-                  // predicate's Query type doesn't match this one.)
-                  shouldDehydrateQuery: (query) =>
-                    query.meta?.persist !== false &&
-                    query.state.status === "success",
-                },
+                dehydrateOptions: { shouldDehydrateQuery: (query) => keepSaved(query) },
               }}
             >
               <RootNavigator

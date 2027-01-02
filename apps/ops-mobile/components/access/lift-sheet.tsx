@@ -44,7 +44,7 @@ export function LiftSheet({
       title={`${LIFT_LABELS[restriction.kind]}${target.name ? `: ${target.name}` : ""}`}
       footer={
         <>
-          <Button label={LIFT_LABELS[restriction.kind]} loading={control.busy} disabled={!ready || !!control.recheck} onPress={submit} />
+          <Button sends label={LIFT_LABELS[restriction.kind]} loading={control.busy} disabled={!ready || !!control.recheck} onPress={submit} />
           <Button kind="text" label="Cancel" disabled={control.busy} onPress={onClose} />
         </>
       }

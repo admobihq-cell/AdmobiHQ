@@ -32,7 +32,7 @@ export function RoleForm({
   const changed = name.trim() !== initial.name || permissions.length !== initial.permissions.length || permissions.some((p) => !initial.permissions.includes(p))
   return (
     <Screen
-      footer={<Button style={{ flex: 1 }} label={saveLabel} loading={saving} disabled={!name.trim() || !changed} onPress={() => onSave({ name: name.trim(), permissions })} />}
+      footer={<Button sends style={{ flex: 1 }} label={saveLabel} loading={saving} disabled={!name.trim() || !changed} onPress={() => onSave({ name: name.trim(), permissions })} />}
     >
       {error ? <ApiErrorBanner message={error} /> : null}
       <View>

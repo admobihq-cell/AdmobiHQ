@@ -26,7 +26,7 @@ import { useOrgPermissions } from "@/lib/use-org"
 export default function StatementsScreen() {
   const { hideAll } = useHideAmounts()
   const ui = useUi()
-  const { can, isLoading: orgLoading } = useOrgPermissions()
+  const { can, isLoading: orgLoading, failed: orgFailed, retry: retryOrg } = useOrgPermissions()
   const canRead = can("billing:read")
   const query = useStatements({ enabled: canRead })
   const download = useDownloadFile()
@@ -34,6 +34,13 @@ export default function StatementsScreen() {
   // The API answers oldest first so openings chain downwards; people read newest first.
   const rows = [...(query.data ?? [])].reverse()
 
+  if (orgFailed) {
+    return (
+      <Screen>
+        <LoadError message="We couldn't check your access." note="Your money is safe." onRetry={retryOrg} />
+      </Screen>
+    )
+  }
   if (!orgLoading && !canRead) {
     return (
       <Screen>
@@ -57,7 +64,7 @@ export default function StatementsScreen() {
         <Text style={{ ...type.body, color: ui.muted }}>
           One a month. Each closing balance is the next month&apos;s opening.
         </Text>
-        {query.error ? <LoadError message={formatCampaignError(query.error)} onRetry={() => void query.refetch()} /> : null}
+        {query.error ? <LoadError message={formatCampaignError(query.error)} onRetry={() => void query.refetch()} saved={Boolean(query.data)} /> : null}
         {download.error ? <LoadError message={formatCampaignError(download.error)} /> : null}
         {query.isPending ? (
           <Card flush>

@@ -1,14 +1,14 @@
 import { ClerkProvider, useAuth, useUser } from "@clerk/clerk-expo"
 import { tokenCache } from "@clerk/clerk-expo/token-cache"
 import * as Sentry from "@sentry/react-native"
-import { defaultShouldDehydrateQuery } from "@tanstack/react-query"
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client"
 import { Stack, useRouter, useSegments } from "expo-router"
 import * as SplashScreen from "expo-splash-screen"
 import { StatusBar } from "expo-status-bar"
 import { useEffect, useState } from "react"
 import { StyleSheet, useColorScheme, View } from "react-native"
-import { StackHeader, Text } from "@workspace/mobile-ui"
+import { ServiceBanner, StackHeader, Text } from "@workspace/mobile-ui"
+import { keepSaved } from "@workspace/ops-contracts/saved-queries"
 import Animated, { FadeOut } from "react-native-reanimated"
 import { KeyboardProvider } from "react-native-keyboard-controller"
 import { SafeAreaProvider } from "react-native-safe-area-context"
@@ -26,8 +26,8 @@ import { darkColors, lightColors } from "@/lib/theme/palettes"
 import { useOpsPushNotifications } from "@/lib/use-ops-push"
 import { configurePushNotificationHandler } from "@/lib/push-notifications"
 import { initSentry } from "@/lib/sentry"
-import { CLERK_PUBLISHABLE_KEY, DESIGN_PREVIEW } from "@/lib/env"
-import { QUERY_CACHE_BUSTER, claimQueryCache, queryClient, queryPersister } from "@/lib/query-client"
+import { API_URL, CLERK_PUBLISHABLE_KEY, DESIGN_PREVIEW } from "@/lib/env"
+import { QUERY_CACHE_BUSTER, claimQueryCache, queryClient, queryPersister, reloadFailed } from "@/lib/query-client"
 
 initSentry()
 configurePushNotificationHandler()
@@ -118,7 +118,13 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if (settled && redirect && !DESIGN_PREVIEW) router.replace(redirect)
   }, [settled, redirect, router])
 
-  if (DESIGN_PREVIEW) return <>{children}</>
+  if (DESIGN_PREVIEW) {
+    return (
+      <ServiceBanner apiUrl={API_URL} shown onBack={reloadFailed}>
+        {children}
+      </ServiceBanner>
+    )
+  }
 
   if (orienting) {
     return (
@@ -137,7 +143,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      {opened ? children : null}
+      {opened ? (
+        <ServiceBanner apiUrl={API_URL} shown={staffSignedIn} onBack={reloadFailed}>
+          {children}
+        </ServiceBanner>
+      ) : null}
       {/* Fades off the first screen, which is already drawn under it. */}
       {opened ? null : (
         <Animated.View exiting={FadeOut.duration(240)} style={StyleSheet.absoluteFill}>
@@ -210,8 +220,7 @@ function RootLayout() {
                   persister: queryPersister,
                   maxAge: 24 * 60 * 60 * 1000,
                   buster: QUERY_CACHE_BUSTER,
-                  // gcTime 0 means "never keep this", which has to include the copy saved on the phone.
-                  dehydrateOptions: { shouldDehydrateQuery: (query) => query.gcTime !== 0 && defaultShouldDehydrateQuery(query) },
+                  dehydrateOptions: { shouldDehydrateQuery: (query) => keepSaved(query) },
                 }}
               >
                 <RootNavigator />

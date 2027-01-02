@@ -95,7 +95,7 @@ function MessagePicturePicker({ onPicked, onClose }: { onPicked: (picture: Picke
           <MediaThumb asset={describing} style={{ width: "100%", aspectRatio: ASPECT, borderRadius: radii.card }} />
           <DescriptionField value={alt} onChange={setAlt} editable={!use.isPending} />
           {problem ? <Notice title={problem} /> : null}
-          <Button label="Use this picture" loading={use.isPending} disabled={!alt.trim() || use.isPending} onPress={() => choose({ id: describing.id, alt: alt.trim() })} />
+          <Button sends label="Use this picture" loading={use.isPending} disabled={!alt.trim() || use.isPending} onPress={() => choose({ id: describing.id, alt: alt.trim() })} />
           <Button kind="text" label="Back" disabled={use.isPending} onPress={() => setDescribing(null)} />
         </View>
       ) : undefined}

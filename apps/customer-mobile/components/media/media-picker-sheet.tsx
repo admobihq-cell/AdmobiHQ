@@ -54,7 +54,7 @@ export function MediaPickerSheet({
         label="Search files by name"
       />
       {error ? <LoadError message={formatCampaignError(error)} /> : null}
-      {query.error ? <LoadError message={formatCampaignError(query.error)} onRetry={() => void query.refetch()} /> : null}
+      {query.error ? <LoadError message={formatCampaignError(query.error)} onRetry={() => void query.refetch()} saved={Boolean(query.data)} /> : null}
       {query.isPending ? (
         <SkeletonMediaChoices />
       ) : items.length === 0 && !query.error ? (

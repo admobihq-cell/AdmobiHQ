@@ -181,7 +181,7 @@ export default function InvitationScreen() {
   }
 
   const declineButton = (
-    <Button kind="text" label="Decline" disabled={busy} loading={decline.isPending} onPress={() => decline.mutate()} />
+    <Button sends kind="text" label="Decline" disabled={busy} loading={decline.isPending} onPress={() => decline.mutate()} />
   )
   if (p.conflict === "has_organization") {
     return page(
@@ -220,6 +220,7 @@ export default function InvitationScreen() {
       {facts}
       {cost ? <Notice {...cost} /> : null}
       <Button
+        sends
         kind={cost?.tone === "bad" ? "danger" : "primary"}
         label={cost?.tone === "bad" ? "Delete mine and join" : "Accept and join"}
         disabled={busy}

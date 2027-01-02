@@ -18,6 +18,7 @@ import {
   Notice,
   ProgressBar,
   Row,
+  SavedNote,
   Screen,
   SelectChip,
   SkeletonAmount,
@@ -78,7 +79,7 @@ export default function WalletScreen() {
   const scrollRef = useRef<ScrollView>(null)
   useScrollToTop(scrollRef)
   const params = useLocalSearchParams<{ tab?: string; topup?: string; document?: string }>()
-  const { can, isLoading: orgLoading } = useOrgPermissions()
+  const { can, isLoading: orgLoading, failed: orgFailed, retry: retryOrg } = useOrgPermissions()
   const canRead = can("billing:read")
   const canWrite = can("billing:write")
   const blocked = useBlockedReason() !== null
@@ -105,7 +106,8 @@ export default function WalletScreen() {
     }
     if (tab !== undefined) {
       router.setParams({ tab: undefined, document: undefined })
-      if (["transactions", "invoices", "statements"].includes(tab)) router.push(`/wallet/${tab}${document ? `?document=${document}` : ""}` as Href)
+      if (["transactions", "invoices", "statements"].includes(tab))
+        router.push(`/wallet/${tab}${document ? `?document=${document}` : ""}` as Href)
     }
   }, [topup, tab, document, canWrite, blocked, orgLoading, router])
 
@@ -126,8 +128,10 @@ export default function WalletScreen() {
   const level = f?.funding.level
   const spendEmpty = f?.hasLedgerRows ? "No spending in this period." : NO_LEDGER
   const charges = f?.upcomingCharges ?? []
+  const nothing = !f && (orgFailed || wallet.isError)
 
   const refresh = () => {
+    if (orgFailed) return retryOrg()
     void wallet.refetch()
     void spending.refetch()
     void recent.refetch()
@@ -143,14 +147,20 @@ export default function WalletScreen() {
           </Text>
           <TourTarget id="wallet-balance" style={{ alignItems: "center", gap: 10 }}>
             <Text style={{ ...type.label, color: ui.onMoneyMuted }}>Available now</Text>
-            {f || wallet.isError ? <BigAmount value={available} onMoney /> : <SkeletonAmount onMoney />}
+            {f || nothing ? <BigAmount value={available} onMoney /> : <SkeletonAmount onMoney />}
             {f ? (
               <View
-                style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: radii.pill, backgroundColor: "rgba(28, 26, 23, 0.24)" }}
+                style={{
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  borderRadius: radii.pill,
+                  backgroundColor: "rgba(28, 26, 23, 0.24)",
+                }}
               >
                 <Text style={{ ...type.label, color: ui.onMoney }}>{formatKes(f.committedKes)} held for campaigns</Text>
               </View>
             ) : null}
+            <SavedNote queries={[wallet]} color={ui.onMoneyMuted} />
           </TourTarget>
           <View style={{ flexDirection: "row", gap: 10 }}>
             {canWrite ? (
@@ -170,7 +180,13 @@ export default function WalletScreen() {
 
         <View style={{ paddingHorizontal: EDGE, gap: GAP }}>
           <OrgNotice />
-          {wallet.error ? <LoadError message={formatCampaignError(wallet.error)} onRetry={refresh} /> : null}
+          {nothing ? (
+            <LoadError
+              message={wallet.error ? formatCampaignError(wallet.error) : "We couldn't load your wallet."}
+              note="Your money is safe."
+              onRetry={refresh}
+            />
+          ) : null}
           {download.error ? <LoadError message={formatCampaignError(download.error)} /> : null}
 
           {funding ? (
@@ -190,51 +206,55 @@ export default function WalletScreen() {
             )
           ) : null}
 
-          <Card>
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-              <Text style={{ ...type.card, flexShrink: 1 }} accessibilityRole="header">
-                Spent by campaign
-              </Text>
-              <SelectChip title="Period" options={period.options} value={period.value} onChange={period.select} />
-            </View>
-            {spending.error && !s ? (
-              <Text style={{ ...type.body, color: ui.muted }}>We couldn&apos;t load this. Pull down to try again.</Text>
-            ) : !s ? (
-              <SkeletonBars />
-            ) : (
-              <>
-                <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-                  <Text style={type.section}>{formatKes(s.spentKes.current)}</Text>
-                  <DeltaPill delta={s.spentKes} good="neutral" palette={palette} />
-                </View>
-                <Bars rows={s.spendByCampaign} empty={spendEmpty} />
-                {s.spendByCategory.some((row) => row.value > 0) ? (
-                  <>
-                    <View style={{ height: 1, backgroundColor: ui.hairline }} />
-                    <Text style={{ ...type.label, color: ui.muted }}>What it paid for</Text>
-                    <Bars rows={s.spendByCategory} empty={spendEmpty} />
-                  </>
-                ) : null}
-              </>
-            )}
-          </Card>
+          {nothing && !s ? null : (
+            <Card>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+                <Text style={{ ...type.card, flexShrink: 1 }} accessibilityRole="header">
+                  Spent by campaign
+                </Text>
+                <SelectChip title="Period" options={period.options} value={period.value} onChange={period.select} />
+              </View>
+              {spending.error && !s ? (
+                <Text style={{ ...type.body, color: ui.muted }}>We couldn&apos;t load this. Pull down to try again.</Text>
+              ) : !s ? (
+                <SkeletonBars />
+              ) : (
+                <>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                    <Text style={type.section}>{formatKes(s.spentKes.current)}</Text>
+                    <DeltaPill delta={s.spentKes} good="neutral" palette={palette} />
+                  </View>
+                  <Bars rows={s.spendByCampaign} empty={spendEmpty} />
+                  {s.spendByCategory.some((row) => row.value > 0) ? (
+                    <>
+                      <View style={{ height: 1, backgroundColor: ui.hairline }} />
+                      <Text style={{ ...type.label, color: ui.muted }}>What it paid for</Text>
+                      <Bars rows={s.spendByCategory} empty={spendEmpty} />
+                    </>
+                  ) : null}
+                </>
+              )}
+            </Card>
+          )}
 
-          <Card flush>
-            <CardHeader title="Activity" action={{ label: "See all", onPress: () => router.push("/wallet/transactions") }} />
-            {recent.isPending ? (
-              <SkeletonRows count={5} end="amount" />
-            ) : recent.error && !recent.data ? (
-              <Text style={{ ...type.body, color: ui.muted, padding: 14 }}>
-                We couldn&apos;t load this. Pull down to try again.
-              </Text>
-            ) : recent.data?.items.length ? (
-              recent.data.items.slice(0, 5).map((t) => <TransactionRow key={t.id} item={t} onPress={() => setSelected(t)} />)
-            ) : (
-              <Text style={{ ...type.body, color: ui.muted, padding: 14 }}>
-                {f?.hasLedgerRows ? "Nothing in the last 90 days." : NO_LEDGER}
-              </Text>
-            )}
-          </Card>
+          {nothing && !recent.data ? null : (
+            <Card flush>
+              <CardHeader title="Activity" action={{ label: "See all", onPress: () => router.push("/wallet/transactions") }} />
+              {recent.isPending ? (
+                <SkeletonRows count={5} end="amount" />
+              ) : recent.error && !recent.data ? (
+                <Text style={{ ...type.body, color: ui.muted, padding: 14 }}>
+                  We couldn&apos;t load this. Pull down to try again.
+                </Text>
+              ) : recent.data?.items.length ? (
+                recent.data.items.slice(0, 5).map((t) => <TransactionRow key={t.id} item={t} onPress={() => setSelected(t)} />)
+              ) : (
+                <Text style={{ ...type.body, color: ui.muted, padding: 14 }}>
+                  {f?.hasLedgerRows ? "Nothing in the last 90 days." : NO_LEDGER}
+                </Text>
+              )}
+            </Card>
+          )}
 
           {f?.hasLedgerRows ? (
             <Card flush>
@@ -338,7 +358,9 @@ export default function WalletScreen() {
         </View>
       </Screen>
 
-      {topUp !== null && !blocked ? <TopUpSheet key={topUp} visible onClose={() => setTopUp(null)} summary={f} initialAmount={topUp} /> : null}
+      {topUp !== null && !blocked ? (
+        <TopUpSheet key={topUp} visible onClose={() => setTopUp(null)} summary={f} initialAmount={topUp} />
+      ) : null}
       {refunding ? <RefundSheet visible onClose={() => setRefunding(false)} availableKes={Math.max(0, available ?? 0)} /> : null}
       {period.calendar}
       <TransactionSheet item={selected} onClose={() => setSelected(null)} />

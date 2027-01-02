@@ -31,6 +31,8 @@
     "./account-gate": "./src/account-gate.ts",
     "./allowed-email": "./src/allowed-email.ts",
     "./fetch-in-time": "./src/fetch-in-time.ts",
+    "./service-status": "./src/service-status.ts",
+    "./saved-queries": "./src/saved-queries.ts",
     "./session-device": "./src/session-device.ts",
     "./format": "./src/format.ts",
     "./private-amounts": "./src/private-amounts.ts",

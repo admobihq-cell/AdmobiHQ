@@ -3,9 +3,13 @@ import { useAuth } from "@clerk/clerk-expo"
 import { useQuery } from "@tanstack/react-query"
 import { createOpsClient, OpsApiError, type OpsClient } from "@workspace/ops-api-client"
 import { opsAllows, type OpsPermission, type OpsRole, type OpsRule } from "@workspace/ops-contracts"
+import { suspectService, watchedFetch } from "@workspace/ops-contracts/service-status"
 
 import { API_URL, DESIGN_PREVIEW } from "@/lib/env"
+import { saveAccess, savedAccess } from "@/lib/query-client"
 import { meKeys } from "@/lib/query-keys"
+
+const NO_PERMISSIONS: readonly OpsPermission[] = []
 
 const TOKEN_RETRY_MS = [0, 150, 300, 600, 1000]
 
@@ -48,6 +52,7 @@ export function useOpsClient(): OpsClient {
     () =>
       createOpsClient({
         baseUrl: API_URL,
+        fetch: (url, init) => watchedFetch(String(url), init),
         getToken: async () => {
           if (DESIGN_PREVIEW) return "design-preview"
           const { isLoaded: loaded, isSignedIn: signedIn } = authRef.current
@@ -70,6 +75,8 @@ export function useOpsClient(): OpsClient {
           }
           const token = await inFlightTokenRef.current
           if (!token) {
+            // Without a connection this can be the first thing to fail.
+            suspectService()
             throw new OpsApiError(
               "Could not read your Clerk session token. Sign out, sign in again, and confirm the app uses the same Clerk keys as the API.",
               401,
@@ -89,24 +96,36 @@ export function useOpsClient(): OpsClient {
  * to "member" / no permissions while loading, so gated destinations stay
  * hidden until we actually know rather than flashing then disappearing.
  */
-export function useOpsAccess(): { role: OpsRole; permissions: OpsPermission[]; loading: boolean; error: unknown; retry: () => void } {
+export function useOpsAccess(): { role: OpsRole; permissions: readonly OpsPermission[]; loading: boolean; error: unknown; retry: () => void } {
   const authReady = useOpsAuthReady()
   const client = useOpsClient()
 
+  const { userId } = useAuth()
+
   const query = useQuery({
     queryKey: meKeys.me(),
-    queryFn: () => client.me.get(),
+    queryFn: async () => {
+      try {
+        const me = await client.me.get()
+        if (userId) saveAccess({ userId, role: me.role, permissions: me.permissions })
+        return me
+      } catch (error) {
+        if (error instanceof OpsApiError && error.status === 403) saveAccess(null)
+        throw error
+      }
+    },
     enabled: authReady,
     staleTime: 60_000,
   })
 
+  const access = query.data ?? savedAccess(userId)
   return {
-    role: query.data?.role ?? "member",
-    permissions: query.data?.permissions ?? [],
+    role: access?.role ?? "member",
+    permissions: access?.permissions ?? NO_PERMISSIONS,
     // Also while Clerk is still signing in: nothing is known yet, which isn't the same as having no permissions.
-    loading: query.isPending,
+    loading: !access && query.isPending,
     // Only when the role isn't known at all; the last one we read still counts.
-    error: query.data ? null : query.error,
+    error: access ? null : query.error,
     retry: () => void query.refetch(),
   }
 }

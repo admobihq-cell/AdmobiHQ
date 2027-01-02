@@ -130,6 +130,7 @@ export default function CampaignCalendarScreen() {
                   detail={`${c.org_name ?? "No advertiser"} · ${c.market ?? "No area"}`}
                   trailing={
                     <Button
+                      sends
                       kind="secondary"
                       size="medium"
                       label="Book space"

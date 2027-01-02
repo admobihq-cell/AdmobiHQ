@@ -1,5 +1,6 @@
 import type { ApiErrorResponse } from "@workspace/ops-contracts"
 import { fieldKeyToLabel, humanizeZodMessage } from "@workspace/ops-contracts"
+import { noReasonGiven } from "@workspace/ops-contracts/service-status"
 
 import { OpsApiError } from "./errors"
 import { getApiBaseUrl } from "./base-url"
@@ -73,6 +74,6 @@ export function formatApiErrorResponse(
   return (
     formatFieldErrors(body?.issues) ??
     body?.error ??
-    `Request failed (${status})`
+    noReasonGiven(status)
   )
 }

@@ -6,6 +6,7 @@ import type {
   DriverSafetyIncidentUpdateDto,
   SafetyIncidentPhotoDto,
 } from "@workspace/ops-contracts"
+import { watchedFetch } from "@workspace/ops-contracts/service-status"
 
 import { EXPO_PUBLIC_API_URL } from "@/lib/env"
 
@@ -40,7 +41,7 @@ async function req<T>(
   // A driver in trouble must hear that it may not have sent. Photos are bigger, so they get longer.
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), init?.timeoutMs ?? (init?.body instanceof FormData ? 60_000 : 20_000))
-  const res = await fetch(`${API_URL}${path}`, {
+  const res = await watchedFetch(`${API_URL}${path}`, {
     ...init,
     signal: controller.signal,
     headers: {

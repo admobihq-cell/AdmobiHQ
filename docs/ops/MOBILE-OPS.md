@@ -26,6 +26,8 @@ To look at screens without signing in, run a development build with `EXPO_PUBLIC
 
 An eye on Overview and Money hides every amount in the app. See [Hiding amounts](../shared/HIDDEN-AMOUNTS.md).
 
+While our API is down, the app shows what it saved and greys the buttons that send something. See [When Admobi can't be reached](../shared/API-DOWN.md).
+
 ## Local development
 
 ```bash

@@ -192,6 +192,7 @@ export function ArtworkChangeCard({ campaign }: { campaign: OpsCampaignDto }) {
           asking ? (
             <>
               <Button
+                sends
                 label={SHEETS[asking].confirm}
                 kind={asking === "reject" ? "danger" : "primary"}
                 loading={review.isPending}

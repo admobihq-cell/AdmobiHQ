@@ -1,4 +1,5 @@
 import { noticeRefusal } from "@workspace/ops-contracts/account-gate"
+import { noReasonGiven, watchedFetch } from "@workspace/ops-contracts/service-status"
 
 import { EXPO_PUBLIC_API_URL } from "@/lib/env"
 
@@ -8,7 +9,7 @@ const API_URL = EXPO_PUBLIC_API_URL ?? "http://localhost:3003"
 function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 20_000)
-  return fetch(url, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer))
+  return watchedFetch(url, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer))
 }
 
 // Right after the app is foregrounded (cold start or resume from background),
@@ -35,7 +36,7 @@ async function send(path: string, init: RequestInit, retry: boolean): Promise<Re
     // Screens show this message, so prefer the server's own explanation.
     const body = (await res.json().catch(() => null)) as { error?: unknown } | null
     noticeRefusal(body)
-    throw new Error(typeof body?.error === "string" ? body.error : "Something went wrong. Please try again.")
+    throw new Error(typeof body?.error === "string" ? body.error : res.status === 402 || res.status >= 500 ? noReasonGiven(res.status) : "Something went wrong. Please try again.")
   }
   return res
 }

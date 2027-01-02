@@ -10,11 +10,13 @@ import {
   Notice,
   Pill,
   Row,
+  SavedNote,
   Screen,
   SkeletonRows,
   Text,
   TourTarget,
   type as typeScale,
+  useServiceState,
   useUi,
 } from "@workspace/mobile-ui"
 import { useRouter } from "expo-router"
@@ -62,6 +64,7 @@ export default function RespondScreen() {
     enabled: support && showing === "resolved",
   })
 
+  const out = useServiceState() !== "up"
   const queries = [incidents, waiting, answered, resolved]
   return (
     <Screen
@@ -78,6 +81,8 @@ export default function RespondScreen() {
       ) : null}
       {support ? (
         <Cases
+          // Two of the same message would be one too many.
+          quiet={safety && out && !incidents.data}
           queries={showing === "open" ? [waiting, answered] : [resolved]}
           openCount={(waiting.data?.total ?? 0) + (answered.data?.total ?? 0)}
           showing={showing}
@@ -88,7 +93,7 @@ export default function RespondScreen() {
   )
 }
 
-type ListQuery<T> = { data?: { items: T[] }; error: unknown; isPending: boolean; refetch: () => unknown }
+type ListQuery<T> = { data?: { items: T[] }; dataUpdatedAt: number; error: unknown; isPending: boolean; refetch: () => unknown }
 type Client = ReturnType<typeof useOpsClient>
 type Incident = Awaited<ReturnType<Client["safety"]["list"]>>["items"][number]
 type Case = Awaited<ReturnType<Client["support"]["list"]>>["items"][number]
@@ -98,6 +103,10 @@ function Incidents({ query }: { query: ListQuery<Incident> }) {
   const all = ackFirst(query.data?.items ?? [])
   const live = all.filter(isLive)
   const unseen = live.filter(needsAck)
+  // Said as soon as the API is out, not once the retries have run their course: someone may be waiting for help.
+  const out = useServiceState() !== "up"
+  const failing = out || Boolean(query.error)
+  const old = Boolean(query.data) && failing
   return (
     <>
       {unseen.length > 0 ? (
@@ -108,10 +117,20 @@ function Incidents({ query }: { query: ListQuery<Incident> }) {
           onPress={() => router.push(`/(ops)/sos/${unseen[0]!.id}`)}
         />
       ) : null}
-      <SectionLabel title="SOS" detail={live.length > 0 ? "Refreshes every 15 seconds" : undefined} />
-      {query.error && query.data ? <LoadError message="These may be out of date. We couldn't refresh SOS reports." onRetry={() => void query.refetch()} /> : null}
-      {query.error && !query.data ? (
-        <LoadError message={formatOpsError(query.error, API_URL)} onRetry={() => void query.refetch()} />
+      <SectionLabel title="SOS" detail={live.length > 0 && !old ? "Refreshes every 15 seconds" : undefined} />
+      {old ? (
+        <>
+          <LoadError saved message="We couldn't refresh SOS reports." note="New SOS reports won't show here." onRetry={() => void query.refetch()} />
+          <SavedNote queries={[{ data: query.data, isError: true, dataUpdatedAt: query.dataUpdatedAt }]} />
+        </>
+      ) : null}
+      {failing && !query.data ? (
+        <>
+          <LoadError message={query.error ? formatOpsError(query.error, API_URL) : ""} note="SOS reports didn't load, so someone may be waiting." onRetry={() => void query.refetch()} />
+          <Card flush>
+            <Row icon="phone" title="Log an SOS" detail="For a driver who phones" onPress={() => router.push("/(ops)/sos/new")} />
+          </Card>
+        </>
       ) : (
         <Card flush>
           {query.isPending ? (
@@ -142,7 +161,7 @@ function Incidents({ query }: { query: ListQuery<Incident> }) {
                   />
                 )
               })}
-              {live.length === 0 && !query.error ? <Row icon="check" tone="good" title="Nobody needs help right now" detail="New reports show up here straight away." /> : null}
+              {live.length === 0 && !old ? <Row icon="check" tone="good" title="Nobody needs help right now" detail="New reports show up here straight away." /> : null}
               <Row icon="phone" title="Log an SOS" detail="For a driver who phones" onPress={() => router.push("/(ops)/sos/new")} />
               <Row icon="clock" title="All incidents" detail="Search and past reports" onPress={() => router.push("/(ops)/sos")} />
             </Divided>
@@ -154,11 +173,13 @@ function Incidents({ query }: { query: ListQuery<Incident> }) {
 }
 
 function Cases({
+  quiet,
   queries,
   openCount,
   showing,
   onShow,
 }: {
+  quiet: boolean
   queries: ListQuery<Case>[]
   openCount: number
   showing: "open" | "resolved"
@@ -175,7 +196,7 @@ function Cases({
           <Chip label="Resolved" selected={showing === "resolved"} onPress={() => onShow("resolved")} />
         </SectionLabel>
       </TourTarget>
-      {failed ? (
+      {quiet && items.length === 0 ? null : failed ? (
         <LoadError message={formatOpsError(failed.error, API_URL)} onRetry={() => queries.forEach((q) => void q.refetch())} />
       ) : (
         <Card flush>

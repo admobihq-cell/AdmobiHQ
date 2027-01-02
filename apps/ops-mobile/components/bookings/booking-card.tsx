@@ -91,6 +91,7 @@ export function BookingCard({ campaign }: { campaign: CampaignDto }) {
             trailing={
               editable ? (
                 <IconButton
+                  sends
                   icon="trash-2"
                   label={`Remove ${file.name}`}
                   disabled={action.isPending}
@@ -108,12 +109,13 @@ export function BookingCard({ campaign }: { campaign: CampaignDto }) {
           {booking.stage === "cancelled" ? null : (
             <>
               {ready ? (
-                <Button size="medium" label="Send to review" {...busy("submit")} onPress={() => act("submit", () => client.bookings.submit(id).then(() => ({ text: "Sent to review", ok: true })))} />
+                <Button sends size="medium" label="Send to review" {...busy("submit")} onPress={() => act("submit", () => client.bookings.submit(id).then(() => ({ text: "Sent to review", ok: true })))} />
               ) : null}
               {url ? (
                 <ShareLink campaign={campaign.name} url={url} />
               ) : (
                 <Button
+                  sends
                   size="medium"
                   kind="secondary"
                   icon="share-2"
@@ -130,11 +132,12 @@ export function BookingCard({ campaign }: { campaign: CampaignDto }) {
                 />
               )}
               {booking.email ? (
-                <Button size="medium" kind="secondary" icon="mail" label="Resend email" {...busy("email")} onPress={() => act("email", () => client.bookings.link(id, true).then(() => ({ text: `Link sent to ${booking.email}`, ok: true })))} />
+                <Button sends size="medium" kind="secondary" icon="mail" label="Resend email" {...busy("email")} onPress={() => act("email", () => client.bookings.link(id, true).then(() => ({ text: `Link sent to ${booking.email}`, ok: true })))} />
               ) : null}
               {editable && !booking.funded && canRecordPayment ? <Button size="medium" kind="secondary" icon="credit-card" label="Record payment" disabled={action.isPending} onPress={() => setOpen("pay")} /> : null}
               {editable ? (
                 <Button
+                  sends
                   size="medium"
                   kind="secondary"
                   icon="image"
@@ -184,6 +187,7 @@ export function BookingCard({ campaign }: { campaign: CampaignDto }) {
         }}
       />
       <ConfirmDialog
+        sends
         visible={open === "cancel"}
         title="Cancel this booking?"
         message={`The space is released, the customer's link stops working and we tell them.${booking.funded ? " What they paid stays in their balance for you to refund or use." : ""}`}
@@ -240,7 +244,7 @@ function HoldSheet({ visible, onClose, onSave }: { visible: boolean; onClose: ()
       title="Hold the space"
       footer={
         <>
-          <Button label="Save" onPress={() => onSave(Number(days))} />
+          <Button sends label="Save" onPress={() => onSave(Number(days))} />
           <Button label="Cancel" kind="text" onPress={onClose} />
         </>
       }
@@ -302,7 +306,7 @@ function PaymentSheet({ booking, onClose, onDone, onSettled }: { booking: OpsBoo
       footer={
         <>
           {problem ? <Notice title={problem} /> : null}
-          <Button label="Record payment" loading={busy} onPress={submit} />
+          <Button sends label="Record payment" loading={busy} onPress={submit} />
           <Button label="Cancel" kind="text" disabled={busy} onPress={onClose} />
         </>
       }

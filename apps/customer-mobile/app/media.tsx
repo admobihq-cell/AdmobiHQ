@@ -89,7 +89,7 @@ function NameSheet({ naming, onClose }: { naming: Naming; onClose: () => void })
       visible
       onClose={onClose}
       title={naming.title}
-      footer={<Button label="Save" loading={busy} disabled={!name.trim() || name.trim() === naming.initial} onPress={() => void save()} />}
+      footer={<Button sends label="Save" loading={busy} disabled={!name.trim() || name.trim() === naming.initial} onPress={() => void save()} />}
     >
       <Field label={naming.label} value={name} onChangeText={setName} maxLength={naming.max} autoFocus problem={problem} />
     </Sheet>
@@ -207,7 +207,7 @@ function AssetSheet({
 export default function MediaScreen() {
   const ui = useUi()
   const router = useRouter()
-  const { can, isLoading: orgLoading } = useOrgPermissions()
+  const { can, isLoading: orgLoading, failed: orgFailed, retry: retryOrg } = useOrgPermissions()
   const canRead = can("media:read")
   const canWrite = useBlockedReason() === null && can("media:write")
   const params = useLocalSearchParams<{ folder?: string; add?: string }>()
@@ -327,7 +327,9 @@ export default function MediaScreen() {
         }
       >
         <OrgNotice />
-        {!orgLoading && !canRead ? (
+        {orgFailed ? (
+          <LoadError message="We couldn't check your access." onRetry={retryOrg} />
+        ) : !orgLoading && !canRead ? (
           <Card>
             <EmptyState icon="lock" title="No library access" detail="Ask your account owner for media access." />
           </Card>
@@ -363,7 +365,7 @@ export default function MediaScreen() {
               </Card>
             ) : null}
 
-            {query.isError ? <LoadError message={formatCampaignError(query.error)} onRetry={() => void query.refetch()} /> : null}
+            {query.isError ? <LoadError message={formatCampaignError(query.error)} onRetry={() => void query.refetch()} saved={Boolean(query.data)} /> : null}
             {query.isPending ? (
               <SkeletonMediaGrid />
             ) : items.length > 0 ? (

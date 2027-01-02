@@ -128,7 +128,7 @@ export function IntegrationSheet({
         footer={
           <>
             {error ? <Notice title={error} /> : null}
-            <Button label={integration ? "Save changes" : "Add integration"} loading={save.isPending} disabled={remove.isPending} onPress={submit} />
+            <Button sends label={integration ? "Save changes" : "Add integration"} loading={save.isPending} disabled={remove.isPending} onPress={submit} />
             {integration ? <Button kind="dangerSoft" label="Delete" disabled={busy} onPress={() => setConfirmDelete(true)} /> : null}
           </>
         }
@@ -196,6 +196,7 @@ export function IntegrationSheet({
       </Sheet>
 
       <ConfirmDialog
+        sends
         visible={confirmDelete}
         title={`Delete ${integration?.name ?? "this integration"}?`}
         message="It is removed from the ledger and from the monthly totals."

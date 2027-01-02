@@ -105,6 +105,8 @@ npm run dev:mobile:driver          # Metro :8083, cleared cache
 
 The eye beside the main amount hides every amount in the app. See [Hiding amounts](../shared/HIDDEN-AMOUNTS.md).
 
+While our API is down, the app shows what it saved and greys the buttons that send something. See [When Admobi can't be reached](../shared/API-DOWN.md).
+
 ### Signing in and forms
 
 Google opens as an account picker over the app once its client IDs are set, and in the browser until
@@ -140,7 +142,7 @@ useQuery({
 })
 ```
 
-`shouldDehydrateQuery` in the provider's `dehydrateOptions` honours that flag.
+`keepSaved` (`@workspace/ops-contracts/saved-queries`) honours that flag, and keeps the last figures when a refresh fails.
 Bump `QUERY_CACHE_BUSTER` whenever a cached shape changes, so devices already
 holding a bad entry drop it on next launch.
 

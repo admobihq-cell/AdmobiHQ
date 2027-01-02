@@ -86,11 +86,11 @@ function Document({ doc, refreshing, onRefresh }: { doc: BillingDocumentDto; ref
     <Button label="Record a payment" style={{ flex: 1 }} disabled={busy} onPress={() => setPaying(true)} />
   ) : can.answer ? (
     <>
-      <Button label="Declined" kind="secondary" style={{ flex: 1 }} disabled={busy} onPress={() => status.mutate("decline")} />
-      <Button label="Accepted" style={{ flex: 1 }} loading={status.isPending} disabled={busy} onPress={() => status.mutate("accept")} />
+      <Button sends label="Declined" kind="secondary" style={{ flex: 1 }} disabled={busy} onPress={() => status.mutate("decline")} />
+      <Button sends label="Accepted" style={{ flex: 1 }} loading={status.isPending} disabled={busy} onPress={() => status.mutate("accept")} />
     </>
   ) : can.convert ? (
-    <Button label="Make an invoice" style={{ flex: 1 }} loading={convert.isPending} onPress={() => convert.mutate()} />
+    <Button sends label="Make an invoice" style={{ flex: 1 }} loading={convert.isPending} onPress={() => convert.mutate()} />
   ) : undefined
 
   return (
@@ -201,7 +201,7 @@ function Document({ doc, refreshing, onRefresh }: { doc: BillingDocumentDto; ref
         {doc.convertedInvoiceId ? (
           <Button kind="secondary" label="See the invoice" onPress={() => router.push(`/(ops)/finances/documents/${doc.convertedInvoiceId}` as never)} />
         ) : can.convert && can.answer ? (
-          <Button kind="secondary" label="Make an invoice" loading={convert.isPending} disabled={busy} onPress={() => convert.mutate()} />
+          <Button sends kind="secondary" label="Make an invoice" loading={convert.isPending} disabled={busy} onPress={() => convert.mutate()} />
         ) : null}
         {can.void ? <Button kind="text" label={`Void this ${word}`} disabled={busy} onPress={() => setAsking("void")} /> : null}
         {doc.status !== "draft" && doc.status !== "void" ? (
@@ -216,6 +216,7 @@ function Document({ doc, refreshing, onRefresh }: { doc: BillingDocumentDto; ref
         footer={
           <>
             <Button
+              sends
               label={asking === "void" ? `Void this ${word}` : `Send ${word}`}
               kind={asking === "void" ? "danger" : "primary"}
               loading={status.isPending}

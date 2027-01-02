@@ -32,7 +32,7 @@ export default function CampaignReportScreen() {
   const ui = useUi()
   const router = useRouter()
   const id = Number(useLocalSearchParams<{ id: string }>().id)
-  const { can, isLoading: orgLoading } = useOrgPermissions()
+  const { can, isLoading: orgLoading, failed: orgFailed, retry: retryOrg } = useOrgPermissions()
   const canRead = can("reports:read")
   const period = usePeriod("all")
   const { range } = period
@@ -40,6 +40,13 @@ export default function CampaignReportScreen() {
   const download = useDownloadFile()
   const report = query.data
 
+  if (orgFailed) {
+    return (
+      <Screen>
+        <LoadError message="We couldn't check your access." onRetry={retryOrg} />
+      </Screen>
+    )
+  }
   if (!orgLoading && !canRead) {
     return (
       <Screen>
@@ -100,7 +107,7 @@ export default function CampaignReportScreen() {
         <SelectChip title="Period" options={period.options} value={period.value} onChange={period.select} />
       </View>
       {period.calendar}
-      {query.isError ? <LoadError message={formatCampaignError(query.error)} onRetry={() => void query.refetch()} /> : null}
+      {query.isError ? <LoadError message={formatCampaignError(query.error)} onRetry={() => void query.refetch()} saved={Boolean(query.data)} /> : null}
 
       <Card>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10 }}>

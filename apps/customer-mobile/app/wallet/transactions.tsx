@@ -51,7 +51,7 @@ const SORTS = [
 
 export default function TransactionsScreen() {
   const ui = useUi()
-  const { can, isLoading: orgLoading } = useOrgPermissions()
+  const { can, isLoading: orgLoading, failed: orgFailed, retry: retryOrg } = useOrgPermissions()
   const canRead = can("billing:read")
   const [kind, setKind] = useState<WalletTransactionKind | "all">("all")
   const [sort, setSort] = useState("date_desc")
@@ -82,6 +82,13 @@ export default function TransactionsScreen() {
   const data = query.data
   const filtered = kind !== "all" || q !== "" || period.value !== "all"
 
+  if (orgFailed) {
+    return (
+      <Screen>
+        <LoadError message="We couldn't check your access." note="Your money is safe." onRetry={retryOrg} />
+      </Screen>
+    )
+  }
   if (!orgLoading && !canRead) {
     return (
       <Screen>
@@ -124,7 +131,7 @@ export default function TransactionsScreen() {
           <SelectChip title="Order" options={SORTS} value={sort} onChange={fromPageOne(setSort)} />
         </ChipScroll>
 
-        {query.error ? <LoadError message={formatCampaignError(query.error)} onRetry={() => void query.refetch()} /> : null}
+        {query.error ? <LoadError message={formatCampaignError(query.error)} onRetry={() => void query.refetch()} saved={Boolean(query.data)} /> : null}
         {download.error ? <LoadError message={formatCampaignError(download.error)} /> : null}
 
         {data && data.total > 0 ? (

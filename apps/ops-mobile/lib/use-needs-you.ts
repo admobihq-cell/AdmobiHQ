@@ -314,6 +314,9 @@ export function useNeedsYou() {
     loading: access.loading || queries.some((q) => q.isLoading),
     refreshing: queries.some((q) => q.isRefetching),
     error: access.error ?? queries.find((q) => q.error && !q.data)?.error ?? null,
+    /** For saying how old these are when they can't be refreshed. */
+    queries,
+    stale: queries.some((q) => q.isError),
     refetch: () => {
       if (access.error) access.retry()
       queries.forEach((q) => {

@@ -159,6 +159,7 @@ export default function TeamMembersScreen() {
                         detail={`${invitation.role === "admin" ? "Admin" : "Member"} · sent ${formatDate(invitation.createdAt)}`}
                         trailing={
                           <Button
+                            sends
                             size="medium"
                             kind="secondary"
                             label="Cancel"
@@ -225,6 +226,7 @@ export default function TeamMembersScreen() {
         }
       />
       <ConfirmDialog
+        sends
         visible={removing !== null}
         title="Remove from the team?"
         message={`${removing?.email ?? "They"} will lose access to Admobi Ops straight away. You can invite them again later.`}

@@ -114,7 +114,7 @@ function ReportsScreen() {
             )}
           </>
         ) : payouts.isError ? (
-          <LoadError message="Your payouts didn't load." onRetry={() => void payouts.refetch()} />
+          <LoadError message="Your payouts didn't load." note="Your money is safe." onRetry={() => void payouts.refetch()} />
         ) : (
           <Skeleton style={{ gap: 2 }}>
             <BoneText w={168} line={18} />

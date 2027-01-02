@@ -76,7 +76,7 @@ function EditForm({ campaign, booking }: { campaign: CampaignDto; booking: OpsBo
               {problem}
             </Text>
           ) : null}
-          <Button label="Save" loading={busy} disabled={!briefChanged && !contactChanged} onPress={submit} />
+          <Button sends label="Save" loading={busy} disabled={!briefChanged && !contactChanged} onPress={submit} />
         </View>
       }
     >

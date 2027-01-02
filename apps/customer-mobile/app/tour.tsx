@@ -10,7 +10,7 @@ import { useOrgPermissions } from "@/lib/use-org"
 export default function TourScreen() {
   const router = useRouter()
   // Which chapters they get depends on their role, so the list waits for it.
-  const { isLoading } = useOrgPermissions()
+  const { isLoading, failed } = useOrgPermissions()
   const [intro, setIntro] = useState(false)
 
   if (intro) return <OnboardingScreen onDone={() => setIntro(false)} />
@@ -22,7 +22,7 @@ export default function TourScreen() {
       }
     >
       <TourList
-        loading={isLoading}
+        loading={isLoading && !failed}
         searchField={(value, onChange) => (
           <SearchField value={value} onChange={onChange} placeholder="What do you want to do?" label="Search the tour" />
         )}

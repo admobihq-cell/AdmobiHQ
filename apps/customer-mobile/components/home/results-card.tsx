@@ -1,7 +1,7 @@
 import { DeltaPill, TrendChart, type DeltaGood } from "@workspace/mobile-charts"
 import { useState } from "react"
 import { View } from "react-native"
-import { Button, Card, CardHeader, Segmented, SkeletonChart, Text, type, useUi, SelectChip } from "@workspace/mobile-ui"
+import { Button, Card, CardHeader, SavedNote, Segmented, SkeletonChart, Text, type, useUi, SelectChip } from "@workspace/mobile-ui"
 import { formatCompact, formatKes, type DailyPoint, type Delta } from "@workspace/ops-contracts"
 import { percentOrDash } from "@workspace/ops-contracts/report-format"
 import { overlayPrevious } from "@workspace/ops-contracts/report-takeaways"
@@ -94,6 +94,7 @@ export function ResultsCard({ canBilling, canReports, onReports }: { canBilling:
           <View style={{ flexDirection: "row" }}>
             <SelectChip title="Period" options={period.options} value={period.value} onChange={period.select} />
           </View>
+          <SavedNote queries={[finance, report]} />
           {figures.length > 0 ? (
             <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 12, rowGap: 10 }}>
               {figures.map((figure) => (
@@ -131,7 +132,7 @@ export function ResultsCard({ canBilling, canReports, onReports }: { canBilling:
           {failed ? (
             <View style={{ gap: 8 }}>
               <Text style={{ ...type.body, color: ui.muted }}>
-                {source ? "Some of this didn't load." : "We couldn't load your results. Check your connection."}
+                {source ? "Some of this didn't load." : "We couldn't load your results."}
               </Text>
               <Button
                 kind="secondary"

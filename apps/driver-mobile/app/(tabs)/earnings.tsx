@@ -11,6 +11,7 @@ import {
   LoadError,
   Notice,
   Pill,
+  SavedNote,
   Screen,
   SelectChip,
   TabHeader,
@@ -138,12 +139,13 @@ function EarningsScreen() {
       >
         {!data ? (
           payouts.isError ? (
-            <LoadError message="Your money is safe. Check your connection and try again." onRetry={() => void payouts.refetch()} />
+            <LoadError message="Your money is safe. Check your connection and try again." note="Your money is safe." onRetry={() => void payouts.refetch()} />
           ) : (
             <SkeletonEarnings />
           )
         ) : (
           <>
+            <SavedNote queries={[payouts]} />
             {focus?.kind === "problem" ? (
               <Card>
                 <Notice

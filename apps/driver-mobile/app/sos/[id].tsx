@@ -162,6 +162,7 @@ export default function SosTrackingScreen() {
           <>
             <LoadError
               message="We couldn't load this report. If you sent it, the team still has it."
+              note="If you sent this report, the team still has it."
               onRetry={() => void incidentQuery.refetch()}
             />
             <CallButton />

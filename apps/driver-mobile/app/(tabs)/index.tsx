@@ -16,6 +16,7 @@ import {
   MoneyBand,
   Pill,
   Row,
+  SavedNote,
   Screen,
   Text,
   TourTarget,
@@ -162,10 +163,11 @@ function HomeScreen() {
             </TourTarget>
           </View>
 
+          <SavedNote queries={[payouts]} color={soft} />
           {!focus ? (
             payouts.isError ? (
               <LoadError
-                message="Your money is safe. Check your connection and try again."
+                message="Your money is safe. Check your connection and try again." note="Your money is safe."
                 onRetry={() => void payouts.refetch()}
               />
             ) : (

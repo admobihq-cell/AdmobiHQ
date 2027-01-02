@@ -130,7 +130,7 @@ export default function ActivityScreen() {
           </View>
         ))
       )}
-      {query.isError && query.data ? <LoadError message={query.error.message} onRetry={() => void query.refetch()} /> : null}
+      {query.isError && query.data ? <LoadError message={query.error.message} onRetry={() => void query.refetch()} saved={Boolean(query.data)} /> : null}
       {query.hasNextPage ? (
         <Button kind="secondary" label={sort === "oldest" ? "Show newer" : "Show older"} loading={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()} />
       ) : null}
